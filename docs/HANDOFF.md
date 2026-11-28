@@ -50,6 +50,31 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g70 is pushed (0063d63, 28 November 2026), all six lanes green on one tip (gated as f0d13ca).** One commit on
+d1235b2, from the mirror audit of the certificates that the probe entry's Next asked for. O631: what is left on a
+vendor's lower-deduction certificate is read from its terms on the tax profile, and they could be edited after tax
+was deducted under it, where the TCS certificate refuses an edit once used. A corrected number or a later first day
+read 1,00,000 left where 60,000 was, and an 80,000 bill was deducted 400 where 700 was due. The profile now keeps a
+used certificate's terms but for an edit that deducts no less (its amount lowered, its rate raised, its last day
+brought forward to its last deduction); a new or corrected number starts after the last deduction under the old one;
+a number used before is not entered again; a deduction reversed frees it. accounting reads the uses through
+CERTIFICATE_USES, which purchasing fills, as it does VOID_FOLLOW_UPS. The migration lane ran purchasing's 16
+migration tests, since tests_tds.py holds some. The gate ran 19:17 to 22:41 UTC.
+
+The rest of the mirror audit found nothing to fix. The TCS certificate refuses an edit or a delete once used, a
+credit note gives back the part past its amount first and frees the certificate, and one buyer may hold two
+certificates whose days overlap, read as deliberate: an officer issues a fresh one once the first is used up. A TDS
+debit note after the deduction leaves it standing and the vendor owing it back, which a test asserts on purpose
+(test_a_full_debit_note_after_the_tax_leaves_the_vendor_owing_it). Writing this entry found O632: the TCS return
+lists a give-back worth nothing as -0.00, a certificate's part at nil credited back or 1 kg credited at 0.25%, where
+the TDS return adds + 0 for its own (O618). Probe on 0063d63, the quarter's JSON reading "amount":"-0.00".
+
+Next: O632, the TCS return's + 0, with a test of both cases, and gate g71. Then the audit skill's fourth shape on the
+same paths: the TDS and TCS returns of a quarter foot to their payable accounts' movement in it, and the payable
+accounts clear to nothing once the challans pay over, for a quarter holding a bill split at a certificate, a part at
+nil, a credit note's give-back, a deduction reversed the quarter after, and a voided challan paid again, each figure
+worked by hand first.
+
 **Probe of refusals built on sums or lists, 28 November 2026, no code changed; nothing found.** g69's Next, run on
 6856f66: probe/asked_unlocked_sums.py in the session's scratchpad (the second half of asked_unlocked.py) lists 54
 functions that refuse on an .aggregate(), Sum(), .values_list(), .values() or a sum() or list() over a queryset
