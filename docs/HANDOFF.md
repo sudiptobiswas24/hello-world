@@ -50,6 +50,30 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g72 is pushed (f42bd46, 29 November 2026), all six lanes green on one tip (gated as cb3d79b).** One commit on
+6b661a0, from g71's Next. O633: a challan is known by its CIN (the branch's seven-digit BSR code, the day it was paid
+and its five-digit serial), and nothing refused a second live challan under one. June's 700 under 194C, paid on 7
+July as 0510002/00001, was entered again after a 25 June bill posted deducting 800, and the bank was credited 1,500
+for one payment. pay_over now refuses a CIN a live challan holds, TDS or TCS (both are challan 281; purchasing and
+sales register their models in CHALLAN_MODELS, as they fill VOID_FOLLOW_UPS), asked behind the company's numbering
+row, so two entered at once under two sections ask it in turn. A voided challan frees its CIN; a BSR code is held to
+its seven digits and a serial to its five, so 1 and 00001 are not two challans. Nine tests, one of them a race() on
+PostgreSQL that recorded both challans before the fix. Found while writing it and registered for the owner, with the
+accountant: O634, a challan records what waits when it is entered, not the counterfoil's amount. The migration lane
+needed no app. The gate ran 05:24 to 08:07 UTC.
+
+**Probe of what a paid challan keeps, 29 November 2026, on f42bd46; O635 registered.** The TDS and TCS challans'
+save() refuses a change to the section, month, day, bank account and amount only. Eight checks, all failed: the
+serial, the BSR code, the TAN, the challan's name, the section of the Act and the journal entry each took a save, and
+so did a void moved onto another entry. A voided challan saved with no void stood live again, its deductions reading
+as paid, while its reversal stood: the bank showed nothing paid and TDS payable 700 owed. The GST cash challan
+(GstCashPayment) keeps more, but its guard, read and not yet probed, leaves its void out the same way. No screen,
+route or admin writes any of these (the challan routes are read-only and the admin registers none), so only code
+reaches it. The guard said more than it did (mistake 1), in three hand copies (mistake 5).
+
+Next: O635. One guard in accounting.challans that all three challan models take: every field a challan was paid with
+stays as it was, and its void is written once and never undone or moved.
+
 **g71 is pushed (21e486e, 29 November 2026), all six lanes green on one tip (gated as bc20ce4).** One commit on
 1e983d0. O632: the TCS return adds + 0 to each row's amount, as the TDS return has since O618, so a give-back worth
 nothing reads 0.00 and not -0.00: a certificate's part at nil credited back, or 1 kg credited at 0.25% (53.10, which
