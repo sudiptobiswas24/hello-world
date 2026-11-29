@@ -457,7 +457,7 @@ class TdsChallan(AuditModel):
         waiting = (TdsDeduction.objects.filter(section=section, date__gte=month, date__lt=following, amount__gt=0)
                    .filter(Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False)))
         return pay_over(
-            section, waiting, _live, bank_account, date, challan_number,
+            section, waiting, _live, bank_account, date, challan_number, bsr_code,
             what=f"deducted under {section.code} in {month:%B %Y}",
             memo=f"TDS {section.code} for {month:%B %Y}, challan {challan_number}",
             make_challan=lambda total, entry, **kept: cls.objects.create(

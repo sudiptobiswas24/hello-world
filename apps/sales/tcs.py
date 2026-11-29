@@ -555,7 +555,7 @@ class TcsChallan(AuditModel):
         waiting = (TcsCollection.objects.filter(section=section, date__lt=following)
                    .filter(Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False)))
         return pay_over(
-            section, waiting, _live, bank_account, date, challan_number,
+            section, waiting, _live, bank_account, date, challan_number, bsr_code,
             what=f"collected under {section.code} to the end of {month:%B %Y}",
             memo=f"TCS {section.code} for {month:%B %Y}, challan {challan_number}",
             make_challan=lambda total, entry, **kept: cls.objects.create(

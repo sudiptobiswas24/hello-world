@@ -40,6 +40,12 @@ class SalesConfig(AppConfig):
         from .tcs import tcs_challans_paid
 
         register_bank_movements(tcs_challans_paid)
+        from apps.accounting.challans import register_challan_model
+
+        from .tcs import TcsChallan
+
+        # One CIN stands on one live challan, TDS or TCS (O633).
+        register_challan_model(TcsChallan, "TCS")
         from apps.accounting.restatement import register_restatement_source
 
         def foreign_invoices(day):

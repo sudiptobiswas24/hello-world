@@ -83,7 +83,7 @@ export function ChallanForm({ kind }: { kind: ChallanKind }) {
         { key: "month", label: kind.month, kind: "date", hint: kind.monthHint },
         { key: "date", label: "Paid on", kind: "date" },
         { key: "bank_account", label: "From", kind: "pick", pick: MONEY_ACCOUNT },
-        { key: "challan_number", label: "Challan number" },
+        { key: "challan_number", label: "Challan number", hint: "Its serial's five digits, as on the counterfoil" },
         { key: "bsr_code", label: "BSR code", hint: "The bank branch's seven digits" },
         { key: "amount", label: "Amount", kind: "money", existingOnly: true, readOnly: true },
         { key: "form", label: "Challan", existingOnly: true, readOnly: true },

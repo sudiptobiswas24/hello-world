@@ -2161,6 +2161,28 @@ class StatementAndChallanRaceTests(RaceCase):
         self.assertEqual(books.balance(books.tds_payable), Decimal("0"),
                          f"{outcomes}: reversed {bool(deduction.reversed_entry_id)}, challan {deduction.challan_id}")
 
+    def test_one_challan_is_not_recorded_under_two_sections_at_once(self):
+        """
+        O633: June's 700 under 194C and 1,000 under 194Q, each entered as
+        challan 0510308/00042 of 7 July at once. Each locks its own section,
+        so nothing but the company's numbering row puts one behind the other;
+        the CIN is asked under it, and the second is refused.
+        """
+        from apps.purchasing.tds import TdsChallan
+
+        books = fixture(self, tds_fixture.TdsTestCase)
+        books.bill("35000", vendor=books.contractor(pan="AAACL1234F")).deduct_tds()
+        books.bill("3000000")
+        books.bill("3000000").deduct_tds()
+        june, paid = datetime.date(2026, 6, 1), datetime.date(2026, 7, 7)
+        outcomes = race(JournalEntry, *[
+            lambda section=section: TdsChallan.pay(section, june, paid, books.bank, "00042", "0510308")
+            for section in (books.contract, books.goods)])
+        self.once(outcomes)
+        (standing,) = TdsChallan.objects.filter(voided_entry__isnull=True)
+        self.assertIn(standing.amount, (Decimal("700.00"), Decimal("1000.00")), outcomes)
+        self.assertEqual(books.balance(books.bank), -standing.amount, outcomes)
+
 
 @tag("race")
 @unittest.skipUnless(connection.vendor == "postgresql", "races need PostgreSQL")
