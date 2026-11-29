@@ -533,6 +533,35 @@ class ALowerRateCertificateTests(TcsTestCase):
                          [(D("6200.00"), D("62.00"), False), (D("100000.00"), D("0.00"), True)])
         self.assertEqual((certificate.left(), self.ledger("2290")), (D("100000.00"), D("0")))
 
+    def returned(self, day, client=None):
+        """The day's return rows as (base, amount as text): Decimal("-0.00") equals Decimal("0.00"), its text does not."""
+        if client is None:
+            return [(row["base"], str(row["amount"])) for row in tcs_return(day, day)]
+        response = client.get("/api/sales/tcs-collections/quarter/", {"from": day.isoformat(), "to": day.isoformat()})
+        self.assertEqual(response.status_code, 200, response.content)
+        return [(row["base"], row["amount"]) for row in response.json()["rows"]]
+
+    def test_a_nil_part_given_back_is_returned_at_nothing_not_minus_nothing(self):
+        # O632: 1,06,200, 1,00,000 of it under a certificate at nil and 6,200 at 1%, 62 (calc_o632/o632.py), all
+        # credited on 10 October: the return takes back 6,200 and 62, and 1,00,000 and nothing.
+        call_command("setup_roles", verbosity=0)
+        controller = User.objects.create_user("controller")
+        controller.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(controller)
+        self.certificate(rate="0", amount="100000")
+        self.credit(self.t1(), "2000", datetime.date(2026, 10, 10))
+        self.assertEqual(self.returned(datetime.date(2026, 10, 10)),
+                         [(D("-6200.00"), "-62.00"), (D("-100000.00"), "0.00")])
+        self.assertEqual(self.returned(datetime.date(2026, 10, 10), client),
+                         [("-6200.00", "-62.00"), ("-100000.00", "0.00")])
+
+    def test_a_part_at_the_certificate_rounding_to_no_rupee_is_returned_at_nothing(self):
+        # O632: 1 kg of the first invoice credited, 53.10, all at the certificate's 0.25%: 0.13275, given back as 0.
+        self.certificate()
+        self.credit(self.t1(), "1", datetime.date(2026, 9, 20))
+        self.assertEqual(self.returned(datetime.date(2026, 9, 20)), [(D("-53.10"), "0.00")])
+
     def test_a_buyer_with_no_pan_is_collected_on_at_the_rate_for_no_pan(self):
         nopan = self.party("NOPAN")
         self.address(nopan, "4 Station Road", "Nashik", "Maharashtra", "422001")

@@ -602,7 +602,8 @@ def tcs_return(start, end):
             "collection": row.pk, "date": row.date, "section": row.law_section(),
             "collection_code": row.collection_code, "buyer": row.invoice.customer.name,
             "pan": row.pan or "PANNOTAVBL", "invoice": row.invoice.number, "base": sign * row.base,
-            "rate_percent": row.rate_percent, "amount": sign * row.amount,
+            # + 0: a give-back worth nothing, at nil or rounding to no rupee, is nothing, not -0.00 (O632, as O618).
+            "rate_percent": row.rate_percent, "amount": sign * row.amount + 0,
             "challan": f"{row.challan.bsr_code}/{row.challan.challan_number}" if paid else "",
             "paid_on": row.challan.date if paid else None,
             "not_collected": DECLARED if row.declaration_id else "",
