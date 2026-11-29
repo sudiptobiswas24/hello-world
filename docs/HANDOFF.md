@@ -50,6 +50,29 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g71 is pushed (21e486e, 29 November 2026), all six lanes green on one tip (gated as bc20ce4).** One commit on
+1e983d0. O632: the TCS return adds + 0 to each row's amount, as the TDS return has since O618, so a give-back worth
+nothing reads 0.00 and not -0.00: a certificate's part at nil credited back, or 1 kg credited at 0.25% (53.10, which
+rounds to no rupee). Two tests, one through the quarter's API as a Controller, compare the amount's text, since
+Decimal("-0.00") equals Decimal("0.00"). The migration lane ran sales' 17 migration tests, since tests_tcs.py holds
+some. The gate ran 00:13 to 03:59 UTC.
+
+**Footing probe of the TDS and TCS returns, 28 November 2026, no code changed; nothing found beyond O632.** g70's
+Next, run on 1e983d0: probe/tests_probe_foot.py in the session's scratchpad, each figure worked first by a plain
+script. TDS at 2% under 194C, with a 0.5% certificate for 1,00,000, a nil certificate for 1,00,000 and a vendor with
+none: Q1 returns 1,000 (200 under the certificate, 800 without) and Q2 200 (the 800 reversed on 5 July; 300 and 400
+for a bill split at the certificate's amount; nil and 300 for one split at the nil certificate's), each equal to what
+the quarter's deductions and reversals booked to TDS payable. The June challan pays 200, the August challan pays
+1,000, is voided and is paid again, and TDS payable stands at nothing on 30 September, every taxed Q2 row naming the
+challan that stands. TCS at 1% on scrap with a 0.25% certificate for 1,50,000: Q2 returns 1,796 (266; 110 and 624 for
+an invoice split at the amount; 1,062; less 266 for 500 kg credited in August and nothing for 1 kg credited in
+September), equal to what the quarter booked to TCS payable. The July challan pays 1,000; August nets to -266, which
+the September challan sets against, paying 796; and TCS payable clears to nothing.
+
+Next: the audit skill's fifth shape on the same challans. Can one month's tax be paid over twice: by two challans one
+after the other, by two at once (a race() on PostgreSQL), or by a give-back counted in two challans? And does a
+voided challan free its rows exactly once, so that paying again takes each of them back and nothing more?
+
 **g70 is pushed (0063d63, 28 November 2026), all six lanes green on one tip (gated as f0d13ca).** One commit on
 d1235b2, from the mirror audit of the certificates that the probe entry's Next asked for. O631: what is left on a
 vendor's lower-deduction certificate is read from its terms on the tax profile, and they could be edited after tax
