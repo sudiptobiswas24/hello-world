@@ -100,7 +100,8 @@ class ThroughTheApiTests(TdsTestCase):
 class APaidChallanKeepsWhatItWasPaidWithTests(TdsTestCase):
     """
     O635: every field a challan was paid with stays as it was paid, and its void is written once, never undone or
-    moved. The one guard the TDS, TCS and GST cash challans take (accounting.challans.PaidChallan).
+    moved. The one guard the TDS, TCS and GST cash challans take (accounting.challans.PaidChallan); the void
+    kept by core's correction_stands, as every model's is (O637).
     """
 
     def setUp(self):
@@ -135,9 +136,8 @@ class APaidChallanKeepsWhatItWasPaidWithTests(TdsTestCase):
             with self.subTest(voided_entry=value):
                 challan = TdsChallan.objects.get(pk=self.challan.pk)
                 challan.voided_entry = value
-                with self.assertRaisesMessage(ValidationError, "Challan 0510002/00001 194C is voided and its "
-                                                               "reversal stands in the books: a void is not undone "
-                                                               "or moved."):
+                with self.assertRaisesMessage(ValidationError, "0510002/00001 194C's voided entry is recorded, "
+                                                               "and a correction stands: it is not undone or moved"):
                     challan.save()
         self.assertEqual(TdsChallan.objects.get(pk=self.challan.pk).voided_entry_id, reversal)
         # Owed again and waiting: the bank paid nothing, so the deduction reads as unpaid and waits for a challan.

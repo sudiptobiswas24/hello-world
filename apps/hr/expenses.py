@@ -43,6 +43,9 @@ def _text(value):
 class ExpenseClaim(AuditModel):
     # The states in which its lines take no change (audit_invariants, O442): what is submitted is what is decided.
     CLOSED_STATES = ("submitted", "approved", "paid", "rejected")
+    # journal_entry and voided_entry name the payment standing and its reversal; every earlier pair stays in
+    # bank_entries. A claim unpaid and paid again clears voided_entry, or it read as reversed (O151).
+    CORRECTIONS_TAKEN_BACK = {"voided_entry": "pay(): a claim paid again names its new payment, reversed by nothing"}
 
     number = models.CharField(max_length=32, blank=True, editable=False)
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="expense_claims")

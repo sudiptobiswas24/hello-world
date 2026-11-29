@@ -2101,6 +2101,9 @@ class BankCutOffItem(AuditModel):
     entry that put its money back.
     """
 
+    # A pairing with the entry that cancels it, not a correction of the item: taken back before that entry is.
+    CORRECTIONS_TAKEN_BACK = {"cancelled_by": "uncancel(): outstanding again from the cancelling entry's day"}
+
     bank_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="cut_off_items")
     payment = models.ForeignKey(
         Payment, null=True, blank=True, on_delete=models.PROTECT, related_name="+",

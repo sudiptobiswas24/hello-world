@@ -1,7 +1,8 @@
 """
 O635, the GST side: the cash challan (PMT-06) takes the one guard every challan takes
 (accounting.challans.PaidChallan). Its fields were kept before; its void could be undone by a save, standing the
-challan up again while its reversal and the credit it took back stood in the books.
+challan up again while its reversal and the credit it took back stood in the books. Its void is kept by core's
+correction_stands, which keeps every model's (O637).
 """
 
 import datetime
@@ -25,8 +26,8 @@ class ACashChallansVoidIsNotUndoneTests(ReverseChargeCashTestCase):
             with self.subTest(voided_entry=value):
                 payment = GstCashPayment.objects.get(pk=voided.pk)
                 payment.voided_entry = value
-                with self.assertRaisesMessage(ValidationError, "Challan CPIN 12345678901234 is voided and its "
-                                                               "reversal stands in the books"):
+                with self.assertRaisesMessage(ValidationError, "CPIN 12345678901234's voided entry is recorded, "
+                                                               "and a correction stands"):
                     payment.save()
         self.assertEqual(GstCashPayment.objects.get(pk=voided.pk).voided_entry_id, reversal)
         # Owed again: the tax back in its reverse-charge account, the bank and the cash ledger as before the challan.

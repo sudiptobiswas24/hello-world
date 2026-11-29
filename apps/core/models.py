@@ -779,6 +779,83 @@ def answer_to_its_document(line, field, refused, fixed=None):
             raise ValidationError(refused(document) if callable(refused) else refused)
 
 
+# -- Shared rule C: a correction stands --------------------------------------
+
+# The fields that record a correction made, and who or what made it: a void, a cancellation, a reversal, a taking
+# back, a withdrawal, and the entry, note or document it was made by. Each is written once, by the method that
+# corrects, and never cleared or moved by a save (correction_stands). audit_invariants
+# (corrections_outside_the_rule) reports a field named as one of these and left out.
+CORRECTIONS = frozenset((
+    "voided_at", "voided_on", "voided_by", "voided_entry", "void_entry", "void_note", "void_reversal_entry",
+    "void_variance_entry",
+    "cancelled_at", "cancelled_on", "cancelled_by", "cancellation_note",
+    "reversed_entry", "reversed_on", "reversed_step", "reversal", "reversal_entry", "reversal_movement",
+    "recovery_reversal", "settlement_reversal_entry",
+    "taken_back_entry", "taken_back_on",
+    "released_entry", "fx_released_entry",
+    "withdrawn_at", "withdrawn_on", "withdrawn_by",
+))
+
+_CORRECTIONS_KEPT = {}
+
+
+def corrections_kept(model):
+    """
+    The fields of `model` that correction_stands keeps: its fields named in
+    CORRECTIONS, but any it takes back on purpose by a method of its own,
+    which the model names with why in CORRECTIONS_TAKEN_BACK ({field: words}).
+    """
+    try:
+        return _CORRECTIONS_KEPT[model]
+    except KeyError:
+        taken_back = getattr(model, "CORRECTIONS_TAKEN_BACK", {})
+        kept = tuple(field for field in model._meta.concrete_fields
+                     if field.name in CORRECTIONS and field.name not in taken_back)
+        _CORRECTIONS_KEPT[model] = kept
+        return kept
+
+
+def correction_stands(sender, instance, raw=False, update_fields=None, **kwargs):
+    """
+    Shared rule C: a correction stands. Once a record is voided, cancelled,
+    reversed or taken back, no save clears what says so, nor moves it onto
+    another entry or day: what corrected it (a reversal posted, a debit note,
+    drafts deleted, deliveries freed) stays in the books, and the record
+    stood up again beside it counts twice, or for nothing. A voided TDS
+    challan saved with no void read as paid while its reversal stood and the
+    bank showed nothing paid (O635). A cancelled price-variation bill stood
+    again with no invoice, its deliveries reading as billed, so the variation
+    was never invoiced (O637); so could a cancelled self-invoice or payment
+    voucher, a reversed customer TDS, a voided restatement, bill of entry or
+    station figure. Each model guarded its own, each a different part, and
+    some none, or with a guard any save naming update_fields went past.
+
+    A pre_save receiver (apps.core.apps), so every save is asked: the model's
+    own, a super().save() past its guard, and one naming update_fields, of
+    the fields it names. Not a migration's model, nor a raw load. A model
+    that takes a correction back by a method of its own names the field in
+    CORRECTIONS_TAKEN_BACK. QuerySet.update() is not asked: Django sends no
+    signal for it.
+    """
+    if raw or instance._state.adding or not sender.__module__.startswith("apps."):
+        return
+    fields = corrections_kept(sender)
+    if update_fields is not None:
+        fields = tuple(field for field in fields if field.name in update_fields or field.attname in update_fields)
+    if not fields:
+        return
+    stored = sender._base_manager.filter(pk=instance.pk).values(*(field.attname for field in fields)).first()
+    if stored is None:
+        return
+    for field in fields:
+        was = stored[field.attname]
+        if was is not None and field.to_python(getattr(instance, field.attname)) != was:
+            as_stored = sender._base_manager.get(pk=instance.pk)
+            raise ValidationError(
+                f"{as_stored}'s {field.verbose_name} is recorded, and a correction stands: it is not undone or "
+                "moved, since what it did stays in the books. Enter the record again as a new one.")
+
+
 class Country(TimeStampedModel):
     code = models.CharField(max_length=2, unique=True, help_text="ISO 3166-1 alpha-2, e.g. US")
     name = models.CharField(max_length=128)

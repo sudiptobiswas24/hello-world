@@ -769,9 +769,12 @@ class GatePassReturn(AuditModel):
         return f"{self.quantity.normalize():f} of {self.line.label()} back {self.returned_on}"
 
     def save(self, *args, **kwargs):
-        if not self._state.adding and set(kwargs.get("update_fields") or ()) != {
-                "cancelled_at", "cancel_reason", "updated_at"}:
-            raise ValidationError("What came back stands; cancel the entry if it was wrong.")
+        if not self._state.adding:
+            if set(kwargs.get("update_fields") or ()) != {"cancelled_at", "cancel_reason", "updated_at"}:
+                raise ValidationError("What came back stands; cancel the entry if it was wrong.")
+            # Its cancellation is written once: the same three fields saved again rewrote why (O637).
+            if GatePassReturn.objects.filter(pk=self.pk, cancelled_at__isnull=False).exists():
+                raise ValidationError("That return is cancelled already; its cancellation stands as written.")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

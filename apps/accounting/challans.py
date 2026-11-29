@@ -31,13 +31,15 @@ class PaidChallan:
     field it was paid with stays as it was paid, its CIN among them: changed
     by a save, a challan could carry the CIN of another live one (O633) and
     the return name a payment the bank never made. Its one change is its void,
-    written once by void_challan and never undone or moved: a voided 700 saved
-    with no void stood live again, its deductions reading as paid while its
+    written by void_challan, which core's correction_stands keeps from being
+    undone or moved, as it keeps every model's (O637): a voided 700 saved with
+    no void stood live again, its deductions reading as paid while its
     reversal stood and the bank showed nothing paid. One guard for the three:
     three hand copies each kept a different part of it.
     """
 
-    # What a paid challan may still have written: its void, once, and who wrote it last and when.
+    # What a paid challan may still have written: its void, once (correction_stands), and who wrote it last
+    # and when.
     WRITTEN_ONCE_PAID = ("voided_entry", "updated_at", "updated_by")
 
     def save(self, *args, **kwargs):
@@ -49,9 +51,6 @@ class PaidChallan:
             if changed:
                 raise ValidationError(f"A challan is not changed once paid, and this would change {stored}'s "
                                       f"{', '.join(changed)}: void it and record the payment again.")
-            if stored.voided_entry_id is not None and self.voided_entry_id != stored.voided_entry_id:
-                raise ValidationError(f"Challan {stored} is voided and its reversal stands in the books: a void is "
-                                      "not undone or moved. Record the payment again as a challan of its own.")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
