@@ -5,6 +5,7 @@ fix to either is a fix to both (mistake 5): the TDS challan's locks were
 found missing once (O64), and a second copy would have needed finding again.
 """
 
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -18,6 +19,42 @@ from .models import JournalEntry, JournalLine
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
 
+# The challans paid over, TDS's and TCS's, registered by the side that keeps each (accounting imports neither):
+# both are challan 281, so one CIN stands on one of them (O633).
+CHALLAN_MODELS = []
+
+
+def register_challan_model(model, tax):
+    """`model` keeps the challans that pay `tax` ("TDS") over."""
+    if (model, tax) not in CHALLAN_MODELS:
+        CHALLAN_MODELS.append((model, tax))
+
+
+def refuse_a_cin_recorded(bsr_code, challan_number, day):
+    """
+    A challan is known by its CIN: the branch's BSR code (seven digits),
+    the day it was paid and its serial (five). One payment is one challan:
+    a second live one, TDS or TCS, with the CIN of one recorded would pay
+    over again what the bank paid once (O633). A voided one frees its CIN,
+    for the payment entered wrongly and recorded again. Asked under the
+    company's numbering row, which every challan paid takes first.
+    """
+    if not re.fullmatch(r"\d{7}", bsr_code):
+        raise ValidationError({"bsr_code": f"A BSR code is the branch's seven digits, as the counterfoil prints "
+                                           f"them; {bsr_code!r} is not."})
+    if not re.fullmatch(r"\d{5}", challan_number):
+        raise ValidationError({"challan_number": f"A challan's serial is its five digits, as the counterfoil "
+                                                 f"prints them (00042, not 42); {challan_number!r} is not."})
+    for model, tax in CHALLAN_MODELS:
+        standing = (model.objects.filter(bsr_code=bsr_code, challan_number=challan_number, date=day,
+                                         voided_entry__isnull=True).select_related("section").order_by("pk").first())
+        if standing is not None:
+            raise ValidationError({"challan_number": (
+                f"Challan {bsr_code}/{challan_number} of {day:%d %b %Y} is recorded already, paying {tax} under "
+                f"{standing.section.code} over: {standing.amount}. One payment is one challan; if that one was "
+                "entered wrongly, void it and record this again.")})
+
+
 def company_tan(doing):
     """The company's TAN, for `doing` ("a TDS challan"); refused in words while it has none."""
     from apps.core.models import Company
@@ -30,7 +67,7 @@ def company_tan(doing):
     return tan
 
 
-def pay_over(section, waiting, live, bank_account, date, challan_number, what, memo, make_challan,
+def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_code, what, memo, make_challan,
              signed=lambda row: row.amount, tax="tds", period=None):
     """
     Pay over the rows of `waiting` (a queryset of one model, each with an
@@ -41,7 +78,8 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, what, m
     F3). `make_challan(amount, entry, tan=, form=, section_code=)` creates the challan the
     rows are then marked paid by, keeping the company's TAN (refused without
     one) and the challan's name on its day (statutory_names): facts of the
-    payment, not read again from today's settings.
+    payment, not read again from today's settings. Its CIN (`bsr_code`,
+    `date`, `challan_number`) stands on no other live challan (O633).
 
     The bank is held as money inside the transaction that moves it; the
     section is locked first, then the rows in key order, and they are read
@@ -59,6 +97,8 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, what, m
         lock_rows(section)
         model = waiting.model
         numbering_first()  # a raw row lock, after the company's numbering row (O257)
+        # Under the numbering row, so two challans paid at once, under any section, TDS or TCS, ask it in turn.
+        refuse_a_cin_recorded(bsr_code, challan_number, to_date(date))
         list(model.objects.select_for_update(no_key=True).filter(pk__in=list(waiting.values_list("pk", flat=True)))
              .order_by("pk").values_list("pk", flat=True))
         owed = list(live(waiting))

@@ -80,6 +80,12 @@ class PurchasingConfig(AppConfig):
         register_payment_check(refuse_held_payment)
         register_void_follow_up(undo_what_it_settled)
         register_bank_movements(challans_paid)
+        from apps.accounting.challans import register_challan_model
+
+        from .tds import TdsChallan
+
+        # One CIN stands on one live challan, TDS or TCS (O633).
+        register_challan_model(TdsChallan, "TDS")
         # A lower-deduction certificate keeps its terms on the vendor's profile once tax was deducted under it (O631).
         register_certificate_use(deducted_under)
         # A subcontractor's assemblies stand as the batches they were made from (O135, O148).
