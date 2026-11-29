@@ -197,15 +197,35 @@ class CoreType(AuditModel):
 class VoidedMeasurement(models.Model):
     """
     A figure taken at the station that turned out wrong. Not edited and
-    not deleted: voided, with a supervisor's name, and replaced.
+    not deleted: voided, with a supervisor's name, and replaced. Said here
+    and kept by nothing until O638: a count's or a weight's kg took any
+    save after it was taken, and a delete. Its one change is its void,
+    written once.
     """
 
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
     voided_by = models.ForeignKey("hr.Employee", null=True, blank=True, on_delete=models.PROTECT,
                                   related_name="+", editable=False)
 
+    # What void() writes, the only save a figure takes once it is taken; once, while it stands.
+    VOID_WRITES = frozenset(("voided_at", "voided_by", "updated_at"))
+
     class Meta:
         abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            fields = kwargs.get("update_fields")
+            voiding = fields is not None and set(fields) <= self.VOID_WRITES
+            standing = type(self)._base_manager.filter(pk=self.pk, voided_at__isnull=True).exists()
+            if not (voiding and standing):
+                raise ValidationError(f"{self._meta.verbose_name.capitalize()} is a figure as it was taken: not "
+                                      "edited, but voided with a supervisor's PIN and taken again.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(f"{self._meta.verbose_name.capitalize()} is a figure as it was taken: not deleted, "
+                              "but voided with a supervisor's PIN and taken again.")
 
     @serialised("voided_at")
     @takes_back
