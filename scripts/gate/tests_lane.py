@@ -84,5 +84,66 @@ class PgUpTests(unittest.TestCase):
                          "every block that drops a test database calls pg_up first")
 
 
+def alone_source():
+    found = re.search(r"^alone\(\) \{.*?^\}$", LANE.read_text(), re.S | re.M)
+    if not found:
+        raise AssertionError("lane.sh has no alone() function")
+    return found.group(0)
+
+
+class AloneTests(unittest.TestCase):
+    """
+    O636: a lane is refused while the same lane runs. g73 started pg-a again over a pg-a near its end, read as
+    killed by a restart there had not been (uptime was unbroken); its DROP DATABASE ... WITH (FORCE) ended the
+    running lane's connections, and that run failed with 19 errors, every one a lost connection, an hour lost.
+    """
+
+    def run_alone(self, lane, own, running):
+        """alone <lane> <own> with a pgrep that finds `running` (pids), recording the pattern it was asked."""
+        with tempfile.TemporaryDirectory() as stubs:
+            state = pathlib.Path(stubs)
+            (state / "pgrep").write_text(textwrap.dedent("""\
+                #!/bin/bash
+                echo "$2" > "$STATE/pattern"
+                [ -z "$RUNNING" ] && exit 1
+                tr ' ' '\\n' <<< "$RUNNING"
+                """))
+            os.chmod(state / "pgrep", 0o755)
+            script = f"{alone_source()}\nalone {lane} {own}\necho went on\n"
+            env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", STATE=stubs, RUNNING=" ".join(running))
+            done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+            return done.returncode, done.stdout + done.stderr, (state / "pattern").read_text().strip()
+
+    def test_a_lane_alone_goes_on(self):
+        self.assertEqual(self.run_alone("pg-a", "111", ["111"])[:2], (0, "went on\n"))
+        self.assertEqual(self.run_alone("pg-a", "111", [])[:2], (0, "went on\n"))
+
+    def test_a_lane_started_while_the_same_lane_runs_is_refused_before_anything_is_dropped(self):
+        code, out, _ = self.run_alone("pg-a", "111", ["111", "222"])
+        self.assertEqual(code, 3)
+        self.assertIn("pg-a: REFUSED, a pg-a lane is running already (pid 222)", out)
+        self.assertNotIn("went on", out)
+
+    def test_it_asks_for_that_lane_alone_and_not_its_own_watchers(self):
+        _, _, pattern = self.run_alone("pg-a", "111", [])
+        lines = {
+            "bash /home/user/work/g73/scripts/gate/lane.sh g73 pg-a": True,
+            "bash scripts/gate/lane.sh g74 pg-a": True,
+            "bash scripts/gate/lane.sh g73 pg-b": False,
+            "bash scripts/gate/lane.sh g73 pg-ab": False,
+            "timeout 7000 bash -c while pgrep -f \"[l]ane.sh g73 pg-a\" >/dev/null; do sleep 60; done": False,
+        }
+        for line, matched in lines.items():
+            with self.subTest(line=line):
+                found = subprocess.run(["grep", "-qE", pattern], input=line, text=True).returncode == 0
+                self.assertEqual(found, matched)
+
+    def test_every_lane_asks_before_it_drops_or_moves_anything(self):
+        text = LANE.read_text()
+        call = text.index('alone "$2" "$$"\ncase "$2" in')
+        for later in ("DROP DATABASE", "keep \"$LOGS"):
+            self.assertGreater(text.index(later, text.index("case \"$2\" in")), call)
+
+
 if __name__ == "__main__":
     unittest.main()

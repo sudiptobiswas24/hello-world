@@ -42,6 +42,8 @@
 # browser test that cannot run fail instead (apps/web/tests_browser.py).
 # A lane run again keeps the last run's log as <log>.prev: read it first. g26
 # reran a lane before reading a line its timed-out log had, and lost it.
+# A lane is refused while the same lane runs, from any tree (alone, O636):
+# pgrep it before believing a restart killed it.
 # Never edit this file while a lane is running from it: bash reads a
 # script as it runs, and the lane then executes shifted lines.
 set -u
@@ -62,6 +64,24 @@ built() {  # a test lane needs the office app built, and not being rebuilt under
     fi
 }
 keep() { [ -f "$1" ] && mv -f "$1" "$1.prev"; true; }  # keep <log>: the last run's log, read before it is lost
+alone() {  # alone <lane> <this lane's pid>: refused while the same lane runs, from any tree (O636)
+    # g73 started pg-a again over a pg-a near its end, read as killed by a restart there had not been: the second
+    # run dropped the test databases WITH (FORCE), which ended the first's connections, and it failed with 19
+    # errors no test made. Asked before anything is dropped or a log is moved. pgrep writes to a file, not to $(...): a command
+    # substitution is a copy of this shell, and pgrep would find it.
+    local found pid
+    found=$(mktemp)
+    pgrep -f "lane\.sh [^ ]+ $1\$" > "$found"
+    while read -r pid; do
+        if [ "$pid" != "$2" ]; then
+            rm -f "$found"
+            echo "$1: REFUSED, a $1 lane is running already (pid $pid), and what it runs on would be dropped under it;" \
+                "wait for it to end"
+            exit 3
+        fi
+    done < "$found"
+    rm -f "$found"
+}
 pg_up() {  # PostgreSQL started if it is down, and waited for until it takes connections
     # `service postgresql start` can return while a server shut down uncleanly is still recovering. After the
     # container restart of 25 November g59's pg-a and pg-b started together and found it down; pg-a's drops
@@ -90,6 +110,7 @@ pg_half() {  # pg_half <A|B> <database name> <labels...>
     echo "pg $half exit=$?"; grep -E "^Found|^Ran|^OK|^FAILED" "$LOGS/${P}_pg_$half.log"
 }
 
+alone "$2" "$$"
 case "$2" in
 ui)
     {
