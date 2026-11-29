@@ -37,6 +37,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
+from apps.accounting.challans import PaidChallan
 from apps.accounting.models import (Account, JournalEntry, JournalLine, TcsCertificate, TcsDeclaration, TcsRate,
                                      TcsSection, round_money)
 from apps.accounting.restatement import AsksTheRestatement
@@ -502,7 +503,7 @@ def _live(queryset):
     return queryset.exclude(amount=0)
 
 
-class TcsChallan(AuditModel):
+class TcsChallan(PaidChallan, AuditModel):
     """One payment over of what was collected under one section, to the month's end and not yet paid."""
 
     section = models.ForeignKey(TcsSection, on_delete=models.PROTECT, related_name="+")
@@ -529,17 +530,6 @@ class TcsChallan(AuditModel):
 
     def __str__(self):
         return f"{self.bsr_code}/{self.challan_number} {self.section_code}"
-
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            before = TcsChallan.objects.get(pk=self.pk)
-            if any(getattr(before, field) != getattr(self, field)
-                   for field in ("section_id", "month", "date", "bank_account_id", "amount")):
-                raise ValidationError("A challan is not changed once paid; void it.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValidationError("A challan paid is a fact; void it.")
 
     @classmethod
     def pay(cls, section, month, date, bank_account, challan_number, bsr_code):

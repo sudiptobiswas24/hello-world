@@ -43,3 +43,22 @@ class OneChallanIsRecordedOnceTests(TcsTestCase):
         with self.assertRaisesMessage(ValidationError, "is recorded already, paying TDS under 194C over: 700.00."):
             self.pay("00123")
         self.assertFalse(TcsChallan.objects.exists())
+
+
+class APaidChallanKeepsWhatItWasPaidWithTests(TcsTestCase):
+    """O635, the TCS side: the challan takes the one guard the TDS and GST cash challans take."""
+
+    def test_its_cin_stays_and_its_void_is_not_undone(self):
+        self.t1()  # 10 September: 1,062 collected
+        challan = TcsChallan.pay(self.section, SEPTEMBER, OCT5, self.bank, "00123", "0510308")
+        challan.challan_number = "00124"
+        with self.assertRaisesMessage(ValidationError, "this would change 0510308/00123 206C(1)'s challan number: "
+                                                       "void it"):
+            challan.save()
+        TcsChallan.objects.get(pk=challan.pk).void()
+        challan = TcsChallan.objects.get(pk=challan.pk)
+        challan.voided_entry = None
+        with self.assertRaisesMessage(ValidationError, "a void is not undone or moved"):
+            challan.save()
+        self.assertEqual(self.ledger("2290"), D("1062.00"))
+        self.assertFalse(TcsChallan.objects.filter(voided_entry__isnull=True).exists())
