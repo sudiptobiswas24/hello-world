@@ -52,8 +52,8 @@ class APaidChallanKeepsWhatItWasPaidWithTests(TcsTestCase):
         self.t1()  # 10 September: 1,062 collected
         challan = TcsChallan.pay(self.section, SEPTEMBER, OCT5, self.bank, "00123", "0510308")
         challan.challan_number = "00124"
-        with self.assertRaisesMessage(ValidationError, "this would change 0510308/00123 206C(1)'s challan number: "
-                                                       "void it"):
+        with self.assertRaisesMessage(ValidationError, "0510308/00123 206C(1) is kept as it was made, and this "
+                                                       "would change its challan number: a wrong one is voided"):
             challan.save()
         TcsChallan.objects.get(pk=challan.pk).void()
         challan = TcsChallan.objects.get(pk=challan.pk)

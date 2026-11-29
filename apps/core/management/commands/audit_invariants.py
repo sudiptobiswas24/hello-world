@@ -268,6 +268,7 @@ class Command(BaseCommand):
         findings += self.frozen_fields_uncovered(labels, sources)
         findings += self.unconstrained_numbers(labels)
         findings += self.corrections_outside_the_rule(labels)
+        findings += self.corrections_kept_by_nothing(labels)
         findings += self.unsigned_money(labels)
         findings += self.greenwich_dates(labels, sources)
         findings += self.unsettable_fields(labels)
@@ -2888,6 +2889,48 @@ class Command(BaseCommand):
                             f"{label}.{model.__name__}.CORRECTIONS_TAKEN_BACK names {name}, which is not a "
                             "correction field of it the rule keeps: the exemption exempts nothing.",
                         ))
+        return findings
+
+    def corrections_kept_by_nothing(self, labels):
+        """
+        Shared rule D (core.models.kept_as_made) keeps what a record recorded
+        where its model names what is written after it is made (WRITTEN_AFTER).
+        A model with a correction rule C keeps, no WRITTEN_AFTER and no
+        save() of its own takes any save after the fact: a doff's net weight
+        changed beside the lot it put on the shelf, a variation bill's window
+        beside the deliveries it billed (O639). A save() of its own is taken as
+        its answer here (the core's abstract bases' are not); whether it keeps
+        what it should, a probe asks: a restatement's guarded only how it was
+        made. Reported too: a WRITTEN_AFTER or WRITTEN_AGAIN naming no field of
+        the model, and a WRITTEN_AGAIN entry WRITTEN_AFTER does not name.
+        """
+        from apps.core.models import AuditModel, Extensible, TimeStampedModel, corrections_kept
+
+        bases = (AuditModel, Extensible, TimeStampedModel)
+        findings = []
+        for label in labels:
+            for model in django_apps.get_app_config(label).get_models():
+                key = f"{label}.{model.__name__}"
+                written_after = getattr(model, "WRITTEN_AFTER", None)
+                if written_after is None:
+                    if corrections_kept(model) and not any(
+                            "save" in cls.__dict__ for cls in model.__mro__
+                            if cls.__module__.startswith("apps.") and cls not in bases):
+                        findings.append((
+                            "kept by nothing",
+                            f"{key} records a correction and keeps nothing it recorded: no save() of its own, and "
+                            "no WRITTEN_AFTER naming what its methods write after it is made, so any save changes "
+                            "any field after the fact. Name them (core.models.kept_as_made).",
+                        ))
+                    continue
+                names = {field.name for field in model._meta.concrete_fields}
+                again = getattr(model, "WRITTEN_AGAIN", {})
+                for name in sorted(set(written_after) - names):
+                    findings.append(("kept by nothing", f"{key}.WRITTEN_AFTER names {name}, which is not a field "
+                                                        "of it: a misspelt name frees nothing."))
+                for name in sorted(set(again) - set(written_after)):
+                    findings.append(("kept by nothing", f"{key}.WRITTEN_AGAIN names {name}, which WRITTEN_AFTER "
+                                                        "does not: name it there, or take it off."))
         return findings
 
     # Signed by design, with the reason. Listing them here rather than

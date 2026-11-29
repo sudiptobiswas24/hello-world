@@ -341,6 +341,10 @@ class Restatement(AuditModel):
                                             related_name="+", editable=False)
     memo = models.CharField(max_length=255, blank=True)
 
+    # Kept as made (O639): its entry and reversal posted by make(), and its void, each once.
+    WRITTEN_AFTER = ("journal_entry", "reversal_entry", "voided_on", "void_entry", "void_reversal_entry")
+    CORRECTED_BY = "voided, and made again"
+
     class Meta:
         ordering = ["-as_of", "-id"]
         permissions = [("post_restatement", "Can restate foreign balances at the closing rate, and void it")]

@@ -75,6 +75,12 @@ class TapeDoff(AuditModel):
     reason = models.CharField(max_length=255, blank=True)
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
 
+    # Kept as weighed (O639): its void (void_gauged) is the one write after it, once, and an inspection still
+    # open with the lab is discarded by it, the doff naming none after.
+    WRITTEN_AFTER = ("voided_at", "inspection")
+    WRITTEN_AGAIN = {"inspection": "void_gauged(): an inspection still open with the lab is discarded"}
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
+
     class Meta:
         ordering = ["-weighed_at"]
         constraints = [

@@ -9573,6 +9573,10 @@ class LandedCostApplication(AuditModel):
                             help_text="[[account, amount]]: what went to an account rather than a shelf or "
                                       "a run (R1), given back from there by the release.")
 
+    # Kept as allocated (O639): released (release) once, its entry and stock value standing beside it.
+    WRITTEN_AFTER = ("released_entry",)
+    CORRECTED_BY = "released"
+
     class Meta:
         ordering = ["-date", "-id"]
         constraints = [

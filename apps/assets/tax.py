@@ -159,6 +159,11 @@ class TaxDepreciationYear(AuditModel):
                                      related_name="+", editable=False)
     note = models.CharField(max_length=255, blank=True, editable=False)
 
+    # Kept as filed (O639): withdrawn once (withdraw), for a revised return, saying why.
+    WRITTEN_AFTER = ("withdrawn_on", "withdrawn_by", "note")
+    WRITTEN_AGAIN = {"note": "withdraw(): why it was withdrawn, in place of what was noted at filing"}
+    CORRECTED_BY = "withdrawn for a revised return, and filed again"
+
     class Meta:
         ordering = ["-year_start", "-id"]
         permissions = [("file_taxdepreciationyear", "Can file and withdraw a tax depreciation schedule")]

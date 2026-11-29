@@ -35,6 +35,12 @@ class CustomerTds(AsksTheRestatement, AuditModel):
     reversed_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False)
 
+    # Kept as booked (O639): reversed once (reverse), and confirmed against Form 26AS, which unconfirm takes back.
+    WRITTEN_AFTER = ("reversed_entry", "confirmed_on", "certificate")
+    WRITTEN_AGAIN = {"confirmed_on": "confirm() and unconfirm(): Form 26AS revised",
+                     "certificate": "confirm(): the Form 16A number, once it comes"}
+    CORRECTED_BY = "reversed, and the deduction recorded again"
+
     class Meta:
         ordering = ["-date", "-id"]
         verbose_name = "customer TDS"

@@ -1235,8 +1235,11 @@ class SettlementDiscountTaken(models.Model):
             ),
         ]
 
-    # Written after it is taken: a withdrawal, and what notes undid of it.
-    WRITTEN_AFTER = {"withdrawn_amount", "withdrawal_entry", "undone_amount", "updated_at"}
+    # Written after it is taken, the rest kept as taken (core's kept_as_made, O639): its withdrawal, once
+    # (settlement.withdraw_unearned withdraws each discount once), and what notes undid of it.
+    WRITTEN_AFTER = ("withdrawn_amount", "withdrawal_entry", "undone_amount")
+    WRITTEN_AGAIN = {"undone_amount": "settlement.undo_discounts(): each credit or debit note adds what it undid"}
+    CORRECTED_BY = "withdrawn"
 
     def standing(self):
         """
@@ -1249,11 +1252,3 @@ class SettlementDiscountTaken(models.Model):
         """What of it the books still hold: not withdrawn, and not undone by a note (O600)."""
         return self.amount - self.withdrawn_amount - self.undone_amount
 
-    def save(self, *args, **kwargs):
-        # Posted with its entry: what it took stands, and only a withdrawal or a note's undo is written to it after.
-        if self.pk is not None and not set(kwargs.get("update_fields") or ("all",)) <= self.WRITTEN_AFTER:
-            raise ValidationError("A settlement discount taken is posted: it is withdrawn, never edited.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValidationError("A settlement discount taken is posted: it is withdrawn, never deleted.")

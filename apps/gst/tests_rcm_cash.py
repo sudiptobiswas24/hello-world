@@ -238,7 +238,7 @@ class CashPaymentTests(ReverseChargeCashTestCase):
         self.assertEqual(again.igst, D("500.00"))
         self.assertTrue(_gst_cash_ledger(DAY)["ok"])
         payment.cpin = "99999999999999"
-        with self.assertRaisesMessage(ValidationError, "void it"):
+        with self.assertRaisesMessage(ValidationError, "would change its cpin: a wrong one is voided"):
             payment.save()
 
     def test_a_debit_note_before_the_challan_pays_less_and_after_it_is_not_paid_back(self):

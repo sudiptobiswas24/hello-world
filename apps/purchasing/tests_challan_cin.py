@@ -119,8 +119,8 @@ class APaidChallanKeepsWhatItWasPaidWithTests(TdsTestCase):
             with self.subTest(field=field):
                 challan = TdsChallan.objects.get(pk=self.challan.pk)
                 setattr(challan, field, value)
-                with self.assertRaisesMessage(ValidationError, "A challan is not changed once paid, and this would "
-                                                               "change 0510002/00001 194C's"):
+                with self.assertRaisesMessage(ValidationError, "0510002/00001 194C is kept as it was made, and this "
+                                                               "would change its"):
                     challan.save()
         stored = TdsChallan.objects.get(pk=self.challan.pk)
         self.assertEqual((stored.challan_number, stored.bsr_code, stored.amount, stored.journal_entry_id),

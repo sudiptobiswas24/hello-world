@@ -185,6 +185,12 @@ class PriceVariationBill(AuditModel):
                                        on_delete=models.PROTECT, related_name="+", editable=False)
     cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
 
+    # Kept as billed (O639): its invoice and credit note drafted (bill_variation), and taken off with them by
+    # cancel(), once.
+    WRITTEN_AFTER = ("invoice", "credit_note", "cancelled_at")
+    WRITTEN_AGAIN = {"invoice": "cancel(): its draft deleted", "credit_note": "cancel(): its draft deleted"}
+    CORRECTED_BY = "cancelled while its documents are drafts, or corrected with a credit note"
+
     class Meta:
         ordering = ["-end", "-id"]
         constraints = [

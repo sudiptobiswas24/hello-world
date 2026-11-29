@@ -571,6 +571,11 @@ class StockTransferStep(AuditModel):
     )
     occurred_at = models.DateTimeField()
 
+    # Kept as moved (O639): nothing is written to a hop after it is made; one is reversed by a hop back the
+    # other way (reverse), which names it.
+    WRITTEN_AFTER = ()
+    CORRECTED_BY = "reversed by a hop back the other way"
+
     class Meta:
         ordering = ["id"]
 

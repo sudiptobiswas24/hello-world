@@ -178,7 +178,9 @@ class TheTapeBalanceTests(ReportTestCase):
         self.assertEqual(self.report()["balances"][0]["waste"], Decimal("10"))
 
     def test_a_missing_count_is_said_not_counted_as_nothing(self):
-        TapeCount.objects.filter(shift_date=YESTERDAY).delete()
+        # Voided, as the plant takes a count back: a count taken is never deleted (O639).
+        for count in TapeCount.objects.filter(shift_date=YESTERDAY):
+            count.void(self.supervisor, self.operator, self.station)
         (balance,) = self.report()["balances"]
         self.assertEqual(balance["missing"], ["opening"])
         self.assertIsNone(balance["unaccounted"])
@@ -215,7 +217,9 @@ class WhatToActOnTests(ReportTestCase):
         self.assertIn("L-17: declared metres 6.85% below weight-derived", titles)
 
     def test_a_missing_count_is_an_exception(self):
-        TapeCount.objects.filter(shift_date=TODAY).delete()
+        # Voided, as the plant takes a count back: a count taken is never deleted (O639).
+        for count in TapeCount.objects.filter(shift_date=TODAY):
+            count.void(self.supervisor, self.operator, self.station)
         kinds = [row["kind"] for row in self.report()["exceptions"]]
         self.assertIn("tape_count", kinds)
         self.assertNotIn("unaccounted", kinds)

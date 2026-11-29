@@ -75,6 +75,10 @@ class CoatingCheck(AuditModel):
                   "recorded no roll there; then every bundle of the run waits, as before.",
     )
 
+    # Kept as weighed (O639): withdrawn (void_coating) once.
+    WRITTEN_AFTER = ("voided_at",)
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
+
     class Meta:
         ordering = ["-checked_at"]
         constraints = [

@@ -55,6 +55,10 @@ class TapeLoad(AuditModel):
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
     voided_reason = models.CharField(max_length=255, blank=True, editable=False)
 
+    # Kept as loaded (O639): withdrawn (void_load) once.
+    WRITTEN_AFTER = ("voided_at", "voided_reason")
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
+
     class Meta:
         ordering = ["machine", "loaded_at", "id"]
         constraints = [
