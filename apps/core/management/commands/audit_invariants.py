@@ -267,6 +267,7 @@ class Command(BaseCommand):
         findings += self.pay_inputs_not_holding_their_employee(labels, sources)
         findings += self.frozen_fields_uncovered(labels, sources)
         findings += self.unconstrained_numbers(labels)
+        findings += self.corrections_outside_the_rule(labels)
         findings += self.unsigned_money(labels)
         findings += self.greenwich_dates(labels, sources)
         findings += self.unsettable_fields(labels)
@@ -2842,6 +2843,51 @@ class Command(BaseCommand):
                         f"{label}.{model.__name__}.number has no partial unique "
                         "constraint — two documents can share a number.",
                     ))
+        return findings
+
+    # Named like a correction and not one, with the reason (corrections_outside_the_rule).
+    NOT_A_CORRECTION = {
+        "cancel_requested_at": "the request built for the portal; its answer is cancelled_at, which the rule keeps",
+        "released_at": "a work order released to the floor, a reservation let go: neither corrects anything",
+    }
+    CORRECTION_NAMED = re.compile(r"void|cancel|reversed|reversal|taken_back|withdrawn|released")
+
+    def corrections_outside_the_rule(self, labels):
+        """
+        Shared rule C (core.models.correction_stands) keeps each field CORRECTIONS
+        names from being cleared or moved by a save, on every model. A day, a
+        moment or a pointer named as a correction and not in that list is
+        outside the rule, and a save could undo it: a cancelled self-invoice
+        stood again, a voided restatement (O637). Named in CORRECTIONS, or here
+        with why it corrects nothing. A model's CORRECTIONS_TAKEN_BACK names
+        what it takes back on purpose; an entry that names no field the rule
+        keeps on it exempts nothing, and is reported too.
+        """
+        from apps.core.models import CORRECTIONS
+
+        findings = []
+        for label in labels:
+            for model in django_apps.get_app_config(label).get_models():
+                names = {field.name for field in model._meta.concrete_fields}
+                for field in model._meta.concrete_fields:
+                    # DateTimeField is a DateField, and a OneToOneField a ForeignKey.
+                    if (not isinstance(field, (models.DateField, models.ForeignKey))
+                            or not self.CORRECTION_NAMED.search(field.name)
+                            or field.name in CORRECTIONS or field.name in self.NOT_A_CORRECTION):
+                        continue
+                    findings.append((
+                        "correction outside the rule",
+                        f"{label}.{model.__name__}.{field.name} is named as a correction and correction_stands does "
+                        "not keep it: a save could clear or move it. Name it in core.models.CORRECTIONS, or in "
+                        "NOT_A_CORRECTION with why it corrects nothing.",
+                    ))
+                for name in getattr(model, "CORRECTIONS_TAKEN_BACK", {}):
+                    if name not in names or name not in CORRECTIONS:
+                        findings.append((
+                            "correction outside the rule",
+                            f"{label}.{model.__name__}.CORRECTIONS_TAKEN_BACK names {name}, which is not a "
+                            "correction field of it the rule keeps: the exemption exempts nothing.",
+                        ))
         return findings
 
     # Signed by design, with the reason. Listing them here rather than

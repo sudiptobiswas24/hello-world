@@ -236,6 +236,10 @@ class CoreConfig(AppConfig):
         post_migrate.connect(make_the_numbering_row, sender=self, dispatch_uid="apps.core.numbering_row")
         mark_django_infrastructure()
         pre_save.connect(numbering_before_a_write, weak=False, dispatch_uid="apps.core.numbering_before_save")
+        from .models import correction_stands
+
+        # Shared rule C: once made, a void, cancellation or reversal is not undone or moved by any save (O637).
+        pre_save.connect(correction_stands, weak=False, dispatch_uid="apps.core.correction_stands")
         pre_delete.connect(numbering_before_a_write, weak=False, dispatch_uid="apps.core.numbering_before_delete")
         m2m_changed.connect(numbering_before_a_link, weak=False, dispatch_uid="apps.core.numbering_before_link")
         from django.db.models.query import QuerySet

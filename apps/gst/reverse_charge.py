@@ -151,8 +151,10 @@ class SelfInvoice(AuditModel):
         default=dict, blank=True, editable=False,
         help_text="The company as the page's head and foot printed it when issued (core.documents.issuer).")
 
+    # Why it was cancelled too, as cancel() wrote it (super().save, past this); its cancellation itself is kept by
+    # core's correction_stands (O637).
     FIXED = ("number", "bill_id", "date", "received_on", "supplier_name", "place_of_supply", "taxable",
-             *HEADS, "recipient_gstin", "letterhead")
+             *HEADS, "recipient_gstin", "letterhead", "cancellation_reason")
     # The printout reads only what is kept (audit_invariants: kept_settings_read_live).
     PRINTED_BY = ("render_self_invoice_pdf",)
 

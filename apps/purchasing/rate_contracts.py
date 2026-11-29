@@ -237,10 +237,9 @@ class RateDifferenceNote(AuditModel):
     @numbered_in_one_transaction
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            if not kwargs.get("update_fields"):
-                raise ValidationError(f"{self} stands as raised: cancel it and raise another.")
-            super().save(*args, **kwargs)
-            return
+            # Its own writes go past this by super().save(); a save naming fields let through, a cancelled
+            # note was stood up again by its status and cancelled_at alone (O637).
+            raise ValidationError(f"{self} stands as raised: cancel it and raise another.")
         numbering_first()
         lock_rows(self.contract)
         self.start, self.end, self.note_date = to_date(self.start), to_date(self.end), to_date(self.note_date)

@@ -58,7 +58,8 @@ class APaidChallanKeepsWhatItWasPaidWithTests(TcsTestCase):
         TcsChallan.objects.get(pk=challan.pk).void()
         challan = TcsChallan.objects.get(pk=challan.pk)
         challan.voided_entry = None
-        with self.assertRaisesMessage(ValidationError, "a void is not undone or moved"):
+        with self.assertRaisesMessage(ValidationError, "0510308/00123 206C(1)'s voided entry is recorded, and a "
+                                                       "correction stands"):
             challan.save()
         self.assertEqual(self.ledger("2290"), D("1062.00"))
         self.assertFalse(TcsChallan.objects.filter(voided_entry__isnull=True).exists())

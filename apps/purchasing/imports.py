@@ -207,7 +207,9 @@ class BillOfEntry(AuditModel):
 
     # -- the document ----------------------------------------------------
     def save(self, *args, **kwargs):
-        if not self._state.adding and not kwargs.get("update_fields"):
+        # Every save, one naming its fields too: posting and voiding write past this by super().save(), and
+        # nothing else does. Let through a save naming fields, a void was undone by its status alone (O637).
+        if not self._state.adding:
             stored = BillOfEntry.objects.filter(pk=self.pk).values_list("status", flat=True).first()
             if stored and stored != EntryStatus.DRAFT:
                 raise ValidationError(f"{self} is {stored}: a re-assessment is a new bill of entry that supersedes it.")
