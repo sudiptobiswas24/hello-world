@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError
 from apps.accounting.models import Account, AccountType, JournalEntry
 from apps.sales.tcs import TcsChallan, TcsSection
 
-from .models import TdsChallan
+from .models import TdsChallan, TdsDeduction
 from .tests_tds import TdsTestCase
 
 JUNE, JULY = datetime.date(2026, 6, 1), datetime.date(2026, 7, 1)
@@ -95,3 +95,54 @@ class ThroughTheApiTests(TdsTestCase):
         short = client.post("/api/purchasing/tds-challans/pay/", {**challan, "bsr_code": "510002"}, format="json")
         self.assertEqual(short.status_code, 400)
         self.assertIn("seven digits", short.json()["bsr_code"][0])
+
+
+class APaidChallanKeepsWhatItWasPaidWithTests(TdsTestCase):
+    """
+    O635: every field a challan was paid with stays as it was paid, and its void is written once, never undone or
+    moved. The one guard the TDS, TCS and GST cash challans take (accounting.challans.PaidChallan).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.bill("35000", vendor=self.contractor(pan="AAACL1234F")).deduct_tds()  # 10 June: 700 at 2%
+        self.challan = TdsChallan.pay(self.contract, JUNE, JUL7, self.bank, "00001", "0510002")
+
+    def test_each_field_it_was_paid_with_stays_as_paid(self):
+        other_bank = Account.objects.create(code="1020", name="Other bank", account_type=AccountType.ASSET,
+                                            holds_money=True)
+        for field, value in (("challan_number", "00002"), ("bsr_code", "0510308"), ("tan", "MUMA99999Z"),
+                             ("form", "Challan ITNS 280"), ("section_code", "194J"), ("section", self.goods),
+                             ("journal_entry", JournalEntry.objects.create(date=JUL7)), ("month", JULY),
+                             ("date", AUG7), ("bank_account", other_bank), ("amount", Decimal("800.00"))):
+            with self.subTest(field=field):
+                challan = TdsChallan.objects.get(pk=self.challan.pk)
+                setattr(challan, field, value)
+                with self.assertRaisesMessage(ValidationError, "A challan is not changed once paid, and this would "
+                                                               "change 0510002/00001 194C's"):
+                    challan.save()
+        stored = TdsChallan.objects.get(pk=self.challan.pk)
+        self.assertEqual((stored.challan_number, stored.bsr_code, stored.amount, stored.journal_entry_id),
+                         ("00001", "0510002", Decimal("700.00"), self.challan.journal_entry_id))
+        # Saved as it stands, read again or as it was made, it is not refused: nothing it was paid with moved.
+        stored.save()
+        self.challan.save()
+
+    def test_its_void_is_written_once_and_never_undone_or_moved(self):
+        self.challan.void()
+        reversal = TdsChallan.objects.get(pk=self.challan.pk).voided_entry_id
+        for value in (None, JournalEntry.objects.create(date=JUL7)):
+            with self.subTest(voided_entry=value):
+                challan = TdsChallan.objects.get(pk=self.challan.pk)
+                challan.voided_entry = value
+                with self.assertRaisesMessage(ValidationError, "Challan 0510002/00001 194C is voided and its "
+                                                               "reversal stands in the books: a void is not undone "
+                                                               "or moved."):
+                    challan.save()
+        self.assertEqual(TdsChallan.objects.get(pk=self.challan.pk).voided_entry_id, reversal)
+        # Owed again and waiting: the bank paid nothing, so the deduction reads as unpaid and waits for a challan.
+        self.assertEqual((self.balance(self.bank), self.balance(self.tds_payable)),
+                         (Decimal("0.00"), Decimal("-700.00")))
+        self.assertFalse(TdsDeduction.objects.get().is_paid_over())
+        self.assertEqual(TdsChallan.pay(self.contract, JUNE, JUL7, self.bank, "00001", "0510002").amount,
+                         Decimal("700.00"))

@@ -24,6 +24,41 @@ from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
 CHALLAN_MODELS = []
 
 
+class PaidChallan:
+    """
+    The save() and delete() of every challan model: TDS's, TCS's and the GST
+    cash challan's (O635). A payment over to the government happened, so each
+    field it was paid with stays as it was paid, its CIN among them: changed
+    by a save, a challan could carry the CIN of another live one (O633) and
+    the return name a payment the bank never made. Its one change is its void,
+    written once by void_challan and never undone or moved: a voided 700 saved
+    with no void stood live again, its deductions reading as paid while its
+    reversal stood and the bank showed nothing paid. One guard for the three:
+    three hand copies each kept a different part of it.
+    """
+
+    # What a paid challan may still have written: its void, once, and who wrote it last and when.
+    WRITTEN_ONCE_PAID = ("voided_entry", "updated_at", "updated_by")
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            stored = type(self)._base_manager.get(pk=self.pk)
+            changed = [str(field.verbose_name) for field in self._meta.concrete_fields
+                       if field.name not in self.WRITTEN_ONCE_PAID
+                       and field.to_python(getattr(self, field.attname)) != getattr(stored, field.attname)]
+            if changed:
+                raise ValidationError(f"A challan is not changed once paid, and this would change {stored}'s "
+                                      f"{', '.join(changed)}: void it and record the payment again.")
+            if stored.voided_entry_id is not None and self.voided_entry_id != stored.voided_entry_id:
+                raise ValidationError(f"Challan {stored} is voided and its reversal stands in the books: a void is "
+                                      "not undone or moved. Record the payment again as a challan of its own.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        # A payment over to the government happened; a wrong one is voided (review F16).
+        raise ValidationError("A challan paid is a fact; void it.")
+
+
 def register_challan_model(model, tax):
     """`model` keeps the challans that pay `tax` ("TDS") over."""
     if (model, tax) not in CHALLAN_MODELS:

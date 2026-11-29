@@ -32,6 +32,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q, Sum
 
+from apps.accounting.challans import PaidChallan
 from apps.accounting.models import Account, AccountingPeriod, JournalEntry, JournalLine, TdsSection
 from apps.accounting.restatement import AsksTheRestatement
 from apps.accounting.statutory_names import period_names
@@ -406,7 +407,7 @@ def _still_confirmed(section, rate_row):
     return rate_row
 
 
-class TdsChallan(AuditModel):
+class TdsChallan(PaidChallan, AuditModel):
     """One payment of a month's deductions under one section to the government."""
 
     section = models.ForeignKey(TdsSection, on_delete=models.PROTECT, related_name="+")
@@ -432,19 +433,6 @@ class TdsChallan(AuditModel):
 
     def __str__(self):
         return f"{self.bsr_code}/{self.challan_number} {self.section.code}"
-
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            # Paid is a fact; a wrong challan is voided and paid again.
-            before = TdsChallan.objects.get(pk=self.pk)
-            if any(getattr(before, field) != getattr(self, field)
-                   for field in ("section_id", "month", "date", "bank_account_id", "amount")):
-                raise ValidationError("A challan is not changed once paid; void it.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        # As TcsChallan: a payment over to the government happened; a wrong one is voided (review F16).
-        raise ValidationError("A challan paid is a fact; void it.")
 
     @classmethod
     def pay(cls, section, month, date, bank_account, challan_number, bsr_code):

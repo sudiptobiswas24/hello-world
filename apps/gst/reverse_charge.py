@@ -43,6 +43,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounting.challans import PaidChallan
 from apps.accounting.models import Account, AccountType, JournalEntry, JournalLine, Payment, round_money
 from apps.core.models import (
     AuditModel,
@@ -408,7 +409,7 @@ def cancel_vouchers_of(payment, on_date):
 
 # -- The tax paid in cash ------------------------------------------------------
 
-class GstCashPayment(AuditModel):
+class GstCashPayment(PaidChallan, AuditModel):
     """
     One challan (PMT-06) paying a month's reverse-charge tax in cash: deposited into the electronic cash
     ledger from the bank, and set off from it against the tax the bills owed. Dr cash ledger / Cr bank, and
@@ -430,23 +431,11 @@ class GstCashPayment(AuditModel):
     voided_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
                                      related_name="+", editable=False)
 
-    FIXED = ("month", "date", "cpin", "bank_account_id", "cash_ledger_account_id", *HEADS, "journal_entry_id")
-
     class Meta:
         ordering = ["-date", "-id"]
 
     def __str__(self):
         return f"CPIN {self.cpin}"
-
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            before = GstCashPayment.objects.get(pk=self.pk)
-            if any(getattr(before, field) != getattr(self, field) for field in self.FIXED):
-                raise ValidationError("A challan is not changed once paid; void it.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValidationError("A challan paid is a fact; void it.")
 
     def total(self):
         return sum((getattr(self, head) for head in HEADS), ZERO)
