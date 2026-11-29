@@ -84,6 +84,11 @@ class RollMount(AuditModel):
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
     voided_reason = models.CharField(max_length=255, blank=True, editable=False)
 
+    # Kept as mounted (O639): taken off (dismount_roll, or the next roll's mount) and withdrawn (void_mount), each
+    # once.
+    WRITTEN_AFTER = ("finished_at", "returned", "voided_at", "voided_reason")
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
+
     class Meta:
         ordering = ["-mounted_at", "-id"]
         constraints = [
@@ -165,6 +170,10 @@ class ProcessRoll(AuditModel):
     shift_date = models.DateField()
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
     voided_reason = models.CharField(max_length=255, blank=True, editable=False)
+
+    # Kept as weighed (O639): withdrawn (void_roll) once.
+    WRITTEN_AFTER = ("voided_at", "voided_reason")
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
 
     class Meta:
         ordering = ["-weighed_at", "-id"]

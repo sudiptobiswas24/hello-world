@@ -856,6 +856,84 @@ def correction_stands(sender, instance, raw=False, update_fields=None, **kwargs)
                 "moved, since what it did stays in the books. Enter the record again as a new one.")
 
 
+# -- Shared rule D: a record is kept as it was made ---------------------------
+
+# What a refusal says a wrong one is, where the model names nothing of its own (CORRECTED_BY).
+CORRECTED_BY = "taken back by its correction and entered again"
+
+
+def _in_words(record):
+    """`record` in words: its own str(), or, where its model words none, its kind and number (tape count 7)."""
+    if any("__str__" in cls.__dict__ for cls in type(record).__mro__ if cls.__module__.startswith("apps.")):
+        return str(record)
+    return f"{record._meta.verbose_name.capitalize()} {record.pk}"
+
+
+def _empty(field, value):
+    """Whether `value` is what `field` holds before anything is written to it: nothing, or its default."""
+    if value is None or value == "":
+        return True
+    return field.has_default() and not callable(field.default) and value == field.to_python(field.default)
+
+
+def kept_as_made(sender, instance, raw=False, update_fields=None, **kwargs):
+    """
+    Shared rule D: a record that names what its own methods write after it
+    is made keeps every other field as it was made (O639). A figure
+    weighed, a deduction booked, a restatement made: each is a fact the
+    shelf or the books took when it happened. Changed by a save after it, a
+    doff's net weight read another figure than the lot it put on the shelf,
+    a customer's TDS another amount or day than the entry it booked, and a
+    restatement another gain account than the one its entry credited. Each
+    kept only how it is made, or nothing.
+
+    WRITTEN_AFTER names the fields its own methods write after (a mount
+    finished, a clock stopped, a void), each written once, from empty (its
+    default or nothing): a restatement's entry, once made, is not re-pointed
+    at another. WRITTEN_AGAIN names, with why, the ones written more than
+    once ({field: words}): a deduction confirmed and unconfirmed. updated_at
+    and updated_by go with any write. CORRECTED_BY words what a wrong one
+    is instead (default: taken back by its correction and entered again).
+
+    A pre_save receiver (apps.core.apps), after correction_stands, so a
+    super().save() past a model's own guard is asked too, and a save naming
+    update_fields of the fields it names. A save that changes nothing
+    passes. QuerySet.update() is not asked: Django sends no signal for it.
+    Its delete is refused, before Django's collector for its own or a
+    QuerySet's (apps.core.apps.kept_before_a_delete), and in pre_delete for
+    a cascade (kept_as_made_deleted). audit_invariants
+    (corrections_kept_by_nothing) reports a model with a correction and
+    neither this nor a save() of its own.
+    """
+    written_after = getattr(sender, "WRITTEN_AFTER", None)
+    if raw or written_after is None or instance._state.adding:
+        return
+    again = getattr(sender, "WRITTEN_AGAIN", {})
+    fields = [field for field in sender._meta.concrete_fields
+              if not field.primary_key and field.name not in again and field.name not in ("updated_at", "updated_by")]
+    if update_fields is not None:
+        fields = [field for field in fields if field.name in update_fields or field.attname in update_fields]
+    if not fields:
+        return
+    stored = sender._base_manager.filter(pk=instance.pk).values(*(field.attname for field in fields)).first()
+    if stored is None:
+        return
+    changed = [str(field.verbose_name) for field in fields
+               if field.to_python(getattr(instance, field.attname)) != stored[field.attname]
+               and not (field.name in written_after and _empty(field, stored[field.attname]))]
+    if changed:
+        as_stored = _in_words(sender._base_manager.get(pk=instance.pk))
+        raise ValidationError(f"{as_stored} is kept as it was made, and this would change its {', '.join(changed)}: "
+                              f"a wrong one is {getattr(sender, 'CORRECTED_BY', CORRECTED_BY)}.")
+
+
+def kept_as_made_deleted(sender, instance, **kwargs):
+    """Shared rule D's delete: a record kept as it was made is not deleted, but corrected (O639)."""
+    if getattr(sender, "WRITTEN_AFTER", None) is not None:
+        raise ValidationError(f"{_in_words(instance)} is kept as it was made: not deleted, but "
+                              f"{getattr(sender, 'CORRECTED_BY', CORRECTED_BY)}.")
+
+
 class Country(TimeStampedModel):
     code = models.CharField(max_length=2, unique=True, help_text="ISO 3166-1 alpha-2, e.g. US")
     name = models.CharField(max_length=128)

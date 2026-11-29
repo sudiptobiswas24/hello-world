@@ -129,6 +129,10 @@ class LandedCostApplicationAdmin(RowHeldAdminMixin, admin.ModelAdmin):
         # through BillLine.allocate_landed_cost() rather than a form.
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        # Nor deleted: released, its entry and stock value standing beside it (core's kept_as_made, O639).
+        return False
+
     @admin.display(boolean=True, description="Released")
     def is_released(self, obj):
         return obj.is_released()

@@ -180,6 +180,44 @@ def numbering_before_a_lock(execute_sql):
     return execute_behind_the_numbering_row
 
 
+def kept_before_a_delete(delete):
+    """
+    Model.delete() and QuerySet.delete(), wrapped (O639): a record kept as it was made (core.models.kept_as_made)
+    is refused before Django's collector, as the edit log refuses a login that has acted. Asked in pre_delete
+    alone, a protected row answered first in the collector's words (a paid challan, a restatement), and the
+    refusal came inside the collector's transaction, which opens no savepoint: the caller's was left to be rolled
+    back. pre_delete (kept_as_made_deleted) still asks what a cascade takes with something else. A model's own
+    delete() that refuses in its own words says them first.
+    """
+    def delete_unless_kept(self, *args, **kwargs):
+        from django.db.models import QuerySet
+
+        from .models import kept_as_made_deleted
+
+        if not isinstance(self, QuerySet):
+            kept_as_made_deleted(type(self), self)
+        elif getattr(self.model, "WRITTEN_AFTER", None) is not None and self._fields is None \
+                and not self.query.is_sliced:
+            # One row is enough to refuse; deleting nothing deletes nothing. A sliced or values() query is
+            # refused by Django's own words.
+            for row in self.order_by()[:1]:
+                kept_as_made_deleted(self.model, row)
+        return delete(self, *args, **kwargs)
+
+    delete_unless_kept.__wrapped__ = delete
+    delete_unless_kept.kept_as_made = True
+    return delete_unless_kept
+
+
+def keeps_what_was_made(function):
+    """Whether this Model.delete() or QuerySet.delete(), or one it wraps (the edit log's), is kept_before_a_delete."""
+    while function is not None:
+        if getattr(function, "kept_as_made", False):
+            return True
+        function = getattr(function, "__wrapped__", None)
+    return False
+
+
 def holds_the_numbering_row_first(function):
     """
     Whether this QuerySet.update(), QuerySet.bulk_create() or SQLCompiler.execute_sql(), or one it wraps (the edit
@@ -236,11 +274,14 @@ class CoreConfig(AppConfig):
         post_migrate.connect(make_the_numbering_row, sender=self, dispatch_uid="apps.core.numbering_row")
         mark_django_infrastructure()
         pre_save.connect(numbering_before_a_write, weak=False, dispatch_uid="apps.core.numbering_before_save")
-        from .models import correction_stands
+        from .models import correction_stands, kept_as_made, kept_as_made_deleted
 
         # Shared rule C: once made, a void, cancellation or reversal is not undone or moved by any save (O637).
         pre_save.connect(correction_stands, weak=False, dispatch_uid="apps.core.correction_stands")
+        # Shared rule D, after it: a record that names what is written after it is made keeps the rest (O639).
+        pre_save.connect(kept_as_made, weak=False, dispatch_uid="apps.core.kept_as_made")
         pre_delete.connect(numbering_before_a_write, weak=False, dispatch_uid="apps.core.numbering_before_delete")
+        pre_delete.connect(kept_as_made_deleted, weak=False, dispatch_uid="apps.core.kept_as_made_deleted")
         m2m_changed.connect(numbering_before_a_link, weak=False, dispatch_uid="apps.core.numbering_before_link")
         from django.db.models.query import QuerySet
         from django.db.models.sql.compiler import SQLCompiler
@@ -252,6 +293,12 @@ class CoreConfig(AppConfig):
         # Before the sentinel, which wraps it in turn and so sees the numbering row taken before the rows.
         if not holds_the_numbering_row_first(SQLCompiler.execute_sql):
             SQLCompiler.execute_sql = numbering_before_a_lock(SQLCompiler.execute_sql)
+        from django.db.models import Model
+
+        # Shared rule D's delete, before the collector (O639); the edit log wraps QuerySet.delete over it.
+        for owner in (Model, QuerySet):
+            if not keeps_what_was_made(owner.delete):
+                owner.delete = kept_before_a_delete(owner.delete)
 
         if getattr(settings, "LOCK_ORDER_SENTINEL", False):
             from apps.core import lock_order

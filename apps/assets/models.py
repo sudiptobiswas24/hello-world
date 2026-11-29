@@ -896,6 +896,10 @@ class DepreciationEntry(AuditModel):
                   "that took the charge back.",
     )
 
+    # Kept as charged (O639): reversed once, by the asset's disposal (dispose).
+    WRITTEN_AFTER = ("reversal",)
+    CORRECTED_BY = "reversed, and the month charged again"
+
     class Meta:
         ordering = ["period_end", "id"]
         constraints = [

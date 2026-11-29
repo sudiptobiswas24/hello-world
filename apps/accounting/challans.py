@@ -26,36 +26,24 @@ CHALLAN_MODELS = []
 
 class PaidChallan:
     """
-    The save() and delete() of every challan model: TDS's, TCS's and the GST
-    cash challan's (O635). A payment over to the government happened, so each
-    field it was paid with stays as it was paid, its CIN among them: changed
-    by a save, a challan could carry the CIN of another live one (O633) and
-    the return name a payment the bank never made. Its one change is its void,
-    written by void_challan, which core's correction_stands keeps from being
-    undone or moved, as it keeps every model's (O637): a voided 700 saved with
-    no void stood live again, its deductions reading as paid while its
-    reversal stood and the bank showed nothing paid. One guard for the three:
-    three hand copies each kept a different part of it.
+    What every challan model keeps: TDS's, TCS's and the GST cash challan's
+    (O635). A payment over to the government happened, so each field it was
+    paid with stays as it was paid, its CIN among them: changed by a save, a
+    challan could carry the CIN of another live one (O633) and the return
+    name a payment the bank never made. Nor is it deleted (review F16). Its
+    one change is its void, written by void_challan, which core's
+    correction_stands keeps from being undone or moved, as it keeps every
+    model's (O637): a voided 700 saved with no void stood live again, its
+    deductions reading as paid while its reversal stood and the bank showed
+    nothing paid. Kept by core's kept_as_made (O639), as every record that
+    names what is written after it is made: three hand copies here each kept
+    a different part of it, and the station's figures and the settlement
+    discount a fourth and a fifth.
     """
 
-    # What a paid challan may still have written: its void, once (correction_stands), and who wrote it last
-    # and when.
-    WRITTEN_ONCE_PAID = ("voided_entry", "updated_at", "updated_by")
-
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            stored = type(self)._base_manager.get(pk=self.pk)
-            changed = [str(field.verbose_name) for field in self._meta.concrete_fields
-                       if field.name not in self.WRITTEN_ONCE_PAID
-                       and field.to_python(getattr(self, field.attname)) != getattr(stored, field.attname)]
-            if changed:
-                raise ValidationError(f"A challan is not changed once paid, and this would change {stored}'s "
-                                      f"{', '.join(changed)}: void it and record the payment again.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        # A payment over to the government happened; a wrong one is voided (review F16).
-        raise ValidationError("A challan paid is a fact; void it.")
+    # What a paid challan may still have written: its void, once.
+    WRITTEN_AFTER = ("voided_entry",)
+    CORRECTED_BY = "voided, and the payment recorded again"
 
 
 def register_challan_model(model, tax):

@@ -57,6 +57,10 @@ class MachineClock(AuditModel):
     voided_at = models.DateTimeField(null=True, blank=True, editable=False)
     voided_reason = models.CharField(max_length=255, blank=True, editable=False)
 
+    # Kept as clocked (O639): stopped (stop_clock) and withdrawn (void_clock), each once.
+    WRITTEN_AFTER = ("stopped_at", "stopped_by", "voided_at", "voided_reason")
+    CORRECTED_BY = "withdrawn with a supervisor's PIN and taken again"
+
     class Meta:
         ordering = ["-started_at"]
         constraints = [
