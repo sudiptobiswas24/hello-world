@@ -50,6 +50,27 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g73 is pushed (65eb3f4, 29 November 2026), all six lanes green on one tip (gated as 4b0a679).** One commit on
+9ac32af, from g72's Next. O635: accounting.challans.PaidChallan is the save() and delete() of all three challan
+models, TDS's, TCS's and the GST cash challan's, in place of three hand copies (mistake 5). Every field a challan was
+paid with stays as it was paid, its CIN among them, and its void is written once, by void_challan, and never undone
+or moved. Before it, a voided 700 saved with no void stood live again, its deduction reading as paid while its
+reversal stood and the bank showed nothing paid. Four tests, each failing on the unfixed tip, the GST cash challan's
+included, which the register had from reading alone. The migration lane needed no app. The gate ran 09:09 to 12:55
+UTC.
+
+**pg-a ran twice in g73, and the first run was healthy.** At 11:57 a restart was read where there was none (uptime
+was unbroken) and the chain was run again. It skipped the five lanes passed and started pg-a, whose lane.sh dropped
+the test databases WITH (FORCE) under the first run, near its end. That run failed with 19 errors, every one a lost
+connection (database test_erp_1 does not exist; terminating connection due to administrator command), none a test's;
+the second passed 4,320 tests alone. An hour lost, no verdict changed. Registered as O636: nothing refuses a lane
+started while the same lane runs. Until it is fixed, pgrep a lane before running it again.
+
+Next: the probe drafted on 65eb3f4, a correction undone by a save: every model with a void, cancel or reversal field,
+a row the demo made marked corrected and saved with the correction cleared. SelfInvoice's and PaymentVoucher's
+cancelled_on are open by reading. Fix what it finds, and O636 (a lane refuses to start while the same lane runs, as
+built() refuses beside a ui lane), in one gate.
+
 **g72 is pushed (f42bd46, 29 November 2026), all six lanes green on one tip (gated as cb3d79b).** One commit on
 6b661a0, from g71's Next. O633: a challan is known by its CIN (the branch's seven-digit BSR code, the day it was paid
 and its five-digit serial), and nothing refused a second live challan under one. June's 700 under 194C, paid on 7
