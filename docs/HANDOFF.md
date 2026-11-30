@@ -50,6 +50,40 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g75 is pushed (4c093ff, 30 November 2026), all six lanes green on one tip (gated as 5157dce).** Two commits on
+cd1d04b. g74's Next, rule D's untested writers, ran the suite under coverage on cd1d04b for the 21 classes the rule
+keeps, and found nothing to fix. Probing the rate-difference note's reverse paths found two defects. O640:
+create_debit_note refused a debit note on a bill another document owns (a bill of entry's duty bill, a rate-
+difference note's supplementary bill) and post() did not ask (mistake 3), so a note typed in by hand, as the bill
+admin offers `debits`, posted over the API as the AP manager: on the supplementary bill the payable fell 53,100.00
+while the shelf kept the 45,000.00 rise and price variance read -45,000.00 for good.
+Bill.refuse_debiting_what_another_owns is asked by both now, and a bill of entry's void drafts its note, records it,
+then posts it. O641: a receipt line was varied once, so a circular revised again found nothing and the debit-note
+route was refused: no path booked the supplier's note. rows() varies each line by what it should carry at the
+circular now less what its standing notes carry, total first, and rises and falls are drafted as separate documents
+(netted per order line they gave a debit note of 25,000.00 whose falls land() counted at 27,000.00, which could never
+post). Migration 0099 changes a help text only. O642 is registered for the owner: the sales clause also varies a
+delivery once, and whether a sale follows a later revision is the sales contract's term. O564 (from g39) is fixed:
+the demo's circular bill was typed in buy()'s shape, GRAN/<month>/<order>, and on PostgreSQL, where no rollback
+resets a sequence, the order's number depends on what loaded before it in that worker; whenever it was 118 the bill
+collided with buy()'s own. Its reference is now GRAN/<month>/RC<order>. The suite before the last commit: 9233 OK,
+279 skipped, with the browsers. The gate ran 08:38 to 16:06 UTC.
+
+**g75's first run stopped at pg-c at 07:37** (started 05:52 on 9d66400, O640 and O641 alone): a class loading the
+demo, apps.e2e.tests_untaxed_lines, was refused at "Polymer bought on a circular", g39's O564 failure, and this time
+the error carried its cause, since ee143c4 keeps the section's stderr. The fix joined the tip and the chain began
+again at 08:38. At 13:50 a container-restart notice named the two watchers as stopped; uptime was unbroken and pgrep
+found the chain and the migration lane running, so only the watchers were re-armed. The migration lane ran 54 of 66
+tests, 10:22 to 15:05: purchasing for 0099, and the six apps with migration tests among those whose migrations depend
+on it.
+
+Next: O640 is audit shape 1, generated against hand-entered: the guard sat on the helper that builds the document,
+and the same document typed in and posted skipped it. The probe: each of the 18 create_, make_ and raise_ methods
+(4c093ff, outside tests) that refuses before it builds, its refusal asked again of the same document made by hand and
+posted over the API as the role that posts it. Where post() does not ask, the check moves to one method both call, as
+O640's did. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the accountant, and O346 on its next
+recurrence.
+
 **g74 is pushed (d85b156, 30 November 2026), all six lanes green on one tip (gated as b765449).** Four commits on
 8d1eca2, from g73's Next: the probe of a correction undone by a save. O637: shared rule C in core (correction_stands,
 a pre_save receiver) keeps every void, cancellation and reversal once stored; no save clears or moves one, in full or
