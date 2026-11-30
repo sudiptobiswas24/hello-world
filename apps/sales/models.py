@@ -4898,6 +4898,18 @@ class Delivery(AuditModel):
         )
 
         if not is_return:
+            from apps.core.api import plain
+
+            # Its lines on one order line together, as an invoice adds them (O646): each held alone
+            # against what had posted before it, two typed lines of 6 on an order of 10 shipped 12.
+            going = defaultdict(Decimal)
+            for line in lines:
+                going[line.order_line_id] += line.quantity_shipped
+            # What a vendor is still to send the customer on a drop-ship is not sent from the shelf
+            # too (O643): create_delivery drafted only the rest, and a delivery typed in shipped the
+            # lot, so the vendor's receipt could never post. Under the order's lock, as a drop-ship
+            # line takes it. A drop-ship's own delivery is that receipt.
+            awaited = {} if self.is_drop_ship else quantities_awaited([line.order_line for line in lines])
             for line in lines:
                 already_shipped = line.order_line.quantity_shipped()
                 if line.order_line.is_closed_short():
@@ -4905,13 +4917,21 @@ class Delivery(AuditModel):
                         f"{line.order_line} was closed short: "
                         f"{line.order_line.closed_short_reason}. Reopen it to ship more."
                     )
-                if already_shipped + line.quantity_shipped > line.order_line.most_shippable():
+                shipping = going[line.order_line_id]
+                most = line.order_line.most_shippable()
+                if already_shipped + shipping > most:
                     over, _under = line.order_line._tolerances()
                     raise ValidationError(
-                        f"Shipping {line.quantity_shipped} of {line.order_line.item} would "
+                        f"Shipping {shipping} of {line.order_line.item} would "
                         f"exceed the ordered quantity ({line.order_line.quantity}, "
                         f"{over}% over accepted; {already_shipped} already shipped)."
                     )
+                coming = awaited.get(line.order_line_id, Decimal("0"))
+                if coming > 0 and already_shipped + shipping + coming > most:
+                    raise ValidationError(
+                        f"{plain(coming)} of {line.order_line.label()} is coming from the vendor on a drop-ship; "
+                        f"{plain(max(most - already_shipped - coming, Decimal('0')))} is left to ship from here and "
+                        f"this delivery ships {plain(shipping)}. Cancel the drop-ship, or close it short, first.")
                 item = line.order_line.item
                 # Nothing was ever on hand to check: the vendor shipped it.
                 if self.is_drop_ship:
