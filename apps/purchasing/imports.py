@@ -365,9 +365,13 @@ class BillOfEntry(AuditModel):
         refuse_in_a_filed_return(self.be_date, f"{self} is not voided")
         bill = self.duty_bill
         lock_rows(bill)
-        # The bill first, then the shelves its duty went onto: bill lines before stock (lock order).
-        self.void_note = bill.create_debit_note(memo=f"Bill of entry {self.be_number} voided: {reason}"[:255],
-                                                on_date=day, by_its_owner=True)
+        # The bill first, then the shelves its duty went onto: bill lines before stock (lock order). The note is
+        # recorded as this entry's before it posts, which is how its posting knows the duty bill's owner raised it:
+        # one typed in by hand is refused there (O640).
+        memo = f"Bill of entry {self.be_number} voided: {reason}"[:255]
+        self.void_note = bill.create_debit_note(memo=memo, on_date=day, by_its_owner=True, post=False)
+        super().save(update_fields=["void_note", "updated_at"])
+        self.void_note.post(memo=memo)
         for landing in self.landings.filter(released_entry__isnull=True).order_by("pk"):
             landing.release(on_date=day)
         self.status = EntryStatus.SUPERSEDED if superseded else EntryStatus.VOID

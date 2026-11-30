@@ -17,9 +17,12 @@ the supplier's note number as its reference.
 When that document posts, the value lands on the receipts it varied through land_on_receipts (quantity
 basis, one line at a time): shelf, run or cost of sales, by what is left of each; the share of goods
 returned to the supplier stays in purchase price variance, where the note's document put it. A receipt
-line is varied once, its index kept on the note; a second note for the same window finds nothing. A
-draft is cancelled, which frees its receipts; once its document is posted, it is corrected like any
-bill.
+line carries what its notes varied it by, each note's index kept on its line. A second note for the same
+revision finds nothing; one for a later revision of the same day (the maker revises again) varies each
+line by what it should carry at the circular now, worked from its order's index, less what it carries,
+so a fall after a rise is a debit note and the goods give back the rise (O641). A draft is cancelled,
+which frees what it varied; once its document is posted, the note stands and the next revision is the
+next note: its supplementary bill is never debited by hand (O640).
 """
 
 from decimal import Decimal
@@ -209,7 +212,12 @@ class RateDifferenceNote(AuditModel):
         return [doc for doc in (self.bill, self.debit_note) if doc is not None]
 
     def rows(self):
-        """What the note would vary: each receipt line on the contract in the window not varied already."""
+        """
+        What the note would vary: each receipt line on the contract in the window, by what it should carry at the
+        circular now less what the notes standing on it carry. Worked from the order's own index, total first, so
+        a lot varied twice carries to the paisa what one note at the last circular would have given it; and from
+        the index the last of those notes left it at, so its line says what this note moved it from.
+        """
         from .models import GoodsReceiptLine
 
         rows = []
@@ -221,17 +229,19 @@ class RateDifferenceNote(AuditModel):
         from apps.sales.price_variation import variation_per_unit, varied_amount
 
         for line in lines:
-            if RateDifferenceLine.objects.filter(receipt_line=line, note__cancelled_at__isnull=True).exists():
-                continue
+            standing = list(RateDifferenceLine.objects.filter(
+                receipt_line=line, note__cancelled_at__isnull=True).order_by("pk"))
             order_line = line.order_line
-            was = order_line.contract_index_value
             now = self.contract.index.value_on(order_line.order.order_date)
-            per_kg = variation_per_unit(was, now, Decimal("1"))
-            if not per_kg:
-                continue
             kg = (line.quantity_received * kg_per_unit(order_line.item, order_line.uom)).quantize(Decimal("0.001"))
+            carried = sum((row.amount for row in standing), ZERO)
+            amount = varied_amount(kg, variation_per_unit(order_line.contract_index_value, now, Decimal("1"))) \
+                - carried
+            if not amount:
+                continue
+            was = standing[-1].index_now if standing else order_line.contract_index_value
             rows.append({"receipt_line": line, "order_line": order_line, "quantity_kg": kg, "index_was": was,
-                         "index_now": now, "per_kg": per_kg, "amount": varied_amount(kg, per_kg)})
+                         "index_now": now, "per_kg": variation_per_unit(was, now, Decimal("1")), "amount": amount})
         return rows
 
     @numbered_in_one_transaction
@@ -272,12 +282,15 @@ class RateDifferenceNote(AuditModel):
 
         from .models import Bill, BillLine
 
-        net = defaultdict(lambda: ZERO)
+        # Rises and falls apart, never netted: a later revision can fall on the lots an earlier note varied and
+        # rise on one received since, of the same order line, and land() lands each document by its sign. Netted,
+        # the debit note said 25,000.00 and its falls 27,000.00, and it could never post (O641).
+        net = {1: defaultdict(lambda: ZERO), -1: defaultdict(lambda: ZERO)}
         for row in rows:
-            net[row["order_line"]] += row["amount"]
+            net[1 if row["amount"] > 0 else -1][row["order_line"]] += row["amount"]
         vendor = self.contract.vendor
         for sign in (1, -1):
-            lines = [(line, amount) for line, amount in net.items() if amount * sign > 0]
+            lines = list(net[sign].items())
             if not lines:
                 continue
             credits = None
@@ -364,7 +377,9 @@ class RateDifferenceLine(AuditModel):
     receipt_line = models.ForeignKey("purchasing.GoodsReceiptLine", on_delete=models.PROTECT, related_name="+")
     order_line = models.ForeignKey("purchasing.PurchaseOrderLine", on_delete=models.PROTECT, related_name="+")
     quantity_kg = models.DecimalField(max_digits=18, decimal_places=3)
-    index_was = models.DecimalField(max_digits=12, decimal_places=4, help_text="What the order line was priced at.")
+    index_was = models.DecimalField(
+        max_digits=12, decimal_places=4,
+        help_text="The circular this line varies from: its order line's, or the one the last note left it at.")
     index_now = models.DecimalField(max_digits=12, decimal_places=4, help_text="The circular as revised.")
     per_kg = models.DecimalField(max_digits=14, decimal_places=6)
     amount = models.DecimalField(max_digits=18, decimal_places=2)

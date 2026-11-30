@@ -4705,6 +4705,7 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             original = self.debits
             if not original.posted or not original.journal_entry_id:
                 raise ValidationError("Cannot post a debit note against an unposted bill.")
+            original.refuse_debiting_what_another_owns(note=self)
             # Asked again as the note posts, under the lines' locks: a note drafted before the
             # charge was landed or capitalised was refused nowhere, being saved before either.
             given_back = list(self.lines.filter(debits_line__isnull=False).select_related("debits_line"))
@@ -5168,20 +5169,7 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             raise ValidationError("Only a posted bill can be corrected with a debit note.")
         if self.debits_id:
             raise ValidationError("Cannot issue a debit note against a debit note.")
-        # A bill another document owns is corrected through that document, which gives back what it landed on
-        # the goods as well: debited here, the payable fell while the duty or the price change stayed on the
-        # shelves and its account kept the difference for good.
-        from .imports import BillOfEntry
-        from .rate_contracts import RateDifferenceNote
-
-        entry = BillOfEntry.objects.filter(duty_bill=self).first()
-        if entry is not None and not by_its_owner:
-            raise ValidationError(f"{self.number} is the duty of {entry}: void the bill of entry, or re-assess it, "
-                                  "which gives the duty back off the goods.")
-        note = RateDifferenceNote.objects.filter(bill=self).first()
-        if note is not None:
-            raise ValidationError(f"{self.number} is {note}'s supplementary bill: a fall in the circular is a new "
-                                  "rate-difference note, which lands on the goods as well.")
+        self.refuse_debiting_what_another_owns(by_its_owner=by_its_owner)
         supplier_note = {"supplier_note_number": supplier_note_number or "",
                          "supplier_note_date": to_date(supplier_note_date)}
         if self.is_prepayment:
@@ -5280,6 +5268,27 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
         if share > 0:
             note.tcs_amount = share
             note.save()
+
+    def refuse_debiting_what_another_owns(self, note=None, by_its_owner=False):
+        """
+        A bill another document owns is corrected through that document, which gives back what it landed on the
+        goods as well: debited here, the payable fell while the duty or the price change stayed on the shelves and
+        its account kept the difference for good. Asked by create_debit_note before a note is made
+        (`by_its_owner` when its bill of entry voids it) and by post() of every note (`note`), so one typed in
+        by hand, which never passed create_debit_note, is asked too (O640): the owner's own is the one its bill
+        of entry recorded as its void note.
+        """
+        from .imports import BillOfEntry
+        from .rate_contracts import RateDifferenceNote
+
+        entry = BillOfEntry.objects.filter(duty_bill=self).first()
+        if entry is not None and not by_its_owner and (note is None or entry.void_note_id != note.pk):
+            raise ValidationError(f"{self.number} is the duty of {entry}: void the bill of entry, or re-assess it, "
+                                  "which gives the duty back off the goods.")
+        owner = RateDifferenceNote.objects.filter(bill=self).first()
+        if owner is not None:
+            raise ValidationError(f"{self.number} is {owner}'s supplementary bill: a fall in the circular is a new "
+                                  "rate-difference note, which lands on the goods as well.")
 
     @takes_back
     def debit_old_supply(self, lines, memo="", on_date=None, old_value=None,
