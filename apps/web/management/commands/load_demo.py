@@ -789,7 +789,11 @@ class Command(BaseCommand):
                     row.quantity_received = D(qty)
                     row.save()
                 lot.post()
-            on_circular.create_bill(ap, bill_date=day(-17), reference="GRAN/2610/118").post()
+            # Its own number, never one buy() makes (code/yymm/order): typed as "GRAN/2610/118", it was the bill of
+            # October's Granule House order whenever that order's number came to 118, as it can on PostgreSQL,
+            # whose sequences no rollback resets, and the section was refused as a second bill for it (O564).
+            on_circular.create_bill(ap, bill_date=day(-17),
+                                    reference=f"GRAN/{day(-17):%y%m}/RC{on_circular.pk:03d}").post()
 
         with step("Requisitions, and one out for quotes with three answers"):
             Requisition, RequisitionLine = M("purchasing.PurchaseRequisition"), M("purchasing.PurchaseRequisitionLine")
