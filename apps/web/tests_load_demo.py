@@ -834,6 +834,21 @@ class TheBooksAndTheFloorsMastersShowTheDemoTests(SignsInAsTheDemo, TestCase):
         self.assertEqual((invoice["customer_name"], invoice["posted"], invoice["subtotal"], invoice["tax_total"],
                           invoice["total"]), ("Sahyadri Cement Works", False, "39960.00", "7192.80", "47152.80"))
 
+    def test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes(self):
+        """
+        O564: the bill for the raffia bought on the circular was typed as "GRAN/2610/118", the shape buy() gives every
+        bill it makes (vendor code, the month, the order's number). Whenever October's Granule House order was order
+        118, as it can be on PostgreSQL, whose sequences no rollback resets, the section was refused as a second bill
+        of that invoice and the whole demo with it, the lane deciding by what ran before it. Its number is its own.
+        """
+        import re
+
+        from apps.purchasing.models import Bill
+
+        (bill,) = Bill.objects.filter(lines__order_line__rate_contract__isnull=False).distinct()
+        self.assertIsNone(re.fullmatch(r"[A-Z]{4}/\d{4}/\d{3,}", bill.reference), bill.reference)
+        self.assertTrue(bill.reference.startswith("GRAN/"), bill.reference)
+
 
 class TheCementVariationWhateverTheDayTests(SignsInAsTheDemo, TestCase):
     """
