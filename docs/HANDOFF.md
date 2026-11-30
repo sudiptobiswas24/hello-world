@@ -50,6 +50,45 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g76 is pushed (95c8272, 30 November 2026), all six lanes green on one tip (gated as 410eb39).** Three commits on
+bf10268. g75's Next, a guard on the helper that builds a document and not on the document, was probed
+(calc_g76/findings.md) and found four defects, all mistake 3, each now asked as the document posts. O644: a note
+typed in on a down payment or a prepayment (the admin offers `credits` and `debits`, the API posts the draft) skipped
+every per-line check and asked nothing in their place, so a deposit of 300 drawn in full gave back 300 more (-300.00
+left), 500 (-200.00), or 300 twice; a prepayment of 15 the same. settlement.give_back_what_is_held is asked of every
+such note under the advance's lock: one line naming the advance's own, no more than is left, the last of it at the
+base left, recorded on the line, so _credit_deposit and _debit_prepayment no longer work it out. O645: a return took
+back no more than create_return offered only when create_return made it; posting now asks
+mixins.refuse_taking_back_past_what_came of every return, a delivery's and a goods receipt's, per named line and per
+order line on that document, and left_to_take_back is quantity_returnable on both, so the offer and the refusal are
+one figure. O643: a delivery typed in over the API shipped from the shelf the 10 a confirmed drop-ship was bringing,
+and the drop-ship's receipt was then refused; Delivery.post now asks quantities_awaited under the order's lock. O646,
+seen beside it: a delivery or a receipt held each line alone, so two lines of 6 on an order line of 10 shipped or
+received 12; both add their lines up per order line now, as an invoice and a bill do. tests_picking asserted
+return_plan's refusal of 25 on a line of 10, which the shared check now answers first; it asserts the new sentence
+with its figures. Suite before the last commit: 9264 OK, 279 skipped, with the browsers. The gate ran 18:55 to 21:32
+UTC.
+
+**Probing the reach of O645 after the push found the sales half reachable from code only, and the purchasing half
+open in two more ways (calc_g76/probes/purchasing_tests_probe77.py, on 95c8272).** The delivery's `reverses` is
+read-only in the API and the admin, `reverses_line` is in neither, and create_return posts what it builds at once, so
+no draft delivery return stands to be edited: the sales guard is the post() rule CLAUDE.md asks for, not a closed
+hole, and tests_return_typed_by_hand's docstring, which says the customer return screen makes one, names
+manufacturing's customer-material return (O649). The goods receipt admin offers `reverses` and its line inline
+`reverses_line`, so a return to the vendor can be typed in, and its post() asks two things create_return does. O647:
+a return dated 2026-01-02 of a receipt of 2026-01-05 posts with its entry on that day, and one dated forty days on
+posts as PRTN-2027-00001 with its entry on 2027-01-09; create_return refuses both by correction_date. O648: post()
+moves the return line's own lot, so 4 of PL-2 sent back under PL-1's line leave PL-1 at 10 on the shelf with 6 left
+to send back and PL-2 at 6 against a line offering 10.
+
+Next: O647 and O648, with O649's docstring in the same commit. One check that create_return and post() both ask, as
+O645's: a return is dated by correction_date from its receipt (the delivery's by its delivery, the mirror), and each
+return line naming a line carries that line's batch. Scenario table first: a return the day its goods came, the day
+before, today, a day to come; the same batch, another, none on a lot-tracked item; each refused over the API as
+warehouse staff after the admin builds it. Not probed: a hand return of a subcontract receipt (its components and the
+Quality Manager's to-do, which close_when_nothing_is_held closes only from create_return). O642, O621 and O634 wait
+on the owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence.
+
 **g75 is pushed (4c093ff, 30 November 2026), all six lanes green on one tip (gated as 5157dce).** Two commits on
 cd1d04b. g74's Next, rule D's untested writers, ran the suite under coverage on cd1d04b for the 21 classes the rule
 keeps, and found nothing to fix. Probing the rate-difference note's reverse paths found two defects. O640:
