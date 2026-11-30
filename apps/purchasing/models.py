@@ -7469,6 +7469,11 @@ class GoodsReceipt(AuditModel):
             # shelf's on-hand stood between: with other goods on it, 20 went back off a receipt of 10.
             refuse_taking_back_past_what_came(self, original="reverses", corrects="reverses_line",
                                               quantity="quantity_received", on="receipt")
+            # Dated as create_return dates it (O647): never before the goods came in, nor on a day still to come.
+            # Typed in, a return posted on any day, its entry before its receipt's or in a year to come.
+            self.receipt_date = correction_date(self.receipt_date, self.reverses.receipt_date,
+                                                f"{self.reverses.number} is not returned on", "the goods came in")
+            self._refuse_sending_back_another_batch(lines)
 
         self.receipt_date = to_date(self.receipt_date)
         # Frozen before anything is valued. A return goes back at the
@@ -8102,6 +8107,43 @@ class GoodsReceipt(AuditModel):
         if conceded:
             self.close_when_nothing_is_held(by, f"Accepted on concession by {by.get_username()}: {reason}")
         return moved
+
+    def _refuse_sending_back_another_batch(self, lines):
+        """
+        O648. Each line of a return sends back the batch its goods came in as on the receipt it returns, or a
+        batch re-made from that one since, followed as far as re-batching took it: the batch of the line it
+        names, or, naming none, of any line of that receipt on its order line. create_return copies the line's
+        batch; a return typed in moved its own, so 4 of PL-2 went back under PL-1's line, PL-1 kept all 10 on
+        the shelf while its line said 6 were left, and the vendor's record said PL-1 went back. A re-made batch
+        is the same goods under a new code: L-1 re-sorted into L-2 and L-3 goes back as L-3.
+        """
+        from apps.manufacturing.rebatch import made_into
+
+        def remade(lot):
+            """The batch, then every batch re-made from it since, in the order they were made."""
+            found = [lot]
+            for batch in found:
+                if batch is not None:
+                    found.extend(made for made in made_into(batch) if made not in found)
+            return found
+
+        def said(lot):
+            if lot is None:
+                return "no batch"
+            since = [batch.code for batch in remade(lot)[1:]]
+            return f"batch {lot.code}" + (f", re-made since as {', '.join(since)}" if since else "")
+
+        came = defaultdict(list)
+        for line in self.reverses.lines.select_related("lot").order_by("pk"):
+            came[line.order_line_id].append(line.lot)
+        for line in lines:
+            sources = [line.reverses_line.lot] if line.reverses_line_id else came[line.order_line_id]
+            sources = list(dict.fromkeys(sources))
+            if line.lot_id not in {batch.pk if batch else None for lot in sources for batch in remade(lot)}:
+                raise ValidationError(
+                    f"{line.order_line.label()} came in on {self.reverses.number} as "
+                    f"{' and '.join(said(lot) for lot in sources)}; this return sends back "
+                    f"{f'batch {line.lot.code}' if line.lot else 'no batch'}.")
 
     def close_when_nothing_is_held(self, by, outcome):
         """

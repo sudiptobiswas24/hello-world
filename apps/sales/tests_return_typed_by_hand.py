@@ -1,5 +1,8 @@
 """
-A customer return typed in by hand (O645).
+A customer return made other than by create_return (O645). No screen, API or admin makes one (O649): the
+delivery's `reverses` is read-only in both and `reverses_line` is in neither, and create_return posts what it
+builds at once. post() holds such a return all the same, as CLAUDE.md asks a rule to be held where it cannot be
+walked round; a goods receipt's return, which the admin does let be typed in, is held by the same check.
 
 create_return held a return to what was left of each line it named, and
 posting held it to nothing: return_plan read a line whose every batch had
@@ -25,10 +28,9 @@ from .models import Delivery, DeliveryLine
 from .tests_base import SalesTestCase
 
 
-def by_hand(delivery, quantity, naming=True):
-    """A return of `delivery` as the customer return screen makes one: one line, naming the line or not."""
-    back = Delivery.objects.create(sales_order=delivery.sales_order, reverses=delivery,
-                                   delivery_date=datetime.date(2026, 3, 5))
+def by_hand(delivery, quantity, naming=True, on=datetime.date(2026, 3, 5)):
+    """A return of `delivery` built in code: one line, naming the line or not, dated `on`."""
+    back = Delivery.objects.create(sales_order=delivery.sales_order, reverses=delivery, delivery_date=on)
     line = delivery.lines.get()
     DeliveryLine.objects.create(delivery=back, order_line=line.order_line, warehouse=line.warehouse,
                                 reverses_line=line if naming else None, quantity_shipped=Decimal(quantity))
@@ -92,3 +94,16 @@ class AReturnTypedInByHandTakesBackOnlyWhatIsLeftTests(SalesTestCase):
         self.assertIn("is left to take back", posted.content.decode())
         back.refresh_from_db()
         self.assertEqual((back.posted, *self.figures(line)), (False, Decimal("0"), Decimal("500")))
+
+    def test_not_dated_before_its_goods_went_out(self):
+        """O647's mirror: create_return dates a return today, or on the delivery's day while that is to come."""
+        line, delivery = self.delivered()
+        with self.assertRaisesMessage(ValidationError, f"{delivery.number} is not taken back on 2026-03-02: it went "
+                                                       "out on 2026-03-03."):
+            by_hand(delivery, "4", on=datetime.date(2026, 3, 2)).post()
+        self.assertEqual(self.figures(line), (Decimal("10"), Decimal("490")))
+        back = by_hand(delivery, "4", on=datetime.date(2026, 3, 3))
+        back.post()
+        back.refresh_from_db()
+        self.assertEqual((back.delivery_date, *self.figures(line)),
+                         (datetime.date(2026, 3, 3), Decimal("6"), Decimal("494")))

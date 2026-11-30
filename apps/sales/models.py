@@ -4874,6 +4874,10 @@ class Delivery(AuditModel):
             # return to its vendor alike (O645): no more of a line, nor of its order line on that delivery.
             refuse_taking_back_past_what_came(self, original="reverses", corrects="reverses_line",
                                               quantity="quantity_shipped", on="delivery")
+            # Dated as a correction of what it takes back (O647), as create_return dates one: never before the
+            # goods went out, nor on a day still to come. A goods receipt's return to its vendor alike.
+            self.delivery_date = correction_date(self.delivery_date, self.reverses.delivery_date,
+                                                 f"{self.reverses.number} is not taken back on", "it went out")
         if not is_return and self.sales_order.status != OrderStatus.CONFIRMED:
             raise ValidationError(
                 f"Only a confirmed order can be shipped; this one is {self.sales_order.status}."
@@ -5334,7 +5338,9 @@ class Delivery(AuditModel):
 
         customer_return = Delivery.objects.create(
             sales_order=self.sales_order,
-            delivery_date=timezone.localdate(),
+            # Today, or the day the goods went out while that is still to come: never before it (O647).
+            delivery_date=correction_date(None, self.delivery_date, f"{self.number} is not taken back on",
+                                          "it went out"),
             reference=self.reference,
             shipping_address=self.shipping_address,
             # Carried across, or the reversal moves stock the original
