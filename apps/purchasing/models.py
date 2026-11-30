@@ -31,6 +31,8 @@ from apps.accounting.mixins import (
     refuse_a_note_off_its_original,
     refuse_giving_back_past_the_document,
     refuse_naming_another_order_line,
+    left_to_take_back,
+    refuse_taking_back_past_what_came,
 )
 from apps.accounting.models import (
     Account,
@@ -7461,6 +7463,12 @@ class GoodsReceipt(AuditModel):
         is_return = bool(self.reverses_id)
         if is_return and not self.reverses.posted:
             raise ValidationError("Cannot return an unposted goods receipt.")
+        if is_return:
+            # What create_return offers, asked of every return however it was made, a customer's return of
+            # a delivery alike (O645): no more of a line, nor of its order line on that receipt. Only the
+            # shelf's on-hand stood between: with other goods on it, 20 went back off a receipt of 10.
+            refuse_taking_back_past_what_came(self, original="reverses", corrects="reverses_line",
+                                              quantity="quantity_received", on="receipt")
 
         self.receipt_date = to_date(self.receipt_date)
         # Frozen before anything is valued. A return goes back at the
@@ -9087,7 +9095,9 @@ class GoodsReceiptLine(AuditModel):
         )["total"] or Decimal("0")
 
     def quantity_returnable(self):
-        return self.quantity_received - self.quantity_returned()
+        """Left to send back: none past its receipt's share of its order line, returns naming no line counted (O645)."""
+        return left_to_take_back(self, original="reverses", corrects="reverses_line", quantity="quantity_received",
+                                 on="receipt")
 
     class Meta:
         constraints = [

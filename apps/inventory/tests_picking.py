@@ -473,7 +473,9 @@ class ReturningWhatWasAutoAllocatedTests(PickingTestCase):
         )
         with self.assertRaises(ValidationError) as caught:
             customer_return.post()
-        self.assertIn("went out on that line", str(caught.exception))
+        # Asked first of every return as it posts (O645), before return_plan reads the batches.
+        self.assertIn(f"Only 10 of {line.order_line.label()} on {delivery} is left to take back; this return takes "
+                      "back 25.", str(caught.exception))
 
 
 class PutAwayIsRecordedTests(PickingTestCase):

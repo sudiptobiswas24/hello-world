@@ -473,6 +473,79 @@ def _refuse_past_the_document(document, original, mine, lines, corrects, on, wai
             f"{plain(whole)} given back by {counted}); this note gives back {plain(going)}.")
 
 
+def _taken_back_of(held, order_line_id, *, original, quantity, on):
+    """What posted returns of `held`, a delivery or a goods receipt, took back of one order line, naming a line or not."""
+    rows = held.lines.model._base_manager.filter(
+        **{f"{on}__{original}": held, f"{on}__posted": True, "order_line_id": order_line_id})
+    return rows.aggregate(total=models.Sum(quantity))["total"] or Decimal("0")
+
+
+def _came_on(held, order_line_id, *, quantity):
+    """What `held`, a delivery or a goods receipt, moved of one order line, on all its lines."""
+    return sum((getattr(row, quantity) for row in held.lines.all() if row.order_line_id == order_line_id),
+               Decimal("0"))
+
+
+def left_to_take_back(line, *, original, corrects, quantity, on):
+    """
+    What is left to take back of `line`, a delivery's or a goods receipt's (O645): what it moved
+    less the posted returns naming it, and never more than its document has left of its order
+    line, which a return naming no line takes from too. `original` and `corrects` are the
+    return's pointers ("reverses", "reverses_line"), `quantity` the line's figure
+    ("quantity_shipped", "quantity_received"), `on` its document field ("delivery", "receipt").
+    The room create_return offers and the most posting lets a return take back, both.
+    """
+    held = getattr(line, on)
+    named = line._meta.model._base_manager.filter(**{corrects: line, f"{on}__posted": True}).aggregate(
+        total=models.Sum(quantity))["total"] or Decimal("0")
+    by_document = (_came_on(held, line.order_line_id, quantity=quantity)
+                   - _taken_back_of(held, line.order_line_id, original=original, quantity=quantity, on=on))
+    return max(min(getattr(line, quantity) - named, by_document), Decimal("0"))
+
+
+def refuse_taking_back_past_what_came(document, *, original, corrects, quantity, on):
+    """
+    Asked of every return of goods as it posts, a customer's or one to the vendor, however it was
+    made (O645), under the order's lock: each line it names is a line of the document it returns,
+    and no more of it is taken back than is left (left_to_take_back); and all its lines together,
+    named or not, take back no more of an order line than that document moved of it less what its
+    posted returns took back. create_return asked the first, of what it drafted, and posting asked
+    neither: a line returned in full was returned again by hand and the shelf gained ten that
+    never came back, and a return naming no line took fifteen back off a delivery of ten.
+    """
+    from apps.core.api import plain
+
+    held = getattr(document, original)
+    named, by_line, by_order_line = {}, defaultdict(Decimal), defaultdict(Decimal)
+    mine = list(document.lines.select_related(corrects, "order_line"))
+    for line in mine:
+        by_order_line[line.order_line_id] += getattr(line, quantity)
+        if not getattr(line, f"{corrects}_id"):
+            continue
+        corrected = getattr(line, corrects)
+        if getattr(corrected, f"{on}_id") != held.pk:
+            raise ValidationError({corrects: [
+                f"{corrected.order_line.label()} named here is on {getattr(corrected, on)}; this return takes "
+                f"back {held}."]})
+        named[corrected.pk] = corrected
+        by_line[corrected.pk] += getattr(line, quantity)
+    for pk, going in by_line.items():
+        corrected = named[pk]
+        left = left_to_take_back(corrected, original=original, corrects=corrects, quantity=quantity, on=on)
+        if going > left:
+            raise ValidationError({corrects: [
+                f"Only {plain(left)} of {corrected.order_line.label()} on {held} is left to take back; this return "
+                f"takes back {plain(going)}."]})
+    labels = {line.order_line_id: line.order_line.label() for line in mine}
+    for order_line_id, going in by_order_line.items():
+        left = max(_came_on(held, order_line_id, quantity=quantity)
+                   - _taken_back_of(held, order_line_id, original=original, quantity=quantity, on=on), Decimal("0"))
+        if going > left:
+            raise ValidationError(
+                f"Only {plain(left)} of {labels[order_line_id]} on {held} is left to take back; this return takes "
+                f"back {plain(going)}.")
+
+
 _NOW = object()
 
 

@@ -97,6 +97,8 @@ from apps.accounting.mixins import (
     refuse_a_note_off_its_original,
     refuse_giving_back_past_the_document,
     refuse_naming_another_order_line,
+    left_to_take_back,
+    refuse_taking_back_past_what_came,
     value_left,
 )
 
@@ -4867,6 +4869,11 @@ class Delivery(AuditModel):
         is_return = self.is_return()
         if is_return and not self.reverses.posted:
             raise ValidationError("Cannot return an unposted delivery.")
+        if is_return:
+            # What create_return offers, asked of every return however it was made, a goods receipt's
+            # return to its vendor alike (O645): no more of a line, nor of its order line on that delivery.
+            refuse_taking_back_past_what_came(self, original="reverses", corrects="reverses_line",
+                                              quantity="quantity_shipped", on="delivery")
         if not is_return and self.sales_order.status != OrderStatus.CONFIRMED:
             raise ValidationError(
                 f"Only a confirmed order can be shipped; this one is {self.sales_order.status}."
@@ -5440,7 +5447,9 @@ class DeliveryLine(AuditModel):
             total=models.Sum("quantity_shipped"))["total"] or Decimal("0")
 
     def quantity_returnable(self):
-        return self.quantity_shipped - self.quantity_returned()
+        """Left to take back: none past its delivery's share of its order line, returns naming no line counted (O645)."""
+        return left_to_take_back(self, original="reverses", corrects="reverses_line", quantity="quantity_shipped",
+                                 on="delivery")
 
     def return_plan(self, quantity):
         """
@@ -5471,7 +5480,8 @@ class DeliveryLine(AuditModel):
             for allocation in earlier.allocations.all():
                 home[(allocation.lot_id, allocation.bin_id)] += allocation.quantity
         plan, remaining = [], quantity
-        for allocation in original.allocations.select_related("lot", "bin", "movement"):
+        allocations = list(original.allocations.select_related("lot", "bin", "movement"))
+        for allocation in allocations:
             if remaining <= 0:
                 break
             key = (allocation.lot_id, allocation.bin_id)
@@ -5487,11 +5497,14 @@ class DeliveryLine(AuditModel):
                          allocation.value_through(already + taken) - allocation.value_through(already)))
             remaining -= taken
         if remaining > 0:
-            if not plan:
+            if not allocations:
+                # Nothing behind the line it names either: what it names, as a line naming none.
                 return [(self.lot, self.bin, quantity, None)]
+            # Every batch of it already home read as nothing behind it, and a line returned in full
+            # was returned again, the shelf ten up that never came back (O645).
             raise ValidationError(
                 f"{quantity} of {original.order_line.label()} is being returned and "
-                f"only {quantity - remaining} went out on that line."
+                f"only {quantity - remaining} of what went out on that line has not come back."
             )
         return plan
 
