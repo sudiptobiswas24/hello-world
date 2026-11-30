@@ -50,6 +50,35 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g74 is pushed (d85b156, 30 November 2026), all six lanes green on one tip (gated as b765449).** Four commits on
+8d1eca2, from g73's Next: the probe of a correction undone by a save. O637: shared rule C in core (correction_stands,
+a pre_save receiver) keeps every void, cancellation and reversal once stored; no save clears or moves one, in full or
+naming update_fields, and two models that take one back on purpose say so (CORRECTIONS_TAKEN_BACK). Before it a
+cancelled price-variation bill saved with no cancellation stood again and its 264.00 was never invoiced, and a
+customer TDS of 100 saved with no reversal read 0.00 due while receivables held 100. O638: a figure taken at the
+station (TapeCount, LoomWaste) is not edited and not deleted, as VoidedMeasurement said and nothing kept (mistake 1).
+O636: a gate lane is refused while the same lane runs, from any tree, before anything is dropped (g73's second pg-a).
+O639: shared rule D (kept_as_made) keeps every other field of such a record as it was made, the class naming in
+WRITTEN_AFTER what its own methods write after it, and refuses its delete before Django's collector, Model.delete and
+QuerySet.delete both. On it: the ten records the probe named, the three hand copies of the same rule (PaidChallan,
+VoidedMeasurement, SettlementDiscountTaken), and four more that the new audit_invariants check
+(corrections_kept_by_nothing) found when it was written: DepreciationEntry, TaxDepreciationYear, StockTransferStep
+and LandedCostApplication. The suite before the last commit: 9225 OK, 279 skipped, with the browsers. The gate ran
+18:49 on 29 November to 03:32 UTC.
+
+**g74's first run was stopped by hand at 17:03**, in its migration lane, so that O639 could join it: both change
+apps/core/apps.py, which runs every app's migration tests, and one such lane covers both (66 tests, 20:26 to 02:31).
+At 00:54 a container-restart notice named the two watchers as stopped; uptime was unbroken and pgrep found the chain
+and the lane running, so nothing was rerun (O636's lesson, kept).
+
+Next: rule D now refuses a save that changes a field its class does not name, so a method that writes another field
+fails wherever no test reaches it. Read by grep on d85b156: no QuerySet.update writes any of the seventeen classes
+outside migrations (where a historical model carries no WRITTEN_AFTER), and every save naming update_fields in their
+own modules names only what the class frees. Still open: callers in other modules (a disposal's reversal, a landed
+cost's release, a variation bill's cancel, a restatement's void). The probe: the suite under coverage for those
+callers, every uncovered line that writes one of the seventeen driven once by hand. O621 and O634 wait on the tax
+adviser and the owner.
+
 **g73 is pushed (65eb3f4, 29 November 2026), all six lanes green on one tip (gated as 4b0a679).** One commit on
 9ac32af, from g72's Next. O635: accounting.challans.PaidChallan is the save() and delete() of all three challan
 models, TDS's, TCS's and the GST cash challan's, in place of three hand copies (mistake 5). Every field a challan was
