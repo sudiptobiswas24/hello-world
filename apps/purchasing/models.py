@@ -98,8 +98,8 @@ from apps.accounting.settlement import (
     LateByItsInstallments,
     installment_schedule,
     owed_beyond,
+    give_back_what_is_held,
     held_base_left,
-    last_of_held,
     entries_that_settled,
     discount_history,
     discount_left,
@@ -4721,6 +4721,12 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
                 refuse_correcting_past_what_it_holds(given_back, "debits_line", BillLine.quantity_debited, on="bill")
                 # A line typed in naming none of the bill's: the note as a whole, within the bill (O298).
                 refuse_giving_back_past_the_document(self, "debits", "debits_line", "bill")
+            elif original.is_prepayment:
+                # A prepayment is held by value: no more than is left of it, however the note was made (O644).
+                give_back_what_is_held(
+                    self, original, list(self.lines.all()), line_field="debits_line", value=self.total(),
+                    left=original.prepayment_unapplied(),
+                    base_left=original.prepayment_base_left(original.lines.get().expense_account))
             # Debit at the rate the bill was booked at, never today's, so
             # correcting an old foreign-currency bill can't book an FX gain.
             self.exchange_rate = original.exchange_rate or Decimal("1")
@@ -5392,8 +5398,6 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
                     f"Only {left} of {self.number} is left to take back; cannot take back {amount}.")
             left = amount
         line = self.lines.get()  # One, by _check_prepayment_shape().
-        # Taking back the last of it, at the base left, as a drawdown takes it (O51).
-        held_base = last_of_held(left, (self.prepayment_unapplied(), self.prepayment_base_left(line.expense_account)))
         debit_note = Bill.objects.create(
             vendor=self.vendor,
             bill_date=timezone.localdate(),
@@ -5411,7 +5415,8 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             quantity=Decimal("1"),
             unit_price=left,
             expense_account=line.expense_account,
-            held_base=held_base,
+            # The last of it comes back at the base left (O51), which posting records on every note
+            # taken back from an advance, however it was made (give_back_what_is_held, O644).
         )
         debit_note.post(memo=memo)
         return debit_note

@@ -112,8 +112,8 @@ from apps.accounting.settlement import (
     LateByItsInstallments,
     installment_schedule,
     owed_beyond,
+    give_back_what_is_held,
     held_base_left,
-    last_of_held,
     spent_undoing,
     booked_by,
     post_drawdown,
@@ -3158,6 +3158,13 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                                                      on="invoice", by_value_only=bool(self.claim_reason))
                 # A line typed in naming none of the invoice's: the note as a whole, within the invoice (O298).
                 refuse_giving_back_past_the_document(self, "credits", "credits_line", "invoice")
+            else:
+                # An advance is held by value: no more than is left of it, however the note was made (O644).
+                deposit = self.credits
+                give_back_what_is_held(
+                    self, deposit, given_back, line_field="credits_line", value=self.total() - self.tcs_amount,
+                    left=deposit.deposit_unapplied(),
+                    base_left=deposit.deposit_base_left(deposit.lines.get().revenue_account))
         going = defaultdict(Decimal)
         for line in self.lines.select_related("order_line__order"):
             if not line.order_line_id:
@@ -3613,8 +3620,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             quantity=Decimal("1"),
             unit_price=net,
             revenue_account=line.revenue_account,
-            # Giving back the last of it, at the base left, as a drawdown takes it (O51).
-            held_base=last_of_held(amount, (left, self.deposit_base_left(line.revenue_account))),
+            # The last of it goes back at the base left (O51), which posting records on every note
+            # given back from an advance, however it was made (give_back_what_is_held, O644).
         )
         # Its tax goes back with it: the same taxes, bound by the line it
         # credits (InvoiceLine.fixed_tax_amounts).
