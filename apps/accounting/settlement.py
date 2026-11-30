@@ -574,6 +574,33 @@ def last_of_held(amount, held_left):
     return None
 
 
+def give_back_what_is_held(note, held, lines, *, line_field, value, left, base_left):
+    """
+    Asked of every note that gives back money held up front, a deposit credited back or a
+    prepayment debited back, as it posts, whoever made it (O644): one line, naming the held
+    document's own; no more than is left of it; and the last of it at the base it is held at
+    (last_of_held), recorded on that line. `value` is what the note gives back, `left` and
+    `base_left` what is held without it, read under the held document's lock.
+
+    _credit_deposit and _debit_prepayment asked the first two and worked the third, and the note
+    asked nothing as it posted: one typed in naming the advance gave back a deposit of 300 drawn
+    down in full, or 500 of it, or the same 300 twice, and 50.01 EUR given back at the rate left a
+    paisa held that nothing explained.
+    """
+    own = held.lines.get()  # One: a deposit's or prepayment's shape.
+    if len(lines) != 1 or getattr(lines[0], f"{line_field}_id") != own.pk:
+        raise ValidationError(
+            f"This note gives back {held.number}, money held up front: by amount, on one line naming its "
+            "own, as giving it back from the advance makes it.")
+    if value <= 0:
+        raise ValidationError(f"This note gives back nothing of {held.number}.")
+    if value > left:
+        raise ValidationError(f"Only {left} of {held.number} is left to give back; this note gives back {value}.")
+    line = lines[0]
+    line.held_base = last_of_held(value, (left, base_left))
+    super(type(line), line).save(update_fields=["held_base", "updated_at"])
+
+
 def held_base_left(held_account, entries, *, is_receivable):
     """
     The base still held on `held_account` by `entries`: what a deposit or
