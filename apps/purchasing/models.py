@@ -7505,15 +7505,20 @@ class GoodsReceipt(AuditModel):
             )
 
         if not is_return:
+            # Its lines on one order line together, as a bill adds them (O646): each held alone against
+            # what had posted before it, two typed lines of 6 on an order of 10 received 12.
+            going = defaultdict(Decimal)
+            for line in lines:
+                going[line.order_line_id] += line.quantity_received
             for line in lines:
                 already_received = line.order_line.quantity_received()
                 if line.order_line.is_closed_short():
                     raise ValidationError(
                         f"{line.order_line.label()} was closed short: "
                         f"{line.order_line.closed_short_reason}. Reopen it to receive more.")
-                if already_received + line.quantity_received > line.order_line.quantity:
+                if already_received + going[line.order_line_id] > line.order_line.quantity:
                     raise ValidationError(
-                        f"Receiving {line.quantity_received} of {line.order_line.item} would "
+                        f"Receiving {going[line.order_line_id]} of {line.order_line.item} would "
                         f"exceed the ordered quantity ({line.order_line.quantity}; "
                         f"{already_received} already received)."
                     )
