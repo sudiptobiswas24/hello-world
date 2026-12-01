@@ -373,6 +373,18 @@ def made_into(lot):
         rebatch__in=rebatches, side=RebatchSide.OUT).select_related("lot").order_by("id")]
 
 
+def followed(lot):
+    """
+    The batch, then every batch re-made from it since, through each later re-batch, in the order they were made:
+    where goods that came in as `lot` may be now. A return to the vendor sends back any of them under the line that
+    brought `lot` in (O648), and create_return takes from them in this order (O650).
+    """
+    found = [lot]
+    for batch in found:
+        found.extend(made for made in made_into(batch) if made not in found)
+    return found
+
+
 def remade_into(lot):
     """[(re-batch, quantity taken from this batch, batches it made)], oldest first."""
     rows = []

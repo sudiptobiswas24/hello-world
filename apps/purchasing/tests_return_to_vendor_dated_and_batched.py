@@ -145,7 +145,7 @@ class AReturnToTheVendorSendsBackTheBatchItsGoodsCameInAsTests(PurchasingLifecyc
 
 
 class AReMadeBatchGoesBackUnderTheLineItWasMadeFromTests(PurchasingLifecycleTestCase):
-    """L-1 (10) re-sorted into L-2 (6) and L-3 (4): create_return still asks for L-1, which is gone (O650)."""
+    """L-1 (10) re-sorted into L-2 (6) and L-3 (4), typed in; create_return sends them back so too since O650."""
 
     def setUp(self):
         super().setUp()

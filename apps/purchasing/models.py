@@ -7536,23 +7536,7 @@ class GoodsReceipt(AuditModel):
             keep_due_dates(billed_ahead)
             return posted
 
-        # Every shelf this receipt touches. Subcontract lines read the
-        # components before consuming them, a receipt into a routed
-        # warehouse lands somewhere other than the line names, and a
-        # return takes the goods off the step they are on.
-        lock_positions(
-            pair
-            for line in lines
-            for pair in (
-                (line.order_line.item, line.warehouse),
-                (line.order_line.item, line.warehouse.first_receipt_step()),
-                (line.order_line.item, line.arrived_at()),
-                *(
-                    (component.item, self.purchase_order.subcontract_warehouse)
-                    for component in line.order_line.components.all()
-                ),
-            )
-        )
+        lock_positions(self._shelves((line.order_line, line.warehouse, line.arrived_at()) for line in lines))
 
         valued = []
         received = {}
@@ -8117,15 +8101,10 @@ class GoodsReceipt(AuditModel):
         the shelf while its line said 6 were left, and the vendor's record said PL-1 went back. A re-made batch
         is the same goods under a new code: L-1 re-sorted into L-2 and L-3 goes back as L-3.
         """
-        from apps.manufacturing.rebatch import made_into
+        from apps.manufacturing.rebatch import followed
 
         def remade(lot):
-            """The batch, then every batch re-made from it since, in the order they were made."""
-            found = [lot]
-            for batch in found:
-                if batch is not None:
-                    found.extend(made for made in made_into(batch) if made not in found)
-            return found
+            return [None] if lot is None else followed(lot)
 
         def said(lot):
             if lot is None:
@@ -8720,6 +8699,21 @@ class GoodsReceipt(AuditModel):
         entry.post()
         return entry
 
+    def _shelves(self, rows):
+        """
+        Every shelf a receipt touches, for lock_positions, from [(order line, warehouse, where the goods arrive or
+        leave)]. Subcontract lines read the components before consuming them, a receipt into a routed warehouse
+        lands somewhere other than the line names, and a return takes the goods off the step they are on. One list,
+        so that create_return holds before it reads the batches there exactly what post() holds after (O650).
+        """
+        return [pair for order_line, warehouse, place in rows for pair in (
+            (order_line.item, warehouse),
+            (order_line.item, warehouse.first_receipt_step()),
+            (order_line.item, place),
+            *((component.item, self.purchase_order.subcontract_warehouse)
+              for component in order_line.components.all()),
+        )]
+
     def locked_before_returning(self):
         """
         Its order and every order of each bill that billed its lines, in key order, then the
@@ -8778,6 +8772,29 @@ class GoodsReceipt(AuditModel):
         if not selected:
             raise ValidationError("There is nothing left on this receipt to return.")
 
+        if debit_bills:
+            # The bills it debits and the prepayments they drew, then their lines the notes give
+            # back, before the goods go back: the stock is taken last (O182).
+            billed = Bill.objects.filter(posted=True, debits__isnull=True,
+                                         lines__order_line__in=self.lines.values("order_line")).distinct()
+            hold_with_what_they_draw(billed.order_by("pk"))
+            lock_rows(*BillLine.objects.filter(bill__in=billed, order_line__in=self.lines.values("order_line"))
+                      .order_by("pk"), refresh=False)
+        # Off the shelves the goods are actually on. A routed receipt
+        # leaves them in the bay or in inspection while the line still
+        # names the shelf they were destined for, and part of them may
+        # have been put away: all forty taken from the bay with
+        # twenty-five already in the stock room left the bay at minus
+        # twenty-five and the stock room holding goods sent back.
+        planned = [(line, [(line.inspection_step() or line.arrived_at(), quantity)] if from_inspection
+                    else line.split_by_position(quantity)) for line, quantity in selected]
+        # Held before the batches there are read (O650), the shelves post() holds; two returns at once read
+        # each other's L-2 otherwise. A drop-ship's goods were never on a shelf of ours, and post() holds none.
+        shelved = not self.purchase_order.is_drop_ship()
+        if shelved:
+            lock_positions(self._shelves((line.order_line, line.warehouse, place)
+                                         for line, parts in planned for place, _part in parts))
+
         return_receipt = GoodsReceipt.objects.create(
             purchase_order=self.purchase_order,
             # The day the goods went back (`on_date`), never before they came nor on a day to come; its
@@ -8787,36 +8804,21 @@ class GoodsReceipt(AuditModel):
             reference=self.reference,
             reverses=self,
         )
-        for line, quantity in selected:
-            # Off the shelves the goods are actually on. A routed receipt
-            # leaves them in the bay or in inspection while the line still
-            # names the shelf they were destined for, and part of them may
-            # have been put away: all forty taken from the bay with
-            # twenty-five already in the stock room left the bay at minus
-            # twenty-five and the stock room holding goods sent back.
-            parts = (
-                [(line.inspection_step() or line.arrived_at(), quantity)] if from_inspection
-                else line.split_by_position(quantity)
-            )
+        for line, parts in planned:
             for place, part in parts:
-                GoodsReceiptLine.objects.create(
-                    receipt=return_receipt,
-                    order_line=line.order_line,
-                    reverses_line=line,
-                    lot=line.lot,
-                    bin=line.bin_at(place),
-                    warehouse=line.warehouse,
-                    landed_warehouse=place,
-                    quantity_received=part,
-                )
-        if debit_bills:
-            # The bills it debits and the prepayments they drew, then their lines the notes give
-            # back, before the goods go back: the stock is taken last (O182).
-            billed = Bill.objects.filter(posted=True, debits__isnull=True,
-                                         lines__order_line__in=self.lines.values("order_line")).distinct()
-            hold_with_what_they_draw(billed.order_by("pk"))
-            lock_rows(*BillLine.objects.filter(bill__in=billed, order_line__in=self.lines.values("order_line"))
-                      .order_by("pk"), refresh=False)
+                # And in the batches they are in now: re-batched since they came, L-1 asked for was gone (O650).
+                for batch, share in (line.batches_at(place, part) if shelved else [(line.lot, part)]):
+                    GoodsReceiptLine.objects.create(
+                        receipt=return_receipt,
+                        order_line=line.order_line,
+                        reverses_line=line,
+                        lot=batch,
+                        # A re-batch moves no goods between shelves and records none.
+                        bin=line.bin_at(place) if batch == line.lot else None,
+                        warehouse=line.warehouse,
+                        landed_warehouse=place,
+                        quantity_received=share,
+                    )
         return_receipt.post()
         return_receipt.debit_notes_created = (
             return_receipt._debit_returned_goods(post=post_notes) if debit_bills else []
@@ -9036,6 +9038,30 @@ class GoodsReceiptLine(AuditModel):
             # was, and the shelf's own check refuses it if it is not there.
             parts.append((self.arrived_at(), remaining))
         return parts
+
+    def batches_at(self, place, quantity):
+        """
+        [(batch, quantity)] for sending `quantity` of this line back from `place` (O650): its own batch first, as
+        far as `place` holds it, then each batch re-made from it since, in the order they were made and followed
+        through later re-batches, by what each holds there. 10 received as L-1 and re-sorted into L-2 (6) and L-3
+        (4) go back as L-2 and L-3; create_return asked for L-1, which was gone, and nothing the office application
+        offers could send them back. What no batch holds stays on the line's own, and the shelf's check refuses it.
+        """
+        if self.lot_id is None:
+            return [(None, quantity)]
+        from apps.manufacturing.rebatch import followed
+
+        parts, left = {}, quantity
+        for batch in followed(self.lot):
+            if left <= 0:
+                break
+            taken = min(max(batch.on_hand_at(place), Decimal("0")), left)
+            if taken > 0:
+                parts[batch] = taken
+                left -= taken
+        if left > 0:
+            parts[self.lot] = parts.get(self.lot, Decimal("0")) + left
+        return list(parts.items())
 
     def current_step(self):
         """
