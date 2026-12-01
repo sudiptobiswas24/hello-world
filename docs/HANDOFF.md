@@ -50,6 +50,40 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g77 is pushed (1ef6e72, 1 December 2026), all six lanes green on one tip (gated as 15c784f).** Two commits on
+4b8d3a1: g76's Next, and O651 below. The goods receipt admin lets a return to the vendor be typed in, and its post()
+asked two things create_return does not leave to chance (mistake 3). O647: a return is dated by correction_date as it
+posts, never before its goods came in nor on a day to come, and a customer's return by the same rule ("is not taken
+back on ...: it went out on ..."); the delivery's create_return dates one today, or on the delivery's day while that
+is to come, so its own post never refuses it. O648: each line of a return to the vendor sends back the batch of the
+line it names, or, naming none, of a line of that receipt on its order line, or a batch re-made from it since
+(GoodsReceipt._refuse_sending_back_another_batch follows rebatch.made_into). The re-made case was nearly refused: a
+probe (calc_g77/probe_rebatch.py) found that typing the return in is the only way re-batched goods go back today,
+since create_return asks for the line's own batch, which is gone; that is O650, registered. A customer's return goes
+back by the allocations of the line it names, so sales needs no batch check. O649: the sales return tests' docstrings
+no longer name a screen that makes no such return. Thirteen tests, nine failing on the unfixed tip; the suite before
+the commit 9277 OK, 279 skipped, with the browsers. The gate ran 01:09 to 04:19 UTC.
+
+**g77's first run stopped at pg-c at 00:09** (started 22:30 on 30a2ff0, ui and ist green):
+ALockOfItsOwnBeforeANumberRaceTests gave ['refused: the posting never waited', 'done'], in a test the commit does not
+touch and which had passed in the thirteen PostgreSQL lanes from g64 to g76. The posting thread waited five seconds
+for the party to be locked and then went on regardless. Held six seconds before its lock, the other thread gives that
+outcome every time, on a PostgreSQL database of its own; four more waits in tests_races had the shape, and four of
+the five fail so held. O651: until_set() waits up to 20 seconds and refuses naming what never happened; all five pass
+held six seconds, and tests_races passes whole (160). A first run of the module met a party left in the kept database
+by a run stopped mid-test, which TransactionTestCase empties only after a test; emptied, it passed. The first run's
+logs are kept as gate_g77/*.first_run. The chain began again at 01:09 on the new tip. At 01:43 the container did
+restart (uptime 0, PostgreSQL down, ist and pg-c gone mid-run): the two unpushed commits went to claude/erp-wip-g77
+first, and the chain, restart-safe, skipped ui (green on this tip) and ran ist and pg-c again; lane.sh started
+PostgreSQL and waited out its recovery.
+
+Next: O650 is the reverse path g77 leaves (mistake 2): create_return, and reject() through it, should follow a
+re-batch as landed cost already follows the goods' value (inventory.costing.follow_value through
+rebatch.pooled_into), sending back the batches made from the line's by what each holds, total first. Before it, the
+probe g76 named and g77 did not reach: a hand return of a subcontract receipt, whose components _restore_components
+puts back and whose Quality Manager's to-do close_when_nothing_is_held closes only from create_return. O642, O621 and
+O634 wait on the owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence.
+
 **g76 is pushed (95c8272, 30 November 2026), all six lanes green on one tip (gated as 410eb39).** Three commits on
 bf10268. g75's Next, a guard on the helper that builds a document and not on the document, was probed
 (calc_g76/findings.md) and found four defects, all mistake 3, each now asked as the document posts. O644: a note
