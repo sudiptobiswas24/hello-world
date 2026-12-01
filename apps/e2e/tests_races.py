@@ -291,6 +291,18 @@ def until_another_waits(what, tries=400):
     raise RuntimeError(f"{what} never waited")
 
 
+def until_set(event, what, seconds=20):
+    """
+    Return once the other thread has set `event`; refused, naming `what`, if it has not within `seconds` (as long
+    as until_another_waits looks, and under race()'s 30-second join). Each of these waits lapsed after three or
+    five seconds and went on, running the race in the wrong order whenever the other thread was slow to get
+    there: g77's PostgreSQL lane saw a posting find the party free and nobody ever wait for it ("the posting never
+    waited"), and a first thread held six seconds before its lock does so every time.
+    """
+    if not event.wait(timeout=seconds):
+        raise RuntimeError(f"{what} never happened")
+
+
 def fixture(test, cls):
     """
     `cls`'s own setUp, run as a `cls`: its helpers and what it builds, for
@@ -2970,7 +2982,7 @@ class AWriteOffBesideMoneyPaidBackRaceTests(RaceCase):
             Money.objects.get(pk=draft.pk).post()
 
         def write_off():
-            held.wait(timeout=3)
+            until_set(held, "the posting reaching its entry")
             ShortfallSettlement.objects.create(payslip=shop.slip, kind=SettlementKind.WRITE_OFF,
                                                amount=Decimal("300.00"), reason="Cannot be traced")
 
@@ -3012,7 +3024,7 @@ class APersonBeforeTheirBankRaceTests(RaceCase):
         person_held = threading.Event()
 
         def post():
-            person_held.wait(timeout=5)
+            until_set(person_held, "the weaver being held")
             Payment.objects.get(pk=draft.pk).post()
 
         def written(model, pk):
@@ -3057,7 +3069,7 @@ class ABulkUpdateBeforeANumberRaceTests(RaceCase):
             DocumentSequence.next_for("test.bulk-race", datetime.date(2026, 10, 1), name="Bulk", prefix="B-")
 
         def numbering_then_the_party():
-            updated.wait(timeout=5)
+            until_set(updated, "the bulk update")
             DocumentNumbering.hold()
             lock_rows(Party(pk=party.pk))
 
@@ -3092,7 +3104,7 @@ class ALockOfItsOwnBeforeANumberRaceTests(RaceCase):
             DocumentSequence.next_for("test.lock-race", datetime.date(2026, 10, 1), name="Lock", prefix="L-")
 
         def numbering_then_the_party():
-            locked.wait(timeout=5)
+            until_set(locked, "the party being locked")
             DocumentNumbering.hold()
             lock_rows(Party(pk=party.pk))
 
@@ -3147,7 +3159,7 @@ class ANewBatchCodeBeforeANumberRaceTests(RaceCase):
             answers.append((response.status_code, response.content))
 
         def numbering_then_the_batch():
-            batch_made.wait(timeout=5)
+            until_set(batch_made, "the re-batch making its batch")
             DocumentNumbering.hold()
             Lot.objects.get_or_create(item=made.bag, code="RB-RACE")
 
