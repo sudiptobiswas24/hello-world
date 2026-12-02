@@ -50,6 +50,27 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g78 is pushed (9d56d56, 2 December 2026), all six lanes green on one tip (gated as 4151e15).** One commit on
+c2a6491, g77's Next. O650: create_return sent back a receipt line's own batch only, so goods re-batched since they
+came in (10 received as L-1, re-sorted into L-2 (6) and L-3 (4)) were refused "Only 0 each of batch L-1 on hand", and
+only a return typed in the admin could send them back. GoodsReceiptLine.batches_at splits each place's share by
+batch: the line's own first, as far as the place holds it, then each batch re-made from it, in the order made and
+through later re-batches, by what each holds; what none holds stays on the line's own batch and the shelf refuses it.
+rebatch.followed is the one walk of that lineage, which O648's check now asks too. The first suite caught the fix
+reading the shelf before its lock (the audit test's shelf_read_before_lock): create_return now takes the bills and
+their lines, then the shelves (GoodsReceipt._shelves, the one list post() holds too), then reads the batches; a
+drop-ship holds and splits nothing. Seven tests, six failing on the unfixed tip. The suite before the commit: 9284
+OK, 279 skipped, with the browsers. Its first run also had 284 skipped: after a container restart (19:02, uptime 0,
+nothing in flight) PostgreSQL was down and tests_backup's five skip without a server; started, they pass. The gate
+ran 21:14 to 00:27 UTC.
+
+Next: the probe named since g76 and still not reached, a return to the vendor of a subcontract receipt typed in the
+admin: _restore_components puts its components back, and close_when_nothing_is_held closes the Quality Manager's
+to-do only from create_return. Then reject() of a re-batched lot from the inspection step, which takes the O650 split
+through create_return and which no test drives. O642, O621 and O634 wait on the owner and the tax adviser, O536 on
+the accountant, and O346 on its next recurrence. claude/erp-wip-g77 and claude/erp-wip-g78 hold commits now on the
+branch, under other hashes; they are the owner's to delete.
+
 **g77 is pushed (1ef6e72, 1 December 2026), all six lanes green on one tip (gated as 15c784f).** Two commits on
 4b8d3a1: g76's Next, and O651 below. The goods receipt admin lets a return to the vendor be typed in, and its post()
 asked two things create_return does not leave to chance (mistake 3). O647: a return is dated by correction_date as it
