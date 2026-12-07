@@ -24,6 +24,7 @@ from apps.inventory.adjustments import AdjustmentDirection, AdjustmentReason, St
 from apps.inventory.models import Lot, StockMovement
 from apps.manufacturing.rebatch import rebatch
 
+from . import tests_inspection as inspection  # the module, so its test classes are not collected here again
 from .models import GoodsReceipt, GoodsReceiptLine
 from .tests_lifecycle import PurchasingLifecycleTestCase
 
@@ -134,3 +135,24 @@ class ReBatchedGoodsGoBackFromTheReceiptTests(PurchasingLifecycleTestCase):
         self.assertEqual(answered.status_code, 200, answered.content)
         self.assertEqual(self.figures(), ({"L-1": Decimal("0"), "L-2": Decimal("2"), "L-3": Decimal("4")},
                                           Decimal("30.00"), Decimal("-30.00"), Decimal("6")))
+
+
+class RejectedGoodsReBatchedInTheBayGoBackTests(inspection.ARejectedBatchIsNotClearedTests):
+    """
+    reject() sends back through create_return, from the inspection step, and so takes the same split: ten drums of
+    DR-7 received into the bay, re-sorted there into DR-8 (6) and DR-9 (4), rejected (g79's probe). The holds follow
+    the batches made (quality.release, "re-made from a batch that is held"), so a re-batch launders nothing.
+    """
+
+    test_accepting_a_rejected_batch_is_refused_and_it_goes_back_instead = None  # the fixture's own, run there
+
+    def test_go_back_as_the_batches_made_from_the_rejected_one(self):
+        eight, nine = (Lot.objects.create(item=self.item, code=code) for code in ("DR-8", "DR-9"))
+        rebatch(self.item, self.quarantine, [(self.drums, Decimal("10"))],
+                [(eight, Decimal("6")), (nine, Decimal("4"))], "Split for drums", on_date=datetime.date(2026, 1, 6))
+        back = self.receipt.reject(note="Melt flow 4.2", debit_bills=False)
+        self.assertEqual([(row.lot.code, row.quantity_received) for row in back.lines.order_by("pk")],
+                         [("DR-8", Decimal("6")), ("DR-9", Decimal("4"))])
+        self.assertEqual({lot.code: lot.on_hand_at(self.quarantine) for lot in (self.drums, eight, nine)},
+                         {"DR-7": Decimal("0"), "DR-8": Decimal("0"), "DR-9": Decimal("0")})
+

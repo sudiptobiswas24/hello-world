@@ -288,6 +288,24 @@ class CertificateOutsideTellsTheQualityManagerTests(CertificateTestCase):
         self.assertEqual(to_do.done_on, timezone.localdate())
         self.assertIn("voided, so there is nothing to decide: Supplier withdrew it.", to_do.outcome)
 
+    def test_voiding_it_leaves_a_to_do_its_reader_planned_for_themselves(self):
+        """O654's mirror: close_to_dos closed every open to-do on the certificate, a person's own planned one too."""
+        from django.contrib.contenttypes.models import ContentType
+
+        from apps.core.chatter import FollowUp
+
+        certificate = self.certificate({self.mfi: "4.1", self.ash: "0.020"})
+        planned = FollowUp.objects.create(
+            content_type=ContentType.objects.get_for_model(SupplierCertificate), object_id=certificate.pk,
+            summary="Ask the supplier for its test method", due_on=datetime.date(2026, 1, 20),
+            assigned_to=self.users["asha"], created_by=self.users["asha"])
+        response = self.clients["meera"].post(f"/api/quality/supplier-certificates/{certificate.pk}/void/",
+                                              {"reason": "Supplier withdrew it."}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        planned.refresh_from_db()
+        ruled = self.to_dos(certificate, raised_by_a_rule=True).get()
+        self.assertEqual((ruled.done_on, planned.done_on, planned.outcome), (timezone.localdate(), None, ""))
+
     def test_the_concession_answers_the_to_do(self):
         certificate = self.certificate({self.mfi: "4.1", self.ash: "0.020"})
         inspection = self.passed_inspection()
