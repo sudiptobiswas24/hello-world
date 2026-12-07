@@ -50,6 +50,28 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g79 is pushed (b47bcce, 7 December 2026), all six lanes green on one tip (gated as 354703b).** One commit on
+0b937fd, which registered what probing g78's Next found (calc_g79/probes). O652: a subcontract return typed in the
+admin naming no receipt line put back every component the receipt consumed, since _restore_components took the first
+consumption and counted the return as all that was left: 4 of 10 assemblies put all 10 frames and 20 motors back with
+the vendor (320.00 where 128.00 belongs), twice 20 and 40. Without a price variance account it was refused for the
+variance it made, which hid it. GoodsReceipt.post now refuses a subcontract return line that names no line. O653:
+only create_return closed the Quality Manager's to-do once nothing was held; post() closes it for every return now.
+O654: and closing it closed every open to-do on the receipt, a clerk's own planned one included;
+quality.decisions.close_to_dos closes only what a rule raised (raised_by_a_rule), for all nine of its callers, so a
+certificate's void no longer closes its reader's planned to-do either. The second half of the probe, reject() of
+drums re-batched in the inspection bay, found nothing: they go back as the batches made, and the hold follows them;
+it is a test now. Seven tests for the three, five failing on the unfixed tip. The suite before the commit: 9292 OK,
+279 skipped, with the browsers and PostgreSQL up (a fresh container at 04:07 had it down; started first). The gate
+ran 05:13 to 08:24 UTC.
+
+Next: the customer return screen O649 named, manufacturing's customer-material return (the "Customer material back"
+screen): the job-work customer's material sent back. Probe it as g76 to g79 probed the vendor's: a return made on the
+screen against one typed in the admin, posted over the API as the role that posts it, for its date (correction_date
+from its receipt), what is left of the line it returns, the batch, and its void. O642, O621 and O634 wait on the
+owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to
+claude/erp-wip-g79 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g78 is pushed (9d56d56, 2 December 2026), all six lanes green on one tip (gated as 4151e15).** One commit on
 c2a6491, g77's Next. O650: create_return sent back a receipt line's own batch only, so goods re-batched since they
 came in (10 received as L-1, re-sorted into L-2 (6) and L-3 (4)) were refused "Only 0 each of batch L-1 on hand", and
