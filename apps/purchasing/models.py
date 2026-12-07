@@ -7474,6 +7474,13 @@ class GoodsReceipt(AuditModel):
             self.receipt_date = correction_date(self.receipt_date, self.reverses.receipt_date,
                                                 f"{self.reverses.number} is not returned on", "the goods came in")
             self._refuse_sending_back_another_batch(lines)
+            for line in lines:
+                # What of the components comes back is read off the line it returns (_restore_components): naming
+                # none, 4 of 10 assemblies sent back put all 10 frames and 20 motors back with the vendor (O652).
+                if line.reverses_line_id is None and line.order_line.is_subcontract():
+                    raise ValidationError(
+                        f"{line.order_line.label()} is made from components the vendor holds: a return of it names "
+                        f"the line of {self.reverses.number} it came in on, which says what of them comes back.")
 
         self.receipt_date = to_date(self.receipt_date)
         # Frozen before anything is valued. A return goes back at the
@@ -7743,6 +7750,12 @@ class GoodsReceipt(AuditModel):
             ]
         )
         keep_due_dates(billed_ahead)
+        if is_return:
+            # However the return was made (O653): typed in the admin, 10 held assemblies went back and the Quality
+            # Manager's to-do stood with nothing held, since only create_return closed it.
+            self.reverses.close_when_nothing_is_held(
+                None, f"Sent back to {self.purchase_order.vendor} with {self.number}: nothing on "
+                      f"{self.reverses.number} is held any more.")
         # Received and held, the Quality Manager decides (decision 22): a
         # to-do each now, the mail once this commits. Whoever received the
         # goods is not told to decide; `quality_told` says who was.
@@ -8823,9 +8836,6 @@ class GoodsReceipt(AuditModel):
         return_receipt.debit_notes_created = (
             return_receipt._debit_returned_goods(post=post_notes) if debit_bills else []
         )
-        self.close_when_nothing_is_held(
-            None, f"Sent back to {self.purchase_order.vendor} with {return_receipt.number}: nothing on "
-                  f"{self.number} is held any more.")
         return return_receipt
 
 

@@ -279,12 +279,15 @@ def escalate_overdue(today=None):
 @transaction.atomic
 def close_to_dos(record, by, outcome):
     """
-    Close every open to-do on `record` as done today by `by`, with
-    `outcome`, and say so once on the record. With nobody to name (a void
-    from code), each is closed as its own person's, and the outcome says why.
+    Close every open to-do a rule raised on `record` (tell, raised_by_a_rule) as done today by `by`, with
+    `outcome`, and say so once on the record. With nobody to name (a void from code), each is closed as its own
+    person's, and the outcome says why. A to-do a person planned on the record is theirs to close (O454): a return
+    of 1 of 10 off a receipt nothing was ever held on marked a clerk's own "Chase the vendor's invoice" done by the
+    clerk, "nothing ... is held any more" (O654).
     """
     kind = ContentType.objects.get_for_model(type(record))
-    waiting = list(FollowUp.objects.filter(content_type=kind, object_id=record.pk, done_on__isnull=True))
+    waiting = list(FollowUp.objects.filter(content_type=kind, object_id=record.pk, done_on__isnull=True,
+                                           raised_by_a_rule=True))
     if not waiting:
         return 0
     lock_rows(*waiting, refresh=False)
