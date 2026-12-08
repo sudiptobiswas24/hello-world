@@ -50,6 +50,28 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g80 is pushed (2218bb6, 8 December 2026), all six lanes green on one tip (gated as 2469b75).** One commit on
+f9344d2, which registered what probing g79's Next found (calc_g80/probes). O655: a customer-material return (job
+work, "Customer material back") took its date as given, so one went back ten days before the receipt it returns
+against came in and one dated forty days on was numbered CMX-2027-00001; it is dated by correction_date from each
+receipt it names now, as the gate pass's return already was. O656, its neighbour: a return to stores (a material
+issue RETURN) was asked the run, the batch and what is left, not the day, so 4 kg of an issue of 1 June returned
+dated 22 May posted its entry on 22 May, the run's work in progress credited before it was debited; _check_return
+dates it from the issue it names now. Probed and sound: a return against a receipt voided between its read and its
+lock cannot happen, since serialised takes the return's row and with it the numbering row (O382) before post() reads;
+the receipt's void refuses while a return stands and asks the shelf under its lock. Eight tests, six failing on the
+unfixed tip. The suite before the commit: 9300 OK, 279 skipped, with the browsers and PostgreSQL up. The gate ran
+18:36 to 22:09 UTC.
+
+Next: O647, O655 and O656 are one shape the mechanical check does not see. corrections_dated_without_the_rule reads
+correction methods that take an on_date; these are documents whose own date field (receipt_date, returned_on,
+issue_date) makes them a correction because a link names what they correct (reverses, reverses_line, returns_line,
+receipt_line on a return). Survey every model with such a link and whether its post() dates it by correction_date,
+fix what does not, and make audit_invariants report one that does not, so the next is refused at the gate rather than
+found by a probe. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the accountant, and O346 on its
+next recurrence. claude/erp-wip-g77 to claude/erp-wip-g80 hold commits now on the branch under other hashes; the
+owner's to delete.
+
 **g79 is pushed (b47bcce, 7 December 2026), all six lanes green on one tip (gated as 354703b).** One commit on
 0b937fd, which registered what probing g78's Next found (calc_g79/probes). O652: a subcontract return typed in the
 admin naming no receipt line put back every component the receipt consumed, since _restore_components took the first
