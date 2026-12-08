@@ -288,6 +288,7 @@ class Command(BaseCommand):
         findings += self.entries_kept_past_the_edit_guard(labels, sources)
         findings += self.kept_settings_read_live(labels, sources)
         findings += self.corrections_dated_without_the_rule(labels, sources)
+        findings += self.correction_links_undated(labels, sources)
         findings += self.take_backs_unmarked(labels, sources)
         findings += self.reported_without_the_period(labels, sources)
         findings += self.bank_movements_unregistered(labels, sources)
@@ -3364,6 +3365,94 @@ class Command(BaseCommand):
             "an issue, not a correction: day_that_has_come() refuses a day to come, and a day before the supply "
             "was received is refused in words (Rule 47A); take_credit() posts on that day",
     }
+
+    # A link by which a record names what it corrects, answers or sends back. A `receipt_line` is one only on a
+    # return's line: on a bill of entry's it names what the duty is paid on.
+    CORRECTING_LINK = re.compile(r"^(reverses|reverses_line|returns_line|returned_by|returned_payment|credits|"
+                                 r"credits_line|debits|debits_line|reversed_step|replaces|cancelled_by|returned)$")
+
+    # Each such link with the step that dates the record against what the link names ("Class.method", whose
+    # code asks correction_date()), or why nothing does. A new link is reported until it is named here.
+    CORRECTION_LINKS = {
+        "accounting.BankCutOffItem.cancelled_by":
+            "not dated here: the cancelling entry is a journal of its own, and cancel() asks that it falls on "
+            "or after the cut-off the item stood outstanding at",
+        "accounting.BankStatementLine.returned_payment":
+            "not dated here: the bank's statement says the day it took the payment back, and match() refuses "
+            "a line dated before the payment",
+        "accounting.JournalEntry.reverses": "JournalEntry.create_reversal",
+        "hr.SalaryTransfer.returned_by": "SalaryTransfer.return_transfer",
+        "inventory.StockTransferStep.reversed_step":
+            "not dated here: a hop back is made at the moment the transfer is cancelled, and a transfer posts "
+            "no entry",
+        "inventory.Weighing.replaces":
+            "not dated here: a weighing taken again moves nothing and is dated by the scale",
+        "manufacturing.CustomerMaterialReturnLine.receipt_line": "CustomerMaterialReturn.post",
+        "manufacturing.MaterialIssueLine.returns_line": "MaterialIssueLine._check_return",
+        "manufacturing.RollMount.returned": "MaterialIssueLine._check_return",
+        "purchasing.Bill.debits": "Bill._check_against_its_bill",
+        "purchasing.BillLine.debits_line": "Bill._check_against_its_bill",
+        "purchasing.GoodsReceipt.reverses": "GoodsReceipt.post",
+        "purchasing.GoodsReceiptLine.reverses_line": "GoodsReceipt.post",
+        "sales.Delivery.reverses": "Delivery.post",
+        "sales.DeliveryLine.reverses_line": "Delivery.post",
+        "sales.Invoice.credits": "Invoice._check_against_its_original",
+        "sales.Invoice.debits": "Invoice._check_against_its_original",
+        "sales.InvoiceLine.credits_line": "Invoice._check_against_its_original",
+        "sales.InvoiceLine.debits_line": "Invoice._check_against_its_original",
+    }
+
+    def correction_links_undated(self, labels, sources, links=None):
+        """
+        A record that names what it corrects by a link, dated by no step that asks correction_date().
+
+        corrections_dated_without_the_rule reads steps that take `on_date`. A record dated by a field of its
+        own is not one: a return to vendor typed in the admin posted ten days before its receipt (O647), a
+        customer-material return and a return to stores the same (O655, O656), and a salary transfer was
+        returned by a receipt dated before it was paid (O658). Each such link names the step that dates it
+        here, and that step asks the rule, itself or through a module function that does; or the map says why
+        nothing does. What a check cannot see: a link of another name, and a step that asks the rule of a day
+        other than the record's.
+        """
+        if links is None:
+            links = {}
+            for label in labels:
+                for model in django_apps.get_app_config(label).get_models():
+                    for field in model._meta.concrete_fields:
+                        if field.is_relation and (self.CORRECTING_LINK.match(field.name) or (
+                                field.name == "receipt_line" and "Return" in model.__name__)):
+                            links[f"{label}.{model.__name__}.{field.name}"] = field
+        asks = self._calls_to(self._rule_askers(sources))
+        steps = {}
+        for label in labels:
+            for path, text in sorted(sources.get(label, {}).items()):
+                if "test" in path.name or "migrations" in path.parts:
+                    continue
+                for cls in (node for node in ast.walk(ast.parse(text)) if isinstance(node, ast.ClassDef)):
+                    for fn in (node for node in cls.body if isinstance(node, ast.FunctionDef)):
+                        steps[f"{label}.{cls.name}.{fn.name}"] = self._code(fn)
+        findings = []
+        for key in sorted(links):
+            dated_by = self.CORRECTION_LINKS.get(key)
+            if dated_by is None:
+                findings.append(("correction link undated", f"{key} names what its record corrects, and no step "
+                                 "that dates the record against it is named in CORRECTION_LINKS: name the step "
+                                 "that asks correction_date() of it, or say why nothing does."))
+                continue
+            if dated_by.startswith("not dated here"):
+                continue
+            code = steps.get(f"{key.split('.')[0]}.{dated_by}")
+            if code is None:
+                findings.append(("correction link undated", f"{key} is dated by {dated_by}, which "
+                                 f"{key.split('.')[0]} does not define."))
+            elif not self._asks_the_rule(code, asks):
+                findings.append(("correction link undated", f"{key} is dated by {dated_by}, which never asks "
+                                 "correction_date(): before what it corrects, or on a day to come, the record "
+                                 "and what it names disagree."))
+        findings += [("stale exemption", f"{key} is in CORRECTION_LINKS but is no longer a link that names a "
+                                         "correction.")
+                     for key in sorted(set(self.CORRECTION_LINKS) - set(links)) if key.split(".")[0] in labels]
+        return findings
 
     # An entry is taken back by create_reversal(), or written by hand
     # naming the entry it undoes: the landed-cost release posts its own.
