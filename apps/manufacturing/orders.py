@@ -2854,6 +2854,10 @@ class MaterialIssueLine(AuditModel):
                 f"{self}: {drawn} {'was voided' if drawn.posted else 'is not posted'}, "
                 "so nothing went out on it to come back."
             )
+        # Dated as a correction of the issue it hands back (O656): never before the material went out, nor on a
+        # day still to come. A return dated before its issue credited the run's work in progress before it had
+        # been debited, and one dated forty days on was numbered in a year still to come.
+        correction_date(issue.issue_date, drawn.issue_date, f"{drawn.number} is not returned on", "it was issued")
         if line.item_id != self.item_id or line.lot_id != self.lot_id:
             raise ValidationError(
                 f"{self}: that line drew {line.item}"

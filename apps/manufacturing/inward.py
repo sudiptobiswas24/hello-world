@@ -35,7 +35,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import AuditModel, DocumentSequence, serialised, to_date
+from apps.core.models import AuditModel, DocumentSequence, correction_date, serialised, to_date
 from apps.inventory.availability import check_available
 
 ZERO = Decimal("0")
@@ -310,6 +310,12 @@ class CustomerMaterialReturn(_Posted):
             check_available(line.item, self.warehouse, line.quantity, lot=line.lot,
                             action="go back to the customer")
         self.returned_on = to_date(self.returned_on)
+        for receipt in sorted({line.receipt_line.receipt for line in lines}, key=lambda receipt: receipt.pk):
+            # Dated as a correction of the receipt it sends back against (O655), as the gate pass's return is:
+            # never before the material came in, nor on a day still to come. Taken as given, one went back ten
+            # days before it arrived and another was numbered in a year still to come.
+            correction_date(self.returned_on, receipt.received_on, f"{receipt.number} is not returned on",
+                            "it came in")
         self.number = DocumentSequence.next_for(
             "manufacturing.customer_material_return", self.returned_on,
             name="Customer Material Returns", prefix="CMX-")
