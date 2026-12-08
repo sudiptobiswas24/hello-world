@@ -34,6 +34,7 @@ is a plant that has not started using them, and is left as it was.
 """
 
 import datetime
+from collections import defaultdict
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -41,6 +42,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.api import plain
 from apps.core.models import (
     AuditModel, DocumentSequence, answer_to_its_document, documents_it_answers_to, lock_rows, serialised, to_date,
 )
@@ -210,6 +212,14 @@ class JobWorkChallan(AuditModel):
             if line.operation.quantity_back() > sent - lost:
                 raise ValidationError(
                     f"Work has come back against {self}; it cannot be withdrawn."
+                )
+            # And by the day (O659): another challan issued after the work came back explains nothing of it.
+            unaccounted = first_day_unaccounted(line.operation, self.challan_date, without_challan=self)
+            if unaccounted is not None:
+                day, out, back = unaccounted
+                raise ValidationError(
+                    f"Work has come back against {self} by {day}: without it {line.operation} had {plain(out)} "
+                    f"out on challans that day and {plain(back)} back. It cannot be withdrawn."
                 )
         self.voided_at = timezone.now()
         super().save(update_fields=["voided_at", "updated_at"])
@@ -438,9 +448,10 @@ def _on_challans(operation, excluding=None):
     return sent, lost
 
 
-def check_back_was_sent(operation, quantity):
+def check_back_was_sent(operation, quantity, on_date):
     """
-    Refuse work back that was never sent, once a step uses challans.
+    Refuse work back that was never sent, once a step uses challans: in all, and by the day it came
+    (first_day_unaccounted).
 
     Called by the goods receipt before it books the vendor's work.
     """
@@ -453,6 +464,54 @@ def check_back_was_sent(operation, quantity):
             f"{operation} has {sent - lost - back} still out on challans, so "
             f"{quantity} cannot have come back. Issue a challan for what was sent."
         )
+    on_date = to_date(on_date)
+    unaccounted = first_day_unaccounted(operation, on_date, back=Decimal(quantity))
+    if unaccounted is not None:
+        day, out, came = unaccounted
+        raise ValidationError(
+            f"{operation} had {plain(out)} out on challans on {day}, and with {plain(quantity)} back on {on_date} "
+            f"would have had {plain(came)} back by then. A challan is dated the day its goods went out, and "
+            "nothing comes back before it."
+        )
+
+
+def first_day_unaccounted(operation, since, *, back=ZERO, without_challan=None, without_movement=None,
+                          against_challans=True):
+    """
+    The step replayed by the day (O659): the first day from `since` on which, at the day's end, more had
+    come back than its challans then had out, less what the job worker lost of it, or less than nothing
+    was back. `back` is booked on `since` (negative for work sent back for rework); `without_challan` is
+    withdrawn and `without_movement` voided. (day, out, back) as changed, or None.
+
+    Everything that moves either side asks it: work booked back, work sent back for rework, a challan
+    withdrawn, a movement voided. Each asked its totals before, and totals are only the last day's
+    answer: 600 back on 22 May against a challan of 1 June passed, as it was no more than the challan
+    sent, and ITC-04 laid it against a challan that went out ten days later. One day's change moves every
+    day after it, so every day from `since` is asked. A step booked back before its first challan (one
+    that began using challans in the middle of a run) reads so on those days, as in all it always has.
+    `against_challans` is False for what only takes work back, which cannot leave more back than went out.
+    """
+    days = defaultdict(lambda: [ZERO, ZERO])  # [out, back] moved that day
+    lines = JobWorkLine.objects.filter(operation=operation, challan__posted=True, challan__voided_at__isnull=True)
+    if without_challan is not None:
+        lines = lines.exclude(challan=without_challan)
+    for line in lines.select_related("challan"):
+        days[line.challan.challan_date][0] += line.quantity
+        for loss in live_losses(line):
+            days[to_date(loss.loss_date)][0] -= loss.quantity
+    movements = operation.outside_receipts()
+    if without_movement is not None:
+        movements = movements.exclude(pk=without_movement.pk)
+    for movement in movements:
+        days[movement.movement_date][1] += -movement.quantity if movement.is_return else movement.quantity
+    days[since][1] += back
+    out = came = ZERO
+    for day in sorted(days):
+        out += days[day][0]
+        came += days[day][1]
+        if day >= since and (came < 0 or (against_challans and came > out)):
+            return day, out, came
+    return None
 
 
 def still_out(as_of=None, within_days=30):

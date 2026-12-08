@@ -39,6 +39,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.api import plain
 from apps.core.models import AuditModel, DocumentSequence, correction_date, serialised, to_date
 
 from .orders import VoidedNotDeleted
@@ -158,6 +159,8 @@ class OutsideMovement(VoidedNotDeleted, AuditModel):
         )
         self.movement_date = to_date(self.movement_date)
         if self.is_return:
+            from .jobwork import first_day_unaccounted
+
             back = operation.quantity_back()
             if self.quantity > back:
                 raise ValidationError(
@@ -165,13 +168,23 @@ class OutsideMovement(VoidedNotDeleted, AuditModel):
                     f"{self.quantity} cannot go back to them. Nothing can be "
                     "returned that never came."
                 )
+            # And by the day (O659): work back on the 5th is not sent back for rework on the 3rd.
+            unaccounted = first_day_unaccounted(operation, self.movement_date, back=-self.quantity,
+                                                against_challans=False)
+            if unaccounted is not None:
+                day, _out, came = unaccounted
+                raise ValidationError(
+                    f"{operation} had {plain(came + self.quantity)} back from the vendor by {day}, so "
+                    f"{plain(self.quantity)} cannot go back to them on {self.movement_date}. Nothing can be "
+                    "returned that never came."
+                )
         else:
             from .jobwork import check_back_was_sent
 
             # Once the step goes out on challans, nothing comes back that
-            # was not sent. Here rather than in the goods receipt, so every
-            # way of booking a vendor's work meets it.
-            check_back_was_sent(operation, self.quantity)
+            # was not sent, nor before it was. Here rather than in the goods
+            # receipt, so every way of booking a vendor's work meets it.
+            check_back_was_sent(operation, self.quantity, self.movement_date)
             # Against what the run was planned to start, with the same
             # allowance its output has: the vendor processes the spoiled
             # units too, and cannot have processed more than the run
@@ -233,6 +246,8 @@ class OutsideMovement(VoidedNotDeleted, AuditModel):
         if self.voided_at is not None:
             raise ValidationError(f"{self} is already void.")
         _check_order_is_open_for(self.operation.work_order, "void this movement")
+        from .jobwork import _on_challans, first_day_unaccounted
+
         if not self.is_return:
             # Voiding a receipt that was later partly returned would
             # take back more than is left. The return has to go first.
@@ -241,6 +256,34 @@ class OutsideMovement(VoidedNotDeleted, AuditModel):
                 raise ValidationError(
                     f"Some of {self} has already gone back to the vendor. "
                     "Void that return first."
+                )
+            # And by the day (O659): what went back on the 4th went back of what had come by then.
+            unaccounted = first_day_unaccounted(self.operation, self.movement_date, without_movement=self,
+                                                against_challans=False)
+            if unaccounted is not None:
+                raise ValidationError(
+                    f"Some of {self} had gone back to the vendor by {unaccounted[0]}. Void that return first."
+                )
+        else:
+            # Voided, a return puts back what it sent for rework, and asks what booking it back would have
+            # (O659's reverse, which asked nothing): what came back again since may leave the step with more
+            # back than its challans had out, or than the run could ever have held.
+            order = self.operation.work_order
+            sent, _lost = _on_challans(self.operation)
+            unaccounted = first_day_unaccounted(self.operation, self.movement_date, without_movement=self,
+                                                against_challans=bool(sent))
+            if unaccounted is not None:
+                day, out, back = unaccounted
+                raise ValidationError(
+                    f"Work came back again after {self} sent it: voided, {self.operation} would have had "
+                    f"{plain(back)} back on {day} against {plain(out)} out on challans."
+                )
+            ceiling = order.maximum_output()
+            back = order.item.to_stock_quantity(self.operation.quantity_back() + self.quantity, order.uom)
+            if back > ceiling:
+                raise ValidationError(
+                    f"{order} can make at most {ceiling}, and voided, {self} would leave the vendor having "
+                    f"processed {back} of it."
                 )
         # Not before it was booked, nor a day to come (O165).
         on_date = correction_date(on_date, self.movement_date, f"{self} is not voided on", "it was booked")

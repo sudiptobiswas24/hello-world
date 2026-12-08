@@ -167,7 +167,7 @@ class WhatCameBackTests(JobWorkTestCase):
     def test_nothing_comes_back_that_was_not_sent(self):
         self.back(self.lamination, "1000", "2000")
         with self.assertRaisesMessage(ValidationError, "still out on challans"):
-            check_back_was_sent(self.coat, Decimal("1"))
+            check_back_was_sent(self.coat, Decimal("1"), TODAY)
 
     def test_the_receipt_itself_is_refused(self):
         self.second.void()

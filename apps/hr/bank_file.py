@@ -26,7 +26,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from apps.core.models import AuditModel, Company, DocumentSequence, lock_rows
+from apps.core.models import AuditModel, Company, DocumentSequence, correction_date, lock_rows
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -192,6 +192,11 @@ class SalaryTransfer(AuditModel):
                 raise ValidationError("That receipt is not posted, or has been voided: nothing came back.")
             if receipt.direction != PaymentDirection.RECEIPT:
                 raise ValidationError("A transfer sent back is money received.")
+            # Not before the bank was paid what it sends back, nor on a day to come (O658). A receipt of 1 July
+            # returning a transfer paid on 5 July had net pay payable owing 32,276.00 between, when the June run
+            # owed 23,825.50. The statement's match refuses the same of a payment the bank took back.
+            correction_date(receipt.payment_date, self.file.payment.payment_date,
+                            f"{slip.employee}'s transfer on {self.file} is not returned on", "it was paid")
             if receipt.counterpart_account_id != _net_pay_account().pk:
                 raise ValidationError(f"That receipt was booked against {receipt.counterpart_account}, not net pay "
                                       "payable, so the wages would not read as owed again.")

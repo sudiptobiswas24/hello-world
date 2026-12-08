@@ -623,8 +623,12 @@ class JournalEntry(AuditModel):
                 f"JE-{self.pk} has already been reversed by "
                 f"{', '.join(f'JE-{pk}' for pk in standing)}."
             )
+        # Undated, as the journal's own Reverse leaves it, a reversal is dated by correction_date (O657): today,
+        # or the entry's own day while that is still to come. Taken as today, a reversal of an accrual dated the
+        # 28th stood on the 8th, twenty days before what it took back. A caller that names its day has asked
+        # the rule for it already, each in its own words.
         reversal = JournalEntry.objects.create(
-            date=entry_date or timezone.localdate(),
+            date=entry_date or correction_date(None, self.date, f"JE-{self.pk} is not reversed on", "it is dated"),
             reference=self.reference,
             memo=memo or f"Reversal of JE-{self.pk}",
             reverses=self,

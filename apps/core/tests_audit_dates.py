@@ -356,3 +356,51 @@ class EveryFreshTakeBackIsMarkedTests(SimpleTestCase):
         from apps.core.management.commands.audit_invariants import OUR_APPS, Command, app_sources
 
         self.assertEqual(Command().take_backs_unmarked(list(OUR_APPS), app_sources()), [])
+
+
+class EveryCorrectionLinkNamesTheStepThatDatesItTests(SimpleTestCase):
+    """
+    A record dated by a field of its own and naming what it corrects by a link (O647, O655, O656, O658):
+    correction_links_undated asks that each such link names the step that dates it, and that the step asks
+    correction_date().
+    """
+
+    def test_every_link_in_the_tree_is_dated_or_says_why_not(self):
+        from apps.core.management.commands.audit_invariants import OUR_APPS, Command, app_sources
+
+        self.assertEqual(Command().correction_links_undated(list(OUR_APPS), app_sources()), [])
+        self.assertEqual(sorted(key for key, step in Command.CORRECTION_LINKS.items()
+                                if step.startswith("not dated here")), [
+            "accounting.BankCutOffItem.cancelled_by",
+            "accounting.BankStatementLine.returned_payment",
+            "inventory.StockTransferStep.reversed_step",
+            "inventory.Weighing.replaces",
+        ])
+
+    def findings(self, step_code, key="hr.SalaryTransfer.returned_by"):
+        from pathlib import Path
+
+        from apps.core.management.commands.audit_invariants import Command
+
+        sources = {"hr": {Path("apps/hr/bank_file.py"): "class SalaryTransfer:\n" + step_code}}
+        return [detail for shape, detail in Command().correction_links_undated(["hr"], sources, links={key: None})
+                if shape == "correction link undated"]
+
+    def test_the_returned_transfer_as_it_was_is_reported(self):
+        before = ("    def return_transfer(self, receipt):\n"
+                  "        if receipt.amount != self.amount:\n"
+                  "            raise ValidationError('The receipt is another amount.')\n"
+                  "        self.returned_by = receipt\n")
+        self.assertEqual(len(self.findings(before)), 1)
+        self.assertIn("never asks correction_date()", self.findings(before)[0])
+
+    def test_as_it_is_it_is_not(self):
+        after = ("    def return_transfer(self, receipt):\n"
+                 "        correction_date(receipt.payment_date, self.file.payment.payment_date, 'not on', 'paid')\n"
+                 "        self.returned_by = receipt\n")
+        self.assertEqual(self.findings(after), [])
+
+    def test_a_link_nobody_has_named_is_reported(self):
+        found = self.findings("    def post(self):\n        pass\n", key="hr.SalaryTransfer.reverses")
+        self.assertEqual(len(found), 1)
+        self.assertIn("no step that dates the record against it is named", found[0])
