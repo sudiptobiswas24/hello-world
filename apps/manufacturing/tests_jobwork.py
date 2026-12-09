@@ -166,12 +166,15 @@ class WhatCameBackTests(JobWorkTestCase):
 
     def test_nothing_comes_back_that_was_not_sent(self):
         self.back(self.lamination, "1000", "2000")
-        with self.assertRaisesMessage(ValidationError, "still out on challans"):
+        # Each quantity as people write it (O665): a sum comes back at the column's scale, and this read 0.0000.
+        with self.assertRaisesMessage(ValidationError, f"{self.coat} has 0 still out on challans, so 1 cannot have "
+                                                       "come back. Issue a challan for what was sent."):
             check_back_was_sent(self.coat, Decimal("1"), TODAY)
 
     def test_the_receipt_itself_is_refused(self):
         self.second.void()
-        with self.assertRaisesMessage(ValidationError, "still out on challans"):
+        with self.assertRaisesMessage(ValidationError, f"{self.coat} has 600 still out on challans, so 700 cannot "
+                                                       "have come back."):
             self.back(self.lamination, "700", "1400")
 
     def test_a_step_without_challans_is_left_alone(self):
@@ -197,12 +200,15 @@ class LossesAtTheJobWorkerTests(JobWorkTestCase):
 
     def test_nor_can_it_come_back(self):
         self.loss("12")
-        with self.assertRaisesMessage(ValidationError, "still out on challans"):
+        with self.assertRaisesMessage(ValidationError, f"{self.coat} has 588 still out on challans, so 590 cannot "
+                                                       "have come back."):
             self.back(self.lamination, "590", "1180")
 
     def test_no_more_lost_than_is_out(self):
         self.back(self.lamination, "590", "1180")
-        with self.assertRaisesMessage(ValidationError, "Only 10"):
+        # Not "Only 10.0000" (O665), which this read on both databases while it asked for no more than "Only 10".
+        with self.assertRaisesMessage(ValidationError, f"Only 10 of {self.first.lines.get()} is still out; 11 cannot "
+                                                       "have been lost there."):
             self.loss("11")
 
     def test_a_recorded_loss_stays_recorded(self):

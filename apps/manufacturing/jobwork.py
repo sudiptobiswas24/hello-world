@@ -318,11 +318,16 @@ class JobWorkLoss(AuditModel):
             super().save(*args, **kwargs)
             return
         line = self.line
+        # The challan and its run held, and so re-read, before either is asked (O662), as the challan's withdrawal
+        # holds them before it asks whether losses stand on it. Read before, a challan withdrawn at the same moment
+        # passed as issued, and the loss then failed on its line's absence from the allocation, a KeyError.
+        lock_rows(line.challan, line.operation.work_order)
         if not line.challan.posted or line.challan.voided_at is not None:
             raise ValidationError(f"{line.challan} is not an issued challan.")
         # Reported on ITC-04 by its own date, and posting no entry.
         _refuse_closed(self.loss_date, f"a loss is not recorded on {to_date(self.loss_date)}")
-        if to_date(self.loss_date) < line.challan.challan_date:
+        day = to_date(self.loss_date)
+        if day < line.challan.challan_date:
             raise ValidationError(
                 f"{line.challan} went out on {line.challan.challan_date}; nothing on "
                 f"it was lost at the job worker on {self.loss_date}."
@@ -330,8 +335,17 @@ class JobWorkLoss(AuditModel):
         state = allocation(line.operation)[line.pk]
         if self.quantity > state["outstanding"]:
             raise ValidationError(
-                f"Only {state['outstanding']} of {line} is still out; {self.quantity} "
+                f"Only {plain(state['outstanding'])} of {line} is still out; {plain(self.quantity)} "
                 "cannot have been lost there."
+            )
+        # And by the day (O661): what is out now says nothing of the day it was lost. 600 out on 1 June, all back
+        # on the 3rd and 100 sent back for rework on the 10th has 100 out, and none of it was there on the 5th.
+        unaccounted = first_day_unaccounted(line.operation, day, lost=self.quantity)
+        if unaccounted is not None:
+            when, out, back = unaccounted
+            raise ValidationError(
+                f"{line.operation} had {plain(out + self.quantity - back)} at the job worker on {when}, so "
+                f"{plain(self.quantity)} cannot have been lost there on {day}."
             )
         super().save(*args, **kwargs)
 
@@ -341,7 +355,11 @@ class JobWorkLoss(AuditModel):
     @serialised("voided_at")
     @takes_back
     def void(self):
-        """Withdraw a loss recorded in error; the goods count as still out again."""
+        """
+        Withdraw a loss recorded in error; the goods count as still out again. It only adds to what is out, on
+        every day from its date, so it asks neither the day nor the run: nothing can come back that this leaves
+        unaccounted for.
+        """
         if self.voided_at is not None:
             raise ValidationError("This loss is already withdrawn.")
         _refuse_closed(self.loss_date, f"the loss recorded on {self.loss_date} is not withdrawn")
@@ -461,8 +479,8 @@ def check_back_was_sent(operation, quantity, on_date):
     back = operation.quantity_back()
     if back + Decimal(quantity) > sent - lost:
         raise ValidationError(
-            f"{operation} has {sent - lost - back} still out on challans, so "
-            f"{quantity} cannot have come back. Issue a challan for what was sent."
+            f"{operation} has {plain(sent - lost - back)} still out on challans, so "
+            f"{plain(quantity)} cannot have come back. Issue a challan for what was sent."
         )
     on_date = to_date(on_date)
     unaccounted = first_day_unaccounted(operation, on_date, back=Decimal(quantity))
@@ -475,20 +493,22 @@ def check_back_was_sent(operation, quantity, on_date):
         )
 
 
-def first_day_unaccounted(operation, since, *, back=ZERO, without_challan=None, without_movement=None,
-                          against_challans=True):
+def first_day_unaccounted(operation, since, *, back=ZERO, lost=ZERO, without_challan=None,
+                          without_movement=None, against_challans=True):
     """
     The step replayed by the day (O659): the first day from `since` on which, at the day's end, more had
     come back than its challans then had out, less what the job worker lost of it, or less than nothing
-    was back. `back` is booked on `since` (negative for work sent back for rework); `without_challan` is
-    withdrawn and `without_movement` voided. (day, out, back) as changed, or None.
+    was back. `back` is booked on `since` (negative for work sent back for rework) and `lost` is lost at the
+    job worker on it; `without_challan` is withdrawn and `without_movement` voided. (day, out, back) as
+    changed, or None.
 
     Everything that moves either side asks it: work booked back, work sent back for rework, a challan
-    withdrawn, a movement voided. Each asked its totals before, and totals are only the last day's
-    answer: 600 back on 22 May against a challan of 1 June passed, as it was no more than the challan
-    sent, and ITC-04 laid it against a challan that went out ten days later. One day's change moves every
-    day after it, so every day from `since` is asked. A step booked back before its first challan (one
-    that began using challans in the middle of a run) reads so on those days, as in all it always has.
+    withdrawn, a movement voided, a loss recorded (O661); a loss withdrawn only adds to what is out. Each
+    asked its totals before, and totals are only the last day's answer: 600 back on 22 May against a
+    challan of 1 June passed, as it was no more than the challan sent, and ITC-04 laid it against a
+    challan that went out ten days later. One day's change moves every day after it, so every day from
+    `since` is asked. A step booked back before its first challan (one that began using challans in the
+    middle of a run) reads so on those days, as in all it always has.
     `against_challans` is False for what only takes work back, which cannot leave more back than went out.
     """
     days = defaultdict(lambda: [ZERO, ZERO])  # [out, back] moved that day
@@ -505,6 +525,7 @@ def first_day_unaccounted(operation, since, *, back=ZERO, without_challan=None, 
     for movement in movements:
         days[movement.movement_date][1] += -movement.quantity if movement.is_return else movement.quantity
     days[since][1] += back
+    days[since][0] -= lost
     out = came = ZERO
     for day in sorted(days):
         out += days[day][0]
