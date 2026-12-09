@@ -7,6 +7,9 @@ ITC-04 laid it against a challan that went out ten days later. Now each day from
 the day's end: no more back than the challans had out (less what the job worker lost), and never less than
 nothing back. Its reverse paths ask it too: a challan withdrawn, work back voided, and a rework return
 voided, which asked nothing before, not even the run's ceiling. Worked in calc_g81/calc_g81.py.
+
+A loss at the job worker counts on the out side from its own date, and asks the same (O661): it was asked
+only what its line has out now. Worked in calc_g82/calc_g82.py.
 """
 
 import datetime
@@ -18,7 +21,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from . import tests_jobwork as jobwork
-from .jobwork import allocation
+from .jobwork import JobWorkLoss, allocation, first_day_unaccounted
 from .outside import OutsideMovement
 
 D = datetime.date
@@ -135,3 +138,82 @@ class WhatComesBackIsAskedByTheDayTests(jobwork.JobWorkTestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("by 2026-06-05", response.content.decode())
         self.assertIn("It cannot be withdrawn.", response.content.decode())
+
+
+class ALossIsAskedByTheDayTests(jobwork.JobWorkTestCase):
+    """
+    600 out on 1 June. A loss was asked only what its line has out now, so with everything back on the 3rd and 100
+    sent back for rework on the 10th, 100 lost on the 5th passed, though nothing was at the job worker that day.
+    """
+
+    moved = WhatComesBackIsAskedByTheDayTests.moved
+
+    def lose(self, challan, quantity, day):
+        return JobWorkLoss.objects.create(line=challan.lines.get(), loss_date=day, quantity=Decimal(quantity),
+                                          note="Edge trim")
+
+    def refused_loss(self, said, challan, quantity, day):
+        with self.assertRaisesMessage(ValidationError, said):
+            self.lose(challan, quantity, day)
+        self.assertFalse(JobWorkLoss.objects.exists())
+
+    def test_lost_on_a_day_nothing_was_there(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("600", june(3))
+        self.moved("100", june(10), is_return=True)
+        self.assertEqual(allocation(self.coat)[challan.lines.get().pk]["outstanding"], Decimal("100"))
+        self.refused_loss(f"{self.coat} had 0 at the job worker on 2026-06-05, so 100 cannot have been lost there "
+                          "on 2026-06-05.", challan, "100", june(5))
+
+    def test_lost_on_a_day_less_was_there(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("550", june(3))
+        self.moved("100", june(10), is_return=True)
+        self.refused_loss(f"{self.coat} had 50 at the job worker on 2026-06-05, so 100 cannot have been lost there "
+                          "on 2026-06-05.", challan, "100", june(5))
+
+    def test_lost_before_a_day_it_all_came_back(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("400", june(3))
+        self.moved("200", june(8))
+        self.moved("100", june(12), is_return=True)
+        self.refused_loss(f"{self.coat} had 0 at the job worker on 2026-06-08, so 100 cannot have been lost there "
+                          "on 2026-06-05.", challan, "100", june(5))
+
+    def test_lost_once_the_rework_went_out(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("600", june(3))
+        self.moved("100", june(10), is_return=True)
+        self.lose(challan, "100", june(10))
+        # Nothing is left at the job worker. What the allocation lays against the line here is O663's: it counts
+        # the loss from before the 3rd's 600 came back.
+        self.assertIsNone(first_day_unaccounted(self.coat, june(1)))
+
+    def test_lost_after_the_rework_went_out(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("400", june(3))
+        self.moved("200", june(8))
+        self.moved("100", june(12), is_return=True)
+        self.lose(challan, "100", june(12))
+        self.assertIsNone(first_day_unaccounted(self.coat, june(1)))
+
+    def test_recorded_over_the_api_by_the_stores_manager(self):
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("stores")
+        user.groups.add(Group.objects.get(name="Stores Manager"))
+        client = APIClient()
+        client.force_authenticate(user)
+        challan = self.challan("600", day=june(1))
+        self.moved("600", june(3))
+        self.moved("100", june(10), is_return=True)
+        response = client.post("/api/manufacturing/job-work-losses/", {
+            "line": challan.lines.get().pk, "loss_date": "2026-06-05", "quantity": "100", "note": "Edge trim",
+        }, format="json")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("had 0 at the job worker on 2026-06-05, so 100 cannot have been lost there on 2026-06-05.",
+                      response.content.decode())
+        self.assertFalse(JobWorkLoss.objects.exists())
+        response = client.post("/api/manufacturing/job-work-losses/", {
+            "line": challan.lines.get().pk, "loss_date": "2026-06-10", "quantity": "100", "note": "Edge trim",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.content)

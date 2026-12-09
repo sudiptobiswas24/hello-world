@@ -121,6 +121,10 @@ def race_in_order(sender, first, second, atomic=True):
     lock of every transaction that locks (O257), and only then lets `second` start, which waits on that row. Since
     the numbering row came first, which thread won a race was the thread start order; run a race both ways round,
     swapping the two, and assert each order's books. Outcomes are in (first, second) order.
+
+    `second` waits for that hold by until_set, which refuses rather than goes on: a wait of five seconds that
+    lapsed let `second` start first whenever `first` was slow to take the row, and the race ran the other way
+    round for the machine's speed (g82, O662's tests; the shape until_set replaced in g77).
     """
     from apps.core.models import DocumentNumbering
 
@@ -132,7 +136,7 @@ def race_in_order(sender, first, second, atomic=True):
         first()
 
     def behind():
-        holding.wait(5)
+        until_set(holding, "the first thread's hold on the numbering row")
         second()
 
     return race(sender, ahead, behind, atomic=atomic)
@@ -1898,6 +1902,47 @@ class FloorRaceTests(RaceCase):
         self.once(outcomes)
         withdrawn = JobWorkChallan.objects.get(pk=second.pk).voided_at is not None
         self.assertEqual(withdrawn, not OutsideMovement.objects.get(pk=receipt.pk).posted)
+
+    def test_a_loss_is_refused_in_words_on_a_challan_withdrawn_as_it_is_recorded(self):
+        """
+        A loss of 50 recorded as its challan is withdrawn, the withdrawal first. The loss read the challan as
+        issued before anything was held, waited behind the withdrawal at its period check, and then failed on the
+        withdrawn line's absence from the allocation, a KeyError where the person is owed the reason (O662).
+        Holding the challan and the run first, it reads the challan withdrawn.
+        """
+        from apps.manufacturing import tests_jobwork
+        from apps.manufacturing.jobwork import JobWorkChallan, JobWorkLoss
+
+        made = fixture(self, tests_jobwork.JobWorkTestCase)
+        challan = made.challan("600")
+        line = challan.lines.get()
+        outcomes = race_in_order(
+            (JobWorkChallan, JobWorkLoss),
+            lambda: JobWorkChallan.objects.get(pk=challan.pk).void(),
+            lambda: JobWorkLoss.objects.create(line_id=line.pk, loss_date=run_fixture.TODAY,
+                                               quantity=Decimal("50"), note="Edge trim"))
+        self.assertEqual(outcomes[0], "done", outcomes)
+        self.assertIn(f"{challan} is not an issued challan.", outcomes[1])
+        self.assertFalse(JobWorkLoss.objects.exists())
+
+    def test_a_challan_is_not_withdrawn_under_a_loss_recorded_as_it_goes(self):
+        """
+        The same, the loss first: the withdrawal, holding the challan, finds the loss and stays (O662's mirror).
+        """
+        from apps.manufacturing import tests_jobwork
+        from apps.manufacturing.jobwork import JobWorkChallan, JobWorkLoss
+
+        made = fixture(self, tests_jobwork.JobWorkTestCase)
+        challan = made.challan("600")
+        line = challan.lines.get()
+        outcomes = race_in_order(
+            (JobWorkChallan, JobWorkLoss),
+            lambda: JobWorkLoss.objects.create(line_id=line.pk, loss_date=run_fixture.TODAY,
+                                               quantity=Decimal("50"), note="Edge trim"),
+            lambda: JobWorkChallan.objects.get(pk=challan.pk).void())
+        self.assertEqual(outcomes[0], "done", outcomes)
+        self.assertIn(f"Losses are recorded against {line}.", outcomes[1])
+        self.assertIsNone(JobWorkChallan.objects.get(pk=challan.pk).voided_at)
 
     def test_a_clock_does_not_start_on_a_run_as_it_closes(self):
         """
