@@ -50,6 +50,33 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g82 is pushed (4daa928, 9 December 2026), all six lanes green on one tip (gated as 1b5bd52).** One commit on
+2909a4e, which registered what probing g81's Next found (calc_g82/probes). The suspicion itself was sound: a loss's
+totals are read after its period check, which locks and so takes the numbering row first (O382), so a loss and work
+back at the same moment cannot both pass (R1, R2 and R5, each one done and one refused in words). Two things around
+it were not. O661: a loss was asked only in totals, so with 600 out on 1 June, all back on the 3rd and 100 sent back
+for rework on the 10th, a loss of 100 dated the 5th passed; it asks first_day_unaccounted with the loss taken off
+from its own day now. O662: the loss read its challan before anything was held, so a challan withdrawn at the same
+moment passed as issued and the loss then failed with a KeyError (R4, under race_in_order); it holds the challan and
+the run first now, as the withdrawal does. O665, seen in the probe's output: both totals refusals printed a sum at
+the column's scale ("Only 10.0000 of"), on SQLite and PostgreSQL alike; both go through plain() now, and their four
+tests ask for the whole sentence. race_in_order waited five seconds for the first thread's hold and then let the
+second start anyway; it waits by until_set now, proved with the first thread's hold six seconds late
+(calc_g82/probes/tests_probe82_late.py: both new race tests failed on the old wait). Eight tests added and four
+tightened; on the code before, four of the six by the day failed, the four tightened, and the race with the
+withdrawal first. The suite before the commit: 9333 OK, 281 skipped, with the browsers and PostgreSQL up.
+
+The gate ran 11:50 to 15:22 UTC.
+
+Next: O664, five race tests whose wait for the other thread lapses and goes on, the shape just taken out of
+race_in_order: give each until_set and prove it at the worst case, as g77 and g82 did. O663 is a question before it
+is a fix: the job-work allocation counts a loss from before everything, so the rework case above with its loss dated
+the 10th reads 100 still out with nothing at the job worker, and ITC-04 reads the allocation as it stands, so a loss
+recorded in July would take 100 off June's return (read, not run). Laying losses by their dates changes what a filed
+period recomputes; the owner and the tax adviser decide that first. O642, O621 and O634 wait on the owner and the tax
+adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g82 hold
+commits now on the branch under other hashes; the owner's to delete.
+
 **g81 is pushed (2601ffb, 9 December 2026), all six lanes green on one tip (gated as 3d13df2).** Two commits on
 9eda55d, which registered what surveying g80's Next found: every link by which a record names what it corrects,
 nineteen of them (calc_g81/survey2.txt, probes in calc_g81/probes). O657: the journal's own Reverse dated the
