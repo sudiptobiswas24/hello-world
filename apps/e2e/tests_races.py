@@ -278,11 +278,17 @@ def until_another_waits(what, tries=400):
     """
     Return once another session of this database is waiting on a lock, read from pg_stat_activity, not a clock;
     refused, naming `what`, if none does within `tries` looks (20 seconds). PostgreSQL only.
+
+    Each look clears the snapshot first (O660). In a transaction PostgreSQL lists the sessions as they stood at its
+    first read of pg_stat_activity and keeps that list to the end, reading afresh only each listed session's wait:
+    a session that connected after the first look was never seen, however long it waited. g81's PostgreSQL lane
+    saw the receipt connect late, under load, and the bank refused after twenty seconds a receipt that was waiting.
     """
     import time
 
     with connection.cursor() as cursor:
         for _ in range(tries):
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
             cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
                            "AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")
             if cursor.fetchone()[0]:
