@@ -50,6 +50,41 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g81 is pushed (2601ffb, 9 December 2026), all six lanes green on one tip (gated as 3d13df2).** Two commits on
+9eda55d, which registered what surveying g80's Next found: every link by which a record names what it corrects,
+nineteen of them (calc_g81/survey2.txt, probes in calc_g81/probes). O657: the journal's own Reverse dated the
+reversal today, so an entry of 28 December reversed on the 8th stood twenty days before what it took back;
+create_reversal dates an undated reversal by correction_date now. O658: return_transfer took a receipt of 1 July
+returning a transfer paid on 5 July, net pay payable reading 32,276.00 owed against the 23,825.50 the run owed; it
+dates the receipt from the payment now. O659: work back from a job worker was asked in totals, so 600 back on 22 May
+against a challan of 1 June passed; jobwork.first_day_unaccounted replays the step by the day, and work back, a
+rework return, a challan withdrawn and either movement voided all ask it. A rework return voided asked nothing
+before, not even the run's ceiling, which it asks now. The mechanical half: audit_invariants'
+correction_links_undated has each such link name the step that dates it, which asks correction_date(), or say why
+nothing does (four do: a bank cut-off's cancelling entry, a statement's returned payment, a transfer's hop back, a
+weighing taken again). Sound on the survey: credit and debit notes (O298), returns (O647, O655, O656), roll mounts
+(through the return to stores), re-batches. 21 tests and 4 of the check, 15 of the 21 failing on the unfixed sources.
+The suite before the commit: 9325 OK, 279 skipped, with the browsers and PostgreSQL up.
+
+The first run, on the first commit alone, stopped in pg-c at 01:59: APersonBeforeTheirBankRaceTests refused that the
+receipt never waited. O660, the second commit: until_another_waits read pg_stat_activity inside one transaction, and
+PostgreSQL lists the sessions there as they stood at the first read and keeps that list to the end, reading afresh
+only each listed session's wait; a session that connected after the first look was never seen, however long it
+waited, and under load the receipt's connected late. Each look clears the snapshot first now
+(pg_stat_clear_snapshot). Proved at the worst case, the waiting thread connecting three seconds late
+(calc_g81/probes/tests_probe81b.py): all four tests that wait so failed on the old helper, three refusing that the
+other never waited and the fourth answering 500, and all four passed on the new; tests_races 160 OK on PostgreSQL.
+stale_behind_a_lock asks pg_blocking_pids, which reads the lock table live, and needed nothing. The container
+restarted at 00:08, 03:19 and 03:47; each step it stopped was run again, and every lane ran again on the new tip. The
+gate ran 03:53 to 07:05 UTC.
+
+Next: JobWorkLoss.save asks what a line still has out (allocation) without holding the run, while booking work back,
+a challan's issue and its withdrawal each hold it first: a loss of 100 recorded as 100 came back could both pass,
+read from the code and not yet run. Prove it with race() on PostgreSQL before registering it as more than seen, then
+hold the run first as the others do. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the
+accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g81 hold commits now on the branch
+under other hashes; the owner's to delete.
+
 **g80 is pushed (2218bb6, 8 December 2026), all six lanes green on one tip (gated as 2469b75).** One commit on
 f9344d2, which registered what probing g79's Next found (calc_g80/probes). O655: a customer-material return (job
 work, "Customer material back") took its date as given, so one went back ten days before the receipt it returns
