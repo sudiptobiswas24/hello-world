@@ -15,7 +15,7 @@ from apps.inventory.models import AdjustmentReason, StockCount, StockMovement
 from apps.sales import tests_base as sales_fixture
 from apps.sales.models import Delivery, DeliveryLine, Invoice, Quotation, QuotationLine, SalesOrder
 
-from .tests_races import RaceCase, race
+from .tests_races import RaceCase, race, until_set
 
 
 @tag("race")
@@ -129,7 +129,7 @@ class ANumberHeldAcrossTheCommitDeadlocksOnAnyRowItsInsertsReference(RaceCase):
 
         def b():
             try:
-                a_numbered.wait(5)
+                until_set(a_numbered, "the accepted quotation taking its number")
                 with transaction.atomic():
                     lock_rows(row_of(), refresh=False)
                     threading.Timer(0.5, b_waiting.set).start()

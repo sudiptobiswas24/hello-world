@@ -27,7 +27,7 @@ from decimal import Decimal
 
 from django.db import connection, transaction
 from django.db.models.signals import pre_save
-from django.test import TransactionTestCase, tag
+from django.test import SimpleTestCase, TransactionTestCase, tag
 
 from apps.accounting.models import JournalEntry, JournalLine, Payment, PaymentDirection
 from apps.assets.models import FixedAsset
@@ -181,9 +181,9 @@ def stale_behind_a_lock(first, second, timeout=60):
                     if finished.is_set():
                         # The second ended without waiting (refused before its first write): say so at once, as
                         # the second's outcome shows why, rather than after the whole timeout (O590).
-                        raise AssertionError("the second ended without waiting on the numbering row")
+                        harness_failed("the second ended without waiting on the numbering row")
                     if time.monotonic() > deadline:
-                        raise AssertionError("the second never waited on the numbering row")
+                        harness_failed("the second never waited on the numbering row")
                     time.sleep(0.05)
                 first()
             outcomes[0] = "done"
@@ -194,7 +194,7 @@ def stale_behind_a_lock(first, second, timeout=60):
 
     def behind():
         try:
-            held.wait(timeout)
+            until_set(held, "the first's hold on the numbering row", seconds=timeout)
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_backend_pid()")
                 behind_pid.append(cursor.fetchone()[0])
@@ -243,7 +243,7 @@ def asked_before_the_first_commits(first, second, timeout=60):
                 deadline = time.monotonic() + timeout
                 while not (finished.is_set() or (behind_pid and waiting_on_us())):
                     if time.monotonic() > deadline:
-                        raise AssertionError("the second neither ended nor waited on the first")
+                        harness_failed("the second neither ended nor waited on the first")
                     time.sleep(0.05)
             outcomes[0] = "done"
         except Exception as exc:
@@ -254,10 +254,9 @@ def asked_before_the_first_commits(first, second, timeout=60):
 
     def behind():
         try:
-            if not made.wait(timeout):
-                raise AssertionError("the first never made what it makes")
+            until_set(made, "the first making what it makes", seconds=timeout)
             if outcomes[0] is not None:
-                raise AssertionError(f"the first ended before the second started: {outcomes[0]}")
+                harness_failed(f"the first ended before the second started: {outcomes[0]}")
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_backend_pid()")
                 behind_pid.append(cursor.fetchone()[0])
@@ -301,16 +300,30 @@ def until_another_waits(what, tries=400):
     raise RuntimeError(f"{what} never waited")
 
 
+HARNESS_FAILURES = []
+
+
+def harness_failed(message):
+    """
+    Record that the race did not run as written, then raise. Inside a thread the raise is caught as every step's
+    is, and its outcome reads "refused: ...", which once() and a test asserting a refusal take for the product's
+    own: a wait that lapsed passed as a race that never ran (O664). RaceCase.tearDown fails the test on anything
+    recorded here, whatever its outcomes read, so a test that waits by until_set is a RaceCase.
+    """
+    HARNESS_FAILURES.append(message)
+    raise RuntimeError(message)
+
+
 def until_set(event, what, seconds=20):
     """
-    Return once the other thread has set `event`; refused, naming `what`, if it has not within `seconds` (as long
-    as until_another_waits looks, and under race()'s 30-second join). Each of these waits lapsed after three or
-    five seconds and went on, running the race in the wrong order whenever the other thread was slow to get
-    there: g77's PostgreSQL lane saw a posting find the party free and nobody ever wait for it ("the posting never
-    waited"), and a first thread held six seconds before its lock does so every time.
+    Return once the other thread has set `event`; a harness failure naming `what` if it has not within `seconds`
+    (as long as until_another_waits looks, and under race()'s 30-second join). Each of these waits lapsed after
+    three or five seconds and went on, running the race in the wrong order whenever the other thread was slow to
+    get there: g77's PostgreSQL lane saw a posting find the party free and nobody ever wait for it ("the posting
+    never waited"), and a first thread held six seconds before its lock does so every time.
     """
     if not event.wait(timeout=seconds):
-        raise RuntimeError(f"{what} never happened")
+        harness_failed(f"{what} never happened")
 
 
 def fixture(test, cls):
@@ -331,6 +344,13 @@ class RaceCase(TransactionTestCase):
 
     def once(self, outcomes):
         self.assertEqual(sorted(o == "done" for o in outcomes), [False, True], outcomes)
+
+    def tearDown(self):
+        failed = list(HARNESS_FAILURES)
+        HARNESS_FAILURES.clear()
+        super().tearDown()
+        if failed:
+            self.fail(f"The race did not run as written: {'; '.join(failed)}.")
 
 
 @tag("race")
@@ -1391,9 +1411,9 @@ class OneDecisionAtATimeRaceTests(RaceCase):
             return found
 
         def step(name, call, before=None, after=None):
-            if before is not None:
-                before.wait(5)
             try:
+                if before is not None:
+                    until_set(before, "the inspection reading the calibration as standing")
                 with transaction.atomic():
                     call()
                 outcomes[name] = "done"
@@ -2016,10 +2036,15 @@ class ComplaintRaceTests(RaceCase):
         pre_save.connect(lambda **kwargs: deciding.set(), sender=Complaint, weak=False,
                          dispatch_uid="race-deciding")
         self.addCleanup(pre_save.disconnect, sender=Complaint, dispatch_uid="race-deciding")
+
+        def add():
+            until_set(deciding, "the rejection reaching its save")
+            Complaint.objects.get(pk=complaint.pk).add_lot(made.tape_lot, "600")
+
         outcomes = race(
             (Complaint, ComplaintLot),
             lambda: Complaint.objects.get(pk=complaint.pk).reject("Not our sacks", by=made.qa),
-            lambda: deciding.wait(5) and Complaint.objects.get(pk=complaint.pk).add_lot(made.tape_lot, "600"),
+            add,
         )
         self.once(outcomes)
         complaint.refresh_from_db()
@@ -2057,10 +2082,15 @@ class ComplaintRaceTests(RaceCase):
         pre_delete.connect(pause, sender=ComplaintLot, weak=False, dispatch_uid="race-delete")
         self.addCleanup(pre_save.disconnect, sender=Complaint, dispatch_uid="race-close")
         self.addCleanup(pre_delete.disconnect, sender=ComplaintLot, dispatch_uid="race-delete")
+
+        def remove():
+            until_set(closing, "the close reaching its save")
+            ComplaintLot.objects.get(pk=row.pk).delete()
+
         calls = (
             lambda: Complaint.objects.get(pk=complaint.pk).close(
                 "Metal in regrind", by=made.qa, on_date=run_fixture.TODAY + datetime.timedelta(days=1)),
-            lambda: closing.wait(5) and ComplaintLot.objects.get(pk=row.pk).delete(),
+            remove,
         )
         outcomes = [None, None]
 
@@ -2399,7 +2429,7 @@ class WhatAChangeHoldsFirstRaceTests(RaceCase):
 
         def edit_amount():
             stale = InvoicePayment.objects.get(pk=allocation.pk)
-            held.wait(5)
+            until_set(held, "the re-pointing holding the allocation")
             lock_for_change(stale, {"amount": "400"})
             row = InvoicePayment.objects.get(pk=allocation.pk)  # read again once held, as the viewsets do
             row.amount = Decimal("400")
@@ -2756,7 +2786,7 @@ class AnAdvancesPaymentAndItsRecoveryRaceTests(RaceCase):
 
         def voiding():
             try:
-                reached.wait(10)
+                until_set(reached, "the run reaching its entry")
                 with transaction.atomic():
                     Payment.objects.get(pk=advance.payment_id).void(on_date=datetime.date(2026, 6, 2))
                 outcomes["void"] = "done"
@@ -3987,8 +4017,8 @@ class AKeptCredentialHeldBesideAKeyShareRaceTests(RaceCase):
             released.wait(10)
 
         def key_share():
-            held.wait(10)
             try:
+                until_set(held, "the credential being set again")
                 with connection.cursor() as cursor:
                     cursor.execute("SET LOCAL lock_timeout = '2s'")
                     cursor.execute(f'SELECT 1 FROM "{KeptCredential._meta.db_table}" WHERE id = %s FOR KEY SHARE',
@@ -4125,3 +4155,37 @@ class AWithdrawalWhileSomethingIsMadeOnItRaceTests(RaceCase):
         from apps.manufacturing.process_rolls import RollMount
 
         self.assertEqual(RollMount.objects.filter(lot=roll.lot, voided_at__isnull=True).count(), 1)
+
+
+class EveryRaceThatWaitsIsARaceCaseTests(SimpleTestCase):
+    """
+    until_set and the ordering helpers record what went wrong for RaceCase.tearDown to fail on (O664). A test
+    class of another base that waits by them would pass on a race that never ran, as a refusal, and leave the
+    record behind to fail the next RaceCase in its process. Runs on every database: it reads the source.
+    """
+
+    WAITS = ("until_set(", "harness_failed(", "race_in_order(", "stale_behind_a_lock(",
+             "asked_before_the_first_commits(")
+
+    def test_every_class_that_waits_by_until_set_is_a_race_case(self):
+        import importlib
+        import inspect
+        from pathlib import Path
+
+        from django.conf import settings
+
+        root = Path(settings.BASE_DIR)
+        seen, outside = [], []
+        for path in sorted(root.glob("apps/**/tests*.py")):
+            if not any(wait in path.read_text() for wait in self.WAITS):
+                continue
+            module = importlib.import_module(".".join(path.relative_to(root).with_suffix("").parts))
+            for name, cls in inspect.getmembers(module, inspect.isclass):
+                if cls.__module__ != module.__name__ or not issubclass(cls, unittest.TestCase) or cls is type(self):
+                    continue
+                if any(wait in inspect.getsource(cls) for wait in self.WAITS):
+                    seen.append(name)
+                    if not issubclass(cls, RaceCase):
+                        outside.append(f"{module.__name__}.{name}")
+        self.assertIn("ThePayrollLocks", seen)  # the check reads beyond this module
+        self.assertEqual(outside, [])

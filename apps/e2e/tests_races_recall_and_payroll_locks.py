@@ -11,7 +11,7 @@ from decimal import Decimal
 from django.db import connection
 from django.test import TransactionTestCase
 
-from apps.e2e.tests_races import fixture, race
+from apps.e2e.tests_races import RaceCase, fixture, race, race_in_order
 
 
 def deadlocked(outcomes):
@@ -145,7 +145,7 @@ class TheRecallLocks(TransactionTestCase):
 
 
 @unittest.skipUnless(connection.vendor == "postgresql", "races need PostgreSQL")
-class ThePayrollLocks(TransactionTestCase):
+class ThePayrollLocks(RaceCase):
     def paid_file(self):
         from apps.hr import tests_pay_outputs
         from apps.hr.bank_file import SalaryTransferFile
@@ -209,28 +209,9 @@ class ThePayrollLocks(TransactionTestCase):
         day = datetime.date(2026, 7, 1)
         void = lambda: Payment.objects.get(pk=receipt.pk).void(on_date=day)  # noqa: E731
         pay = lambda: Payslip.objects.get(pk=slip.pk).pay(Payment.objects.get(pk=own.pk))  # noqa: E731
-        # Whoever holds the company's numbering row first goes first (O257): the first takes it, then lets the second
-        # start, so each order is run, not whichever the machine's timing gives.
-        import threading
-
-        from apps.core.models import DocumentNumbering
-
-        holding = threading.Event()
-
-        def first(step):
-            def call():
-                DocumentNumbering.hold()
-                holding.set()
-                step()
-            return call
-
-        def second(step):
-            def call():
-                holding.wait(5)
-                step()
-            return call
-
-        outcomes = race(None, first(void), second(pay)) if void_first else race(None, first(pay), second(void))
+        # Whoever holds the company's numbering row first goes first (O257): race_in_order runs each order, not
+        # whichever the machine's timing gives. This copied its wait of five seconds, which went on regardless (O664).
+        outcomes = race_in_order(None, void, pay) if void_first else race_in_order(None, pay, void)
         voided, paid_again = (outcomes if void_first else outcomes[::-1])
         print(f"\nRACE void(receipt) / pay(slip, own), {'void' if void_first else 'pay'} first: {outcomes}; "
               f"unpaid {made.paid_run.unpaid_net()} net pay payable {made.balance(made.net_pay)}")

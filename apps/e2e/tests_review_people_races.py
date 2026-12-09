@@ -19,7 +19,7 @@ from apps.hr.bank_file import SalaryTransferFile
 from apps.hr.pay_details import EmployeePayDetails
 from apps.hr.payroll import PayRun, PayRunStatus, PayslipLine, Payslip
 
-from .tests_races import RaceCase, fixture
+from .tests_races import RaceCase, fixture, until_set
 from .tests_races import race as _race
 
 
@@ -161,7 +161,7 @@ class PayrollOutputsInTheBadOrder(RaceCase):
 
         def voiding():
             try:
-                reached.wait(20)
+                until_set(reached, "the run reaching its entry")
                 with transaction.atomic():
                     Payment.objects.get(pk=advance.payment_id).void(on_date=D(2026, 6, 2))
                 outcomes["void"] = "done"

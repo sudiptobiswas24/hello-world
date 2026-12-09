@@ -17,7 +17,7 @@ from django.db.models.signals import pre_save
 from django.test import Client, TransactionTestCase
 
 from apps.core.models import DocumentNumbering, lock_rows
-from apps.e2e.tests_races import fixture
+from apps.e2e.tests_races import RaceCase, fixture, until_set
 from apps.sales import tests_base as sales_fixture
 
 HOLD = 30  # seconds at most a long posting holds the numbering row (the test lets go sooner)
@@ -197,7 +197,7 @@ class TheHoldAcrossSavepoints(TransactionTestCase):
 
 
 @unittest.skipUnless(connection.vendor == "postgresql", "needs PostgreSQL")
-class RowsLockedWithoutTheNumberingRow(TransactionTestCase):
+class RowsLockedWithoutTheNumberingRow(RaceCase):
     setUp = sales_fixture.SalesTestCase.setUp
 
     def test_p1a_an_insert_naming_a_row_then_a_delete_of_that_row_by_a_second_transaction(self):
@@ -228,7 +228,7 @@ class RowsLockedWithoutTheNumberingRow(TransactionTestCase):
 
         def b():
             try:
-                assert inserted.wait(10)
+                until_set(inserted, "the lot's insert")
                 with transaction.atomic():
                     Item.objects.get(pk=spare.pk).delete()
                 outcomes["b"] = "done"
@@ -259,7 +259,7 @@ class RowsLockedWithoutTheNumberingRow(TransactionTestCase):
 
 
 @unittest.skipUnless(connection.vendor == "postgresql", "needs PostgreSQL")
-class ALongPostingAndASecondUsersInvoice(TransactionTestCase):
+class ALongPostingAndASecondUsersInvoice(RaceCase):
     def test_p5_a_pay_run_post_and_an_invoice_post_at_once(self):
         from apps.accounting.models import Account, AccountType, JournalEntry
         from apps.core.models import Party
@@ -305,7 +305,7 @@ class ALongPostingAndASecondUsersInvoice(TransactionTestCase):
 
         def sales():
             try:
-                assert long_one.wait(30)
+                until_set(long_one, "the pay run reaching its entry", seconds=30)
                 began = time.monotonic()
                 Invoice.objects.get(pk=invoice.pk).post()
                 out["invoice"] = ("done", time.monotonic() - began)
