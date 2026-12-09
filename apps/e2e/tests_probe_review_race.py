@@ -17,7 +17,7 @@ from django.test import tag
 
 from apps.accounting.models import JournalEntry, JournalLine, Payment, PaymentDirection
 from apps.e2e import tests_races as R
-from apps.e2e.tests_races import RaceCase, fixture, race
+from apps.e2e.tests_races import RaceCase, fixture, race, until_set
 from apps.purchasing import tests_tds as tds_fixture
 from apps.core.tests_second_factor import staff_session
 
@@ -230,7 +230,7 @@ class ChatterProbe(RaceCase):
                 client = Client(raise_request_exception=False)
                 staff_session(client, user)
                 if wait:
-                    first_in.wait(5)
+                    until_set(first_in, "the first delete holding the note")
                     time.sleep(0.2)
                 statuses.append(client.delete(f"/api/core/notes/{note.pk}/").status_code)
             return call
