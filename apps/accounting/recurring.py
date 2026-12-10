@@ -21,7 +21,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import AuditModel, serialised, to_date
-from apps.core.recurrence import RecurrenceInterval, add_interval, follow_the_start, run_date, still_to_take
+from apps.core.recurrence import (RecurrenceInterval, add_interval, follow_the_start, run_date, still_to_take,
+                                  take_what_is_due)
 
 ZERO = Decimal("0")
 
@@ -148,19 +149,7 @@ def generate_due_journals(as_of=None):
 
     Returns (made, refused): the entries taken, and [(code, why)] for each
     schedule that could not run — unbalanced, without lines, dated into a
-    closed month. One schedule's fault stops that schedule, not the run,
-    and is handed back rather than swallowed.
+    closed month (take_what_is_due, shared with the invoices).
     """
     as_of = to_date(as_of) or timezone.localdate()
-    made, refused = [], []
-    for schedule in RecurringJournal.objects.filter(is_active=True).prefetch_related("lines"):
-        while schedule.is_due(as_of):
-            try:
-                entry = schedule.generate_one(due_by=as_of)
-            except ValidationError as why:
-                refused.append((schedule.code, " ".join(why.messages)))
-                break
-            if entry is None:
-                break  # another run took it
-            made.append(entry)
-    return made, refused
+    return take_what_is_due(RecurringJournal.objects.filter(is_active=True).prefetch_related("lines"), as_of)

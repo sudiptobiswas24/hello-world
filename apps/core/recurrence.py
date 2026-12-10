@@ -103,3 +103,30 @@ def follow_the_start(schedule):
         schedule.next_run_date = start
     elif schedule.next_run_date is not None and start and schedule.next_run_date < start:
         schedule.next_run_date = start
+
+
+def take_what_is_due(schedules, as_of):
+    """
+    Every run now due across `schedules` (journals, invoices), one per period behind rather than a single lump:
+    each period genuinely happened. Returns (made, refused): what each run made, and [(code, why)] for each
+    schedule that could not run (without lines, dated into a closed month, refused as it posts). One schedule's
+    fault stops that schedule, not the run, and is handed back rather than swallowed.
+
+    The journals had this from the start; the invoices had no catch, so one retainer dated into a closed month
+    stopped the morning run before every schedule after it, and before every journal (O672). Shared, so neither
+    is written without it.
+    """
+    from django.core.exceptions import ValidationError
+
+    made, refused = [], []
+    for schedule in schedules:
+        while schedule.is_due(as_of):
+            try:
+                taken = schedule.generate_one(due_by=as_of)
+            except ValidationError as why:
+                refused.append((schedule.code, " ".join(why.messages)))
+                break
+            if taken is None:
+                break  # another run took it
+            made.append(taken)
+    return made, refused

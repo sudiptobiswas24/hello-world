@@ -6717,18 +6717,15 @@ def generate_due_invoices(as_of=None):
     A schedule that is several periods behind catches up one invoice per
     period rather than issuing a single lump: each period genuinely
     happened and should be billed separately.
+
+    Returns (issued, refused), as the journals' run does (take_what_is_due): one schedule refused, an
+    auto-posting retainer dated into a closed month, stopped the run before every schedule after it (O672);
+    and one without lines was passed over without a word, where it is now handed back.
     """
+    from apps.core.recurrence import take_what_is_due
+
     as_of = to_date(as_of) or timezone.localdate()
-    issued = []
-    for schedule in RecurringInvoice.objects.filter(is_active=True).prefetch_related("lines"):
-        if not schedule.lines.exists():
-            continue
-        while schedule.is_due(as_of):
-            invoice = schedule.generate_one(due_by=as_of)
-            if invoice is None:
-                break  # another run issued it
-            issued.append(invoice)
-    return issued
+    return take_what_is_due(RecurringInvoice.objects.filter(is_active=True).prefetch_related("lines"), as_of)
 
 
 from .third_party import ThirdPartyRelease, ThirdPartyReleaseLine  # noqa: E402,F401
