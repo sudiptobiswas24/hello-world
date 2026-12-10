@@ -50,6 +50,31 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g84 is pushed (663c962, 10 December 2026), all six lanes green on one tip (gated as 5aa1ecf).** One commit on
+a9e0d85, O666. Three race tests let a sleep or a timer stand for "the other side waits by now" (the quotation's
+number held across its commit, lockfirst's p1a, the chatter probe), and surveying every test module found four more
+of the shape: lockfirst's p5, whose pay run paused four seconds for the invoice to queue behind it, and three web
+tests timed by the clock (a write into a table being read, the browser flush, a refusal asserted raised in under a
+second). Probed on PostgreSQL first (calc_g84/probes/tests_probe84.py): each other side waits at the numbering row
+(O382), and the quotation never ran as its docstring says: B waited there before it held its row and started its
+timer only after A had committed, so A's five seconds lapsed on every row. Each now goes on by until_another_waits,
+read from pg_stat_activity, which fails through harness_failed as until_set has since O664. The web tests read their
+order from the wait itself (waits_by_this_thread in tests_browser). Proved at the worst case, each other side made
+late past its old sleep: on the code before, all four passed while every arrival found this side's transaction
+already closed; after, every arrival found it open, and at 21 s late each fails naming the lapse. Mutated, the web
+tests fail where they should (no wait, a wait through any refusal, a flush that returns at once). The suite before
+the commit: 9334 OK, 281 skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 433 OK.
+
+The gate ran 02:40 to 05:21 UTC on 10 December. No migration changed, so the migration lane ran nothing.
+
+Next: the cost sheets (apps/manufacturing/quoting.py), the least probed of this session's features. Reading found two
+minor defects to probe (calc_g85/plan.md): a sack costed on a past day shows the item's last receipt as of today,
+which may be after that day (_last_receipt_cost reads no date), and a margin below -100% writes a sheet with a
+negative price, refused only when it is quoted. O663 is a question for the owner and the tax adviser before it is a
+fix. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the accountant, and O346 on its next
+recurrence. claude/erp-wip-g77 to claude/erp-wip-g84 hold commits now on the branch under other hashes; the owner's
+to delete.
+
 **g83 is pushed (b439944, 10 December 2026), all six lanes green on one tip (gated as e5e2b9e).** One commit on
 80cbc6d, O664. Ten waits in the race tests lapsed after five to twenty seconds and went on: the five O664 named in
 tests_races.py, and five more of the shape that surveying apps/e2e found (the O379 key share, the payroll locks' hand
