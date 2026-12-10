@@ -280,7 +280,10 @@ def asked_before_the_first_commits(first, second, timeout=60):
 def until_another_waits(what, tries=400):
     """
     Return once another session of this database is waiting on a lock, read from pg_stat_activity, not a clock;
-    refused, naming `what`, if none does within `tries` looks (20 seconds). PostgreSQL only.
+    a harness failure naming `what` if none does within `tries` looks (20 seconds). PostgreSQL only. It stands
+    where a sleep or a timer stood for "the other is waiting by now", which a slow machine made false while the
+    test passed on the race the other way round (O666); and it fails as until_set does, since a lapse raised in a
+    step reads "refused: ...", which a test asserting only "no deadlock" or "no 500" passed (O664).
 
     Each look clears the snapshot first (O660). In a transaction PostgreSQL lists the sessions as they stood at its
     first read of pg_stat_activity and keeps that list to the end, reading afresh only each listed session's wait:
@@ -297,7 +300,7 @@ def until_another_waits(what, tries=400):
             if cursor.fetchone()[0]:
                 return
             time.sleep(0.05)
-    raise RuntimeError(f"{what} never waited")
+    harness_failed(f"{what} never waited")
 
 
 HARNESS_FAILURES = []
@@ -4159,12 +4162,13 @@ class AWithdrawalWhileSomethingIsMadeOnItRaceTests(RaceCase):
 
 class EveryRaceThatWaitsIsARaceCaseTests(SimpleTestCase):
     """
-    until_set and the ordering helpers record what went wrong for RaceCase.tearDown to fail on (O664). A test
-    class of another base that waits by them would pass on a race that never ran, as a refusal, and leave the
-    record behind to fail the next RaceCase in its process. Runs on every database: it reads the source.
+    until_set, until_another_waits and the ordering helpers record what went wrong for RaceCase.tearDown to fail
+    on (O664, O666). A test class of another base that waits by them would pass on a race that never ran, as a
+    refusal, and leave the record behind to fail the next RaceCase in its process. Runs on every database: it
+    reads the source.
     """
 
-    WAITS = ("until_set(", "harness_failed(", "race_in_order(", "stale_behind_a_lock(",
+    WAITS = ("until_set(", "until_another_waits(", "harness_failed(", "race_in_order(", "stale_behind_a_lock(",
              "asked_before_the_first_commits(")
 
     def test_every_class_that_waits_by_until_set_is_a_race_case(self):

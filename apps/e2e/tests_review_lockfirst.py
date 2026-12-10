@@ -17,11 +17,10 @@ from django.db.models.signals import pre_save
 from django.test import Client, TransactionTestCase
 
 from apps.core.models import DocumentNumbering, lock_rows
-from apps.e2e.tests_races import RaceCase, fixture, until_set
+from apps.e2e.tests_races import RaceCase, fixture, until_another_waits, until_set
 from apps.sales import tests_base as sales_fixture
 
 HOLD = 30  # seconds at most a long posting holds the numbering row (the test lets go sooner)
-PAY_RUN_PAUSE = 4  # seconds P5's pay run pauses inside its posting, the numbering row held
 
 
 def numbering_is_free():
@@ -218,7 +217,9 @@ class RowsLockedWithoutTheNumberingRow(RaceCase):
                 with transaction.atomic():
                     Lot.objects.create(item=spare, code="L-1")
                     inserted.set()
-                    time.sleep(1.5)  # B reaches the numbering row and its delete
+                    # Once B waits, read from pg_stat_activity: a second and a half stood for it, and a slow B
+                    # arrived after A had committed, the order this test is not about (O666).
+                    until_another_waits("the item's delete")
                     DocumentNumbering.hold()  # what any posting does next
                 outcomes["a"] = "done"
             except Exception as exc:
@@ -288,7 +289,9 @@ class ALongPostingAndASecondUsersInvoice(RaceCase):
             if getattr(mine, "slow", False):
                 mine.slow = False
                 long_one.set()
-                time.sleep(PAY_RUN_PAUSE)
+                # The run goes on once the invoice waits behind it, read from pg_stat_activity: a pause of four
+                # seconds stood for it, and an invoice slower than that posted after the run, not behind it (O666).
+                until_another_waits("the invoice")
 
         pre_save.connect(slow, sender=JournalEntry, weak=False, dispatch_uid="slow-lf")
 

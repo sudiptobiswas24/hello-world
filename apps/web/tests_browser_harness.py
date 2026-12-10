@@ -9,14 +9,13 @@ server's own count of requests begun and not finished.
 """
 
 import threading
-import time
 from unittest import mock
 
 from django.test import SimpleTestCase
 
 from apps.core.views import CurrencyViewSet
 
-from .tests_browser import BrowserTestCase, InFlight
+from .tests_browser import BrowserTestCase, InFlight, waits_by_this_thread
 
 
 class TheFlushWaitsForTheServerTests(BrowserTestCase):
@@ -36,10 +35,11 @@ class TheFlushWaitsForTheServerTests(BrowserTestCase):
             self.assertTrue(asked.wait(10))
             self.context.close()  # the browser gives up; the server is still answering
             self.assertGreaterEqual(self.in_flight.count, 1)
-            threading.Timer(0.3, answer.set).start()
-            started = time.monotonic()
-            self.in_flight.wait()
-            self.assertGreaterEqual(time.monotonic() - started, 0.2)
+            # The server answers once the flush waits for it: from the flush's first wait, read from the waiting.
+            slept, patched = waits_by_this_thread(first=answer.set)
+            with patched:
+                self.in_flight.wait()
+            self.assertTrue(slept)
         self.assertEqual(self.in_flight.count, 0)
 
 

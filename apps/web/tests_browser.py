@@ -17,6 +17,8 @@ import threading
 import time
 import unittest
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
 
 from django.contrib.auth.models import Group, User
 from django.contrib.staticfiles import finders
@@ -38,6 +40,25 @@ except ImportError:  # pragma: no cover - depends on the machine
     sync_playwright = None
 
 PASSWORD = "plant-ledger-42"
+
+
+def waits_by_this_thread(first=None):
+    """
+    The sleeps this thread takes in this module (OneCallAtATime between refusals, InFlight.wait), counted, with
+    `first` called at the first: an order read from the waiting itself. A timer stood for it, with the time
+    asserted after, and a slow machine failed a wait that had waited, or one that began after what it waited for
+    had ended (O666).
+    """
+    me, slept, real = threading.get_ident(), [], time
+
+    def sleep(seconds):
+        if threading.get_ident() == me:
+            if not slept and first:
+                first()
+            slept.append(seconds)
+        real.sleep(seconds)
+
+    return slept, mock.patch(f"{__name__}.time", SimpleNamespace(monotonic=real.monotonic, sleep=sleep))
 
 
 class OneCallAtATime(SQLiteCursorWrapper):
