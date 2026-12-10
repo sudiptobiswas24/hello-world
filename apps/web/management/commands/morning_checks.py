@@ -18,6 +18,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.core.management.base import BaseCommand
 
+from apps.core.mail import refuse_unless_set_up, sent_or_why
 from apps.web.checks import inbox
 
 
@@ -35,6 +36,14 @@ class Command(BaseCommand):
             self.stdout.write(f"{len(escalated)} quality decision(s) overdue sent to the administrator.")
         mailed, quiet, printed = 0, 0, 0
         counted = {}  # the plant-wide answers, found once and told to everyone they are for
+        set_up = True
+        if not options["dry_run"]:
+            try:
+                refuse_unless_set_up()
+            except ValidationError as refused:
+                # No mail server: said once, and each person's lines printed instead.
+                self.stdout.write(" ".join(refused.messages))
+                set_up = False
         for user in get_user_model().objects.filter(is_active=True).order_by("username"):
             rows = inbox(user, counted=counted)
             if not rows:
@@ -47,14 +56,16 @@ class Command(BaseCommand):
                 self.stdout.write(f"{user.username}:\n  " + "\n  ".join(lines))
                 printed += 1
 
-            if options["dry_run"] or not user.email:
+            if options["dry_run"] or not user.email or not set_up:
                 show()
                 continue
-            try:
-                EmailMessage(subject="Yours to act on today", body="\n".join(lines), to=[user.email]).send()
-                mailed += 1
-            except ValidationError as refused:
-                # No mail server: say so once, and print what would have gone.
-                self.stdout.write(" ".join(refused.messages))
+            # One address the mail server refuses is that person's, said and printed; the mail goes on to the
+            # rest. It stopped the morning at the first refusal, everyone after it unmailed (O673).
+            why = sent_or_why(EmailMessage(subject="Yours to act on today", body="\n".join(lines),
+                                           to=[user.email]).send)
+            if why:
+                self.stdout.write(f"{user.username} not mailed: {why}")
                 show()
+                continue
+            mailed += 1
         self.stdout.write(f"{mailed} mailed, {printed} printed, {quiet} with nothing waiting.")

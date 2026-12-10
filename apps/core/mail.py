@@ -25,6 +25,43 @@ class NotConfiguredBackend(BaseEmailBackend):
         raise ValidationError(NOT_SET_UP)
 
 
+def refuse_unless_set_up():
+    """
+    Refused in a sentence, once, before a run that mails many (the reminders, the statements, the morning mail):
+    with no mail server set up every mail is refused, and that is no one mail's fault to hand back.
+    """
+    from django.core.mail import get_connection
+
+    if isinstance(get_connection(), NotConfiguredBackend):
+        raise ValidationError(NOT_SET_UP)
+
+
+def sent_or_why(send):
+    """
+    One mail of a run that mails many, sent by calling `send`: '' when the mail server took it, else what it said.
+    An address it refuses (a mailbox gone, a typo it knows) or a connection it drops is that mail's, handed back for
+    the run to name; the run goes on. The reminders, the statements and the morning mail each stopped at the first
+    refusal, every mail after it with it, and the reminders' API answered a server error (O673); quality's to-do
+    mails had this from the start (decisions._mail). smtplib's refusals are OSErrors, an address Django cannot write
+    a ValueError; anything else is a fault in the run, not the mail, and is raised.
+    """
+    import smtplib
+
+    def words(text):
+        return (text.decode(errors="replace") if isinstance(text, bytes) else str(text)).strip().rstrip(".")
+
+    try:
+        send()
+    except smtplib.SMTPRecipientsRefused as refused:
+        return " ".join(f"The mail server refused {address}: {code} {words(text)}."
+                        for address, (code, text) in refused.recipients.items())
+    except smtplib.SMTPResponseException as refused:
+        return f"The mail server refused it: {refused.smtp_code} {words(refused.smtp_error)}."
+    except (OSError, ValueError) as failed:
+        return f"The mail did not go: {words(failed) or type(failed).__name__}."
+    return ""
+
+
 def recipient_for(party):
     """Where a party's documents go: its primary contact's address, else the party's own."""
     contact = party.primary_contact()

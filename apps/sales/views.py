@@ -991,14 +991,19 @@ class DunningLevelViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     def run(self, request):
         """
         Raise the reminders now due. {"send": false} records them without
-        emailing, which is how you preview a run.
+        emailing, which is how you preview a run. What was raised is said
+        beside what was not, each invoice with why, as the recurring runs
+        do: one refused address answered a server error with the reminders
+        before it gone, and one with no address was told only to the log
+        (O673, O674).
         """
         takes_only(request.data, "as_of", "send")
-        notices = run_dunning(
+        notices, refused = run_dunning(
             as_of=request.data.get("as_of"),
             send=flag(request.data, "send", True),
         )
-        return Response(DunningNoticeSerializer(notices, many=True).data)
+        return Response({"raised": DunningNoticeSerializer(notices, many=True).data,
+                         "refused": [{"code": invoice.number, "why": why} for invoice, why in refused]})
 
 
 class DunningNoticeViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
@@ -1145,8 +1150,11 @@ class SalesReportViewSet(viewsets.ViewSet):
         a report you can refresh by reloading should not be one.
         """
         takes_only(request.data, "as_of")
-        sent = send_statements(as_of=request.data.get("as_of"))
-        return Response({"sent": len(sent) if sent is not None else 0})
+        # The run returns (sent, skipped): the pair's length, 2, was answered as the count whatever went, and who
+        # was skipped was dropped (O674).
+        sent, skipped = send_statements(as_of=request.data.get("as_of"))
+        return Response({"sent": len(sent),
+                         "refused": [{"code": customer.code, "why": why} for customer, why in skipped]})
 
 
 class ThirdPartyReleaseViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
