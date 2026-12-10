@@ -45,8 +45,10 @@ export default function CostSheetForm() {
         { label: "Put on a quotation", path: "quote", permission: "sales.add_quotationline", primary: true,
           when: (row) => !row.quotation_line, done: "Put on the quotation",
           fields: [{ key: "quotation", label: "Quotation", kind: "pick", pick: QUOTATION,
-            hint: "A draft. The line's taxes are set on the quotation" }],
-          body: (values) => ({ quotation: values.quotation, taxes: [] }) },
+            hint: "A draft. The line takes the sack's taxes; change them on the quotation" }],
+          // No taxes named, so the line takes the sack's, as one typed on the quotation does: `taxes: []` said none
+          // for everyone, and every sack put on from here went out with no tax (O667).
+          body: (values) => ({ quotation: values.quotation }) },
       ]}
       panels={[{
         title: "How it is made up", permission: "manufacturing.view_costsheet", endpoint: "", query: () => ({}),
@@ -57,6 +59,8 @@ export default function CostSheetForm() {
           { key: "description", label: "What" },
           { key: "quantity", label: "Quantity", kind: "quantity", width: "8rem" },
           { key: "rate", label: "Rate", kind: "money", width: "8rem" },
+          // What the plant last paid, beside the rate it was costed at, as the sheet keeps it (O669).
+          { key: "last_receipt_cost", label: "Last paid", kind: "money", width: "8rem" },
           { key: "amount", label: "Amount", kind: "money", width: "9rem" },
         ],
       }]}

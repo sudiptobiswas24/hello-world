@@ -699,7 +699,7 @@ class CostSheetViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         takes_only(request.data, *request_data.fields)
         request_data.is_valid(raise_exception=True)
         line = quoting.quote(self.get_object(), request_data.validated_data["quotation"],
-                             request_data.validated_data["taxes"])
+                             request_data.validated_data.get("taxes"))
         return Response({"quotation_line": line.pk, "unit_price": str(line.unit_price)},
                         status=201)
 

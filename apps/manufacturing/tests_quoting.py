@@ -137,14 +137,66 @@ class WorkedByHandTests(QuotingTestCase):
         self.assertTrue(close(sheet.price, "16.466498", "0.00001"))
         self.assertEqual(sheet.quoted_price, Decimal("16.47"))
 
+    def received(self, warehouse, day, unit_cost):
+        StockMovement.objects.create(
+            item=self.virgin, warehouse=warehouse, uom=self.kg, movement_type=MovementType.RECEIPT,
+            quantity=Decimal("100"), unit_cost=Decimal(unit_cost),
+            occurred_at=timezone.make_aware(datetime.datetime.combine(day, datetime.time(10))))
+
     def test_the_last_receipt_is_shown_beside_the_rate(self):
-        warehouse = Warehouse.objects.create(code="WH", name="Main")
-        StockMovement.objects.create(item=self.virgin, warehouse=warehouse, uom=self.kg,
-                                     movement_type=MovementType.RECEIPT, quantity=Decimal("100"),
-                                     unit_cost=Decimal("99"), occurred_at=timezone.now())
+        # Received the day before it was costed: before O669 the receipt came in today, months after the day the
+        # sack was costed on, and the sheet showed it.
+        self.received(Warehouse.objects.create(code="WH", name="Main"), DAY - datetime.timedelta(days=1), "99")
         sheet = cost(self.sack, Decimal("1000"), DAY)
         self.assertEqual(self.line(sheet, "material", self.virgin).last_receipt_cost, Decimal("99"))
         self.assertIsNone(self.line(sheet, "material", self.filler).last_receipt_cost)
+
+    def test_the_last_receipt_is_the_plants_own_by_the_day_costed(self):
+        """
+        O669. The plant's polymer came in at 99 ten days before, a customer's for job work at nothing the day
+        before, and the plant's at 120 five days after. Costed on the day the sheet shows 99, not the customer's
+        nothing (the demo's polymer read 0.0000 beside a rate of 109) and not the 120 still to come; costed five
+        days after, 120.
+        """
+        own = Warehouse.objects.create(code="WH", name="Main")
+        customer = Party.objects.create(code="C-JW", name="Job-work customer")
+        theirs = Warehouse.objects.create(code="JW", name="Their granules", held_for=customer)
+        self.received(own, DAY - datetime.timedelta(days=10), "99")
+        self.received(theirs, DAY - datetime.timedelta(days=1), "0")
+        self.received(own, DAY + datetime.timedelta(days=5), "120")
+        on_the_day = cost(self.sack, Decimal("1000"), DAY)
+        self.assertEqual(self.line(on_the_day, "material", self.virgin).last_receipt_cost, Decimal("99"))
+        later = cost(self.sack, Decimal("1000"), DAY + datetime.timedelta(days=5))
+        self.assertEqual(self.line(later, "material", self.virgin).last_receipt_cost, Decimal("120"))
+
+    def test_a_vendors_consignment_is_not_what_the_plant_paid(self):
+        vendor = Party.objects.create(code="V-CON", name="Consignment vendor")
+        self.received(Warehouse.objects.create(code="CON", name="On consignment", consignment_vendor=vendor),
+                      DAY - datetime.timedelta(days=1), "0")
+        sheet = cost(self.sack, Decimal("1000"), DAY)
+        self.assertIsNone(self.line(sheet, "material", self.virgin).last_receipt_cost)
+
+
+class APriceAboveNothingTests(QuotingTestCase):
+    """
+    O670. A sheet is a price to offer: at a margin of -100% or below it was written at nothing or less (-150% gave
+    -5.99, refused only when quoted; -100% quoted a sack at 0.00). The cost before margin is 13.722082
+    (WorkedByHandTests); at -99.99% that is 0.001372, quoted 0.00, and at -99% 0.137221, quoted 0.14
+    (calc_g85/scenarios.py).
+    """
+
+    def test_a_margin_that_gives_the_sack_away_is_refused_and_writes_nothing(self):
+        for margin in ("-150", "-100", "-99.99"):
+            with self.subTest(margin=margin):
+                with self.assertRaises(ValidationError) as caught:
+                    cost(self.sack, Decimal("1000"), DAY, margin_percent=Decimal(margin))
+                self.assertIn("gives it away", " ".join(caught.exception.message_dict["margin_percent"]))
+        self.assertFalse(CostSheet.objects.exists())
+
+    def test_a_loss_short_of_giving_it_away_is_a_price(self):
+        sheet = cost(self.sack, Decimal("1000"), DAY, margin_percent=Decimal("-99"))
+        self.assertTrue(close(sheet.price, "0.137221", "0.000001"))
+        self.assertEqual(sheet.quoted_price, Decimal("0.14"))
 
 
 class RatesTests(QuotingTestCase):
@@ -337,15 +389,37 @@ class QuotingApiTests(QuotingTestCase):
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()["unit_price"], "15.37")
 
-    def test_taxes_must_be_stated(self):
-        sheet = cost(self.sack, Decimal("1"), DAY)
+    def test_a_sack_put_on_naming_no_taxes_takes_its_own(self):
+        """
+        O667. Required as it was, `taxes` was named [] by the screen for everyone, and every sack it put on went
+        out with no tax. Named, even as [], the line's taxes are as sent; not named, the sack's own, as a line
+        typed on the quotation takes them (O459).
+        """
+        from apps.accounting.models import Account, AccountType
+
+        payable = Account.objects.create(code="2210", name="GST payable", account_type=AccountType.LIABILITY)
+        gst = Tax.objects.create(code="GST18", name="GST 18%", rate=Decimal("18"), scope="sales",
+                                 collected_account=payable)
+        self.bag_item.sales_taxes.set([gst])
         customer = Party.objects.create(code="C3", name="Viotonic")
         PartyRoleAssignment.objects.create(party=customer, role=PartyRole.CUSTOMER)
-        quotation = Quotation.objects.create(customer=customer, quotation_date=DAY)
-        response = self.client.post(f"/api/manufacturing/cost-sheets/{sheet.pk}/quote/",
-                                    {"quotation": quotation.pk}, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("taxes", response.json())
+        # No subTest: this class keeps its API client on self, and a failed subtest carries the test case to the
+        # parallel runner pickled, which the client's handler cannot be; the run stopped instead of reporting.
+        for body, expected in (({}, [gst]), ({"taxes": []}, [])):
+            sheet = cost(self.sack, Decimal("1"), DAY)
+            quotation = Quotation.objects.create(customer=customer, quotation_date=DAY)
+            response = self.client.post(f"/api/manufacturing/cost-sheets/{sheet.pk}/quote/",
+                                        {"quotation": quotation.pk, **body}, format="json")
+            self.assertEqual(response.status_code, 201, f"{body}: {response.content}")
+            self.assertEqual(list(quotation.lines.get().taxes.all()), expected, body)
+
+    def test_a_margin_that_gives_the_sack_away_is_refused_beside_it(self):
+        response = self.client.post("/api/manufacturing/cost-sheets/", {
+            "specification": self.sack.pk, "quantity": "1", "costed_on": str(DAY), "margin_percent": "-100"},
+            format="json")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("gives it away", " ".join(response.json()["margin_percent"]))
+        self.assertFalse(CostSheet.objects.exists())
 
 
 class ConversionFromTheWorkCentreTests(QuotingTestCase):

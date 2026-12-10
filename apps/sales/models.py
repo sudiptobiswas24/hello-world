@@ -6199,6 +6199,12 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
             raise ValidationError(f"A {self.get_status_display().lower()} quote cannot be sent.")
         if not self.lines.exists():
             raise ValidationError("Cannot send a quotation with no lines.")
+        # The price the customer reads is the one priced document refuse_untaxed_lines did not ask: a sack put on
+        # from its cost sheet with no tax went out at 13,43,000.00 where 15,84,740.00 was due, and only the order's
+        # confirmation, once the customer accepted, refused it (O668).
+        from apps.accounting.gst import refuse_untaxed_lines
+
+        refuse_untaxed_lines(self.lines.all(), self.customer, f"{self.number or 'This quotation'} is not sent")
 
     @serialised("status", "number")
     def mark_sent(self):
