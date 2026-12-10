@@ -50,6 +50,34 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g88 is pushed (aebedb7, 10 December 2026), all six lanes green on one tip (gated as ad6ede9).** One commit on
+11cc922, O673 and O674, registered in b28512f from a probe (calc_g88/probes/tests_probe88.py, a mail server refusing
+one address at RCPT), the batch mail runs. One address the server refused stopped every run that mails many: with
+three customers owing and B Traders' address unknown to the server, the reminders run raised out at B after A's
+reminder had gone and C was never chased, the API answering 500 behind an error id; the statements run the same, and
+pressed again mailed A twice; the morning mail crashed at b_controller, c_controller unmailed. The statements API
+answered len((sent, skipped)), "2 statements sent" with three sent and with none, and the reminders run told only the
+log of a customer with no address. One rule now, in apps/core/mail.py: refuse_unless_set_up, asked once before a run,
+and sent_or_why, which sends one mail and hands back what the server said. Both APIs answer who was not reached and
+why beside what was, the Reminders screen says it, and the morning mail prints "<login> not mailed: <why>".
+email_statement, called only by the statement run, is gone: audit_invariants named it uncalled once the run built its
+own mail, the one finding of the pre-commit run. Two tests encoded the old answers and are rewritten; the new tests
+fail on the code before. The suite before the commit: 9360 OK, 281 skipped, one expected failure, with the browsers
+up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 21:13 to 23:44 UTC on 10 December. No migration changed, so the migration lane ran nothing.
+
+Next: O675, the single sends, registered in 11cc922. One invoice sent to an address the server refuses answers 500
+behind an error id, where the clerk could mend the address: a refusal is an OSError, not a ValidationError, so
+deliver (send_document's papers, a lead's reply) and the invoice's and the quotation's email_to_customer say nothing
+in words. sent_or_why words it. The invoice's and the quotation's email_to_customer build their own mail beside
+deliver, a copy of send_document, so one change in deliver closes them only if they go through it. deliver's callers
+include quality's to-do notes, which word a failure themselves ("did not go: <what was raised>", tests_decisions
+asserts it), so a worded refusal from deliver would say "did not go" twice; read them before changing what deliver
+raises. O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634 wait on the
+owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to
+claude/erp-wip-g88 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g87 is pushed (3d5b72a, 10 December 2026), all six lanes green on one tip (gated as 99c86e8).** One commit on
 184edd4, O672, registered there from a probe (calc_g87/probes/tests_probe87.py), the mirror of the recurring
 journals' run. One refused invoice schedule stopped the morning generate_recurring: an auto-posting retainer whose
