@@ -465,9 +465,9 @@ class RecurringInvoiceTests(LifecycleTestCase):
 
     def test_a_late_run_catches_up_one_invoice_per_period(self):
         self.make_schedule(start=datetime.date(2026, 1, 15))
-        issued = generate_due_invoices(as_of=datetime.date(2026, 4, 20))
+        issued, refused = generate_due_invoices(as_of=datetime.date(2026, 4, 20))
 
-        self.assertEqual(len(issued), 4)  # Jan, Feb, Mar, Apr
+        self.assertEqual((len(issued), refused), (4, []))  # Jan, Feb, Mar, Apr
         self.assertEqual(
             [invoice.invoice_date for invoice in issued],
             [datetime.date(2026, 1, 15), datetime.date(2026, 2, 15),
@@ -476,25 +476,27 @@ class RecurringInvoiceTests(LifecycleTestCase):
 
     def test_nothing_is_issued_before_the_start(self):
         self.make_schedule(start=datetime.date(2026, 6, 1))
-        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 3, 1)), [])
+        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 3, 1)), ([], []))
 
     def test_the_end_date_stops_the_series(self):
         self.make_schedule(
             start=datetime.date(2026, 1, 15), end=datetime.date(2026, 3, 1)
         )
-        issued = generate_due_invoices(as_of=datetime.date(2026, 12, 1))
-        self.assertEqual(len(issued), 2)  # Jan and Feb; March is past the end
+        issued, refused = generate_due_invoices(as_of=datetime.date(2026, 12, 1))
+        self.assertEqual((len(issued), refused), (2, []))  # Jan and Feb; March is past the end
 
     def test_an_inactive_schedule_issues_nothing(self):
         schedule = self.make_schedule()
         schedule.is_active = False
         schedule.save()
-        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 6, 1)), [])
+        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 6, 1)), ([], []))
 
-    def test_a_schedule_with_no_lines_issues_nothing(self):
+    def test_a_schedule_with_no_lines_issues_nothing_and_says_so(self):
+        # Passed over without a word before, where the journals' run reports it (O672).
         schedule = self.make_schedule()
         schedule.lines.all().delete()
-        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 6, 1)), [])
+        self.assertEqual(generate_due_invoices(as_of=datetime.date(2026, 6, 1)),
+                         ([], [("SUB-1", "This schedule has no lines to invoice.")]))
         with self.assertRaises(ValidationError):
             schedule.generate_one()
 
@@ -523,7 +525,8 @@ class RecurringInvoiceTests(LifecycleTestCase):
 
     def test_a_month_end_schedule_does_not_drift(self):
         self.make_schedule(start=datetime.date(2026, 1, 31))
-        issued = generate_due_invoices(as_of=datetime.date(2026, 4, 30))
+        issued, refused = generate_due_invoices(as_of=datetime.date(2026, 4, 30))
+        self.assertEqual(refused, [])
         self.assertEqual(
             [invoice.invoice_date for invoice in issued],
             [datetime.date(2026, 1, 31), datetime.date(2026, 2, 28),
@@ -543,3 +546,81 @@ class RecurringInvoiceTests(LifecycleTestCase):
         )
         with self.assertRaises(ValidationError):
             schedule.full_clean()
+
+
+class OneRefusedScheduleStopsOnlyItself(LifecycleTestCase):
+    """
+    O672: three retainers posting what they issue, run in code order, the middle one's next run in a closed
+    January, and a rent accrual. The invoices' run had no catch: B-JAN raised out of the morning command after
+    A-OK's invoice had posted, C-OK was not issued, the accrual was never reached and nothing was printed; the API
+    answered 400 while A-OK's invoice stood. Each kind now hands back what it refused and goes on, as the journals
+    did, through one loop (take_what_is_due).
+    """
+
+    CLOSED = ("Jan 2026 is closed: an entry is not posted on 2026-01-15. Nothing further is dated into it; date it "
+              "in an open period, or reopen that one.")
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounting.models import AccountingPeriod
+        from apps.accounting.recurring import RecurringJournal, RecurringJournalLine
+
+        for code, start in (("A-OK", datetime.date(2026, 2, 10)), ("B-JAN", datetime.date(2026, 1, 15)),
+                            ("C-OK", datetime.date(2026, 2, 12))):
+            schedule = RecurringInvoice.objects.create(
+                code=code, customer=self.customer, receivable_account=self.ar, currency=self.usd,
+                start_date=start, auto_post=True)
+            RecurringInvoiceLine.objects.create(
+                schedule=schedule, item=self.item, description="Retainer", quantity=Decimal("1"),
+                unit_price=Decimal("500"), revenue_account=self.revenue)
+        rent = Account.objects.create(code="5600", name="Rent", account_type=AccountType.EXPENSE)
+        accrued = Account.objects.create(code="2100", name="Accrued", account_type=AccountType.LIABILITY)
+        self.rent = RecurringJournal.objects.create(code="RENT", memo="Rent", start_date=datetime.date(2026, 2, 15))
+        RecurringJournalLine.objects.create(schedule=self.rent, account=rent, debit=Decimal("25000"))
+        RecurringJournalLine.objects.create(schedule=self.rent, account=accrued, credit=Decimal("25000"))
+        AccountingPeriod.objects.create(name="Jan 2026", start_date=datetime.date(2026, 1, 1),
+                                        end_date=datetime.date(2026, 1, 31)).close()
+
+    def standing(self):
+        return (sorted(Invoice.objects.values_list("reference", "invoice_date", "posted")),
+                sorted(RecurringInvoice.objects.values_list("code", "next_run_date")))
+
+    def as_expected(self):
+        return ([("A-OK", datetime.date(2026, 2, 10), True), ("C-OK", datetime.date(2026, 2, 12), True)],
+                [("A-OK", datetime.date(2026, 3, 10)), ("B-JAN", datetime.date(2026, 1, 15)),
+                 ("C-OK", datetime.date(2026, 3, 12))])
+
+    def test_the_run_issues_the_others_and_hands_back_the_refused_one(self):
+        issued, refused = generate_due_invoices(as_of=datetime.date(2026, 2, 20))
+        self.assertEqual(([invoice.reference for invoice in issued], refused),
+                         (["A-OK", "C-OK"], [("B-JAN", self.CLOSED)]))
+        self.assertEqual(self.standing(), self.as_expected())
+
+    def test_the_morning_command_says_what_it_refused_and_takes_the_journals_too(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("generate_recurring", as_of="2026-02-20", stdout=out)
+        self.assertEqual(out.getvalue().strip().splitlines(), [
+            f"B-JAN not issued: {self.CLOSED}",
+            "2 invoice(s) issued, 1 journal entry taken, 1 schedule(s) refused."])
+        self.assertEqual(self.standing(), self.as_expected())
+        self.assertEqual(self.rent.entries.count(), 1)
+
+    def test_the_api_run_says_what_it_issued_and_what_it_refused(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ar")
+        user.groups.add(Group.objects.get(name="AR Manager"))
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.post("/api/sales/recurring-invoices/run/", {"as_of": "2026-02-20"}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(([row["reference"] for row in response.json()["issued"]], response.json()["refused"]),
+                         (["A-OK", "C-OK"], [{"code": "B-JAN", "why": self.CLOSED}]))
+        self.assertEqual(self.standing(), self.as_expected())

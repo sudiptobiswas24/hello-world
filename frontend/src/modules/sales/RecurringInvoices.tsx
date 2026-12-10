@@ -1,6 +1,7 @@
 import { ListView, type Column } from "../../views/ListView";
 
 type Row = Record<string, unknown> & { id: number };
+interface Run { issued: unknown[]; refused: { code: string; why: string }[] }
 
 const columns: Column<Row>[] = [
   { key: "code", label: "Code", width: "8rem" },
@@ -26,7 +27,10 @@ export default function RecurringInvoices() {
       actions={[
         { label: "Issue every invoice now due", permission: "sales.add_invoice", path: "/api/sales/recurring-invoices/run/",
           confirm: "Issue the invoices every running schedule has due today?",
-          done: (result) => `${Array.isArray(result) ? result.length : 0} invoices issued` },
+          done: (result) => {
+            const run = result as Run;
+            return `${run.issued.length} invoices issued${run.refused.length ? `; ${run.refused.map((r) => `${r.code}: ${r.why}`).join(" ")}` : ""}`;
+          } },
       ]}
     />
   );

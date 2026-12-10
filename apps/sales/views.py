@@ -1094,8 +1094,10 @@ class RecurringInvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewse
         as_of = to_date(request.data.get("as_of")) or timezone.localdate()
         self._may_post(request, [s for s in RecurringInvoice.objects.filter(is_active=True, auto_post=True)
                                  if s.next_run_date and s.next_run_date <= as_of and not s.has_finished()])
-        issued = generate_due_invoices(as_of=as_of)
-        return Response(InvoiceSerializer(issued, many=True).data)
+        issued, refused = generate_due_invoices(as_of=as_of)
+        # What was refused is said beside what was issued, as the journals' run does (O672).
+        return Response({"issued": InvoiceSerializer(issued, many=True).data,
+                         "refused": [{"code": code, "why": why} for code, why in refused]})
 
 
 class RecurringInvoiceLineViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
