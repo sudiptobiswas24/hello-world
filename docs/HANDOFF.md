@@ -50,6 +50,31 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g87 is pushed (3d5b72a, 10 December 2026), all six lanes green on one tip (gated as 99c86e8).** One commit on
+184edd4, O672, registered there from a probe (calc_g87/probes/tests_probe87.py), the mirror of the recurring
+journals' run. One refused invoice schedule stopped the morning generate_recurring: an auto-posting retainer whose
+next run fell in a closed January raised out after the schedule before it had posted, every schedule after it in code
+order was not issued, the rent accrual was never reached, and the command printed nothing; the API run answered 400
+while the first invoice stood posted. A due schedule with no lines was passed over without a word. One loop now runs
+both kinds, take_what_is_due in apps/core/recurrence.py: a schedule refused is handed back as (code, why) and the
+next is run. The command prints "<code> not issued: <why>", the API answers what was issued and what was refused, and
+the screen says both. The empty schedule's old test asserted the silent pass and is rewritten. The new tests fail on
+the code before. The suite before the commit: 9349 OK, 281 skipped, one expected failure, with the browsers up;
+apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 16:32 to 19:12 UTC on 10 December. No migration changed, so the migration lane ran nothing.
+
+Next: the batch mail runs, the same shape. quality.decisions._mail says one mail failing must neither answer with an
+error nor stop the mails after it; reading says the reminders run (run_dunning), the statements run (send_statements)
+and the morning mail (morning_checks) catch nothing a mail server refuses, so one address it refuses stops every
+reminder, statement or person after it, the API answering a server error. Reading also says the statements API
+answers len((sent, skipped)), so "2 statements sent" whatever went, and drops the customers it skipped; and the
+reminders run tells only the log of a customer with no address. The probe is written
+(calc_g88/probes/tests_probe88.py, a mail server refusing one address at RCPT). O663 is a question for the owner and
+the tax adviser before it is a fix. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the
+accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g87 hold commits now on the branch
+under other hashes; the owner's to delete.
+
 **g86 is pushed (54334b2, 10 December 2026), all six lanes green on one tip (gated as 66379bd).** One commit on
 6241a5c, O671, registered there from a probe on the demo plant (calc_g86/probes/tests_probe86.py), the mirror of
 O668. A draft sales order's proforma went to the customer with a line naming no tax where its item bears it: the demo
