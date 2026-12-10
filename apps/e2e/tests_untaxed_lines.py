@@ -18,6 +18,7 @@ from decimal import Decimal
 from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -127,7 +128,7 @@ class ALineWithNoTaxIsRefused(UntaxedLinesTestCase):
 
 class AQuotedSackCarriesItsTax(UntaxedLinesTestCase):
     """
-    O667 and O668, as the sales manager quotes the demo's atta sack, costed for 100,000 at 13.43, to Konkan Agro
+    O667 and O668, as the AR manager quotes the demo's atta sack, costed for 100,000 at 13.43, to Konkan Agro
     Foods (Maharashtra, as the plant is): 13,43,000.00 and CGST and SGST of 1,20,870.00 each, 15,84,740.00
     (calc_g85/scenarios.py). Put on from the cost sheet the screen named no tax for everyone, and the quotation
     went out at 13,43,000.00; only the order's confirmation, once the customer accepted, refused it.
@@ -171,6 +172,60 @@ class AQuotedSackCarriesItsTax(UntaxedLinesTestCase):
             self.assertEqual(refused.status_code, 400, f"{action}: {refused.content}")
             self.assertIn("names no tax", str(refused.json()), action)
             self.assertEqual(Quotation.objects.get(pk=quotation).status, "draft", action)
+
+
+class AnOrderGoesToTheCustomerWithItsTax(UntaxedLinesTestCase):
+    """
+    O671, the mirror of O668, as the rep sends the order: 20,000 rice sacks at 11.20 to Konkan Agro Foods are
+    2,24,000.00 and CGST and SGST of 20,160.00 each, 2,64,320.00. A draft's line naming no tax went out on the
+    proforma, the price an advance is paid against, at 2,24,000.00; only the confirmation refused the line after.
+    """
+
+    def send(self, client, order, kind):
+        return client.post(f"/api/sales/sales-orders/{order.pk}/send/",
+                           {"kind": kind, "to": "purchase@konkanagro.example"}, format="json")
+
+    def test_a_draft_s_proforma_naming_no_tax_where_its_item_bears_it_does_not_go_out(self):
+        imran = self.as_("imran")
+        order, _ = self.order(imran, "C-KONK", "SACK-RICE25", "20000", unit_price="11.20", taxes=[])
+        self.assertEqual(order.total(), D("224000.00"))
+        refused = self.send(imran, order, "proforma")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("This order is not sent", str(refused.json()))
+        self.assertIn("names no tax", str(refused.json()))
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_same_proforma_taxed_goes_out(self):
+        imran = self.as_("imran")
+        order, _ = self.order(imran, "C-KONK", "SACK-RICE25", "20000", unit_price="11.20")
+        self.assertEqual(order.total(), D("264320.00"))
+        sent = self.send(imran, order, "proforma")
+        self.assertEqual((sent.status_code, sent.json()), (200, {"sent_to": "purchase@konkanagro.example"}),
+                         sent.content)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_a_line_added_untaxed_after_confirmation_stops_the_acknowledgement(self):
+        imran = self.as_("imran")
+        order, _ = self.order(imran, "C-KONK", "SACK-RICE25", "20000", unit_price="11.20")
+        confirmed = imran.post(f"/api/sales/sales-orders/{order.pk}/confirm/", format="json")
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        added = imran.post("/api/sales/sales-order-lines/", {
+            "order": order.pk, "item": Item.objects.get(sku="SACK-RICE25").pk, "quantity": "100",
+            "unit_price": "11.20", "taxes": []}, format="json")
+        self.assertEqual(added.status_code, 201, added.content)
+        for kind in ("acknowledgement", "proforma"):
+            refused = self.send(imran, order, kind)
+            self.assertEqual(refused.status_code, 400, f"{kind}: {refused.content}")
+            self.assertIn("names no tax", str(refused.json()), kind)
+        self.assertEqual(mail.outbox, [])
+
+    def test_an_exempt_customer_s_proforma_goes_out_naming_no_tax(self):
+        PartyTaxProfile.objects.filter(party__code="C-KONK").update(tax_exempt=True, exemption_reference="EX-1")
+        imran = self.as_("imran")
+        order, _ = self.order(imran, "C-KONK", "SACK-RICE25", "20000", unit_price="11.20", taxes=[])
+        sent = self.send(imran, order, "proforma")
+        self.assertEqual(sent.status_code, 200, sent.content)
+        self.assertEqual(len(mail.outbox), 1)
 
 
 class ABillNeedsItsTaxesAndTheVendorsNumber(UntaxedLinesTestCase):

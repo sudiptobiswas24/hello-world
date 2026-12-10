@@ -970,6 +970,13 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             raise ValidationError("This order is cancelled; nothing of it is sent.")
         if not proforma and self.status != OrderStatus.CONFIRMED:
             raise ValidationError("An order is acknowledged once it is confirmed. Send a proforma before that.")
+        # A proforma is the price a customer pays an advance against, and it goes before the confirmation that asks
+        # refuse_untaxed_lines: a draft's 20,000 sacks naming no tax went out at 2,24,000.00 where 2,64,320.00 was
+        # due (O671), as the quotation's had (O668). A confirmed order still takes lines, so the acknowledgement
+        # asks it too.
+        from apps.accounting.gst import refuse_untaxed_lines
+
+        refuse_untaxed_lines(self.lines.all(), self.customer, f"{self.number or 'This order'} is not sent")
         what = "Proforma invoice" if proforma else "Order acknowledgement"
         return send_document(self, self.customer, what, to=to, subject=subject, body=body, user=user,
                              pdf=self.render_pdf(proforma=proforma),
