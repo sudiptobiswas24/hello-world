@@ -120,6 +120,22 @@ class MorningMailTests(ChecksTestCase):
         self.assertIn("Invoices past due: 1", out.getvalue())
         self.assertIn("0 mailed, 1 printed", out.getvalue())
 
+    @override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+    def test_one_address_the_server_refuses_is_said_and_the_rest_are_mailed(self):
+        # The server does not know b_controller's address: the morning stopped there, c_controller unmailed and
+        # the command crashed (O673).
+        from io import StringIO
+
+        for name in ("a_controller", "b_controller", "c_controller"):
+            User.objects.create_user(name, email=f"{name}@example.com").groups.add(Group.objects.get(name="Controller"))
+        out = StringIO()
+        call_command("morning_checks", stdout=out)
+        self.assertEqual([message.to for message in mail.outbox],
+                         [["a_controller@example.com"], ["c_controller@example.com"]])
+        self.assertIn("b_controller not mailed: The mail server refused b_controller@example.com: 550 5.1.1 User "
+                      "unknown.\nb_controller:\n  ", out.getvalue())
+        self.assertIn("2 mailed, 1 printed", out.getvalue())
+
 
 class IncompleteTests(ChecksTestCase):
     """

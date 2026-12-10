@@ -138,7 +138,7 @@ class SettlementDiscountTests(SalesTestCase):
         invoice.apply_settlement_discount(on_date=datetime.date(2026, 3, 8))
 
         DunningLevel.objects.create(name="Reminder", days_overdue=7)
-        self.assertEqual(run_dunning(as_of=datetime.date(2026, 6, 1)), [])
+        self.assertEqual(run_dunning(as_of=datetime.date(2026, 6, 1)), ([], []))
 
 
 class InvoiceOnDeliveryTests(SalesTestCase):
@@ -263,7 +263,7 @@ class UndeliverableDunningTests(SalesTestCase):
 
     def test_no_notice_is_recorded_when_it_cannot_be_sent(self):
         self.overdue_invoice(self.silent)
-        notices = run_dunning(as_of=datetime.date(2026, 6, 1))
+        notices, _ = run_dunning(as_of=datetime.date(2026, 6, 1))
 
         self.assertEqual(notices, [])
         self.assertEqual(DunningNotice.objects.count(), 0)
@@ -275,7 +275,7 @@ class UndeliverableDunningTests(SalesTestCase):
 
         self.silent.email = "ap@noemail.example"
         self.silent.save()
-        notices = run_dunning(as_of=datetime.date(2026, 6, 2))
+        notices, _ = run_dunning(as_of=datetime.date(2026, 6, 2))
 
         self.assertEqual(len(notices), 1)
         self.assertEqual(notices[0].sent_to, "ap@noemail.example")
@@ -284,13 +284,13 @@ class UndeliverableDunningTests(SalesTestCase):
         self.overdue_invoice(self.silent)
         self.overdue_invoice(self.customer)
 
-        notices = run_dunning(as_of=datetime.date(2026, 6, 1))
+        notices, _ = run_dunning(as_of=datetime.date(2026, 6, 1))
         self.assertEqual(len(notices), 1)
         self.assertEqual(notices[0].invoice.customer, self.customer)
 
     def test_a_preview_run_records_without_needing_an_address(self):
         self.overdue_invoice(self.silent)
-        notices = run_dunning(as_of=datetime.date(2026, 6, 1), send=False)
+        notices, _ = run_dunning(as_of=datetime.date(2026, 6, 1), send=False)
         self.assertEqual(len(notices), 1)
 
 
@@ -389,7 +389,7 @@ class TheDunningMailAsksForWhatIsLateTests(SalesTestCase):
         self.customer.save()
         DunningLevel.objects.create(name="First", days_overdue=7)
         self.bill(self.make_order("10", "100"), on=datetime.date(2026, 3, 1))
-        notices = run_dunning(as_of=datetime.date(2026, 3, 15), send=True)
+        notices, _ = run_dunning(as_of=datetime.date(2026, 3, 15), send=True)
         self.assertEqual([notice.amount_due for notice in notices], [Decimal("500.00")])
         body = mail.outbox[0].body
         self.assertTrue("500.00" in body and "01 Mar 2026" in body,

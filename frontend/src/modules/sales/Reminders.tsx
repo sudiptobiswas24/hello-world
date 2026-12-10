@@ -2,6 +2,10 @@ import { dateTime } from "../../lib/format";
 import { ListView, type Column } from "../../views/ListView";
 
 type Row = Record<string, unknown> & { id: number };
+type Refused = { code: string; why: string }[];
+
+/** What a run did not reach, each with why, after what it did (O673, O674). */
+const andRefused = (refused: Refused) => (refused.length ? `; ${refused.map((r) => `${r.code}: ${r.why}`).join(" ")}` : "");
 
 const columns: Column<Row>[] = [
   { key: "sent_at", label: "Sent", width: "11rem", render: (row) => (row.sent_at ? dateTime(String(row.sent_at)) : "Not sent") },
@@ -29,10 +33,16 @@ export default function Reminders() {
       actions={[
         { label: "Send reminders now", permission: "sales.post_invoice", path: "/api/sales/dunning-levels/run/",
           confirm: "Email every customer whose invoices have reached a reminder level?",
-          done: (result) => `${Array.isArray(result) ? result.length : 0} reminders raised` },
+          done: (result) => {
+            const run = result as { raised: unknown[]; refused: Refused };
+            return `${run.raised.length} reminders raised${andRefused(run.refused)}`;
+          } },
         { label: "Send statements", permission: "sales.post_invoice", path: "/api/sales/sales-reports/statements/",
           confirm: "Email every customer their statement?",
-          done: (result) => `${String((result as { sent?: number }).sent ?? 0)} statements sent` },
+          done: (result) => {
+            const run = result as { sent: number; refused: Refused };
+            return `${String(run.sent)} statements sent${andRefused(run.refused)}`;
+          } },
       ]}
     />
   );

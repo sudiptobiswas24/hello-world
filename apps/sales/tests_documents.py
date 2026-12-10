@@ -27,6 +27,7 @@ from apps.inventory.models import Item
 from .models import (
     CustomerProfile,
     DunningLevel,
+    DunningNotice,
     Invoice,
     InvoiceLine,
     Quotation,
@@ -36,6 +37,7 @@ from .models import (
     SalesOrderLine,
     revenue_report,
     run_dunning,
+    send_statements,
 )
 
 
@@ -226,11 +228,11 @@ class DunningTests(SalesDocumentTestCase):
 
     def test_an_invoice_not_yet_due_is_left_alone(self):
         self.make_invoice()  # due 2026-03-31
-        self.assertEqual(run_dunning(as_of=datetime.date(2026, 3, 15)), [])
+        self.assertEqual(run_dunning(as_of=datetime.date(2026, 3, 15)), ([], []))
 
     def test_the_first_level_fires_once_overdue(self):
         invoice = self.make_invoice()
-        notices = run_dunning(as_of=datetime.date(2026, 4, 10))  # 10 days over
+        notices, _ = run_dunning(as_of=datetime.date(2026, 4, 10))  # 10 days over
 
         self.assertEqual(len(notices), 1)
         self.assertEqual(notices[0].level, self.gentle)
@@ -246,38 +248,40 @@ class DunningTests(SalesDocumentTestCase):
 
         invoice = self.make_invoice()
         with patch("django.core.mail.EmailMessage.send", side_effect=OSError("refused")):
-            with self.assertRaises(OSError):
-                run_dunning(as_of=datetime.date(2026, 4, 10))
+            # Handed back, not raised: a refusal raised stopped the run at this invoice, every one after it
+            # unchased (O673).
+            self.assertEqual(run_dunning(as_of=datetime.date(2026, 4, 10)),
+                             ([], [(invoice, "The mail did not go: refused.")]))
         self.assertFalse(invoice.dunning_notices.exists())
-        notices = run_dunning(as_of=datetime.date(2026, 4, 10))
+        notices, _ = run_dunning(as_of=datetime.date(2026, 4, 10))
         self.assertEqual(([n.level for n in notices], len(mail.outbox)), ([self.gentle], 1))
 
     def test_the_same_level_is_never_sent_twice(self):
         self.make_invoice()
         run_dunning(as_of=datetime.date(2026, 4, 10))
-        self.assertEqual(run_dunning(as_of=datetime.date(2026, 4, 12)), [])
+        self.assertEqual(run_dunning(as_of=datetime.date(2026, 4, 12)), ([], []))
 
     def test_it_escalates_as_the_debt_ages(self):
         self.make_invoice()
         run_dunning(as_of=datetime.date(2026, 4, 10))   # gentle
-        second = run_dunning(as_of=datetime.date(2026, 5, 10))  # 40 days -> firm
+        second, _ = run_dunning(as_of=datetime.date(2026, 5, 10))  # 40 days -> firm
         self.assertEqual(second[0].level, self.firm)
 
     def test_it_jumps_straight_to_the_level_reached(self):
         """A long-ignored invoice shouldn't be sent the earlier reminders too."""
         self.make_invoice()
-        notices = run_dunning(as_of=datetime.date(2026, 7, 1))  # ~92 days over
+        notices, _ = run_dunning(as_of=datetime.date(2026, 7, 1))  # ~92 days over
         self.assertEqual(len(notices), 1)
         self.assertEqual(notices[0].level, self.final)
 
     def test_a_paid_invoice_is_not_chased(self):
         invoice = self.make_invoice()
         invoice.create_credit_note()  # settles it
-        self.assertEqual(run_dunning(as_of=datetime.date(2026, 7, 1)), [])
+        self.assertEqual(run_dunning(as_of=datetime.date(2026, 7, 1)), ([], []))
 
     def test_the_notice_records_the_debt_at_the_time(self):
         self.make_invoice("10", "10")
-        notice = run_dunning(as_of=datetime.date(2026, 4, 10))[0]
+        (notice,), _ = run_dunning(as_of=datetime.date(2026, 4, 10))
         self.assertEqual(notice.amount_due, Decimal("100.00"))
         self.assertEqual(notice.days_overdue, 10)
         self.assertEqual(notice.sent_to, "ap@acme.example")
@@ -291,7 +295,7 @@ class DunningTests(SalesDocumentTestCase):
 
     def test_it_can_run_without_sending(self):
         self.make_invoice()
-        notices = run_dunning(as_of=datetime.date(2026, 4, 10), send=False)
+        notices, _ = run_dunning(as_of=datetime.date(2026, 4, 10), send=False)
         self.assertEqual(len(notices), 1)
         self.assertIsNone(notices[0].sent_at)
         self.assertEqual(len(mail.outbox), 0)
@@ -299,7 +303,7 @@ class DunningTests(SalesDocumentTestCase):
     def test_no_levels_configured_means_no_chasing(self):
         DunningLevel.objects.all().delete()
         self.make_invoice()
-        self.assertEqual(run_dunning(as_of=datetime.date(2026, 7, 1)), [])
+        self.assertEqual(run_dunning(as_of=datetime.date(2026, 7, 1)), ([], []))
 
 
 class RevenueReportTests(SalesDocumentTestCase):
@@ -579,3 +583,86 @@ class OrderPaperTests(SalesDocumentTestCase):
         sent = client.post(f"/api/sales/sales-orders/{order.pk}/send/", {"kind": "acknowledgement"}, format="json")
         self.assertEqual((sent.status_code, sent.json()), (200, {"sent_to": "ap@acme.example"}), sent.content)
         self.assertEqual(len(mail.outbox), 1)
+
+
+@override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+class OneRefusedMailStopsOnlyItself(SalesDocumentTestCase):
+    """
+    Three customers owing, each an invoice of 100.00 due 30 days on; the mail server does not know B Traders'
+    address (apps.core.tests_mail.RefusingBackend). The reminders and the statements each stopped at B, every
+    customer after it with it, and the reminders' API answered a server error with A's reminder gone (O673); the
+    statements' API said "2 statements sent" whatever went, and neither answer named whom it did not reach (O674).
+    """
+
+    LATE = datetime.date(2026, 4, 15)
+    REFUSED_B = "The mail server refused ap@b.example: 550 5.1.1 User unknown."
+
+    def setUp(self):
+        super().setUp()
+        DunningLevel.objects.create(name="Gentle reminder", days_overdue=7)
+        self.invoices = {}
+        # Newest first is the reminders' order (Invoice: -invoice_date), code order the statements': A, B, C each.
+        for key, day in (("A", 3), ("B", 2), ("C", 1)):
+            party = Party.objects.create(code=f"C-{key}", name=f"{key} Traders", default_currency=self.usd,
+                                         payment_terms=self.net30, email=f"ap@{key.lower()}.example")
+            PartyRoleAssignment.objects.create(party=party, role=PartyRole.CUSTOMER)
+            self.invoices[key] = self.make_invoice(customer=party, invoice_date=datetime.date(2026, 3, day))
+
+    def mailed(self):
+        return [message.to for message in mail.outbox]
+
+    def chased(self):
+        return sorted(DunningNotice.objects.values_list("invoice__customer__code", flat=True))
+
+    def as_ar(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ar")
+        user.groups.add(Group.objects.get(name="AR Manager"))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_the_reminders_run_chases_the_others_and_hands_back_the_refused_one(self):
+        notices, refused = run_dunning(as_of=self.LATE)
+        self.assertEqual(([notice.invoice for notice in notices], refused),
+                         ([self.invoices["A"], self.invoices["C"]], [(self.invoices["B"], self.REFUSED_B)]))
+        self.assertEqual((self.chased(), self.mailed()), (["C-A", "C-C"], [["ap@a.example"], ["ap@c.example"]]))
+
+    def test_the_reminders_api_says_what_it_raised_and_what_it_did_not(self):
+        response = self.as_ar().post("/api/sales/dunning-levels/run/", {"as_of": str(self.LATE)}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(([row["invoice_number"] for row in response.json()["raised"]], response.json()["refused"]),
+                         ([self.invoices["A"].number, self.invoices["C"].number],
+                          [{"code": self.invoices["B"].number, "why": self.REFUSED_B}]))
+
+    def test_a_customer_with_no_address_is_named_in_the_answer_not_only_the_log(self):
+        b = self.invoices["B"].customer
+        b.email = ""
+        b.save()
+        response = self.as_ar().post("/api/sales/dunning-levels/run/", {"as_of": str(self.LATE)}, format="json")
+        self.assertEqual(response.json()["refused"], [
+            {"code": self.invoices["B"].number,
+             "why": f"{b} has no email address on the party or its primary contact."}])
+        self.assertEqual(self.chased(), ["C-A", "C-C"])
+
+    def test_the_statements_run_sends_the_others_and_hands_back_the_refused_one(self):
+        sent, skipped = send_statements(as_of=self.LATE)
+        self.assertEqual(([statement["customer"].code for statement in sent], skipped),
+                         (["C-A", "C-C"], [(self.invoices["B"].customer, self.REFUSED_B)]))
+        self.assertEqual(self.mailed(), [["ap@a.example"], ["ap@c.example"]])
+
+    def test_the_statements_api_counts_what_it_sent_and_names_what_it_did_not(self):
+        client = self.as_ar()
+        url = "/api/sales/sales-reports/statements/"
+        self.assertEqual(client.post(url, {"as_of": str(self.LATE)}, format="json").json(),
+                         {"sent": 2, "refused": [{"code": "C-B", "why": self.REFUSED_B}]})
+        # Nobody owed anything on 1 January, before any invoice was dated: none sent, where it said 2.
+        self.assertEqual(client.post(url, {"as_of": "2026-01-01"}, format="json").json(), {"sent": 0, "refused": []})
+        b = self.invoices["B"].customer
+        b.email = "accounts@b.example"
+        b.save()
+        self.assertEqual(client.post(url, {"as_of": str(self.LATE)}, format="json").json(), {"sent": 3, "refused": []})

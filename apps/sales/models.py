@@ -1,4 +1,3 @@
-import logging
 from collections import defaultdict
 from decimal import Decimal
 
@@ -134,8 +133,6 @@ from apps.accounting.settlement import (
 )
 
 from .pricing import resolve_price
-
-logger = logging.getLogger(__name__)
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -4552,17 +4549,12 @@ def render_statement_pdf(statement):
     return _render(statement)
 
 
-def email_statement(customer, as_of=None, since=None, currency=None, to=None):
-    """Send a customer their statement as a PDF. Returns the address used."""
+def _statement_mail(statement, recipient):
+    """A drawn statement as a mail with its PDF, ready to send: built apart from the sending, so a run hands back
+    only what the mail server said (sent_or_why), not a fault in the statement."""
     from django.core.mail import EmailMessage
 
-    statement = customer_statement(customer, as_of=as_of, since=since, currency=currency)
-    recipient = to or _statement_recipient(customer)
-    if not recipient:
-        raise ValidationError(
-            f"{customer} has no email address on the party or its primary contact."
-        )
-
+    customer = statement["customer"]
     company = Company.get()
     message = EmailMessage(
         subject=f"Statement of account from {company.name}",
@@ -4579,8 +4571,7 @@ def email_statement(customer, as_of=None, since=None, currency=None, to=None):
         render_statement_pdf(statement),
         "application/pdf",
     )
-    message.send()
-    return recipient
+    return message
 
 
 def _statement_recipient(customer):
@@ -4594,11 +4585,19 @@ def send_statements(as_of=None, since=None, customers=None, send=True):
     """
     Statement run: every customer with a balance gets one.
 
-    Returns (sent, skipped). Skipped means no email address — reported
-    rather than swallowed, the same as dunning, because a customer who is
-    silently never sent a statement is a customer who never pays.
+    Returns (sent, skipped): skipped is [(customer, why)], no email address,
+    a statement that cannot be drawn, or an address the mail server refused
+    — reported rather than swallowed, the same as dunning, because a
+    customer who is silently never sent a statement is a customer who never
+    pays. One refusal stopped the run before, every customer after it with
+    it, and the run pressed again mailed those before it twice (O673). With
+    no mail server set up the run is refused in a sentence first.
     """
+    from apps.core.mail import refuse_unless_set_up, sent_or_why
+
     as_of = to_date(as_of) or timezone.localdate()
+    if send:
+        refuse_unless_set_up()
     if customers is None:
         customers = Party.objects.filter(
             role_assignments__role=PartyRole.CUSTOMER
@@ -4608,17 +4607,20 @@ def send_statements(as_of=None, since=None, customers=None, send=True):
     for customer in customers:
         try:
             statement = customer_statement(customer, as_of=as_of, since=since)
-        except ValidationError:
-            skipped.append(customer)
+        except ValidationError as cannot:
+            skipped.append((customer, " ".join(cannot.messages)))
             continue
         if statement["closing_balance"] <= 0:
             continue
-        if send and not _statement_recipient(customer):
-            skipped.append(customer)
-            continue
         if send:
-            email_statement(customer, as_of=as_of, since=since,
-                            currency=statement["currency"])
+            recipient = _statement_recipient(customer)
+            if not recipient:
+                skipped.append((customer, f"{customer} has no email address on the party or its primary contact."))
+                continue
+            why = sent_or_why(_statement_mail(statement, recipient).send)
+            if why:
+                skipped.append((customer, why))
+                continue
         sent.append(statement)
     return sent, skipped
 
@@ -5745,14 +5747,25 @@ def run_dunning(as_of=None, send=True):
     it has been sent is read again under the hold: two runs at once (the
     scheduled one and a click) both read none, and the second ended the
     whole run on the one-notice-a-level constraint (O296).
+
+    Returns (raised, refused): the notices raised, and [(invoice, why)] for
+    each invoice not chased, as the statements and the recurring runs hand
+    theirs back. One address the mail server refused stopped the run, every
+    invoice after it unchased and the API answering a server error; one with
+    no address was told only to the log (O673, O674). With no mail server
+    set up the run is refused in a sentence before anything is raised.
     """
+    from apps.core.mail import refuse_unless_set_up, sent_or_why
+
     as_of = to_date(as_of) or timezone.localdate()
     levels = list(DunningLevel.objects.filter(is_active=True).order_by("-days_overdue"))
     if not levels:
-        return []
+        return [], []
+    if send:
+        refuse_unless_set_up()
 
     notices = []
-    undeliverable = []
+    refused = []
     invoices = (
         not_paid_in_full(Invoice.objects.filter(posted=True, credits__isnull=True))
         .select_related("customer", "currency", "payment_terms")
@@ -5769,12 +5782,13 @@ def run_dunning(as_of=None, send=True):
         if send and not recipient:
             # Recording a notice we never delivered would mark this level
             # done and the customer would never be chased at it again.
-            undeliverable.append(invoice)
+            refused.append((invoice, f"{invoice.customer} has no email address on the party or its primary contact."))
             continue
 
         # The notice and its email stand or fall together: a notice for a
         # reminder the mail server refused would count the level as done,
         # and the customer would never be chased at it.
+        why = ""
         with transaction.atomic():
             lock_rows(invoice, refresh=False)
             # Read again under the hold, not from the prefetch: a payment allocated since the walk began
@@ -5802,18 +5816,18 @@ def run_dunning(as_of=None, send=True):
 
                 subject, body = due_level.render(invoice, days, amount=notice.amount_due,
                                                  due_date=to_date(as_of) - timedelta(days=days))
-                EmailMessage(subject=subject, body=body, to=[recipient]).send()
-                notice.sent_to = recipient
-                notice.sent_at = timezone.now()
-                notice.save(update_fields=["sent_to", "sent_at", "updated_at"])
+                why = sent_or_why(EmailMessage(subject=subject, body=body, to=[recipient]).send)
+                if why:
+                    transaction.set_rollback(True)  # the notice goes with the mail that did not
+                else:
+                    notice.sent_to = recipient
+                    notice.sent_at = timezone.now()
+                    notice.save(update_fields=["sent_to", "sent_at", "updated_at"])
+        if why:
+            refused.append((invoice, why))
+            continue
         notices.append(notice)
-
-    if undeliverable:
-        logger.warning(
-            "Dunning skipped %d overdue invoice(s) with no email address: %s",
-            len(undeliverable), ", ".join(invoice.number for invoice in undeliverable),
-        )
-    return notices
+    return notices, refused
 
 
 def sales_between(date_from=None, date_to=None, invoices=None):

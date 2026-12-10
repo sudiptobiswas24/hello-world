@@ -27,7 +27,7 @@ from django.test import override_settings
 from apps.accounting.models import JournalLine, Payment, PaymentDirection
 from apps.core.models import Company, Currency, Party, PartyRole, PartyRoleAssignment
 
-from .models import customer_statement, email_statement, outstanding_balance, send_statements
+from .models import customer_statement, outstanding_balance, send_statements
 from .tests_base import SalesTestCase
 
 
@@ -277,7 +277,7 @@ class StatementDeliveryTests(SalesTestCase):
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_it_emails_with_the_pdf_attached(self):
         self.bill(self.make_order("10", "100"))
-        email_statement(self.customer)
+        send_statements()
 
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["ap@acme.example"])
@@ -304,7 +304,9 @@ class StatementDeliveryTests(SalesTestCase):
         sent, skipped = send_statements()
 
         self.assertEqual(sent, [])
-        self.assertEqual(skipped, [self.customer])
+        # With why, for the answer to name (O674).
+        self.assertEqual(skipped, [(self.customer, f"{self.customer} has no email address on the party or its "
+                                                   "primary contact.")])
         self.assertEqual(len(mail.outbox), 0)
 
     def test_a_preview_run_needs_no_addresses(self):
