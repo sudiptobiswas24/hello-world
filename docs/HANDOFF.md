@@ -50,6 +50,32 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g85 is pushed (dbf8f12, 10 December 2026), all six lanes green on one tip (gated as 3c59138).** One commit on
+5160ed7, O667 to O670, registered there from a probe of the cost sheets on the demo plant
+(calc_g85/probes/tests_probe85.py). The screen's Put on a quotation sent `taxes: []`, which since O459 means none on
+purpose, so every sack it put on went out without GST: the demo's atta sack to Konkan Agro Foods at 13,43,000.00
+where 15,84,740.00 is due (O667). The quote action required taxes, written before O459, and the screen met that
+blindly; it now reads them as every line endpoint does (named, even as [], as sent; not named, the sack's own), and
+the screen names none. A quotation went out with such a line, refused only at the order's confirmation once the
+customer had accepted the price (O668); sending now asks refuse_untaxed_lines. The last receipt beside each rate read
+a customer's job-work granules and a vendor's consignment, both in at nothing, and receipts after the day costed
+(O669); it reads the plant's own stock by that day, and the screen shows it as "Last paid". A margin of -100% or
+below wrote a sheet priced at nothing or less (O670); CostSheet.save refuses it beside the margin. Each new test
+fails on the code before, and the browser test fails with the old screen over the fixed server. The suite before the
+commit: 9342 OK, 281 skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 435 OK.
+
+The gate ran 07:13 to 10:06 UTC on 10 December. No migration changed, so the migration lane ran nothing.
+
+Next: the mirror of O668. A draft sales order's proforma (SalesOrder.email_to_customer, proforma=True) is the other
+priced document a customer reads, and may pay an advance against, before confirmation asks refuse_untaxed_lines;
+reading shows nothing asks it there. Purchase orders, invoices and delivery challans go out only once confirmed or
+posted, which asks it. The probe is written (calc_g86/probes/tests_probe86.py): a rep's 20,000 rice sacks at 11.20
+naming no tax, 2,24,000.00 against 2,64,320.00 due. Register it, fix it with the same rule, and correct
+refuse_untaxed_lines' docstring, which still names only the order's confirmation and the invoice's and bill's posting
+as its callers. O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634 wait on
+the owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to
+claude/erp-wip-g85 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g84 is pushed (663c962, 10 December 2026), all six lanes green on one tip (gated as 5aa1ecf).** One commit on
 a9e0d85, O666. Three race tests let a sleep or a timer stand for "the other side waits by now" (the quotation's
 number held across its commit, lockfirst's p1a, the chatter probe), and surveying every test module found four more
