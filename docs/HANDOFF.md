@@ -50,6 +50,30 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g83 is pushed (b439944, 10 December 2026), all six lanes green on one tip (gated as e5e2b9e).** One commit on
+80cbc6d, O664. Ten waits in the race tests lapsed after five to twenty seconds and went on: the five O664 named in
+tests_races.py, and five more of the shape that surveying apps/e2e found (the O379 key share, the payroll locks' hand
+copy of race_in_order's old wait, the advance in the bad order, the quotation's number held across its commit, the
+chatter probe); and lockfirst's p1a and p5 asserted their wait inside the thread's try, where a lapse read as a
+refusal. Each waits by until_set now; the payroll locks use race_in_order itself. until_set alone would have made it
+worse: inside race() a lapse is caught as any step's raise is, and once() took its "refused: ... never happened" for
+the product's refusal, so the rejection, which failed on a lapse before, passed with until_set and no guard. A lapse
+now goes through harness_failed, which records it, and RaceCase.tearDown fails the test on it whatever the outcomes
+read; EveryRaceThatWaitsIsARaceCaseTests reads every test module and fails on a class that waits so without being a
+RaceCase. Proved at the worst case on PostgreSQL (calc_g83/probes/tests_probe83_late.py), each signal made late past
+its old wait: on the code before all twelve late tests failed; after, the eleven within until_set's twenty seconds
+pass in order, and at 21 s both probed there fail naming the lapse. The suite before the commit: 9334 OK, 281
+skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 433 OK.
+
+The gate ran 18:33 on 9 December to 00:17 UTC on the 10th.
+
+Next: O666, three race tests where a sleep or a timer stands in for an order (the quotation's Timer(0.5), lockfirst
+p1a's sleep(1.5), the chatter probe's sleeps): probe first whether each other side waits on a lock at all, then give
+each until_another_waits and prove it at the worst case. O663 is a question for the owner and the tax adviser before
+it is a fix (a loss is counted from before everything, and ITC-04 reads the allocation as it stands). O642, O621 and
+O634 wait on the owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence.
+claude/erp-wip-g77 to claude/erp-wip-g83 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g82 is pushed (4daa928, 9 December 2026), all six lanes green on one tip (gated as 1b5bd52).** One commit on
 2909a4e, which registered what probing g81's Next found (calc_g82/probes). The suspicion itself was sound: a loss's
 totals are read after its period check, which locks and so takes the numbering row first (O382), so a loss and work
