@@ -50,6 +50,29 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g86 is pushed (54334b2, 10 December 2026), all six lanes green on one tip (gated as 66379bd).** One commit on
+6241a5c, O671, registered there from a probe on the demo plant (calc_g86/probes/tests_probe86.py), the mirror of
+O668. A draft sales order's proforma went to the customer with a line naming no tax where its item bears it: the demo
+rep's 20,000 rice sacks at 11.20 to Konkan Agro Foods at 2,24,000.00 where 2,64,320.00 is due, the price an advance
+is paid against, and only the order's confirmation refused the line after. SalesOrder.email_to_customer now asks
+refuse_untaxed_lines, with its exemptions, of the proforma and of the acknowledgement too: a confirmed order still
+takes lines, and one added naming no tax went out acknowledged. The rule's docstring names the quotation and the
+proforma among its callers. Each refusal test fails on the code before. The suite before the commit: 9346 OK, 281
+skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 11:51 to 14:46 UTC on 10 December. No migration changed, so the migration lane ran nothing.
+
+Next: the mirror of the recurring journals' run. generate_due_journals hands back each schedule it could not run and
+goes on ("one schedule's fault stops that schedule, not the run"); generate_due_invoices has no such catch, so
+reading says one refused invoice schedule (an auto-posting retainer whose next run falls in a closed month) stops the
+morning generate_recurring command at that schedule: every invoice schedule after it in code order is not issued, and
+the journals are never reached, each morning until someone moves it. The API run would refuse the same way. The probe
+is written (calc_g87/probes/tests_probe87.py): three retainers, the middle one in a closed January, and a rent
+accrual. Credit notes were read and are not a gap: a note line's tax is its original's recorded tax in proportion,
+whatever the line names. O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634
+wait on the owner and the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to
+claude/erp-wip-g86 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g85 is pushed (dbf8f12, 10 December 2026), all six lanes green on one tip (gated as 3c59138).** One commit on
 5160ed7, O667 to O670, registered there from a probe of the cost sheets on the demo plant
 (calc_g85/probes/tests_probe85.py). The screen's Put on a quotation sent `taxes: []`, which since O459 means none on
