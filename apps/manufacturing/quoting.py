@@ -263,6 +263,12 @@ class CostSheet(AuditModel):
                 "A cost sheet is what the sack cost on the day it was costed. "
                 "Cost it again rather than change it."
             )
+        if self._state.adding and self.quoted_price <= 0:
+            # Asked as it is written, where every path that makes one passes: at -150% a sheet was written at -5.99,
+            # refused only when it was quoted, and at -100% a sack was quoted at nothing (O670).
+            raise ValidationError({"margin_percent": [
+                f"At a margin of {self.margin_percent}% a sack comes to {self.quoted_price}: a margin of -100% or "
+                "below gives it away. A sheet is a price to offer; cost it at a margin above -100%."]})
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -318,11 +324,19 @@ class CostSheetLine(models.Model):
 
 # -- the costing ---------------------------------------------------------
 
-def _last_receipt_cost(item):
+def _last_receipt_cost(item, on_date):
+    """
+    What the plant last paid for `item` by the end of `on_date`: its own stock only, as the average reads it
+    (inventory.costing). Every receipt was read before: a customer's granules sent for job work came in at nothing,
+    and the polymer read 0.0000 beside a rate of 109; and a sheet costed on the 5th showed receipts of the 10th
+    (O669).
+    """
     from apps.inventory.models import MovementType, StockMovement
 
     row = (StockMovement.objects
-           .filter(item=item, movement_type=MovementType.RECEIPT, unit_cost__isnull=False)
+           .filter(item=item, movement_type=MovementType.RECEIPT, unit_cost__isnull=False,
+                   warehouse__consignment_vendor__isnull=True, warehouse__held_for__isnull=True,
+                   occurred_at__date__lte=on_date)
            .order_by("-occurred_at", "-id").first())
     return row.unit_cost if row else None
 
@@ -458,7 +472,7 @@ def compute(specification, on_date):
                 "kind": kind, "stage": "", "item": item, "description": item.name,
                 "quantity": quantity, "rate": rate.rate,
                 "amount": quantity * rate.rate,
-                "last_receipt_cost": _last_receipt_cost(item) if kind == LineKind.MATERIAL else None,
+                "last_receipt_cost": _last_receipt_cost(item, on_date) if kind == LineKind.MATERIAL else None,
             })
 
     roll_items = {specification.fabric.fabric_item_id}
@@ -565,12 +579,13 @@ def cost(specification, quantity, on_date=None, margin_percent=None, by=None):
 
 
 @transaction.atomic
-def quote(sheet, quotation, taxes):
+def quote(sheet, quotation, taxes=None):
     """
-    Put the costed price on a draft quotation, once. The taxes are the
-    caller's to name — a quotation line carries its own, and quoting a
-    sack tax-free because nobody said otherwise is the silent default
-    this refuses.
+    Put the costed price on a draft quotation, once. `taxes` named, even
+    as [], are the line's; not named, the line takes the sack's own, as a
+    line typed on the quotation does (O459). Named [] for everyone by the
+    screen, every sack put on from it went out with no tax (O667); a
+    quotation now refuses to go out so (O668).
     """
     from apps.sales.models import QuotationLine, QuotationStatus
 

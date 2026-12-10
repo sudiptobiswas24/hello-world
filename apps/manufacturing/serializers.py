@@ -444,10 +444,10 @@ class CarriedQuotationField(serializers.PrimaryKeyRelatedField):
 
 class QuoteRequestSerializer(Serializer):
     quotation = CarriedQuotationField()
-    # Required, if only as an empty list: a line's taxes are its own,
-    # and none is a statement, not a default.
+    # As every line's taxes since O459: named, even as [], set as sent; not named, the sack's own. Required as it
+    # was, the screen named [] for everyone, and every sack it put on went out with no tax (O667).
     taxes = serializers.PrimaryKeyRelatedField(queryset=Tax.objects.all(), many=True,
-                                               allow_empty=True)
+                                               allow_empty=True, required=False)
 
 
 class BomSubstituteSerializer(ModelSerializer):

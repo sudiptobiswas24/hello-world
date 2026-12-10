@@ -125,6 +125,54 @@ class ALineWithNoTaxIsRefused(UntaxedLinesTestCase):
         self.assertIn("names no tax", str(refused.json()))
 
 
+class AQuotedSackCarriesItsTax(UntaxedLinesTestCase):
+    """
+    O667 and O668, as the sales manager quotes the demo's atta sack, costed for 100,000 at 13.43, to Konkan Agro
+    Foods (Maharashtra, as the plant is): 13,43,000.00 and CGST and SGST of 1,20,870.00 each, 15,84,740.00
+    (calc_g85/scenarios.py). Put on from the cost sheet the screen named no tax for everyone, and the quotation
+    went out at 13,43,000.00; only the order's confirmation, once the customer accepted, refused it.
+    """
+
+    def quotation(self, client):
+        made = client.post("/api/sales/quotations/", {
+            "customer": Party.objects.get(code="C-KONK").pk, "quotation_date": str(timezone.localdate())},
+            format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        return made.json()["id"]
+
+    def put_on(self, client, quotation, **body):
+        from apps.manufacturing.quoting import CostSheet
+
+        sheet = CostSheet.objects.get(specification__code="B-ATTA25")
+        put = client.post(f"/api/manufacturing/cost-sheets/{sheet.pk}/quote/", {"quotation": quotation, **body},
+                          format="json")
+        self.assertEqual(put.status_code, 201, put.content)
+
+    def test_a_sack_put_on_as_the_screen_sends_it_carries_its_tax_and_goes_out(self):
+        from apps.sales.models import Quotation
+
+        rohit = self.as_("rohit")
+        quotation = self.quotation(rohit)
+        self.put_on(rohit, quotation)  # what CostSheetForm sends: the quotation, no taxes named
+        line = Quotation.objects.get(pk=quotation).lines.get()
+        self.assertEqual(sorted(line.taxes.values_list("code", flat=True)), ["CGST9", "SGST9"])
+        self.assertEqual(Quotation.objects.get(pk=quotation).total(), D("1584740.00"))
+        sent = rohit.post(f"/api/sales/quotations/{quotation}/mark_sent/", format="json")
+        self.assertEqual(sent.status_code, 200, sent.content)
+
+    def test_a_quotation_naming_no_tax_where_its_sack_bears_it_does_not_go_out(self):
+        from apps.sales.models import Quotation
+
+        rohit = self.as_("rohit")
+        quotation = self.quotation(rohit)
+        self.put_on(rohit, quotation, taxes=[])  # named none on purpose: kept so, then refused
+        for action, body in (("mark_sent", {}), ("send", {"to": "purchase@konkanagro.example"})):
+            refused = rohit.post(f"/api/sales/quotations/{quotation}/{action}/", body, format="json")
+            self.assertEqual(refused.status_code, 400, f"{action}: {refused.content}")
+            self.assertIn("names no tax", str(refused.json()), action)
+            self.assertEqual(Quotation.objects.get(pk=quotation).status, "draft", action)
+
+
 class ABillNeedsItsTaxesAndTheVendorsNumber(UntaxedLinesTestCase):
     def draft_bill(self, reference="GHP/26/0412", taxes=True):
         # A regular registrant's bill with an expense line to copy: the demo also holds an import, and a bill
