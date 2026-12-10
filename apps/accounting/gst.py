@@ -341,7 +341,8 @@ def refuse_untaxed_lines(lines, party, what, purchase=False):
     regular registrant (unregistered, composition, overseas), whose bill
     carries no GST. Shared by the order's confirmation, the invoice's and
     the bill's posting on both sides, so no path is written without it
-    (mistake 5).
+    (mistake 5); and by the prices a customer reads before any of them, the
+    quotation sent (O668) and the order's proforma (O671).
     """
     if GstSettings.active() is None:
         return
