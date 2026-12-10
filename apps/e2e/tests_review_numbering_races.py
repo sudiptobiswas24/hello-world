@@ -15,7 +15,7 @@ from apps.inventory.models import AdjustmentReason, StockCount, StockMovement
 from apps.sales import tests_base as sales_fixture
 from apps.sales.models import Delivery, DeliveryLine, Invoice, Quotation, QuotationLine, SalesOrder
 
-from .tests_races import RaceCase, race, until_set
+from .tests_races import RaceCase, race, until_another_waits, until_set
 
 
 @tag("race")
@@ -102,7 +102,9 @@ class ANumberHeldAcrossTheCommitDeadlocksOnAnyRowItsInsertsReference(RaceCase):
     whose deferred foreign-key checks take FOR KEY SHARE at COMMIT, while still holding the numbering row. B holds one
     of those rows FOR UPDATE (lock_rows, as any posting does BEFORE its number) and then asks for the number.
     A waits at commit for B's row, B waits for A's numbering: a deadlock the lock order cannot see, since A takes
-    no lock on the row at all.
+    no lock on the row at all. Since O382 lock_rows takes the numbering row first: B waits there before it holds
+    its row, and A commits once B waits, so no row deadlocks. A timer B started once it held its row stood for
+    that wait, and B never held it before A had committed: A's five seconds lapsed on every row (O666).
     """
     setUp = sales_fixture.SalesTestCase.setUp
     quote = NumberingPairsDoNotDeadlock.quote
@@ -113,14 +115,16 @@ class ANumberHeldAcrossTheCommitDeadlocksOnAnyRowItsInsertsReference(RaceCase):
         from apps.core.models import DocumentSequence, lock_rows
 
         accept = self.quote()
-        a_numbered, b_waiting, out = threading.Event(), threading.Event(), {}
+        a_numbered, out = threading.Event(), {}
 
         def a():
             try:
                 with transaction.atomic():
                     accept()
                     a_numbered.set()
-                    b_waiting.wait(5)  # B is now blocked on the numbering row; commit
+                    # Commit once B waits, read from pg_stat_activity: a timer of half a second stood for it, and
+                    # B, which waits at the numbering row before it holds its row, never started it (O666).
+                    until_another_waits("the posting locking its row")
                 out["a"] = "done"
             except Exception as exc:
                 out["a"] = f"refused: {exc}"
@@ -132,7 +136,6 @@ class ANumberHeldAcrossTheCommitDeadlocksOnAnyRowItsInsertsReference(RaceCase):
                 until_set(a_numbered, "the accepted quotation taking its number")
                 with transaction.atomic():
                     lock_rows(row_of(), refresh=False)
-                    threading.Timer(0.5, b_waiting.set).start()
                     DocumentSequence.next_for("sales.invoice", datetime.date(2026, 3, 4), name="Customer Invoices", prefix="INV-")
                 out["b"] = "done"
             except Exception as exc:

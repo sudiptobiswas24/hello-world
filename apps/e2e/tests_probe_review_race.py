@@ -7,7 +7,6 @@ these use. Each test names the shape it presses on; a failure is a finding.
 
 import datetime
 import threading
-import time
 import unittest
 from decimal import Decimal
 from unittest import mock
@@ -17,7 +16,7 @@ from django.test import tag
 
 from apps.accounting.models import JournalEntry, JournalLine, Payment, PaymentDirection
 from apps.e2e import tests_races as R
-from apps.e2e.tests_races import RaceCase, fixture, race, until_set
+from apps.e2e.tests_races import RaceCase, fixture, race, until_another_waits, until_set
 from apps.purchasing import tests_tds as tds_fixture
 from apps.core.tests_second_factor import staff_session
 
@@ -220,7 +219,9 @@ class ChatterProbe(RaceCase):
             out = slow(row)
             if not first_in.is_set():
                 first_in.set()
-                time.sleep(1.0)  # the first holds the row a while after reading it
+                # The first holds the row until the second waits behind it, read from pg_stat_activity: a second's
+                # sleep stood for it, and a second slower than that deleted after the first had committed (O666).
+                until_another_waits("the second delete")
             return out
 
         statuses = []
@@ -231,7 +232,6 @@ class ChatterProbe(RaceCase):
                 staff_session(client, user)
                 if wait:
                     until_set(first_in, "the first delete holding the note")
-                    time.sleep(0.2)
                 statuses.append(client.delete(f"/api/core/notes/{note.pk}/").status_code)
             return call
 

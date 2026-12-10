@@ -9,12 +9,10 @@ every connection gets in a browser test waits for the read to end.
 """
 
 import sqlite3
-import threading
-import time
 
 from django.test import SimpleTestCase
 
-from .tests_browser import OneCallAtATime
+from .tests_browser import OneCallAtATime, waits_by_this_thread
 
 
 class WriteWaitsForReadTests(SimpleTestCase):
@@ -32,19 +30,18 @@ class WriteWaitsForReadTests(SimpleTestCase):
         with self.assertRaisesMessage(sqlite3.OperationalError, "database table is locked"):
             writer.execute("INSERT INTO person (name) VALUES ('nobody')")
 
-        request_ends = threading.Timer(0.3, lambda: reader.execute("COMMIT"))
-        request_ends.start()
-        self.addCleanup(request_ends.join)
-        started = time.monotonic()
-        writer.cursor(factory=OneCallAtATime).execute("INSERT INTO person (name) VALUES ('fitter')")
-        self.assertGreaterEqual(time.monotonic() - started, 0.2)
+        # The request ends while the write waits: from the write's first wait, refused while the read was open.
+        slept, patched = waits_by_this_thread(first=lambda: reader.execute("COMMIT"))
+        with patched:
+            writer.cursor(factory=OneCallAtATime).execute("INSERT INTO person (name) VALUES ('fitter')")
+        self.assertTrue(slept)
         self.assertEqual(writer.execute("SELECT count(*) FROM person").fetchone()[0], 2)
 
     def test_any_other_refusal_is_raised_at_once(self):
         connection = sqlite3.connect("file:refusal_at_once?mode=memory&cache=shared", uri=True,
                                      check_same_thread=False, isolation_level=None)
         self.addCleanup(connection.close)
-        started = time.monotonic()
-        with self.assertRaisesMessage(sqlite3.OperationalError, "no such table"):
+        slept, patched = waits_by_this_thread()
+        with patched, self.assertRaisesMessage(sqlite3.OperationalError, "no such table"):
             connection.cursor(factory=OneCallAtATime).execute("INSERT INTO nowhere (name) VALUES ('x')")
-        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual(slept, [])  # raised without one wait, not under a second of the clock
