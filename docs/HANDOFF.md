@@ -50,6 +50,39 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g92 is pushed (9f0ede2, 11 December 2026), all six lanes green on one tip (gated as be84353).** One commit on
+3645540, O678, registered there from probe g92 (calc_g92/probes/tests_probe92.py). A reverse-charge payment voucher
+was cancelled with its payment's void and by nothing else, while the allocation it was issued for could be deleted,
+re-sized or re-pointed (open to the AP Manager over the API). 600.00 of a 1,000.20 bill vouchered at 15.00 a head and
+then deleted still stood, and the whole bill paid after was vouchered 10.01 a head; re-sized to 300.00 it still said
+600.00 and 15.00; re-pointed, it stood on the bill it left. An allocation now tells what was kept of it when it no
+longer says that (RealisedOnItsOwnDay.follow_the_change, registered in accounting.settlement as a void's follow-ups
+are in accounting.models), and gst cancels that payment's voucher on that bill; the allocation as it stands awaits
+its own, measured by tax_in_parts. Five tests; the four that change an allocation fail on the code before, and the
+re-dated one fails with the fix cancelling on every edit. The suite before the commit: 9382 OK, 281 skipped, one
+expected failure, with the browsers up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 17:24 to 20:49 UTC on 11 December. No migration changed; the migration lane ran the one migration-tagged
+test in gst/tests_rcm_cash.py, which the commit touched, and it passed.
+
+Next, the owner's choice of 11 December (asked how many days remain to go live, then "do these fast"): the probe
+rounds stop and go-live preparation begins. The last three rounds (O676 to O678) each found a paisa on printed tax
+papers with the books right, and g37's audit of the project already said the path to go-live is the plant's files,
+the pilot and outside eyes, not more internal rounds. First docs/PILOT.md's Stage 0, a dry run of import_csv on the
+old system's exports (parties, items, opening stock, open invoices and bills, the trial balance) on a copy, then
+go_live_check, which needs the files from the plant. Go-live by PILOT.md is a month's first day after Stage 0, two
+weeks run beside the old system and one payroll month that agrees: 1 March 2027 at the earliest that is likely, and 1
+April 2027, the financial year's first day, recommended. Beside it: the server per RUNBOOK.md, the TDS rates with the
+accountant (RISKS, before the first real day, 6) and docs/STATUTORY_REVIEW.md. The owner also asked after a mobile
+version: there is none to install; the office app takes a phone layout below 760 pixels, the scan screens are built
+and tested at phone size, and the rest is tested only at desktop width. A phone outside the plant cannot reach a
+server on the plant network: a public name (RUNBOOK.md, HTTPS) or a private network for staff phones, not yet in the
+runbook, is the owner's to choose by who needs it.
+
+O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634 wait on the owner and
+the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g92
+hold commits now on the branch under other hashes; the owner's to delete.
+
 **g91 is pushed (fedf7c8, 11 December 2026), all six lanes green on one tip (gated as 081aa7b).** One commit on
 f45fbc5, O677, registered there from probe g91 (calc_g91/probes/tests_probe91.py). A reverse-charge payment voucher
 rounded each payment's share of the bill's tax alone, and only a payment that brought what was paid up to the bill's
