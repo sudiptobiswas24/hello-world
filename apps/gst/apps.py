@@ -35,6 +35,12 @@ class GstConfig(AppConfig):
         if raise_self_invoice not in AFTER_BILL_POSTED:
             AFTER_BILL_POSTED.append(raise_self_invoice)
         register_void_follow_up(cancel_vouchers_of)
+        # A voucher is cancelled too when the allocation it was issued for is deleted, re-sized or re-pointed (O678).
+        from apps.accounting.settlement import register_allocation_follow_up
+
+        from .reverse_charge import cancel_voucher_of_allocation
+
+        register_allocation_follow_up(cancel_voucher_of_allocation)
         register_bank_movements(challans_paid)
 
         from apps.accounting.gst import register_filing_follow_up

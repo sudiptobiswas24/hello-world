@@ -313,7 +313,8 @@ def awaiting_self_invoice(day=None):
 class PaymentVoucher(AuditModel):
     """
     The voucher issued at the time of paying the supplier of a supply under reverse charge (s.31(3)(g),
-    Rule 52): one per payment and bill it settles. Cancelled with the payment's void, never edited.
+    Rule 52): one per payment and bill it settles. Cancelled with the payment's void, or when the allocation
+    it was issued for is deleted, re-sized or re-pointed (cancel_voucher_of_allocation, O678); never edited.
     """
 
     number = models.CharField(max_length=32, unique=True, editable=False)
@@ -413,11 +414,30 @@ def awaiting_payment_voucher():
     return [allocation for allocation in _unvouchered(allocations) if not allocation.payment.is_voided()]
 
 
-def cancel_vouchers_of(payment, on_date):
-    """A void follow-up (accounting.register_void_follow_up): the payment did not happen, nor its voucher."""
-    for voucher in PaymentVoucher.objects.filter(payment=payment, cancelled_on__isnull=True).order_by("id"):
+def _cancel_vouchers(vouchers, on_date):
+    """Cancelled on `on_date`, or the day each was issued when that is later."""
+    for voucher in vouchers.filter(cancelled_on__isnull=True).order_by("id"):
         voucher.cancelled_on = max(to_date(on_date), voucher.date)
         voucher.save(update_fields=["cancelled_on", "updated_at"])
+
+
+def cancel_vouchers_of(payment, on_date):
+    """A void follow-up (accounting.register_void_follow_up): the payment did not happen, nor its voucher."""
+    _cancel_vouchers(PaymentVoucher.objects.filter(payment=payment), on_date)
+
+
+def cancel_voucher_of_allocation(stored, on_date):
+    """
+    An allocation follow-up (accounting.settlement.register_allocation_follow_up): the voucher said what its
+    payment paid of its bill, and once that allocation is deleted, re-sized or re-pointed it does not. It is
+    cancelled, and the allocation as it now stands awaits its own (awaiting_payment_voucher), measured by
+    tax_in_parts as any other. Left standing, 600.00 vouchered at 15.00 a head and then deleted still stood,
+    and the whole bill paid after was vouchered 10.01 a head; re-pointed, it stood on the bill it left while
+    the other awaited its own (O678).
+    """
+    if isinstance(stored, BillPayment):
+        _cancel_vouchers(PaymentVoucher.objects.filter(payment_id=stored.payment_id, bill_id=stored.bill_id),
+                         on_date)
 
 
 # -- The tax paid in cash ------------------------------------------------------
