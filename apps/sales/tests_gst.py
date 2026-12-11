@@ -178,7 +178,10 @@ class RecordedTaxTests(GstSalesTestCase):
 
     def test_partial_credits_reverse_exactly_what_was_charged(self):
         """Three credits of one unit each: proportional rounding alone
-        gives 0.90 three times against 2.71 charged."""
+        gives 0.90 three times against 2.71 charged. Each credit takes what
+        the credits so far carry, rounded once, less what they took (O676):
+        2.71 x 20.10 / 30.15 = 1.8067 is 1.81 after the second, so 0.91 there
+        and the last 0.90; rounded part by part it was 0.90, 0.90, 0.91."""
         invoice = self.make_invoice("10.05", post=False)
         line = invoice.lines.get()
         type(line).objects.filter(pk=line.pk).update(quantity=Decimal("3"))
@@ -191,7 +194,7 @@ class RecordedTaxTests(GstSalesTestCase):
         for _ in range(3):
             note = invoice.create_credit_note(quantities={line: Decimal("1")})
             credited.append(note.tax_total())
-        self.assertEqual(credited, [Decimal("0.90"), Decimal("0.90"), Decimal("0.91")])
+        self.assertEqual(credited, [Decimal("0.90"), Decimal("0.91"), Decimal("0.90")])
         self.assertEqual(self.balance("2201"), Decimal("0"))
 
     def test_a_price_adjustment_reverses_its_share_not_the_whole_tax(self):

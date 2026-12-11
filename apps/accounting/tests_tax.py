@@ -1,8 +1,9 @@
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from apps.core.models import Country, Party
 
@@ -18,6 +19,7 @@ from .models import (
     TaxScope,
     compute_taxes,
 )
+from .mixins import tax_in_parts
 
 
 class TaxTestCase(TestCase):
@@ -249,3 +251,38 @@ class PartyTaxProfileTests(TaxTestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 PartyTaxProfile.objects.create(party=self.party)
+
+
+class TaxInPartsTests(SimpleTestCase):
+    """
+    tax_in_parts (O676), asked directly, the held net's floor included, which no document path has been seen to
+    reach: a drawdown whose net would take more than the net still held. Shares are in proportion to the parts
+    so far, rounded once (calc_g90/rule_scan.py's model gives the same figures).
+    """
+
+    cgst, sgst = SimpleNamespace(pk=1), SimpleNamespace(pk=2)
+
+    def charged(self, each):
+        return [(self.cgst, Decimal(each)), (self.sgst, Decimal(each))]
+
+    def test_the_last_part_takes_what_is_left(self):
+        taken = {1: Decimal("90.35"), 2: Decimal("90.35")}
+        self.assertEqual(
+            tax_in_parts(self.charged("90.35"), Decimal("0.03"), Decimal("1003.87"), Decimal("1003.90"), taken),
+            [(self.cgst, Decimal("0.00")), (self.sgst, Decimal("0.00"))])
+
+    def test_a_drawdown_takes_no_more_tax_than_itself(self):
+        # The boundary of calc_g90/boundary.py: both taxes step a paisa on 0.01; the last tax gives it back.
+        taken = {1: Decimal("3.81"), 2: Decimal("3.81")}
+        self.assertEqual(
+            tax_in_parts(self.charged("90.35"), Decimal("0.01"), Decimal("50.01"), Decimal("1184.60"), taken,
+                         held=Decimal("961.51")),
+            [(self.cgst, Decimal("0.01")), (self.sgst, Decimal("0.00"))])
+
+    def test_a_drawdown_leaves_no_less_than_nothing_held(self):
+        # 10 a head on 25 in all; 5 drawn is 2 a head in proportion, which would take 1 of net where 0.50 is
+        # held: the last tax takes 0.50 more, so the net drawn is the 0.50 held.
+        self.assertEqual(
+            tax_in_parts(self.charged("10.00"), Decimal("5.00"), Decimal("0"), Decimal("25.00"), {},
+                         held=Decimal("0.50")),
+            [(self.cgst, Decimal("2.00")), (self.sgst, Decimal("2.50"))])

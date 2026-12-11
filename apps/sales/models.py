@@ -97,6 +97,7 @@ from apps.accounting.mixins import (
     refuse_naming_another_order_line,
     left_to_take_back,
     refuse_taking_back_past_what_came,
+    tax_in_parts,
     value_left,
 )
 
@@ -2685,15 +2686,17 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
 
         # A taxed advance (job work): this share of its tax is reversed
         # here, because the invoice it is drawn against charges tax on the
-        # whole. The last drawdown takes exactly what is left.
+        # whole. Measured against what can be drawn (the advance less its TCS,
+        # as deposit_unapplied counts), with what was given back before it, and
+        # the last drawdown takes exactly what is left (tax_in_parts, O676).
         charged = deposit.advance_taxes()
         if not charged:
             reversals = []
-        elif amount == left:
-            reversals = deposit.advance_tax_for(deposit.lines.get().net_amount())
         else:
-            reversals = [(tax, round_money(tax_amount * amount / deposit.total()))
-                         for tax, tax_amount in charged]
+            drawable = deposit.total() - deposit.tcs_amount
+            given_net, given_tax = deposit._advance_given_back()
+            reversals = tax_in_parts(charged, amount, drawable - left, drawable, given_tax,
+                                     held=deposit.lines.get().net_amount() - given_net)
         for tax, _amount in reversals:
             if tax.collected_account_id is None:
                 raise ValidationError(f"{tax} has no account it is collected to.")
@@ -3663,17 +3666,15 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
     def advance_tax_for(self, net):
         """
         [(tax, amount)] the part of this down payment worth `net` before tax
-        carries: in proportion, and the last of it exactly what is left, so
-        the tax account it was charged to clears to nothing.
+        carries: in proportion to what has been given back with it, and the
+        last of it exactly what is left, so the tax account it was charged to
+        clears to nothing (tax_in_parts).
         """
         charged = self.advance_taxes()
         if not charged:
             return []
-        whole = self.lines.get().net_amount()
         given_net, given_tax = self._advance_given_back()
-        if net >= whole - given_net:
-            return [(tax, amount - given_tax[tax.pk]) for tax, amount in charged]
-        return [(tax, round_money(amount * net / whole)) for tax, amount in charged]
+        return tax_in_parts(charged, net, given_net, self.lines.get().net_amount(), given_tax)
 
     def advance_net_for(self, gross):
         """
