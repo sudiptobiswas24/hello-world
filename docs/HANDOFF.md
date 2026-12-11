@@ -50,6 +50,37 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g91 is pushed (fedf7c8, 11 December 2026), all six lanes green on one tip (gated as 081aa7b).** One commit on
+f45fbc5, O677, registered there from probe g91 (calc_g91/probes/tests_probe91.py). A reverse-charge payment voucher
+rounded each payment's share of the bill's tax alone, and only a payment that brought what was paid up to the bill's
+total as posted took what was left. A bill of 1,000.20 with 25.01 a head paid 333.40, 333.40, 333.39 and 0.01
+vouchered 8.34, 8.34, 8.34 and -0.01 a head; after a debit note of half the bill, three payments of 166.70 vouchered
+12.51 a head where 12.50 was left. The vouchers post nothing, so the books held; the Rule 52 paper and the API did
+not. The voucher now asks tax_in_parts (O676), which takes a key for what was taken so it works by head, of the bill
+as its posted debit notes leave it. Two new tests, each failing on the code before; the debit-note one also fails
+with the notes taken out of the measure. review_rcm F4's test pinned where the stray paisa of three thirds fell and
+was worked by hand again (166.67, 166.66, 166.67; 500.00 in all as before). Read and not changed: the e-way bill's
+split across trucks has the same shape, but its last truck takes less than nothing only when it carries a few rupees
+of the invoice (a line taxed 0.08 on trucks of 5, 5, 5 and 1; calc_g91/eway_search.py). The suite before the commit:
+9377 OK, 281 skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 11:34 to 15:09 UTC on 11 December. No migration changed; the migration lane ran the one migration-tagged
+test in gst/tests_rcm_cash.py, which the commit touched, and it passed.
+
+Next: probe g92, the voucher's reverse paths. A payment voucher is cancelled when its payment is voided
+(cancel_vouchers_of, a void follow-up) and by nothing else, while the allocation it was issued for can be re-sized,
+re-pointed to another bill or deleted (BillPayment over the API; RealisedOnItsOwnDay re-states its exchange
+difference and its discount, nothing its voucher). Read, not yet asked of the code: the voucher then says a payment
+paid tax on a bill it no longer settles, and O677 measures the next voucher by the allocations behind standing
+vouchers and what those took, which no longer agree. Worked by hand (calc_g92/delete_then_pay.py): O677's bill with
+600.00 applied vouchers 15.00 a head; that allocation deleted and the whole 1,000.20 paid by another payment, the new
+voucher says 10.01 a head, and the first still stands at 15.00 for money that settles nothing on the bill. Ask the
+re-size, the re-point and the delete; the purchasing side alone issues vouchers, so there is no sales mirror.
+
+O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634 wait on the owner and
+the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g91
+hold commits now on the branch under other hashes; the owner's to delete.
+
 **g90 is pushed (58850b1, 11 December 2026), all six lanes green on one tip (gated as 60d38d3).** One commit on
 b8c86f8, O676, registered there from probe g90 (calc_g90/probes/tests_probe90.py). Every part of a tax given back
 rounded its own share half up, and only the last was held to what was left, so two parts that each rounded up gave
