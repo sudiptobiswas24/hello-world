@@ -1022,6 +1022,43 @@ class TaxedDocumentMixin(models.Model):
         return dict(totals)
 
 
+def tax_in_parts(charged, part, before, whole, taken, held=None):
+    """
+    [(tax, amount)] of the tax `charged` ([(tax, amount)]) on `whole` that a part worth `part` of it gives back,
+    once parts worth `before` have given back `taken` ({tax pk: amount}). Each tax: what the parts so far, this
+    one with them, carry in proportion, rounded once, less what they took (total first, divide last), between
+    nothing and what is left of it. The last part takes exactly what is left.
+
+    Rounded part by part, each rounding half up on its own, two parts that each rounded up gave back 90.36 of
+    90.35 charged, and the last was left less than nothing: an advance's last invoice, or a line's last claim,
+    could not post (O676).
+
+    `held`: the part is a gross with its tax inside it (a drawdown), and `held` is the net still held. Its tax
+    then also stays within it, so its net is not below nothing, and leaves no more than `held` to take off the
+    net: two taxes each stepping a paisa on a drawdown of 0.01 took 0.02 of tax from it. The difference is moved
+    on the last tax first; there is always room, as a part short of the last is less than what is left.
+    """
+    left = [(tax, amount - taken.get(tax.pk, Decimal("0"))) for tax, amount in charged]
+    if part >= whole - before:
+        return left
+    shares = [[tax, min(max(round_money(amount * (before + part) / whole) - taken.get(tax.pk, Decimal("0")),
+                            Decimal("0")), room)]
+              for (tax, amount), (_, room) in zip(charged, left)]
+    if held is not None:
+        low, high = max(part - held, Decimal("0")), part
+        total = sum((share for _, share in shares), Decimal("0"))
+        for share, (_, room) in zip(reversed(shares), reversed(left)):
+            if total > high:
+                step = min(total - high, share[1])
+            elif total < low:
+                step = -min(low - total, room - share[1])
+            else:
+                break
+            share[1] -= step
+            total -= step
+    return [(tax, share) for tax, share in shares]
+
+
 class PostedLineMixin(models.Model):
     """
     A line of a document that posts to the ledger: an invoice line, a
@@ -1089,22 +1126,13 @@ class PostedLineMixin(models.Model):
         original = self.corrected_line()
         if original is None or not original.document().taxes_recorded:
             return None
-        rows = list(original.recorded_taxes.all())
         others = [line for line in original.corrections() if line.pk != self.pk]
-        net = self.net_amount()
-        whole = original.net_amount()
-        if net >= whole - sum(
-            (line.net_amount() for line in others), Decimal("0")
-        ):
-            taken = defaultdict(Decimal)
-            for line in others:
-                for tax, amount in line.tax_amounts():
-                    taken[tax.pk] += amount
-            return [(row.tax, row.amount - taken[row.tax_id]) for row in rows]
-        return [
-            (row.tax, round_money(row.amount * net / whole) if whole else row.amount)
-            for row in rows
-        ]
+        taken = defaultdict(Decimal)
+        for line in others:
+            for tax, amount in line.tax_amounts():
+                taken[tax.pk] += amount
+        return tax_in_parts([(row.tax, row.amount) for row in original.recorded_taxes.all()], self.net_amount(),
+                            sum((line.net_amount() for line in others), Decimal("0")), original.net_amount(), taken)
 
 
 class RecordedLineTax(models.Model):

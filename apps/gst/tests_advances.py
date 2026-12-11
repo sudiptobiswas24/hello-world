@@ -18,7 +18,7 @@ from django.core.exceptions import ValidationError
 from apps.accounting.models import Account, AccountType
 from apps.core.models import Company
 from apps.inventory.models import Item
-from apps.sales.models import InvoiceLine, InvoicePolicy, SalesOrder, SalesOrderLine, SuppliedItem
+from apps.sales.models import Invoice, InvoiceLine, InvoicePolicy, SalesOrder, SalesOrderLine, SuppliedItem
 
 from .returns import gstr1, gstr1_json, gstr3b, month
 from .tests import D, GstReturnTestCase, gstin
@@ -206,3 +206,60 @@ class VouchersTests(AdvanceTestCase):
         text = " ".join(" ".join(printed_text(render_invoice_pdf, note)).split())
         self.assertIn("Refund Voucher", text)
         self.assertIn(f"Against {deposit.number}", text)
+
+
+class GivenBackInPartsTests(AdvanceTestCase):
+    """
+    O676: each part of an advance's tax given back takes what the parts so far carry, rounded once, less what
+    they took; rounded part by part, two parts that each rounded up gave back more than the advance was charged
+    and the last could not post. Worked apart from the code in calc_g90/scenarios_fix.py and boundary.py.
+    """
+
+    def unapplied(self, order, day):
+        """An invoice of one sack, posted without drawing the advance, so the test says what it draws."""
+        order_line = order.lines.get()
+        invoice = Invoice.objects.create(customer=self.customer, invoice_date=day, sales_order=order,
+                                         receivable_account=self.ar, currency=self.inr)
+        line = InvoiceLine.objects.create(invoice=invoice, order_line=order_line, item=self.conversion,
+                                          quantity=D("1"), unit_price=order_line.unit_price,
+                                          revenue_account=self.revenue)
+        line.taxes.set(self.pair)
+        invoice.post(apply_deposits=False)
+        return invoice
+
+    def test_given_back_in_part_then_drawn_to_the_last_paisa(self):
+        # 10 sacks of conversion at 100.39 taken whole: 1,184.60, 1,003.90 and 90.35 a head. 947.65 given back
+        # is 803.09 and 72.28 a head. Two invoices of a sack, 118.47 each, reversed 9.04 a head each when each
+        # was rounded on its own: 90.36 of 90.35, and the third could not post (-0.01 on its tax line). Now
+        # 9.03 then 9.04, and the third draws the 0.01 left with no tax to give back.
+        order = self.job_work(quantity="10", price="100.39")
+        deposit = self.advance(order, percent="100", day=SEP)
+        self.assertEqual((deposit.lines.get().net_amount(), deposit.tax_total(), deposit.total()),
+                         (D("1003.90"), D("180.70"), D("1184.60")))
+        note = deposit.create_credit_note(amount=D("947.65"), on_date=datetime.date(2026, 9, 20))
+        self.assertEqual((note.lines.get().net_amount(), note.tax_total()), (D("803.09"), D("144.56")))
+        drawn = []
+        for day in (OCT, datetime.date(2026, 11, 5), datetime.date(2026, 12, 5)):
+            application = self.bill(order, day=day, quantity="1").deposit_applications.get()
+            drawn.append((application.amount, sorted(row.amount for row in application.tax_reversals.all())))
+        self.assertEqual(drawn, [(D("118.47"), [D("9.03"), D("9.03")]), (D("118.47"), [D("9.04"), D("9.04")]),
+                                 (D("0.01"), [])])
+        # Left on each GST account: the three sacks' own tax, 9.04 each; on the advance account nothing.
+        self.assertEqual((self.ledger("2201"), self.ledger("2202"), self.ledger("2400")),
+                         (D("27.12"), D("27.12"), D("0.00")))
+        self.assertEqual(Invoice.objects.get(pk=deposit.pk).deposit_unapplied(), D("0.00"))
+
+    def test_a_paisa_drawn_takes_no_more_tax_than_itself(self):
+        # At some points of the advance both taxes step a paisa together: 50.01 drawn first reverses 3.81 a head,
+        # and a paisa drawn next would take 0.01 of each, 0.02 of tax from 0.01, and book -0.01 off the advance
+        # account. Its tax stays within it: 0.01 in all, and nothing off 2400.
+        order = self.job_work(quantity="10", price="100.39")
+        deposit = self.advance(order, percent="100", day=SEP)
+        first, second = self.unapplied(order, OCT), self.unapplied(order, OCT)
+        application = first.apply_deposit(Invoice.objects.get(pk=deposit.pk), amount=D("50.01"))
+        self.assertEqual(sorted(row.amount for row in application.tax_reversals.all()), [D("3.81"), D("3.81")])
+        held = self.ledger("2400")
+        self.assertEqual(held, D("961.51"))
+        application = second.apply_deposit(Invoice.objects.get(pk=deposit.pk), amount=D("0.01"))
+        self.assertEqual([row.amount for row in application.tax_reversals.all()], [D("0.01")])
+        self.assertEqual(self.ledger("2400"), held)

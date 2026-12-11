@@ -53,6 +53,29 @@ class ClaimTests(GstReturnTestCase):
         self.assertEqual([line.net_amount() for line in three.lines.order_by("pk")],
                          [D("33.33"), D("33.33"), D("33.34")])
 
+    def test_claims_in_parts_give_back_no_more_tax_than_the_line_bore(self):
+        # O676. One line of 10 x 100.39, 1,003.90 and 90.35 a head. Claims of 803.09, 100.39 and 100.39, each
+        # rounded on its own, gave back 72.28 + 9.04 + 9.04 = 90.36 a head, left 2201 and 2202 at -0.01, and
+        # the 0.03 left could not be claimed. Each now takes what the claims so far carry, rounded once, less
+        # what they took (calc_g90/scenarios_fix.py).
+        invoice = self.sell(self.buyer, "100.39", quantity="10")
+        given = []
+        for net in ("803.09", "100.39", "100.39", "0.03"):
+            note = invoice.credit_claim(D(net), "rate", on_date=DAY)
+            given.append([amount for _, amount in note.lines.get().tax_amounts()])
+        self.assertEqual(given, [[D("72.28")] * 2, [D("9.03")] * 2, [D("9.04")] * 2, [D("0.00")] * 2])
+        self.assertEqual((self.ledger("2201"), self.ledger("2202")), (D("0.00"), D("0.00")))
+
+    def test_the_goods_returned_after_claims_take_what_tax_is_left(self):
+        # The reverse path: after those three claims the ten sacks come back, at the 0.03 left of the line. The
+        # return is the last of it and gives back what tax is left, nothing, where it was -0.01 a head.
+        invoice = self.sell(self.buyer, "100.39", quantity="10")
+        for net in ("803.09", "100.39", "100.39"):
+            invoice.credit_claim(D(net), "rate", on_date=DAY)
+        note = Invoice.objects.get(pk=invoice.pk).create_credit_note(on_date=DAY)
+        self.assertEqual((note.subtotal(), note.tax_total()), (D("0.03"), D("0.00")))
+        self.assertEqual((self.ledger("2201"), self.ledger("2202")), (D("0.00"), D("0.00")))
+
     def test_no_more_than_is_left_and_the_refusals(self):
         invoice = self.sell(self.buyer, "10000")
         invoice.credit_claim(D("500"), "torn", on_date=DAY)
