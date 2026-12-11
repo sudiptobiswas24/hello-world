@@ -50,6 +50,43 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g89 is pushed (2b7ab12, 11 December 2026), all six lanes green on one tip (gated as 1466fd3).** One commit on
+9cda814, O675, registered in 11cc922 from probe g88, and asked of every single send by probe g89
+(calc_g89/probes/tests_probe89.py, the mail server refusing one address at RCPT). With B Traders' address unknown to
+the server, Send on its invoice, its quotation, its order's acknowledgement, a purchase order to that address and a
+reply to a lead each answered 500 behind an error id, where the clerk could mend the address; quality's to-do note
+wrote Python's words, "did not go: {'asha@plant.example': (550, b'5.1.1 User unknown')}". Nothing was written as
+sent, the quotation gave back its number and the lead's activity was taken back, so only the answers were wrong.
+deliver, through which every paper goes, now sends with sent_or_why and refuses in what the server said, a 400 beside
+the paper. The invoice's and the quotation's email_to_customer built their own mail beside deliver; they go through
+it now, so one rule covers every Send, and every mail the application sends goes through deliver or sent_or_why.
+sent_or_why's sentences no longer say "did not go", so quality's note says it once. Four tests asserted the old
+wording and are rewritten; the new tests fail on the code before. The suite before the commit: 9368 OK, 281 skipped,
+one expected failure, with the browsers up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 01:26 to 03:55 UTC on 11 December. No migration changed, so the migration lane ran nothing.
+
+Read and found already sound, so not probed: every other run that works through many (depreciate-all is all or
+nothing by design and its refusal names the machine; planning's accept and the reorder requisition hand back what
+they skip and why; the scheduled commands mail nothing else), and no code calls out over HTTP, so mail was the only
+way out.
+
+Next: probe g90, the tax on a job-work advance in parts and across months (shape 3, a control account that should
+clear, with one input varied; shape 4, the return against the ledger). Item 19 of RISKS' decisions confirmed on 5
+October says what it should do; nothing has asked it with the inputs varied. A drawdown takes its share of the tax in
+proportion to the gross (tax x amount / deposit total), a credit note in proportion to the net (advance_tax_for),
+each rounded half up, and only the last of either is held to what is left. A model of that
+(calc_g90/scan_credit_then_draw.py), worked by hand and not yet asked of the code: 10 sacks of conversion at 100.39
+taken whole, 1,184.60 with 90.35 a head; 947.65 given back reverses 72.28 a head; two invoices of a sack draw 118.47
+each and reverse 9.04 a head each; 90.36 reversed where 90.35 was charged, 0.01 still held, and the third invoice's
+"what is left" is -0.01, which DepositTaxReversal's positive constraint refuses, so that invoice could not post.
+Whole invoices alone never reach it (scan_realistic.py, none found); a part given back first is needed. The probe is
+written (calc_g90/probes/tests_probe90.py): that case, and each month's 3.1(a) against what the month moved on the
+tax accounts with drawdowns over three months, IGST alike, and across 31 March. O663 is a question for the owner and
+the tax adviser before it is a fix. O642, O621 and O634 wait on the owner and the tax adviser, O536 on the
+accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g89 hold commits now on the branch
+under other hashes; the owner's to delete.
+
 **g88 is pushed (aebedb7, 10 December 2026), all six lanes green on one tip (gated as ad6ede9).** One commit on
 11cc922, O673 and O674, registered in b28512f from a probe (calc_g88/probes/tests_probe88.py, a mail server refusing
 one address at RCPT), the batch mail runs. One address the server refused stopped every run that mails many: with
