@@ -265,8 +265,28 @@ class ItWaitsHeldTests(AwaitingTestCase):
                 self.post(inspection)
         said = sorted(Note.objects.filter(object_id=inspection.pk, body__startswith="The mail")
                       .values_list("body", flat=True))
-        self.assertEqual(said, [f"The mail of the to-do to {name} did not go: connection refused"
+        # Worded by deliver (O675), said once.
+        self.assertEqual(said, [f"The mail of the to-do to {name} did not go. The connection to the mail server "
+                                "failed: connection refused."
                                 for name in ("asha", "ravi")])
+
+    @override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+    def test_an_address_the_server_refuses_is_written_in_its_words_once(self):
+        """O675: the note read "did not go: {'asha@plant.example': (550, b'5.1.1 User unknown')}"."""
+        from unittest import mock
+
+        from apps.core.chatter import Note
+
+        inspection = self.failed()
+        with mock.patch("apps.core.tests_mail.REFUSED", frozenset({"asha@plant.example"})):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.post(inspection)
+        self.assertEqual(response.status_code, 200, response.content)
+        said = list(Note.objects.filter(object_id=inspection.pk, body__startswith="The mail")
+                    .values_list("body", flat=True))
+        self.assertEqual(said, ["The mail of the to-do to asha did not go. The mail server refused asha@plant.example: "
+                                "550 5.1.1 User unknown."])
+        self.assertEqual([message.to for message in mail.outbox], [["ravi@plant.example"]])
 
     def test_a_quality_manager_who_raised_it_is_not_told_to_decide(self):
         """Review Q12: asha, the only Quality Manager, raised it; the answer said she decides."""

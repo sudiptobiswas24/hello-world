@@ -28,7 +28,6 @@ from apps.core.approvals import (
     ApprovableMixin, ApprovalStatus, ChangesWithinItsApproval, asks_its_policy_when_taxes_change, authors,
 )
 from apps.core.documents import grouped, in_words_of_money
-from apps.core.history import EventKind, record
 from apps.core.recurrence import RecurrenceInterval, add_interval, follow_the_start, run_date, still_to_take
 from apps.core.models import (
     names_another,
@@ -2307,8 +2306,11 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         return ""
 
     def email_to_customer(self, to=None, subject=None, body=None):
-        """Send the invoice as a PDF attachment. Returns the address used."""
-        from django.core.mail import EmailMessage
+        """
+        Send the invoice as a PDF attachment. Returns the address used. Through deliver, as every other paper
+        goes: a copy of it beside, this answered an address the mail server refused with a server error (O675).
+        """
+        from apps.core.mail import deliver
 
         if not self.posted:
             raise ValidationError("Only a posted invoice can be sent.")
@@ -2323,19 +2325,17 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
 
         company = Company.get()
         kind = "Credit note" if self.is_credit_note() else "Invoice"
-        message = EmailMessage(
-            subject=subject or f"{kind} {self.number} from {company.name}",
-            body=body or (
+        deliver(
+            self, recipient,
+            subject or f"{kind} {self.number} from {company.name}",
+            body or (
                 f"Dear {self.customer.name},\n\n"
                 f"Please find {kind.lower()} {self.number} attached"
                 + (f", due {self.due_date:%d %b %Y}" if self.due_date and not self.is_credit_note() else "")
                 + f".\n\nRegards,\n{company.name}\n"
             ),
-            to=[recipient],
+            what=kind, attachment=(f"{self.number}.pdf", self.render_pdf()),
         )
-        message.attach(f"{self.number}.pdf", self.render_pdf(), "application/pdf")
-        message.send()
-        record(self, None, EventKind.MAIL, action="send", summary=f"{kind} to {recipient}")
 
         self.sent_at = timezone.now()
         super(Invoice, self).save(update_fields=["sent_at", "updated_at"])
@@ -6101,8 +6101,8 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
 
     @serialised("status", "number")
     def email_to_customer(self, to=None, subject=None, body=None):
-        """Send the quote as a PDF and mark it sent."""
-        from django.core.mail import EmailMessage
+        """Send the quote as a PDF and mark it sent, through deliver as the invoice is (O675)."""
+        from apps.core.mail import deliver
 
         self._refuse_unsendable()
         recipient = to or self.recipient_email()
@@ -6112,19 +6112,17 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
             )
         self._assign_number()
         company = Company.get()
-        message = EmailMessage(
-            subject=subject or f"Quotation {self.number} from {company.name}",
-            body=body or (
+        deliver(
+            self, recipient,
+            subject or f"Quotation {self.number} from {company.name}",
+            body or (
                 f"Dear {self.customer.name},\n\n"
                 f"Please find quotation {self.number} attached"
                 + (f", valid until {self.valid_until:%d %b %Y}" if self.valid_until else "")
                 + f".\n\nRegards,\n{company.name}\n"
             ),
-            to=[recipient],
+            what="Quotation", attachment=(f"{self.number}.pdf", self.render_pdf()),
         )
-        message.attach(f"{self.number}.pdf", self.render_pdf(), "application/pdf")
-        message.send()
-        record(self, None, EventKind.MAIL, action="send", summary=f"Quotation to {recipient}")
 
         self.status = QuotationStatus.SENT
         self.sent_at = timezone.now()

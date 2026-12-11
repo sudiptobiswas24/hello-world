@@ -121,3 +121,16 @@ class BoardTests(CrmTestCase):
         everyone = self.manager.get("/api/sales/opportunities/board/").json()
         self.assertEqual([len(column["cards"]) for column in everyone], [1, 1, 1])
         self.assertEqual(quoted.stage, "quoted")
+
+
+@override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+class ARefusedReplyTests(CrmTestCase):
+    def test_an_address_the_server_refuses_is_said_and_the_activity_taken_back(self):
+        """O675: the rep was answered a server error with an error id; the activity it wrote was already undone."""
+        lead = self.lead(email="ap@b.example")
+        refused = self.dana.post(f"/api/sales/leads/{lead['id']}/send/", {"subject": "Your sack enquiry", "body": "x"},
+                                 format="json")
+        self.assertEqual((refused.status_code, refused.json()),
+                         (400, ["The mail server refused ap@b.example: 550 5.1.1 User unknown."]))
+        self.assertEqual((Activity.objects.filter(lead_id=lead["id"]).count(),
+                          RecordEvent.objects.filter(object_id=lead["id"], kind="mail").count()), (0, 0))

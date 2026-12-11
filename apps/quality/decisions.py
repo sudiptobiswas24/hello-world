@@ -108,9 +108,11 @@ def _mail(person, record, subject, body, by):
         try:
             deliver(record, address, subject, body or subject, user=by, what="To-do")
         except Exception as failed:  # noqa: BLE001
-            said = " ".join(failed.messages) if isinstance(failed, ValidationError) else str(failed)
+            # deliver words what the mail server said as sentences of its own (O675); anything else is told
+            # as it was raised.
+            said = (". " + " ".join(failed.messages)) if isinstance(failed, ValidationError) else f": {failed}"
             Note.objects.create(content_type=kind, object_id=record.pk,
-                                body=f"The mail of the to-do to {username} did not go: {said}",
+                                body=f"The mail of the to-do to {username} did not go{said}",
                                 created_by=by, updated_by=by)
 
     transaction.on_commit(send)

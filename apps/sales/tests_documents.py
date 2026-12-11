@@ -251,7 +251,7 @@ class DunningTests(SalesDocumentTestCase):
             # Handed back, not raised: a refusal raised stopped the run at this invoice, every one after it
             # unchased (O673).
             self.assertEqual(run_dunning(as_of=datetime.date(2026, 4, 10)),
-                             ([], [(invoice, "The mail did not go: refused.")]))
+                             ([], [(invoice, "The connection to the mail server failed: refused.")]))
         self.assertFalse(invoice.dunning_notices.exists())
         notices, _ = run_dunning(as_of=datetime.date(2026, 4, 10))
         self.assertEqual(([n.level for n in notices], len(mail.outbox)), ([self.gentle], 1))
@@ -585,6 +585,20 @@ class OrderPaperTests(SalesDocumentTestCase):
         self.assertEqual(len(mail.outbox), 1)
 
 
+def ar_manager():
+    """A client signed in as a person in the AR Manager role, who sends the papers and runs the reminders."""
+    from django.contrib.auth.models import Group, User
+    from django.core.management import call_command
+    from rest_framework.test import APIClient
+
+    call_command("setup_roles", verbosity=0)
+    user = User.objects.create_user("ar")
+    user.groups.add(Group.objects.get(name="AR Manager"))
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
 @override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
 class OneRefusedMailStopsOnlyItself(SalesDocumentTestCase):
     """
@@ -615,16 +629,7 @@ class OneRefusedMailStopsOnlyItself(SalesDocumentTestCase):
         return sorted(DunningNotice.objects.values_list("invoice__customer__code", flat=True))
 
     def as_ar(self):
-        from django.contrib.auth.models import Group, User
-        from django.core.management import call_command
-        from rest_framework.test import APIClient
-
-        call_command("setup_roles", verbosity=0)
-        user = User.objects.create_user("ar")
-        user.groups.add(Group.objects.get(name="AR Manager"))
-        client = APIClient()
-        client.force_authenticate(user)
-        return client
+        return ar_manager()
 
     def test_the_reminders_run_chases_the_others_and_hands_back_the_refused_one(self):
         notices, refused = run_dunning(as_of=self.LATE)
@@ -666,3 +671,67 @@ class OneRefusedMailStopsOnlyItself(SalesDocumentTestCase):
         b.email = "accounts@b.example"
         b.save()
         self.assertEqual(client.post(url, {"as_of": str(self.LATE)}, format="json").json(), {"sent": 3, "refused": []})
+
+
+@override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+class OneDocumentToAnAddressTheServerRefuses(SalesDocumentTestCase):
+    """
+    B Traders' address is unknown to the mail server. Sending one of its papers answered a server error with an
+    error id, where the clerk could mend the address (O675): the invoice and the quotation built their own mail
+    beside deliver, and deliver let the server's refusal through. Each is now refused in what the server said, and
+    nothing is written as sent.
+    """
+
+    REFUSED_B = "The mail server refused ap@b.example: 550 5.1.1 User unknown."
+
+    def setUp(self):
+        super().setUp()
+        self.b = Party.objects.create(code="C-B", name="B Traders", default_currency=self.usd,
+                                      payment_terms=self.net30, email="ap@b.example")
+        PartyRoleAssignment.objects.create(party=self.b, role=PartyRole.CUSTOMER)
+        self.clerk = ar_manager()
+
+    def mails(self, document):
+        from apps.core.history import RecordEvent
+
+        return list(RecordEvent.objects.filter(object_id=document.pk, kind="mail").values_list("summary", flat=True))
+
+    def test_an_invoice(self):
+        invoice = self.make_invoice(customer=self.b)
+        with self.assertRaises(ValidationError) as refused:
+            invoice.email_to_customer()
+        self.assertEqual(refused.exception.messages, [self.REFUSED_B])
+        response = self.clerk.post(f"/api/sales/invoices/{invoice.pk}/send/", {}, format="json")
+        invoice.refresh_from_db()
+        self.assertEqual((response.status_code, response.json(), invoice.sent_at, self.mails(invoice)),
+                         (400, [self.REFUSED_B], None, []))
+        # Mended, it goes.
+        sent = self.clerk.post(f"/api/sales/invoices/{invoice.pk}/send/", {"to": "accounts@b.example"}, format="json")
+        self.assertEqual((sent.status_code, self.mails(invoice)), (200, ["Invoice to accounts@b.example"]))
+
+    def test_a_quotation_keeps_no_number_and_is_not_sent(self):
+        def quotation(customer):
+            made = Quotation.objects.create(customer=customer, quotation_date=datetime.date(2026, 3, 1))
+            QuotationLine.objects.create(quotation=made, item=self.item, uom=self.uom, quantity=Decimal("10"),
+                                         unit_price=Decimal("10"), revenue_account=self.revenue)
+            return made
+
+        to_b = quotation(self.b)
+        response = self.clerk.post(f"/api/sales/quotations/{to_b.pk}/send/", {}, format="json")
+        to_b.refresh_from_db()
+        self.assertEqual((response.status_code, response.json()), (400, [self.REFUSED_B]))
+        self.assertEqual((to_b.number, to_b.status, to_b.sent_at, self.mails(to_b)),
+                         ("", QuotationStatus.DRAFT, None, []))
+        # The number it took is given back: the next quotation sent is the first.
+        to_acme = quotation(self.customer)
+        sent = self.clerk.post(f"/api/sales/quotations/{to_acme.pk}/send/", {}, format="json")
+        self.assertEqual((sent.status_code, sent.json()["number"]), (200, "QT-2026-00001"))
+
+    def test_an_order_s_acknowledgement(self):
+        order = SalesOrder.objects.create(customer=self.b, order_date=datetime.date(2026, 3, 1), currency=self.usd)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue)
+        order.confirm()
+        response = self.clerk.post(f"/api/sales/sales-orders/{order.pk}/send/", {"kind": "acknowledgement"},
+                                format="json")
+        self.assertEqual((response.status_code, response.json(), self.mails(order)), (400, [self.REFUSED_B], []))
