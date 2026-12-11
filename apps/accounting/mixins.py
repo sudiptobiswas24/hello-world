@@ -1022,12 +1022,14 @@ class TaxedDocumentMixin(models.Model):
         return dict(totals)
 
 
-def tax_in_parts(charged, part, before, whole, taken, held=None):
+def tax_in_parts(charged, part, before, whole, taken, held=None, key=lambda tax: tax.pk):
     """
     [(tax, amount)] of the tax `charged` ([(tax, amount)]) on `whole` that a part worth `part` of it gives back,
-    once parts worth `before` have given back `taken` ({tax pk: amount}). Each tax: what the parts so far, this
-    one with them, carry in proportion, rounded once, less what they took (total first, divide last), between
-    nothing and what is left of it. The last part takes exactly what is left.
+    once parts worth `before` have given back `taken` ({key(tax): amount}, a tax's pk unless `key` says
+    otherwise). Each tax: what the parts so far, this one with them, carry in proportion, rounded once, less
+    what they took (total first, divide last), between nothing and what is left of it. The last part takes
+    exactly what is left. A tax taken in parts is the same arithmetic: a reverse-charge payment voucher, by head
+    (gst.reverse_charge, O677).
 
     Rounded part by part, each rounding half up on its own, two parts that each rounded up gave back 90.36 of
     90.35 charged, and the last was left less than nothing: an advance's last invoice, or a line's last claim,
@@ -1038,10 +1040,10 @@ def tax_in_parts(charged, part, before, whole, taken, held=None):
     net: two taxes each stepping a paisa on a drawdown of 0.01 took 0.02 of tax from it. The difference is moved
     on the last tax first; there is always room, as a part short of the last is less than what is left.
     """
-    left = [(tax, amount - taken.get(tax.pk, Decimal("0"))) for tax, amount in charged]
+    left = [(tax, amount - taken.get(key(tax), Decimal("0"))) for tax, amount in charged]
     if part >= whole - before:
         return left
-    shares = [[tax, min(max(round_money(amount * (before + part) / whole) - taken.get(tax.pk, Decimal("0")),
+    shares = [[tax, min(max(round_money(amount * (before + part) / whole) - taken.get(key(tax), Decimal("0")),
                             Decimal("0")), room)]
               for (tax, amount), (_, room) in zip(charged, left)]
     if held is not None:

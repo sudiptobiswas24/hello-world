@@ -550,13 +550,46 @@ class ReceivedOnTests(ReverseChargeCashTestCase):
 
 
 class VoucherRemainderTests(ReverseChargeCashTestCase):
-    """review_rcm F4: 3333.33 + 3333.33 + 3333.34 of 10,000 at IGST 500: 166.67 + 166.67 + 166.66 = 500.00."""
+    """
+    review_rcm F4: 3333.33 + 3333.33 + 3333.34 of 10,000 at IGST 500 voucher 500.00 in all, not 500.01. Each
+    takes what the payments so far carry, rounded once, less what went before (O677): 500 x 3333.33 / 10,000 =
+    166.6665, 166.67; through 6666.66, 333.333, 333.33, so 166.66; the third settles the bill and takes the
+    166.67 left. Rounded payment by payment it was 166.67, 166.67 and 166.66.
+    """
 
     def test_the_payment_that_settles_the_bill_takes_the_remainder(self):
         bill = self.freight_bill(vendor=self.gta)
         made = [PaymentVoucher.issue_for(self.paid_supplier(bill, part))[0].igst
                 for part in ("3333.33", "3333.33", "3333.34")]
-        self.assertEqual(made, [D("166.67"), D("166.67"), D("166.66")])
+        self.assertEqual(made, [D("166.67"), D("166.66"), D("166.67")])
+
+    def test_a_last_payment_of_a_paisa_takes_no_less_than_nothing(self):
+        """
+        O677, probe g91: 1,000.20 at CGST and SGST 2.5% each, 25.01 a head, paid 333.40, 333.40, 333.39
+        and 0.01. Rounded payment by payment each of the first three took 8.34 (25.01 x 333.40 / 1,000.20 =
+        8.3367; x 333.39 / 1,000.20 = 8.3364), 25.02 in all, and the last -0.01. Through the payments so far:
+        8.3367, 8.34; 16.6733, 16.67, so 8.33; 25.0098, 25.01, so 8.34; the last 0.00.
+        """
+        bill = self.bill(self.local, "1000.20", [self.cgst25, self.sgst25])
+        made = [PaymentVoucher.issue_for(self.paid_supplier(bill, part))[0]
+                for part in ("333.40", "333.40", "333.39", "0.01")]
+        self.assertEqual([(voucher.cgst, voucher.sgst) for voucher in made],
+                         [(D("8.34"), D("8.34")), (D("8.33"), D("8.33")), (D("8.34"), D("8.34")),
+                          (D("0.00"), D("0.00"))])
+
+    def test_after_a_debit_note_the_vouchers_take_what_is_left(self):
+        """
+        O677, probe g91: 1,000.20 at 25.01 a head; a debit note of half takes 12.51 a head back (25.01 / 2 =
+        12.505), so 12.50 is left on 500.10. Paid as three of 166.70, each measured against the bill as posted
+        took 25.01 x 166.70 / 1,000.20 = 4.1683, 4.17, and none settled it: 12.51 vouchered. Against the 500.10
+        left: 12.50 x 166.70 / 500.10 = 4.1667, 4.17; through 333.40, 8.3333, 8.33, so 4.16; the third settles
+        it and takes the 4.17 left.
+        """
+        bill = self.bill(self.local, "1000.20", [self.cgst25, self.sgst25])
+        bill.create_debit_note(quantities={bill.lines.get(): D("0.5")})
+        made = [PaymentVoucher.issue_for(self.paid_supplier(bill, "166.70"))[0] for _ in range(3)]
+        self.assertEqual([voucher.cgst for voucher in made], [D("4.17"), D("4.16"), D("4.17")])
+        self.assertEqual([voucher.sgst for voucher in made], [D("4.17"), D("4.16"), D("4.17")])
 
 
 class CreditOnItsDocumentTests(ReverseChargeCashTestCase):
