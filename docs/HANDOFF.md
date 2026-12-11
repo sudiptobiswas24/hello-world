@@ -50,6 +50,36 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g90 is pushed (58850b1, 11 December 2026), all six lanes green on one tip (gated as 60d38d3).** One commit on
+b8c86f8, O676, registered there from probe g90 (calc_g90/probes/tests_probe90.py). Every part of a tax given back
+rounded its own share half up, and only the last was held to what was left, so two parts that each rounded up gave
+back more than was charged and the last was less than nothing. A job-work advance of 10 x 100.39 taken whole (90.35 a
+head), 947.65 given back and two one-sack invoices drawn reversed 90.36 a head, and the third invoice could not post
+(-0.01 on its tax line, line_amounts_non_negative): the order could never be billed out. Three claims on an ordinary
+invoice line of the same value left 2201 and 2202 at -0.01. One rule now, tax_in_parts in accounting/mixins.py, for
+every place a tax is given back in parts: a credit or debit note on any invoice or bill line, a credit note on an
+advance and a drawdown of one. Each part takes what the parts so far carry, rounded once, less what they took,
+between nothing and what is left; a drawdown's tax also stays within the drawdown itself. Modelled apart from the
+code first: none of 296,872 credit-then-draw sequences, 574,056 claim sequences or 300,000 mixed ones breaks under
+the new rule. test_partial_credits_reverse_exactly_what_was_charged pinned where the stray paisa of three one-unit
+credits fell and was worked by hand again (0.90, 0.91, 0.90; the account still clears). The suite before the commit:
+9375 OK, 281 skipped, one expected failure, with the browsers up; apps.e2e on PostgreSQL 439 OK.
+
+The gate ran 06:15 to 09:19 UTC on 11 December. No migration changed, so the migration lane ran nothing.
+
+Next: probe g91, the same arithmetic where a tax is taken in parts rather than given back, which tax_in_parts does
+not yet cover. The reverse-charge payment voucher (gst/reverse_charge.py, PaymentVoucher.issue_for) rounds each
+payment's share of the bill's tax alone and gives the settling payment what is left. Worked by hand, not yet asked of
+the code (calc_g91/rcm_model.py): a bill of 1,003.90 with 90.35 a head paid 803.09, 100.39, 100.39 and 0.03 vouchers
+72.28, 9.04, 9.04 and -0.01 a head. The voucher posts nothing, so the books hold; the paper does not, and no
+constraint refuses a negative head. The e-way bill split across trucks (gst/ewaybill.py, the per-delivery heads and
+the other and TCS spread) has the same shape for a last delivery of a small part. Ask both of the code, then one rule
+for both.
+
+O663 is a question for the owner and the tax adviser before it is a fix. O642, O621 and O634 wait on the owner and
+the tax adviser, O536 on the accountant, and O346 on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g90
+hold commits now on the branch under other hashes; the owner's to delete.
+
 **g89 is pushed (2b7ab12, 11 December 2026), all six lanes green on one tip (gated as 1466fd3).** One commit on
 9cda814, O675, registered in 11cc922 from probe g88, and asked of every single send by probe g89
 (calc_g89/probes/tests_probe89.py, the mail server refusing one address at RCPT). With B Traders' address unknown to
