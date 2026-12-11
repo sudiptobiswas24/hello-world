@@ -308,6 +308,17 @@ def _post_exchange_difference(
     return entry
 
 
+# What other modules keep of an allocation as it was, told when it no longer says that: deleted, re-sized or
+# re-pointed (RealisedOnItsOwnDay.follow_the_change). Accounting imports neither trading module nor gst, so
+# they register here, as a payment's void follow-ups do (accounting.models.register_void_follow_up).
+ALLOCATION_FOLLOW_UPS = []
+
+
+def register_allocation_follow_up(follow_up):
+    if follow_up not in ALLOCATION_FOLLOW_UPS:
+        ALLOCATION_FOLLOW_UPS.append(follow_up)
+
+
 class RealisedOnItsOwnDay:
     """
     What a payment applied to a document realises, on the day it is applied.
@@ -380,6 +391,22 @@ class RealisedOnItsOwnDay:
         super().save(*args, **kwargs)
         self.realise_exchange_difference(previous)
         self.restate_discount(stored, self.date)
+        self.follow_the_change(stored, self.date)
+
+    def follow_the_change(self, stored, on_date):
+        """
+        Tell what was kept of this allocation as `stored` that it no longer says that: deleted (no pk),
+        re-pointed to another payment or document, or re-sized (ALLOCATION_FOLLOW_UPS), on the day of the
+        change. Made afresh, or re-dated only, it says what it said. A reverse-charge payment voucher is
+        one: it said what this payment paid of this bill, and stood when the allocation was deleted (O678).
+        """
+        if stored is None:
+            return
+        if self.pk is not None and (stored.payment_id, stored.settles()[0].pk, stored.amount) == (
+                self.payment_id, self.settles()[0].pk, self.amount):
+            return
+        for follow_up in ALLOCATION_FOLLOW_UPS:
+            follow_up(stored, on_date)
 
     def restate_discount(self, stored, on_date):
         """
@@ -538,6 +565,7 @@ class RealisedOnItsOwnDay:
         done = super().delete(*args, **kwargs)
         self.pk = None
         self.restate_discount(stored, timezone.localdate())
+        self.follow_the_change(stored, timezone.localdate())
         return done
 
     def release_exchange_difference(self, on_date):

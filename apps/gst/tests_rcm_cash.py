@@ -25,6 +25,7 @@ from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import tag
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounting.gst import GstSettings
@@ -35,7 +36,8 @@ from apps.web.health import _gst_cash_ledger, _payment_vouchers, _self_invoices
 
 from .returns import gstr3b
 from .reverse_charge_documents import render_payment_voucher_pdf, render_self_invoice_pdf
-from .reverse_charge import GstCashPayment, PaymentVoucher, SelfInvoice, awaiting_self_invoice, cash_ledger
+from .reverse_charge import (GstCashPayment, PaymentVoucher, SelfInvoice, awaiting_payment_voucher,
+                             awaiting_self_invoice, cash_ledger)
 from .tests import DAY, GstReturnTestCase, gstin
 
 SEPTEMBER = (DAY.replace(day=1), DAY.replace(day=30))
@@ -590,6 +592,81 @@ class VoucherRemainderTests(ReverseChargeCashTestCase):
         made = [PaymentVoucher.issue_for(self.paid_supplier(bill, "166.70"))[0] for _ in range(3)]
         self.assertEqual([voucher.cgst for voucher in made], [D("4.17"), D("4.16"), D("4.17")])
         self.assertEqual([voucher.sgst for voucher in made], [D("4.17"), D("4.16"), D("4.17")])
+
+
+class VoucherFollowsItsAllocationTests(ReverseChargeCashTestCase):
+    """
+    O678, probe g92: a voucher says what its payment paid of its bill, so the allocation it was issued for
+    deleted, re-sized or re-pointed cancels it, and the allocation as it then stands awaits its own. 1,000.20
+    at CGST and SGST 2.5% each, 25.01 a head: 600.00 applied vouchers 25.01 x 600 / 1,000.20 = 15.0030, 15.00.
+    Left standing, the whole bill then paid by another payment was vouchered 10.01 a head (25.01 less the
+    15.00 standing). Re-sized to 300.00: 7.5015, 7.50; the 700.20 after it settles the bill and takes 25.01
+    less 7.50 = 17.51, where 10.01 was vouchered with the old voucher standing.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.bill_x = self.bill(self.local, "1000.20", [self.cgst25, self.sgst25])
+        self.payment = self.paid_supplier(self.bill_x, "600.00")
+        self.voucher = PaymentVoucher.issue_for(self.payment)[0]
+        self.allocation = BillPayment.objects.get(payment=self.payment, bill=self.bill_x)
+
+    def heads(self, voucher):
+        return (voucher.amount, voucher.cgst, voucher.sgst)
+
+    def test_deleted_its_voucher_is_cancelled(self):
+        self.assertEqual(self.heads(self.voucher), (D("600.00"), D("15.00"), D("15.00")))
+        self.allocation.delete()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.cancelled_on, timezone.localdate())
+        whole = self.paid_supplier(self.bill_x, "1000.20", day=datetime.date(2026, 9, 16))
+        self.assertEqual([self.heads(voucher) for voucher in PaymentVoucher.issue_for(whole)],
+                         [(D("1000.20"), D("25.01"), D("25.01"))])
+
+    def test_re_sized_it_is_vouchered_again_for_what_it_applies(self):
+        self.allocation.amount = D("300.00")
+        self.allocation.save()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.cancelled_on, self.allocation.date)
+        self.assertEqual([row.pk for row in awaiting_payment_voucher()], [self.allocation.pk])
+        self.assertEqual([self.heads(voucher) for voucher in PaymentVoucher.issue_for(self.payment)],
+                         [(D("300.00"), D("7.50"), D("7.50"))])
+        rest = self.paid_supplier(self.bill_x, "700.20", day=datetime.date(2026, 9, 16))
+        self.assertEqual([self.heads(voucher) for voucher in PaymentVoucher.issue_for(rest)],
+                         [(D("700.20"), D("17.51"), D("17.51"))])
+
+    def test_re_pointed_its_voucher_goes_with_it(self):
+        bill_y = self.bill(self.local, "1000.20", [self.cgst25, self.sgst25])
+        self.allocation.bill = bill_y
+        self.allocation.save()
+        self.voucher.refresh_from_db()
+        self.assertIsNotNone(self.voucher.cancelled_on)
+        made = PaymentVoucher.issue_for(self.payment)
+        self.assertEqual([(voucher.bill_id, *self.heads(voucher)) for voucher in made],
+                         [(bill_y.pk, D("600.00"), D("15.00"), D("15.00"))])
+        self.assertFalse(PaymentVoucher.objects.filter(bill=self.bill_x, cancelled_on__isnull=True).exists())
+
+    def test_re_dated_alone_it_still_says_what_was_paid(self):
+        payment = self.paid_supplier(self.bill(self.local, "1000.20", [self.cgst25, self.sgst25]), "600.00")
+        allocation = BillPayment.objects.get(payment=payment)
+        BillPayment.objects.filter(pk=allocation.pk).update(date=datetime.date(2026, 9, 15))
+        voucher = PaymentVoucher.issue_for(payment)[0]
+        allocation.refresh_from_db()
+        allocation.date = datetime.date(2026, 9, 20)
+        allocation.save()
+        voucher.refresh_from_db()
+        self.assertEqual((allocation.date, voucher.cancelled_on), (datetime.date(2026, 9, 20), None))
+
+    def test_deleted_over_the_api_by_the_ap_manager(self):
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ap")
+        user.groups.add(Group.objects.get(name="AP Manager"))
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.delete(f"/api/purchasing/bill-payments/{self.allocation.pk}/")
+        self.assertEqual(response.status_code, 204, response.content)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.cancelled_on, timezone.localdate())
 
 
 class CreditOnItsDocumentTests(ReverseChargeCashTestCase):
