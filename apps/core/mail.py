@@ -43,7 +43,8 @@ def sent_or_why(send):
     the run to name; the run goes on. The reminders, the statements and the morning mail each stopped at the first
     refusal, every mail after it with it, and the reminders' API answered a server error (O673); quality's to-do
     mails had this from the start (decisions._mail). smtplib's refusals are OSErrors, an address Django cannot write
-    a ValueError; anything else is a fault in the run, not the mail, and is raised.
+    a ValueError; anything else is a fault in the run, not the mail, and is raised. Each is worded as a sentence of
+    its own, with no "did not go" in it, for whoever says that around it (deliver's caller, quality's to-do note).
     """
     import smtplib
 
@@ -57,8 +58,10 @@ def sent_or_why(send):
                         for address, (code, text) in refused.recipients.items())
     except smtplib.SMTPResponseException as refused:
         return f"The mail server refused it: {refused.smtp_code} {words(refused.smtp_error)}."
-    except (OSError, ValueError) as failed:
-        return f"The mail did not go: {words(failed) or type(failed).__name__}."
+    except OSError as failed:
+        return f"The connection to the mail server failed: {words(failed) or type(failed).__name__}."
+    except ValueError as failed:
+        return f"The mail could not be written: {words(failed) or type(failed).__name__}."
     return ""
 
 
@@ -101,6 +104,11 @@ def deliver(document, recipient, subject, body, *, user=None, what="Mail", attac
     One mail, sent and written in the record's history with who it went
     to: a document's paper (`attachment` is (filename, pdf bytes)), or a
     note with none (a reply to a lead). Returns the address used.
+
+    An address the mail server refuses, or a server it cannot reach, is
+    refused in what the server said (sent_or_why), and nothing is written
+    as sent: the clerk can mend the address. It answered a server error
+    with an error id before, on every document's Send (O675).
     """
     from django.core.mail import EmailMessage
 
@@ -114,6 +122,8 @@ def deliver(document, recipient, subject, body, *, user=None, what="Mail", attac
     message = EmailMessage(subject=subject, body=body or "", to=[recipient])
     if attachment is not None:
         message.attach(attachment[0], attachment[1], "application/pdf")
-    message.send()
+    why = sent_or_why(message.send)
+    if why:
+        raise ValidationError(why)
     record(document, user, EventKind.MAIL, action="send", summary=f"{what} to {recipient}"[:255])
     return recipient

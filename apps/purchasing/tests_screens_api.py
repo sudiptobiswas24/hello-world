@@ -511,3 +511,14 @@ class PurchaseOrderMailTests(ScreensTestCase):
                          [(f"Purchase order {order.number} from Test Co", f"{order.number}.pdf")])
         rows = clerk.get("/api/core/history/", {"model": "purchasing.purchaseorder", "id": order.pk}).json()
         self.assertEqual((rows[0]["label"], rows[0]["summary"]), ("Sent", "Purchase order to buy@vendor.example"))
+
+    @override_settings(EMAIL_BACKEND="apps.core.tests_mail.RefusingBackend")
+    def test_an_address_the_server_refuses_is_said_in_its_words(self):
+        """O675, the mirror of the sales papers: a server error with an error id before."""
+        clerk = self.as_("Purchasing Clerk")
+        order = self.make_order()
+        refused = clerk.post(f"/api/purchasing/purchase-orders/{order.pk}/send/", {"to": "ap@b.example"}, format="json")
+        self.assertEqual((refused.status_code, refused.json()),
+                         (400, ["The mail server refused ap@b.example: 550 5.1.1 User unknown."]))
+        rows = clerk.get("/api/core/history/", {"model": "purchasing.purchaseorder", "id": order.pk}).json()
+        self.assertNotIn("Sent", [row["label"] for row in rows])
