@@ -44,6 +44,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounting.challans import PaidChallan
+from apps.accounting.mixins import tax_in_parts
 from apps.accounting.models import Account, AccountType, JournalEntry, JournalLine, Payment, round_money
 from apps.core.models import (
     AuditModel,
@@ -88,12 +89,18 @@ def reverse_charge_figures(bill):
     return figures
 
 
+def _figures_after_notes(bill):
+    """{head: tax} of the bill's reverse-charge tax less what its posted debit notes took back, in base."""
+    figures = {head: reverse_charge_figures(bill)[head] for head in HEADS}
+    for note in bill.debit_notes.filter(posted=True):
+        noted = reverse_charge_figures(note)
+        figures = {head: figures[head] - noted[head] for head in HEADS}
+    return figures
+
+
 def _left_after_notes(bill):
     """The bill's reverse-charge tax less what its posted debit notes took back, in base."""
-    left = sum((amount for head, amount in reverse_charge_figures(bill).items() if head != "taxable"), ZERO)
-    for note in bill.debit_notes.filter(posted=True):
-        left -= sum((amount for head, amount in reverse_charge_figures(note).items() if head != "taxable"), ZERO)
-    return left
+    return sum(_figures_after_notes(bill).values(), ZERO)
 
 
 def received_on(bill):
@@ -364,19 +371,23 @@ class PaymentVoucher(AuditModel):
             made = []
             for allocation in _unvouchered(BillPayment.objects.filter(payment=payment)):
                 bill = allocation.bill
-                figures = reverse_charge_figures(bill)
-                whole = bill.posted_total or bill.total()
                 paid = round_money(allocation.amount * (payment.exchange_rate or Decimal("1")))
-                before = PaymentVoucher.objects.filter(bill=bill, cancelled_on__isnull=True)
-                vouchered = {head: sum(before.values_list(head, flat=True), ZERO) for head in HEADS}
-                if sum(before.values_list("amount", flat=True), ZERO) + paid >= round_money(
-                        whole * (bill.exchange_rate or Decimal("1"))):
-                    # The payment that settles the bill takes what is left of its tax: three thirds each
-                    # rounded up came to 500.01 on a tax of 500 (review_rcm F4).
-                    share = {head: figures[head] - vouchered[head] for head in HEADS}
-                else:
-                    share = {head: round_money(figures[head] * allocation.amount / whole) if whole else ZERO
-                             for head in HEADS}
+                # Each payment's share of the tax is what the payments so far carry, rounded once, less what
+                # their vouchers took, and the payment that settles the bill takes what is left of it
+                # (tax_in_parts). Rounded payment by payment, three thirds each rounded up came to 500.01 on
+                # a tax of 500 (review_rcm F4), and a last payment of 0.01 then took -0.01 a head (O677).
+                # The bill is what is left of it after its debit notes, its tax likewise: measured against
+                # the bill as posted, a bill paid in full after a note never settled, and its vouchers took
+                # 12.51 a head where 12.50 was left (O677). Measured in the bill's currency, as is paid of it.
+                standing = PaymentVoucher.objects.filter(bill=bill, cancelled_on__isnull=True)
+                before = sum(BillPayment.objects.filter(bill=bill, payment__in=standing.values("payment"))
+                             .values_list("amount", flat=True), ZERO)
+                whole = (bill.posted_total or bill.total()) - sum(
+                    (note.posted_total or note.total() for note in bill.debit_notes.filter(posted=True)), ZERO)
+                figures = _figures_after_notes(bill)
+                share = dict(tax_in_parts(
+                    [(head, figures[head]) for head in HEADS], allocation.amount, before, whole,
+                    {head: sum(standing.values_list(head, flat=True), ZERO) for head in HEADS}, key=str))
                 number = DocumentSequence.next_for("gst.payment_voucher", payment.payment_date,
                                                    name="Payment vouchers (reverse charge)", prefix="PV-")
                 made.append(cls.objects.create(
