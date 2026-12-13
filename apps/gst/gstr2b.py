@@ -422,10 +422,15 @@ def reconcile(period):
     settings = _settings()
     start, end = month(period)
     fy_start, _ = Company.get().fiscal_year_bounds(start)
-    statements = {row.period: row for row in Gstr2bStatement.objects.filter(period__gte=f"{fy_start:%Y-%m}",
+    # Read from the last GST year too (O621): a supplier who files a March invoice late puts it in May's 2B,
+    # and its credit may be taken to 30 November after the year (CGST s.16(4)); read from this year alone,
+    # May's line read "not booked" though the bill was, which invited booking and claiming it twice.
+    read_from = min(fy_start, _gst_year_start(start).replace(year=_gst_year_start(start).year - 1))
+    statements = {row.period: row for row in Gstr2bStatement.objects.filter(period__gte=f"{read_from:%Y-%m}",
                                                                               period__lte=period)}
     lines = list(Gstr2bLine.objects.filter(statement__period__in=statements).select_related("statement"))
-    documents = [document for document in _bills(fy_start, end, settings.state) if document.registered]
+    documents = [document for document in _bills(read_from, end, settings.state) if document.registered]
+    lapsed = {"bills": 0, "lines": 0}
     outside = sum(1 for document in documents if document.registration != "regular")
     documents = [document for document in documents if document.registration == "regular"]
 
@@ -464,6 +469,9 @@ def reconcile(period):
                          if row.supplier_gstin == document.gstin and _group(row.kind) == group
                          and row.date == filed_on and row.value == figures["value"]), None)
         if line is None:
+            if credit_lapsed(document.date, end):
+                lapsed["bills"] += 1
+                continue
             result["not_in_2b"].append({"bill": _bill_row(document, figures), "line": None})
             totals["waiting"] += sign * _money(figures)
             continue
@@ -484,14 +492,42 @@ def reconcile(period):
             result["notes"].append(f"{document.number} is in the 2B, but the portal marks its credit not available: "
                                    "it is counted as blocked, not matched.")
     for line in sorted(waiting.values(), key=lambda row: (row.statement.period, row.supplier_gstin, row.number)):
+        if line.date is not None and credit_lapsed(line.date, end):
+            lapsed["lines"] += 1
+            continue
         result["not_booked"].append({"bill": None, "line": _line_row(line)})
         totals["not_booked"] += (-1 if line.kind == "credit_note" else 1) * line.itc()
     for line in lines:
         if line.statement.period == period and line.itc_available:
             totals["filed"] += (-1 if line.kind == "credit_note" else 1) * line.itc()
+    if lapsed["bills"] or lapsed["lines"]:
+        result["notes"].append(
+            f"{lapsed['bills']} bill(s) never shown in a GSTR-2B and {lapsed['lines']} 2B line(s) never booked, "
+            f"of a year whose credit could be taken only to {_last_day_for_credit(read_from):%d %B %Y} (CGST "
+            "s.16(4)), are no longer listed.")
     result["totals"] = totals
-    result["imports"] = reconcile_imports(period, fy_start, end, statements)
+    # The bills of entry from the same day as the statements, or last year's IMPG rows read "not booked".
+    result["imports"] = reconcile_imports(period, read_from, end, statements)
     return result
+
+
+def _gst_year_start(day):
+    """1 April of the GST year `day` falls in: the law's year, whatever year the books keep."""
+    return datetime.date(day.year if day.month >= 4 else day.year - 1, 4, 1)
+
+
+def _last_day_for_credit(day):
+    """30 November after the GST year of `day`: the last day credit on its document may be taken (s.16(4))."""
+    return datetime.date(_gst_year_start(day).year + 1, 11, 30)
+
+
+def credit_lapsed(document_day, period_end):
+    """
+    Whether credit on a document of `document_day` can no longer be taken by the end of the month read. The
+    annual return, filed sooner, ends it sooner (s.16(4)); that day is not kept here, so a match after it
+    still lists the document until 30 November.
+    """
+    return period_end > _last_day_for_credit(document_day)
 
 
 def _be_key(port, number, day):
