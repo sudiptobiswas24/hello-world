@@ -175,16 +175,28 @@ class TheIndexFallsTests(PriceVariationTestCase):
                          (bill.invoice, Decimal("264.00"), None))
         credit.post()
 
-    def test_a_return_at_the_index_frozen_not_one_published_since(self):
+    def test_a_return_at_the_value_now_known_for_its_delivery_day(self):
+        """
+        O642, the owner's ruling of 13 December 2026: a revision after the bill is followed. The 400 were
+        charged at 106 (0.66 a sack, 264.00); revised back-dated to 105, they carry 0.55, 220.00. The return
+        goes back at 105, -220.00, and the window billed again credits the 44.00: the delivery, its
+        revision and its return net to nothing (calc_g93/o642.py). Frozen at 106, as this test asserted
+        before, the 44.00 was never credited.
+        """
         bill = self.march()
         bill.invoice.post()
-        # A value back-dated after the bill: the 400 were charged at 106.
         PriceIndexValue.objects.create(index=self.index, valid_from=before(16),
                                        value=Decimal("105"))
         self.second.create_return(credit_invoices=False)
         (row,) = rows_for(self.order, T, T)
         self.assertEqual((row["index_value"], row["amount"]),
-                         (Decimal("106.0000"), Decimal("-264.00")))
+                         (Decimal("105"), Decimal("-220.00")))
+        again = bill_variation(self.order, before(30), before(1), self.ar, invoice_date=T)
+        self.assertEqual([(line.quantity, line.index_value, line.variation_per_unit, line.amount)
+                          for line in again.lines.all()],
+                         [(Decimal("400.0000"), Decimal("105.0000"), Decimal("-0.110000"), Decimal("-44.00"))])
+        self.assertEqual((again.invoice, again.credit_note.credits, again.credit_note.lines.get().unit_price),
+                         (None, bill.invoice, Decimal("44.00")))
 
     def test_a_return_before_its_delivery_was_billed(self):
         self.dispatch("300", 20)
@@ -206,6 +218,51 @@ class TheIndexFallsTests(PriceVariationTestCase):
         # 150 sacks at -0.66, against the later of the two invoices.
         self.assertEqual((bill.credit_note.credits, bill.credit_note.lines.get().unit_price),
                          (invoice, Decimal("99.00")))
+
+
+class RevisedSinceItWasBilledTests(PriceVariationTestCase):
+    """
+    O642: a dispatch is varied by what it should carry at the value now known for its day, less what its
+    standing rows carry. The 400 sacks of 15 days ago were billed at 106: 0.66 a sack, 264.00.
+    """
+
+    def test_a_rise_is_billed_as_a_further_bill(self):
+        bill = self.march()
+        bill.invoice.post()
+        PriceIndexValue.objects.create(index=self.index, valid_from=before(16), value=Decimal("108"))
+        again = bill_variation(self.order, before(30), before(1), self.ar, invoice_date=T)
+        # 400 x 0.88 = 352.00, less the 264.00 billed.
+        self.assertEqual([(line.variation_per_unit, line.amount) for line in again.lines.all()],
+                         [(Decimal("0.220000"), Decimal("88.00"))])
+        self.assertEqual((again.invoice.lines.get().unit_price, again.credit_note), (Decimal("88.00"), None))
+
+    def test_revised_twice_each_revision_bills_its_own_difference(self):
+        bill = self.march()
+        bill.invoice.post()
+        PriceIndexValue.objects.create(index=self.index, valid_from=before(16), value=Decimal("108"),
+                                       published_on=before(1))
+        rise = bill_variation(self.order, before(30), before(1), self.ar, invoice_date=T)
+        rise.invoice.post()
+        PriceIndexValue.objects.create(index=self.index, valid_from=before(16), value=Decimal("105"),
+                                       published_on=T)
+        fall = bill_variation(self.order, before(30), before(1), self.ar, invoice_date=T)
+        # 400 x 0.55 = 220.00 against 264.00 + 88.00 carried.
+        self.assertEqual([(line.variation_per_unit, line.amount) for line in fall.lines.all()],
+                         [(Decimal("-0.330000"), Decimal("-132.00"))])
+        # Against the 264.00 variation bill: the rise's invoice has 88.00 left, less than the fall.
+        self.assertEqual(fall.credit_note.credits, bill.invoice)
+        fall.credit_note.post()
+        with self.assertRaisesMessage(ValidationError, "is left to vary"):
+            bill_variation(self.order, before(30), before(1), self.ar)
+
+    def test_a_bill_cancelled_frees_only_what_it_billed(self):
+        bill = self.march()
+        bill.invoice.post()
+        PriceIndexValue.objects.create(index=self.index, valid_from=before(16), value=Decimal("108"))
+        rise = bill_variation(self.order, before(30), before(1), self.ar, invoice_date=T)
+        rise.cancel()
+        (row,) = rows_for(self.order, before(30), before(1))
+        self.assertEqual(row["amount"], Decimal("88.00"))
 
 
 class CancelledAndKeptTests(PriceVariationTestCase):
