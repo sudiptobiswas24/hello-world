@@ -17,11 +17,18 @@ base value the price stood on, the polymer kilogrammes in one unit, the
 share of the move passed on, and the threshold inside which nothing
 moves. Symmetric: a fall is credited as a rise is billed.
 
-**Billed per period, delivery by delivery, once.** A variation bill
-takes an order's dispatches in a window not already on a bill, and
-freezes, for each, the index it used, the variation per unit and the
-amount. A return is varied back at the index its delivery used, so
-sending sacks back returns exactly what they were charged. The net of
+**Billed per period, delivery by delivery, and again when the index of
+its day is revised.** A variation bill takes an order's dispatches in a
+window and varies each by what it should carry at the value now known
+for its day, less what its standing rows already carry: a dispatch not
+yet billed carries nothing, one billed at the value still in force
+carries all of it and is left out, and one whose day the makers revised
+since is billed the difference, a further bill on a rise or a credit
+note on a fall (O642, the owner's ruling of 13 December 2026, as the
+purchase side's rate-difference note does since O641). Each row freezes
+the value it used, the variation per unit and the amount. A return is
+varied back at its delivery's day, by the same rule, so a delivery, its
+revisions and its return always net to nothing. The net of
 each order line is billed on a supplementary invoice, or — where the
 index fell — credited on a credit note against the order's latest
 invoice; both are drafted for review, taxed as the order line is.
@@ -254,10 +261,9 @@ class PriceVariationLine(AuditModel):
         return f"{self.delivery} {self.quantity} x {self.variation_per_unit}"
 
 
-def _billed(delivery_line):
-    """The standing variation row of a delivery line, if it was billed."""
-    return PriceVariationLine.objects.filter(
-        delivery_line=delivery_line, bill__cancelled_at__isnull=True).first()
+def _standing(delivery_line):
+    """The standing variation rows of a delivery line: what it carries, bill by bill."""
+    return list(PriceVariationLine.objects.filter(delivery_line=delivery_line, bill__cancelled_at__isnull=True))
 
 
 def rows_for(order, start, end):
@@ -275,28 +281,34 @@ def rows_for(order, start, end):
     ).select_related("delivery", "order_line__price_clause__index",
                      "reverses_line__delivery").order_by("delivery__delivery_date", "id")
     for line in lines:
-        if _billed(line) is not None:
-            continue
         clause = line.order_line.price_clause
-        if line.reverses_line_id is None:
-            value = clause.index.value_on(line.delivery.delivery_date)
-            per_unit = clause.variation_per_unit(value)
-            quantity = line.quantity_shipped
-        else:
-            # Back at what its delivery was charged, billed or not yet.
-            original = _billed(line.reverses_line)
-            if original is not None:
-                value, per_unit = original.index_value, original.variation_per_unit
-            else:
-                value = clause.index.value_on(line.reverses_line.delivery.delivery_date)
-                per_unit = clause.variation_per_unit(value)
-            quantity = -line.quantity_shipped
+        # A return at its delivery's day, as the delivery is: the two net to nothing, revised or not.
+        dispatched = line.reverses_line.delivery if line.reverses_line_id else line.delivery
+        value = clause.index.value_on(dispatched.delivery_date)
+        per_unit = clause.variation_per_unit(value)
+        quantity = -line.quantity_shipped if line.reverses_line_id else line.quantity_shipped
+        standing = _standing(line)
+        carried = sum((row.variation_per_unit for row in standing), ZERO)
+        if standing and per_unit == carried:
+            continue
+        # What it should carry at the value now known, total first, less what its rows carry (O642): billed
+        # at 106 and revised to 105, 400 sacks carry 220.00 where 264.00 was billed, and 44.00 is credited.
         rows.append({
             "delivery": line.delivery, "delivery_line": line, "order_line": line.order_line,
             "index": clause.index, "quantity": quantity, "index_value": value,
-            "variation_per_unit": per_unit, "amount": varied_amount(quantity, per_unit),
+            "variation_per_unit": per_unit - carried,
+            "amount": varied_amount(quantity, per_unit) - sum((row.amount for row in standing), ZERO),
         })
     return rows
+
+
+def _left_to_credit(invoice):
+    """What credit notes, posted and drafts waiting, leave of an invoice to give back, net of tax."""
+    from .models import InvoiceLine
+
+    whole = sum((line.net_amount() for line in invoice.lines.all()), ZERO)
+    given = sum((line.net_amount() for line in InvoiceLine._base_manager.filter(invoice__credits=invoice)), ZERO)
+    return whole - given
 
 
 @transaction.atomic
@@ -338,12 +350,18 @@ def bill_variation(order, start, end, receivable_account, invoice_date=None, by=
             continue
         credits = None
         if sign < 0:
-            credits = order.invoices.filter(posted=True, credits__isnull=True,
-                                            is_down_payment=False).order_by(
-                "-invoice_date", "-id").first()
-            if credits is None:
+            invoiced = list(order.invoices.filter(posted=True, credits__isnull=True,
+                                                  is_down_payment=False).order_by("-invoice_date", "-id"))
+            if not invoiced:
                 raise ValidationError(f"The polymer price fell, but nothing on {order} has "
                                       "been invoiced yet to credit it against.")
+            # The latest invoice with that much left to give back: a revision's fall can be more than the
+            # last invoice, a rise of 88.00 asked to take back 132.00, which no credit note may (O645).
+            falling = sum((-amount for _line, amount in lines), ZERO)
+            credits = next((invoice for invoice in invoiced if _left_to_credit(invoice) >= falling), None)
+            if credits is None:
+                raise ValidationError(f"The polymer price fell by {falling} on {order}, more than any one of "
+                                      "its invoices has left to give back. Bill a shorter window.")
         document = draft(credits)
         for line, amount in lines:
             row = InvoiceLine.objects.create(
