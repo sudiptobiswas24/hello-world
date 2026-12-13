@@ -13,6 +13,7 @@ Worked by hand:
     not booked  540 - 180                       = 360     (KA's second invoice, less its note)
 """
 
+import datetime
 import json
 
 from django.contrib.auth.models import Group, User
@@ -20,7 +21,8 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
-from apps.core.models import PartyRole
+from apps.core.models import Company, PartyRole
+from apps.purchasing.models import Bill, BillLine
 
 from .gstr2b import Gstr2bLine, Gstr2bStatement, keep, normalise, read, reconcile
 from .tests import D, DAY, GstReturnTestCase, gstin
@@ -470,3 +472,55 @@ class CreditNotAvailableIsNotMatchedTests(GstReturnTestCase):
         self.assertEqual(totals, {"filed": "900.00", "booked": "3060.00", "matched": "900.00", "blocked": "1800.00",
                                   "waiting": "360.00", "not_booked": "0"})
         self.assertEqual(D(totals["booked"]), D(totals["matched"]) + D(totals["blocked"]) + D(totals["waiting"]))
+
+class CreditAcrossTheGstYearEndTests(Gstr2bTestCase):
+    """
+    O621 (CGST s.16(4)): credit on a document of a GST year may be taken to 30 November after it. KA's
+    invoice of 20 March 2026 filed late, in May's 2B, pairs with its bill in May and still in December; a
+    March bill no 2B ever shows waits until 30 November 2026 and is then said lapsed, not listed.
+    """
+
+    def march_bill(self, reference, day=datetime.date(2026, 3, 20)):
+        bill = Bill.objects.create(vendor=self.ka, bill_date=day, payable_account=self.ap, reference=reference)
+        line = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D("10000"),
+                                       expense_account=self.expense)
+        line.taxes.set([self.igst])
+        bill.post()
+        return bill
+
+    def setUp(self):
+        super().setUp()
+        Company.objects.update(fiscal_year_start_month=4)  # the plant's books run April to March
+        self.march_bill("INV/25/0099")
+        self.march_bill("INV/25/0100")
+        keep("", portal_json(period="052026", b2b=[{"ctin": KA, "trdnm": "KA", "inv": [
+            inv("INV-25-99", "20-03-2026", "10000", igst="1800")]}]))
+
+    def listed(self, period):
+        report = reconcile(period)
+
+        def mine(rows):
+            return [row["bill"]["reference"] for row in rows if row["bill"]["reference"].startswith("INV/25")]
+
+        return (mine(report["matched"]), mine(report["not_in_2b"]),
+                [row["line"]["number"] for row in report["not_booked"]], report["notes"])
+
+    def test_filed_late_it_pairs_in_the_next_year(self):
+        matched, waiting, not_booked, _ = self.listed("2026-05")
+        self.assertEqual((matched, waiting, not_booked), (["INV/25/0099"], ["INV/25/0100"], []))
+
+    def test_waiting_until_30_november_then_lapsed(self):
+        self.assertEqual(self.listed("2026-11")[1], ["INV/25/0100"])
+        matched, waiting, not_booked, notes = self.listed("2026-12")
+        self.assertEqual((matched, waiting, not_booked), (["INV/25/0099"], [], []))
+        self.assertIn("1 bill(s) never shown in a GSTR-2B and 0 2B line(s) never booked, of a year whose credit "
+                      "could be taken only to 30 November 2026 (CGST s.16(4)), are no longer listed.", notes)
+
+    def test_a_calendar_years_december_invoice_filed_in_january(self):
+        # Books kept January to December: the GST year still runs to March, so December pairs in January.
+        Company.objects.update(fiscal_year_start_month=1)
+        self.march_bill("INV/25/0101", day=datetime.date(2025, 12, 18))
+        keep("", portal_json(period="012026", b2b=[{"ctin": KA, "trdnm": "KA", "inv": [
+            inv("INV-25-101", "18-12-2025", "10000", igst="1800")]}]))
+        matched, _waiting, not_booked, _notes = self.listed("2026-01")
+        self.assertEqual((matched, not_booked), (["INV/25/0101"], []))
