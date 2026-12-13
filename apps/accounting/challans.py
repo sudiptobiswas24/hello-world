@@ -89,8 +89,26 @@ def company_tan(doing):
     return tan
 
 
+def _what_the_bank_paid(owed, paid, day, signed, what):
+    """The rows the counterfoil's `paid` paid over (O634): all that waits, or what was booked by `day`."""
+    from apps.core.api import plain
+
+    if sum((signed(row) for row in owed), Decimal("0")) == paid:
+        return owed
+    booked = [row for row in owed if to_date(row.created_at) <= day]
+    if booked and sum((signed(row) for row in booked), Decimal("0")) == paid:
+        return booked
+    named = "; ".join(f"{row}, booked {to_date(row.created_at):%d %b %Y}" for row in owed[:12])
+    more = f"; and {len(owed) - 12} more" if len(owed) > 12 else ""
+    raise ValidationError(
+        f"The counterfoil says {plain(paid)} was paid; what is {what} comes to "
+        f"{plain(sum((signed(row) for row in owed), Decimal('0')))}, and what was booked by {day:%d %b %Y} to "
+        f"{plain(sum((signed(row) for row in booked), Decimal('0')))}: {named}{more}. A challan records what the "
+        "bank paid: check the amount on the counterfoil, and what was booked after it was paid.")
+
+
 def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_code, what, memo, make_challan,
-             signed=lambda row: row.amount, tax="tds", period=None):
+             signed=lambda row: row.amount, tax="tds", period=None, paid=None):
     """
     Pay over the rows of `waiting` (a queryset of one model, each with an
     `amount`, a `challan` and the `posted_account` it was owed into) that
@@ -102,6 +120,14 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
     one) and the challan's name on its day (statutory_names): facts of the
     payment, not read again from today's settings. Its CIN (`bsr_code`,
     `date`, `challan_number`) stands on no other live challan (O633).
+
+    `paid` is what the bank's counterfoil says was paid, which the screen
+    asks (O634). A challan records what the bank paid, not what waits when it
+    is typed in: when the two differ, the rows booked by the day it was paid
+    are taken if they come to it, and the rest wait for the next challan; a
+    bill posted on 8 July after the bank paid June's on the 7th is not on it.
+    Otherwise it is refused, naming the rows. Left out (a caller in code),
+    it pays what waits.
 
     The bank is held as money inside the transaction that moves it; the
     section is locked first, then the rows in key order, and they are read
@@ -126,6 +152,8 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
         owed = list(live(waiting))
         if not owed:
             raise ValidationError(f"Nothing {what} is waiting to be paid over.")
+        if paid is not None:
+            owed = _what_the_bank_paid(owed, paid, to_date(date), signed, what)
         latest = max(to_date(row.date) for row in owed)
         if to_date(date) < latest:
             # Paid over before it was held: a challan dated 1 September for tax collected on the 10th (review F16).

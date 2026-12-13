@@ -435,7 +435,7 @@ class TdsChallan(PaidChallan, AuditModel):
         return f"{self.bsr_code}/{self.challan_number} {self.section.code}"
 
     @classmethod
-    def pay(cls, section, month, date, bank_account, challan_number, bsr_code):
+    def pay(cls, section, month, date, bank_account, challan_number, bsr_code, amount=None):
         """Pay over everything deducted under `section` in `month` and not yet paid (challans.pay_over, shared with TCS)."""
         from apps.accounting.challans import pay_over
 
@@ -451,7 +451,7 @@ class TdsChallan(PaidChallan, AuditModel):
             make_challan=lambda total, entry, **kept: cls.objects.create(
                 **kept, section=section, month=month, date=to_date(date), bank_account=bank_account,
                 challan_number=challan_number, bsr_code=bsr_code, amount=total, journal_entry=entry),
-            period=month)
+            period=month, paid=amount)
 
     @serialised("voided_entry")
     @takes_back

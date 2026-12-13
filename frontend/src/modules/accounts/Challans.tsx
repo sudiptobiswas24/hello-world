@@ -85,7 +85,8 @@ export function ChallanForm({ kind }: { kind: ChallanKind }) {
         { key: "bank_account", label: "From", kind: "pick", pick: MONEY_ACCOUNT },
         { key: "challan_number", label: "Challan number", hint: "Its serial's five digits, as on the counterfoil" },
         { key: "bsr_code", label: "BSR code", hint: "The bank branch's seven digits" },
-        { key: "amount", label: "Amount", kind: "money", existingOnly: true, readOnly: true },
+        { key: "amount", label: "Amount", kind: "money", createOnly: true,
+          hint: "As the counterfoil shows it: the challan records what the bank paid" },
         { key: "form", label: "Challan", existingOnly: true, readOnly: true },
         { key: "tan", label: "TAN", existingOnly: true, readOnly: true },
       ]}

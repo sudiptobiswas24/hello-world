@@ -65,6 +65,7 @@ class TcsInTheBrowserTests(BrowserMixin, TcsTestCase, StaticLiveServerTestCase):
         page.get_by_role("option", name=re.compile("1010")).click()
         page.get_by_label("Challan number").fill("00123")
         page.get_by_label("BSR code").fill("0510308")
+        page.get_by_label("Amount", exact=True).fill("1062.00")  # as the counterfoil shows it (O634)
         page.get_by_role("button", name="Create", exact=True).click()
         page.wait_for_url(re.compile(r"/accounts/tcs-challans/\d+$"))
         expect(page.locator("main")).to_contain_text("1,062.00")

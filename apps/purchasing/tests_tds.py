@@ -1047,7 +1047,7 @@ class ApiTests(TdsTestCase):
 
         paid = manager.post("/api/purchasing/tds-challans/pay/", {
             "section": self.goods.pk, "month": "2026-06-01", "date": "2026-07-07", "bank_account": self.bank.pk,
-            "challan_number": "00042", "bsr_code": "0510308"}, format="json")
+            "challan_number": "00042", "bsr_code": "0510308", "amount": "1000.00"}, format="json")
         self.assertEqual(paid.status_code, 201, paid.content)
         self.assertEqual(paid.json()["amount"], "1000.00")
 

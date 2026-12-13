@@ -42,11 +42,17 @@ class VendorTdsInTheBrowserTests(BrowserMixin, TdsTestCase, StaticLiveServerTest
         page.get_by_role("option", name=re.compile("1010")).click()
         page.get_by_label("Challan number").fill("00042")
         page.get_by_label("BSR code").fill("0510308")
+        page.get_by_label("Amount", exact=True).fill("650.00")
+        page.get_by_role("button", name="Create", exact=True).click()
+        self.toast(page, "The counterfoil says 650 was paid")  # refused in words, nothing made
+        page.get_by_label("Amount", exact=True).fill("700.00")  # as the counterfoil shows it (O634)
         page.get_by_role("button", name="Create", exact=True).click()
         page.wait_for_url(re.compile(r"/accounts/tds-challans/\d+$"))
         expect(page.locator("main")).to_contain_text("700.00")
         self.assertEqual(TdsChallan.objects.get().amount, Decimal("700.00"))
-        self.assertEqual(self.problems, [])
+        # The counterfoil refused at 650 is the one 400 the browser logs; anything else is a problem.
+        refused = [problem for problem in self.problems if "status of 400" in problem]
+        self.assertEqual((len(refused), [problem for problem in self.problems if problem not in refused]), (1, []))
 
 
 class CustomerTdsInTheBrowserTests(BrowserTestCase):

@@ -49,8 +49,9 @@ REVIEWED = {
     ("frontend/src/modules/stores/ScanInto.tsx", "?", ()):
         "the offline queue sending a held scan: its body is the one held at the count screen, read there",
     ("frontend/src/modules/accounts/Challans.tsx", "?",
-     ("bank_account", "bsr_code", "challan_number", "date", "month", "section")):
-        "a TDS or TCS challan's create, to ${kind.endpoint}pay/: both pay actions take all six (O573)",
+     ("amount", "bank_account", "bsr_code", "challan_number", "date", "month", "section")):
+        "a TDS or TCS challan's create, to ${kind.endpoint}pay/: both pay actions take all seven, the amount as the "
+        "counterfoil shows it (O573, O634)",
     ("frontend/src/modules/plant/JobForm.tsx", "?", ("due_on", "fault", "notes", "planned_minutes", "technician")):
         "a maintenance job's create and save; the create adds SERVES (work_centre, machine), createOnly through a "
         "map: the serializer has all seven (O573)",
