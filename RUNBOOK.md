@@ -248,6 +248,47 @@ only if installing the certificate on every device is truly not
 possible, and know what it means: anyone on the plant network can read
 every password and PIN as it is typed. It is never the default.
 
+### Reached from outside the plant
+
+Staff use it on their phones away from the plant as well. The server
+stays in the plant, so the floor and the weighbridge keep working when
+the internet does not, and it answers the internet too:
+
+1. A public name for it (`erp.example.in`), pointed at the plant's
+   internet address, with the router forwarding ports 80 and 443 to the
+   server. Leave `ERP_TLS` empty: Caddy gets a real certificate by
+   itself, so no device needs `plant-root.crt`. Put the name in
+   `ERP_SITE` and `DJANGO_ALLOWED_HOSTS`, and `https://` and the name in
+   `DJANGO_CSRF_TRUSTED_ORIGINS`.
+2. **Before the router forwards anything**, name the plant's own address
+   ranges in `.env`: `ERP_PLANT_NETWORKS=192.168.1.0/24` (several,
+   comma-separated). From any other address:
+   - the station pages and the admin are refused;
+   - an integration's API key is refused (the scale bridges stay in the
+     plant);
+   - every login needs its second factor, whatever its role;
+   - a login with no second factor cannot set one up: each person sets
+     it up once at the plant, and the phone then signs them in from
+     anywhere. A station tablet's shared login never works outside.
+
+   Left empty, every caller counts as the plant's and a password alone
+   signs in from the internet wherever no second factor is required;
+   `go_live_check` warns of it.
+3. Inside the plant, have the plant's DNS (or the router) answer the
+   public name with the server's plant address, so the tablets and scale
+   bridges reach it directly and keep working without the internet.
+4. Prove it from a phone on mobile data, off the plant's Wi-Fi:
+   `https://erp.example.in/station/` answers "The station answers only on
+   the plant network", and signing in asks for the code. On the plant's
+   Wi-Fi a station tablet still opens its station. If the phone on mobile
+   data is let in without the code, the server is seeing every caller as
+   the router's address: fix the router's forwarding (it must not
+   rewrite the caller's address) before anything else.
+
+Sign-in guesses are already limited by name and by address
+(`apps/core/auth.py`), and a session ends when idle
+(`apps/core/session_limits.py`), from anywhere.
+
 ## Users and what they may do
 
 On every start the `web` container refreshes the role groups defined

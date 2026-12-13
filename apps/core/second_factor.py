@@ -177,9 +177,16 @@ def confirmed(user):
     return SecondFactor.objects.filter(user=user, confirmed_at__isnull=False).first()
 
 
-def needs_code(user):
-    """Whether a password alone does not sign `user` in: required, or chosen by enrolling."""
-    return bool(user.is_authenticated and (required(user) or confirmed(user)))
+def needs_code(user, request=None):
+    """
+    Whether a password alone does not sign `user` in: required, chosen by enrolling, or asked from outside the
+    plant network (`request` from there, apps/core/plant_network.py), whatever the login's rights.
+    """
+    if not user.is_authenticated:
+        return False
+    from .plant_network import from_the_plant
+
+    return bool(required(user) or confirmed(user) or not from_the_plant(request))
 
 
 def passed(request, user):
@@ -191,7 +198,7 @@ def passed(request, user):
 def half_signed_in(request):
     """The login whose password this session gave and whose code it has not, or None."""
     user = get_user(request)
-    if user.is_authenticated and needs_code(user) and not passed(request, user):
+    if user.is_authenticated and needs_code(user, request) and not passed(request, user):
         return user
     return None
 
@@ -208,6 +215,9 @@ class Gate:
 
 
 OWN_PASSWORD_URL = "/accounts/password_change/"
+ENROL_AT_THE_PLANT = ("{user} has no second factor yet, and one is set up only on the plant network. Sign in "
+                      "once at the plant to set it up on your phone; after that, the phone signs you in from "
+                      "anywhere.")
 
 
 def _through_the_gate(request):
@@ -221,7 +231,7 @@ def _through_the_gate(request):
     # A password someone else set reaches only the page that replaces it (O216, review F1).
     if must_set_own_password(user):
         return user if request.path == OWN_PASSWORD_URL else AnonymousUser()
-    if needs_code(user) and not passed(request, user):
+    if needs_code(user, request) and not passed(request, user):
         return AnonymousUser()
     return user
 
@@ -236,7 +246,7 @@ class PasswordOnlyBasicAuthentication(BasicAuthentication):
         if must_set_own_password(user):
             raise AuthenticationFailed(f"{user.get_username()} signs in with a password someone else set: sign in to "
                                        "the office application and choose your own first.")
-        if needs_code(user):
+        if needs_code(user, request):
             raise AuthenticationFailed(
                 f"{user.get_username()} signs in with a second factor, which a password alone does not give. Sign "
                 "in to the office application, or give an integration its own login and API key.")
@@ -410,7 +420,7 @@ class SignInView(LoginView):
         first = _own_password_first(self.request, form.get_user(), self.get_success_url())
         if first:
             return first
-        if needs_code(form.get_user()):
+        if needs_code(form.get_user(), self.request):
             return _to_step(self.request, self.get_success_url())
         return response
 
@@ -437,7 +447,7 @@ class SetOwnPasswordView(PasswordChangeView):
     def get_success_url(self):
         wanted = _next(self.request)
         user = get_user(self.request)
-        if needs_code(user) and not passed(self.request, user):
+        if needs_code(user, self.request) and not passed(self.request, user):
             return f"{STEP_URL}?next={quote(wanted)}"
         return wanted
 
@@ -489,6 +499,13 @@ def step(request):
                 context["error"] = ("Five wrong codes: the code step is locked for a while. Try again later."
                                     if locked(factor) else "That code did not match. Try the one your app shows now.")
         return render(request, "second_factor.html", context)
+    from .plant_network import from_the_plant
+
+    if not from_the_plant(request):
+        # Enrolled from outside, whoever held only this login's password would set up their own phone: a person
+        # enrols at the plant once, and that phone signs in from anywhere after (apps/core/plant_network.py).
+        context.update(mode="outside", error=ENROL_AT_THE_PLANT.format(user=user.get_username()))
+        return render(request, "second_factor.html", context, status=403)
     factor, _ = SecondFactor.objects.get_or_create(user=user, defaults={"secret": pyotp.random_base32()})
     if not factor.readable:
         # Not yet confirmed, so no phone holds it: a new secret to scan costs nobody anything.

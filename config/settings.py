@@ -132,6 +132,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # The station and the admin answer only on the plant network, once it is named (apps/core/plant_network.py).
+    "apps.core.plant_network.PlantOnly",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # A session idle too long, or open too long, ends before anyone reads who it was (apps/core/session_limits.py).
     "apps.core.session_limits.SessionLimits",
@@ -273,6 +275,9 @@ STATIC_URL = "static/"
 # from the entry the outermost of them added to X-Forwarded-For; with
 # none, the header is the caller's own and is ignored.
 TRUSTED_PROXIES = int(os.environ.get("DJANGO_TRUSTED_PROXIES", "0"))
+# The plant's own address ranges (apps/core/plant_network.py): from anywhere else the station and the admin are
+# refused, API keys too, and every login needs its second factor. Empty: every caller is the plant's.
+PLANT_NETWORKS = [part.strip() for part in os.environ.get("ERP_PLANT_NETWORKS", "").split(",") if part.strip()]
 STATIC_ROOT = Path(os.environ.get("DJANGO_STATIC_ROOT", BASE_DIR / "staticfiles"))
 # Attachments (apps/core/attachments.py). Served through the API under the
 # record's own permission, never by URL, so no MEDIA_URL is published.
