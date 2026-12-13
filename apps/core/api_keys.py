@@ -239,6 +239,10 @@ class ApiKeyAuthentication(BaseAuthentication):
         ended = login_ended(user)
         if ended:
             refuse(f"{key.integration}: {ended}", key)
+        from .plant_network import from_the_plant
+
+        if not from_the_plant(request):
+            refuse(f"{key.integration}: an API key is taken only from the plant network.", key)
         if required(user):
             refuse(f"{key.integration} holds a right that needs a second factor, which a key alone does not give. "
                    "An integration holds only what it needs.", key)

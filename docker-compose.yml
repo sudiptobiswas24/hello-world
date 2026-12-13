@@ -43,6 +43,9 @@ services:
       DJANGO_HTTPS: ${DJANGO_HTTPS:-true}
       # The Caddy below: the login lock reads the caller's address from it.
       DJANGO_TRUSTED_PROXIES: "1"
+      # The plant's address ranges, once the server answers the internet too
+      # (RUNBOOK.md, "Reached from outside the plant").
+      ERP_PLANT_NETWORKS: ${ERP_PLANT_NETWORKS:-}
       TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
       EMAIL_HOST: ${EMAIL_HOST:-}
       EMAIL_PORT: ${EMAIL_PORT:-587}

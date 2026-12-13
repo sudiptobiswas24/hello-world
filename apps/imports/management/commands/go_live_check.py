@@ -334,6 +334,20 @@ def _settings(add):
     if production and not getattr(settings, "TRUSTED_PROXIES", 0):
         add(WARN, "Settings: proxy", "DJANGO_TRUSTED_PROXIES is 0: behind a proxy, every sign-in "
             "looks as if it came from the proxy and one address's lock is everybody's.")
+    if production and not getattr(settings, "PLANT_NETWORKS", None):
+        add(WARN, "Settings: plant network", "ERP_PLANT_NETWORKS is empty, so every caller counts as the plant's. "
+            "Fine while the server answers the plant network alone; before it answers the internet, name the "
+            "plant's address ranges (RUNBOOK.md, \"Reached from outside the plant\"), or the station, the admin "
+            "and API keys answer from anywhere and a password alone signs in where no second factor is required.")
+    else:
+        from django.core.exceptions import ImproperlyConfigured
+
+        from apps.core.plant_network import networks
+
+        try:
+            networks()
+        except ImproperlyConfigured as error:
+            add(FAIL, "Settings: plant network", str(error))
     if not getattr(settings, "EMAIL_HOST", "") or settings.EMAIL_HOST == "localhost":
         add(WARN, "Email", "No mail server: invoices, statements and reminders cannot be emailed.")
 
