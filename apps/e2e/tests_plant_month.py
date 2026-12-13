@@ -561,7 +561,8 @@ class Month:
         with on(OCT(31)):
             self.tcs_challan = self.post("Controller", "/api/sales/tcs-challans/pay/", {
                 "section": self.scrap_section.pk, "month": "2026-10-01", "date": str(OCT(31)),
-                "bank_account": self.acct["1200"].pk, "challan_number": "02211", "bsr_code": "0002390"})
+                "bank_account": self.acct["1200"].pk, "challan_number": "02211", "bsr_code": "0002390",
+                "amount": "472.00"})
             line = self.statement_line(OCT(31), "OLTAS TCS CHALLAN 02211", "-472.00")
             self.post("Bookkeeper", f"/api/accounting/bank-statements/{self.statement['id']}/match/",
                       {"line": line["id"], "entry": self.tcs_challan["journal_entry"]})

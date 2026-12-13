@@ -7,6 +7,7 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from apps.accounting.models import Account, AccountType, JournalEntry
 from apps.sales.tcs import TcsChallan, TcsSection
@@ -86,7 +87,7 @@ class ThroughTheApiTests(TdsTestCase):
         client.force_authenticate(user)
         self.bill("35000", vendor=self.contractor(pan="AAACL1234F")).deduct_tds()
         challan = {"section": self.contract.pk, "month": "2026-06-01", "date": "2026-07-07",
-                   "bank_account": self.bank.pk, "challan_number": "00001", "bsr_code": "0510002"}
+                   "bank_account": self.bank.pk, "challan_number": "00001", "bsr_code": "0510002", "amount": "700.00"}
         paid = client.post("/api/purchasing/tds-challans/pay/", challan, format="json")
         self.assertEqual((paid.status_code, paid.json()["amount"]), (201, "700.00"), paid.content)
         again = client.post("/api/purchasing/tds-challans/pay/", challan, format="json")
@@ -146,3 +147,67 @@ class APaidChallanKeepsWhatItWasPaidWithTests(TdsTestCase):
         self.assertFalse(TdsDeduction.objects.get().is_paid_over())
         self.assertEqual(TdsChallan.pay(self.contract, JUNE, JUL7, self.bank, "00001", "0510002").amount,
                          Decimal("700.00"))
+
+
+class WhatTheBankPaidTests(TdsTestCase):
+    """
+    O634: a challan records what the bank paid, as its counterfoil shows it, not what waits when it is typed in.
+    June's 700 (a bill of 10 June, booked on 5 July) was paid at the bank on 7 July; a bill of 25 June posted on 8
+    July deducts 800 more. Typed in on the 9th as all that waited, the challan paid 1,500 over in the books where
+    the bank paid 700, and the quarter's return claimed the 800 under a CIN that never paid it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.loom = self.contractor(pan="AAACL1234F")
+        self.june = self.booked(self.bill("35000", vendor=self.loom), datetime.datetime(2026, 7, 5, 11))  # 700
+
+    def booked(self, bill, moment):
+        bill.deduct_tds()
+        TdsDeduction.objects.filter(bill=bill).update(created_at=timezone.make_aware(moment))
+        return bill
+
+    def pay(self, amount, serial="00001"):
+        return TdsChallan.pay(self.contract, JUNE, JUL7, self.bank, serial, "0510002", amount=Decimal(amount))
+
+    def late_bill(self):
+        return self.booked(self.bill("40000", day=datetime.date(2026, 6, 25), vendor=self.loom),
+                           datetime.datetime(2026, 7, 8, 11))  # 800, after the bank paid
+
+    def test_the_counterfoil_that_is_all_that_waits_pays_it_all(self):
+        self.assertEqual(self.pay("700.00").amount, Decimal("700.00"))
+
+    def test_a_bill_booked_after_the_bank_paid_waits_for_the_next_challan(self):
+        late = self.late_bill()
+        self.assertEqual(self.pay("700.00").amount, Decimal("700.00"))
+        self.assertEqual(self.balance(self.bank), Decimal("-700.00"))
+        waiting = TdsDeduction.objects.get(bill=late)
+        self.assertEqual((waiting.amount, waiting.challan), (Decimal("800.00"), None))
+
+    def test_a_counterfoil_that_is_neither_is_refused_naming_the_rows(self):
+        self.late_bill()
+        with self.assertRaises(ValidationError) as refused:
+            self.pay("650.00")
+        said = " ".join(refused.exception.messages)
+        self.assertIn("The counterfoil says 650 was paid; what is deducted under 194C in June 2026 comes to 1500, and "
+                      "what was booked by 07 Jul 2026 to 700:", said)
+        self.assertIn("194C 800.00 on BILL-2026-00002 V-C - Loom Fitters, booked 08 Jul 2026", said)
+        self.assertEqual((TdsChallan.objects.count(), self.balance(self.bank)), (0, Decimal("0")))
+
+    def test_the_screen_asks_what_the_counterfoil_says(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ap")
+        user.groups.add(Group.objects.get(name="AP Manager"))
+        client = APIClient()
+        client.force_authenticate(user)
+        challan = {"section": self.contract.pk, "month": "2026-06-01", "date": "2026-07-07",
+                   "bank_account": self.bank.pk, "challan_number": "00001", "bsr_code": "0510002"}
+        unsaid = client.post("/api/purchasing/tds-challans/pay/", challan, format="json")
+        self.assertEqual(unsaid.status_code, 400)
+        self.assertIn("amount", unsaid.json())
+        paid = client.post("/api/purchasing/tds-challans/pay/", {**challan, "amount": "700.00"}, format="json")
+        self.assertEqual((paid.status_code, paid.json()["amount"]), (201, "700.00"), paid.content)

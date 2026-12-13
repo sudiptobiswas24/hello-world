@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 
 from apps.accounting.models import Account, TdsSection
-from apps.core.api import record_or_404, required
+from apps.core.api import money_amount, record_or_404, required
 from apps.core.models import to_date
 
 from .tds import TdsChallan, TdsDeduction, tds_return
@@ -102,14 +102,19 @@ class TdsChallanViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=["post"])
     def pay(self, request):
-        """A month's deductions under one section paid over: {section, month, date, bank_account, challan_number, bsr_code}."""
-        takes_only(request.data, "bank_account", "bsr_code", "challan_number", "date", "month", "section")
+        """
+        A month's deductions under one section paid over: {section, month, date, bank_account, challan_number,
+        bsr_code, amount}, the amount as the counterfoil shows it.
+        """
+        takes_only(request.data, "amount", "bank_account", "bsr_code", "challan_number", "date", "month", "section")
         data = request.data
         section = record_or_404(TdsSection, data.get("section"), "section")
         bank = record_or_404(Account, data.get("bank_account"), "bank_account")
-        required(data, "month", "date", "challan_number", "bsr_code")
+        # What the counterfoil says the bank paid: a challan records that, not what waits when typed in (O634).
+        required(data, "month", "date", "challan_number", "bsr_code", "amount")
         challan = TdsChallan.pay(section, data["month"], data["date"], bank,
-                                 str(data["challan_number"]).strip(), str(data["bsr_code"]).strip())
+                                 str(data["challan_number"]).strip(), str(data["bsr_code"]).strip(),
+                                 amount=money_amount(data, "amount"))
         return Response(self.get_serializer(challan).data, status=201)
 
     @action(detail=True, methods=["post"])

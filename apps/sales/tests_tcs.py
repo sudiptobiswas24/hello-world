@@ -256,7 +256,7 @@ class ThroughTheApiTests(TcsTestCase):
         client.force_authenticate(receivables)
         paid = client.post("/api/sales/tcs-challans/pay/", {
             "section": self.section.pk, "month": "2026-09-01", "date": "2026-10-05", "bank_account": self.bank.pk,
-            "challan_number": "00123", "bsr_code": "0510308"}, format="json")
+            "challan_number": "00123", "bsr_code": "0510308", "amount": "1062.00"}, format="json")
         self.assertEqual((paid.status_code, paid.json()["amount"]), (201, "1062.00"))
         quarter = client.get("/api/sales/tcs-collections/quarter/", {"from": "2026-07-01", "to": "2026-09-30"})
         self.assertEqual((quarter.status_code, quarter.json()["rows"][0]["amount"]), (200, "1062.00"))
