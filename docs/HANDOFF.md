@@ -50,6 +50,33 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g95 is pushed (eeab4a7c, 14 December 2026), all six lanes green on one tip (gated as ef0254ac).** One commit on
+a972d20, O680: the office screens on a phone. A table of four columns or more is drawn one card a row below 760
+pixels, each cell under its column's name read from the table's own header (frontend/src/lib/cellLabels.ts, which the
+shell runs over the content pane whenever it changes, so the tables written by hand have it as well as the shared
+list and line editor); three columns or fewer stay a table and every table's words wrap on a phone; the run and
+pipeline boards scroll in their own box; a pager wraps and its worded buttons are sized to their word, on a desk as
+well. The suite's one phone check measured the page, which never scrolls sideways, and could not fail;
+BrowserMixin.sideways measures the content pane now. tests_browser_phone drives it as the people who open these
+screens (a rep's order list and order, a bookkeeper's ledger, the pipeline board, an empty customer-material list,
+the store's stock on hand), and each mutation of the labeller, the card rules, the pager, the boards and the wrap
+failed its test. A sweep of every role's screens at 390 pixels found none wider than the phone after the fix (69
+before). The suite before the commit: 9421 tests OK, the browser tests included; vitest 95.
+
+The gate ran from 14:33 to 18:12 on 14 December UTC. No migration changed since a972d20, so the migration lane ran
+none of the 66; ist took two hours (14:39 to 16:39), and pg-b and pg-a ran together, 17:48 and 18:12.
+
+What the phone work does not cover: it was measured in Chromium at a phone's width, not on a phone; nothing is
+installable from the browser; and the forms were checked for width, not for how they are to fill in with a thumb. The
+first staff using it on their own phones are the test of those. A phone outside the plant reaches the server only
+once it faces the internet as g93 set out (RUNBOOK.md, "Reached from outside the plant": the router, DNS and the
+proof from a phone on mobile data), and each person sets up a second factor at the plant first.
+
+Next: no code work is in flight. Go-live waits on the plant (docs/PILOT.md Stage 0: the old system's exports and the
+server), the accountant (confirming the loaded figures, STATUTORY_REVIEW.md) and the tax adviser (section 15 of it).
+O679 stays open (minor, as g94's entry says). O346 waits on its next recurrence. claude/erp-wip-g77 to
+claude/erp-wip-g95 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g94 is pushed (41e7e97a, 14 December 2026), all six lanes green on one tip (gated as 4f7434d7).** Two commits on
 58ca895, the last of the owner's answers of 13 December ("4. 3. Do as required"), each decided as the law reads and
 written down for the accountant to confirm (docs/STATUTORY_REVIEW.md section 15). O536: a month paying provident fund
