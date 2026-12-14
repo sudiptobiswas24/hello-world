@@ -398,10 +398,10 @@ neither adds up, the challan is refused and the screen lists each deduction with
 this matches how you reconcile a challan, and what you would do with a deduction booked after the bank paid.
 
 **ITC-04: losses at the job worker by their date (O663).** A loss now counts from its own date: work that came back
-before a loss is reported in full against its challan, and a loss recorded later no longer changes an earlier
-period's return. A loss withdrawn after its period stays on that period's return, and its withdrawal appears on the
-later period's, negative, on the day it was withdrawn, as a voided receipt already does. *Confirm:* reporting a
-withdrawn loss as a negative row in the later period is how you would correct it.
+before a loss is reported in full against its challan, and a loss dated in a later period no longer changes an
+earlier period's return. A loss withdrawn after its period stays on that period's return, and its withdrawal appears
+on the later period's, negative, on the day it was withdrawn, as a voided receipt already does. *Confirm:* reporting
+a withdrawn loss as a negative row in the later period is how you would correct it.
 
 **Sales price clauses revised after billing (O642, the owner's decision).** When an index value is revised after
 the variation bill, billing the window again bills the difference (a rise) or credits it (a fall) against the

@@ -50,6 +50,42 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g94 is pushed (41e7e97a, 14 December 2026), all six lanes green on one tip (gated as 4f7434d7).** Two commits on
+58ca895, the last of the owner's answers of 13 December ("4. 3. Do as required"), each decided as the law reads and
+written down for the accountant to confirm (docs/STATUTORY_REVIEW.md section 15). O536: a month paying provident fund
+is charged the EPF administration charge (a per cent of the month's EPF wages, with a least a month) and EDLI (a per
+cent of its EDLI wages), worked on the month's totals as its ECR files them and booked a change at a time by each
+post and void of the month's runs (apps/hr/pf_charges.py, one PfMonthCharge row each, never edited or deleted), to
+the employer share's expense and PF payable; where no line is marked as the employer's share, the share named pension
+is used, and with neither a run is refused and go_live_check names it. The three figures load unconfirmed from
+statutory/provident_fund.csv; nothing posts until they are confirmed. The plant month now owes 745 more (the least
+500 and EDLI 245 on 49,000 of EDLI wages). O663: a job-work loss is laid on its own day, after that day's movements,
+and that day's work back does not fill what it lost; ITC-04 keeps a loss withdrawn after its period on that period's
+return and withdraws it on the later one, as a voided receipt is (O187). Mutations of each part were run against the
+tests and each was killed. The suite before the commits: 9417 tests OK; apps.e2e on PostgreSQL 439 OK. RISKS'
+first-day item 6 now says the law's figures are loaded with their sources and wait for the accountant, not that none
+are entered.
+
+The gate ran from 05:26 to 14:30 on 14 December UTC. The migration lane ran the apps whose migrations depend on hr's
+new 0044 (PfMonthCharge): 56 of the 66 migration-tagged tests, from 07:23 to 13:02, inventory the longest at 4306
+seconds; accounting and core were unchanged since 58ca895 and skipped. pg-b and pg-a then ran together, 14:05 and
+14:30.
+
+O679 stays open (minor): a void dated back before a later run of its month was posted books the month's charge change
+worked with that later run standing, so PF payable reads the least a month for the days between. Putting it right
+redates an entry already posted; it is left until a pay run is voided that way.
+
+Next: every answer the owner gave is built. Go-live waits on the plant (docs/PILOT.md Stage 0: the old system's
+exports and the server), the accountant (confirming the loaded figures, STATUTORY_REVIEW.md) and the tax adviser
+(section 15 of it). Not waiting on anyone: many staff will use the office screens on phones from outside the plant
+(g93), and a sweep of every role's screens at a phone's width found them wider than the phone (O680, registered in
+this commit): tables scrolled sideways with the amounts off the screen, the boards ran the screen sideways, and the
+pager's worded buttons spilled past their box. g95, written in /home/user/work/g95 while g94 gated (backed up to
+claude/erp-wip-g95), draws a table of four columns or more one card a row on a phone, each cell under its column's
+name read from the table's own header (frontend/src/lib/cellLabels.ts), so the tables written by hand have it too; it
+is the next gate. O346 waits on its next recurrence. claude/erp-wip-g77 to claude/erp-wip-g94 hold commits now on the
+branch under other hashes; the owner's to delete.
+
 **g93 is pushed (c5506f67, 14 December 2026), all six lanes green on one tip (gated as 897f85af).** Four commits on
 965b367, each the owner's answer of 13 December ("6. Yes required for many staffs. 5. Further bill or credit note as
 per discussion. 4. 3. Do as required"). Remote access: the server can face the internet for many staff on phones,
