@@ -243,6 +243,13 @@ kbd {
 }
 .pager button { width: 32px; font-size: 18px; line-height: 1; cursor: pointer; }
 .pager button:disabled { opacity: 0.4; cursor: default; }
+/* A pager that names its steps (Newer, Older; Previous, Next) sizes them to the word: held to the arrows' 32px,
+   the word ran out past the button, and past a phone's edge. */
+.pager button.btn { width: auto; padding: 0 10px; font-size: 13px; }
+/* A board's columns stand side by side and scroll in the board's own box, a column at a time on a phone: they
+   ran the whole screen sideways, by 806 pixels on the production board. */
+.board { overflow-x: auto; scroll-snap-type: x proximity; }
+.board > .board-column { scroll-snap-align: start; }
 .pager select { padding: 0 6px; }
 
 .facets { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -366,6 +373,40 @@ tbody tr:last-child td { border-bottom: 0; }
   .topbar { padding: 0 12px; gap: 10px; }
   .crumbs .company, .goto kbd { display: none; }
   .content { padding: 14px 12px 30px; }
+  /* "No customer material receipts" and its arrows were wider than a phone by two pixels. */
+  .pager { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* Tables on a phone: four columns or more go one card a row, each cell
+   under its column's name, which lib/cellLabels.ts writes from the
+   table's own header. Scrolled sideways, the amounts were off the screen.
+   The header keeps only its sort buttons, in a row of their own. */
+@media (max-width: 760px) {
+  /* A table left a table wraps its words: stock on hand's three columns ran past a phone on an item's code and name. */
+  th, td { white-space: normal; overflow-wrap: anywhere; }
+  table[data-cards], table[data-cards] > tbody, table[data-cards] > tfoot { display: block; width: 100%; }
+  table[data-cards] > thead { display: block; }
+  table[data-cards] > thead > tr { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px; }
+  table[data-cards] > thead th { display: none; }
+  table[data-cards] > thead th.sortable {
+    display: block; position: static; height: auto; margin: 8px 0 2px; padding: 4px 10px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--paper); font-size: 11px;
+  }
+  table[data-cards] > tbody > tr, table[data-cards] > tfoot > tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px;
+    padding: 10px 12px; border-bottom: 1px solid var(--line);
+  }
+  table[data-cards] > tbody > tr > td, table[data-cards] > tfoot > tr > td {
+    display: block; height: auto; min-width: 0; max-width: none; padding: 0; border: 0;
+    white-space: normal; overflow-wrap: anywhere; text-align: left;
+  }
+  table[data-cards] td::before {
+    content: attr(data-label); display: block; font-size: 11px; font-weight: 400; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-3);
+  }
+  table[data-cards] td:first-child, table[data-cards] td[colspan] { grid-column: 1 / -1; }
+  table[data-cards] td:first-child { font-weight: 600; }
+  table[data-cards] td:first-child::before, table[data-cards] td[data-label=""]::before { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
