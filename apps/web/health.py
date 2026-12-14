@@ -284,6 +284,23 @@ def _vehicles_in_too_long(day):
                     rows, "/stores/gate")
 
 
+def _left_without_papers(day):
+    """Trucks out since the start of yesterday on somebody's word, or whose delivery papers were withdrawn since."""
+    from apps.inventory.gate import left_without_papers
+
+    since = timezone.make_aware(datetime.datetime.combine(day - datetime.timedelta(days=1), datetime.time()))
+    visits = left_without_papers(since)
+    rows = [{"label": f"{visit.number} {visit.vehicle_number}, out {timezone.localtime(visit.out_at):%d %b %H:%M}: "
+                      + (f"let out by {visit.released_by.get_username()}: {visit.release_reason}" if visit.release_reason
+                         else "; ".join(visit.papers_missing())),
+             "href": f"/stores/gate/{visit.pk}"}
+            for visit in visits[:SHOW]]
+    return _finding(not visits, len(visits),
+                    "Every truck out since yesterday carried its delivery, invoice and e-way bill." if not visits
+                    else f"{len(visits)} truck(s) out since yesterday without their papers, or with papers since "
+                         "withdrawn.", rows, "/stores/gate")
+
+
 def _passes_not_out(day):
     """An approved gate pass not checked out within the company's gate hours: it went without an out-entry."""
     from apps.core.models import Company
@@ -486,6 +503,7 @@ PROBES = [
     Probe("fixed_assets", "Fixed assets agree with the ledger", _fixed_assets),
     Probe("vehicles_in", "No vehicle left without an out-entry", _vehicles_in_too_long),
     Probe("passes_not_out", "No approved pass went without its check-out", _passes_not_out),
+    Probe("left_without_papers", "No truck left without its papers", _left_without_papers),
     Probe("orders_rate", "Confirmed orders have their exchange rate", _orders_without_their_rate),
     Probe("tds_own_rates", "Parties' own TDS rates say what they rest on", _own_tds_rates_without_a_basis),
     Probe("closed_periods", "Closed months stayed closed", _closed_periods),

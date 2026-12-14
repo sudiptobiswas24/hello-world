@@ -478,7 +478,8 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
 
     def test_every_method_field_returning_a_list_today_is_named(self):
         # Read off the demo plant's records and the getters' source (calc_g41_lines/probes/probe_o587.py): the 18
-        # method fields in apps/ that return a list. A real one sent is refused: a party's roles.
+        # method fields in apps/ that return a list, and the gate visit's papers_missing since (g97): 19. A real one
+        # sent is refused: a party's roles.
         import importlib
 
         from apps.core.management.commands.audit_invariants import OUR_APPS, Command
@@ -491,7 +492,7 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
             "apps.core.customfields.CustomFieldSerializer": ["choice_list"],
             "apps.gst.serializers.EInvoiceSerializer": ["warnings"],
             "apps.hr.payroll_views.SlabSerializer": ["schedule_bands"],
-            "apps.inventory.gate_api.GateVisitSerializer": ["passes"],
+            "apps.inventory.gate_api.GateVisitSerializer": ["passes", "papers_missing"],
             "apps.manufacturing.complaint_views.ComplaintSerializer": ["lots", "settled"],
             "apps.manufacturing.serializers.MaintenanceJobDetailSerializer": ["labour", "spares"],
             "apps.planning.serializers.PlanningRunSerializer": ["late", "lapsed", "overloaded"],

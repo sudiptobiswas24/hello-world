@@ -347,6 +347,7 @@ class Command(BaseCommand):
 
 
         "core.tables_without_their_trigger": "the daily health check's (apps/web/health.py), which is not audited",
+        "inventory.left_without_papers": "the daily health check's (apps/web/health.py), which is not audited",
     }
 
     # The module graph as CLAUDE.md's architecture rules write it down: what an app may not import, at module level
@@ -2851,6 +2852,8 @@ class Command(BaseCommand):
     NOT_A_CORRECTION = {
         "cancel_requested_at": "the request built for the portal; its answer is cancelled_at, which the rule keeps",
         "released_at": "a work order released to the floor, a reservation let go: neither corrects anything",
+        "released_by": "a truck let out of the gate without its papers: written in its out-entry, which a save never "
+                       "changes (GateVisit refuses any change once it has left), and corrects nothing",
     }
     CORRECTION_NAMED = re.compile(r"void|cancel|reversed|reversal|taken_back|withdrawn|released")
 

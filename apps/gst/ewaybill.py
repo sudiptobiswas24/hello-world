@@ -811,6 +811,76 @@ def prepare(document, mode=TransportMode.ROAD, distance_km=0, transporter_id="",
     return bill
 
 
+def _alnum(number):
+    return "".join(ch for ch in (number or "").upper() if ch.isalnum())
+
+
+def _bill_gap(bill, visit, now, label):
+    """What keeps a standing e-way bill from covering this truck now, in words; "" when it does."""
+    if not bill.number:
+        return f"{label}'s e-way bill is prepared and not generated on the portal"
+    if bill.valid_until is not None and bill.valid_until <= now:
+        return f"{label}'s e-way bill {bill.number} expired at {timezone.localtime(bill.valid_until):%d %b %H:%M}"
+    if bill.vehicle_number and _alnum(bill.vehicle_number) != _alnum(visit.vehicle_number):
+        return (f"{label}'s e-way bill {bill.number} names vehicle {bill.vehicle_number}, not {visit.vehicle_number}: "
+                "update its vehicle on the portal (Part B)")
+    return ""
+
+
+def papers_missing_at_the_gate(visit):
+    """
+    What a truck going out with a sale's goods lacks, asked by GateVisit.check_out (registered at gst's ready()):
+    every delivery its weighing names posted; the invoice a sale's goods travel under posted, since the invoice is
+    issued before the goods leave (CGST Rule 55(5) for lots); and where the consignment is worth more than the limit,
+    an e-way bill generated for this vehicle, standing and in date (Rule 138; section 129 detains a truck without).
+    A customer's goods going back worked travel on the delivery's own bill, whose value only a prepared bill states.
+    Before this the guard could check out a truck with none of them (the panel's gate-out rule, O559's dispatch half).
+    """
+    from apps.inventory.gate import VisitPurpose
+    from apps.sales.models import Delivery
+
+    if visit.purpose != VisitPurpose.OUTWARD_DELIVERY:
+        return []
+    weighing = visit.current_weighing()
+    if weighing is None:
+        return ["it was not weighed out, and a delivery names the weighbridge slip of the truck it went on"]
+    deliveries = list(Delivery.objects.filter(weighing=weighing).select_related("sales_order", "invoice").order_by("pk"))
+    if not deliveries:
+        return [f"no delivery names {weighing.number}: record it on the delivery this truck carries"]
+    missing, now = [], timezone.now()
+    for delivery in deliveries:
+        label = delivery.number or "a draft delivery"
+        if not delivery.posted:
+            missing.append(f"{label} has not shipped")
+            continue
+        if delivery.sales_order.is_job_work:
+            bill = EwayBill.objects.filter(delivery=delivery, cancelled_at__isnull=True).first()
+            if bill is None:
+                missing.append(f"{label} takes a customer's goods back worked: prepare its e-way bill, which says "
+                               "whether one is needed")
+            elif bill.required:
+                missing.append(_bill_gap(bill, visit, now, label))
+            continue
+        invoice = delivery.invoice
+        if invoice is None or not invoice.posted:
+            missing.append(f"{label} travels on no posted invoice: the invoice goes before the goods")
+            continue
+        standing = EwayBill.objects.filter(invoice=invoice, cancelled_at__isnull=True)
+        bill = standing.filter(carried_on=delivery).first() or standing.filter(carried_on__isnull=True).first()
+        if bill is not None and bill.number:
+            missing.append(_bill_gap(bill, visit, now, label))
+            continue
+        try:
+            _, required, because = _invoice_payload(invoice, delivery)
+        except ValidationError as refused:
+            missing.append(f"{label}'s e-way bill cannot be made: {' '.join(refused.messages)}")
+            continue
+        if required:
+            missing.append(_bill_gap(bill, visit, now, label) if bill is not None
+                           else f"{label} on {invoice.number} has no e-way bill generated ({because.rstrip('.')})")
+    return [gap for gap in missing if gap]
+
+
 def refuse_challan_void(challan):
     """A challan whose goods are on the road on an e-way bill is not withdrawn
     from under it: the bill is cancelled first."""

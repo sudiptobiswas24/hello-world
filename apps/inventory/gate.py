@@ -9,7 +9,11 @@ Three documents, all kept at the gate:
 - **a vehicle visit** (GateVisit): numbered as it comes in, its in-time and out-time from the
   server's clock (shown in the plant's zone), never typed. It leaves only through check_out(), the
   out-entry; one still in after the company's set hours shows on the health check. A mistaken visit
-  is cancelled, never deleted.
+  is cancelled, never deleted. A truck out with a sale's goods leaves only with its papers: each
+  delivery its weighing names posted, its invoice posted, its e-way bill generated for this vehicle
+  where one is needed (asked of the modules that know them, registered with register_departure_check).
+  Without them it goes only on the word of someone who may let it, with the reason kept on the visit
+  and listed on the next morning's health check.
 - **a weighing** (Weighing): gross and tare, each from the scale bridge (the latest settled reading
   of the weighbridge's scale, as a station weighs) or typed by somebody who may, with a reason. The
   net is gross less tare, derived. A wrong weighing is replaced: its predecessor is kept, marked
@@ -81,6 +85,10 @@ class GateVisit(AuditModel):
     out_at = models.DateTimeField(null=True, blank=True, editable=False, help_text="The gate's clock, as it left.")
     cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
     cancel_reason = models.CharField(max_length=255, blank=True, editable=False)
+    # Let out without its papers: who said so and why, written as it left (check_out) and never after.
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+", editable=False)
+    release_reason = models.CharField(max_length=255, blank=True, editable=False)
 
     # What the guard keyed while the vehicle is in: anything else is the gate's clock or a step.
     KEYED = ("vehicle_number", "driver_name", "driver_mobile", "transporter_name", "purpose", "reference",
@@ -91,6 +99,7 @@ class GateVisit(AuditModel):
         constraints = [
             models.UniqueConstraint(fields=["number"], condition=~Q(number=""), name="gate_visit_number_unique"),
         ]
+        permissions = [("release_without_papers", "Can let a vehicle out without its delivery papers, saying why")]
 
     def __str__(self):
         return f"{self.number or 'Visit'} {self.vehicle_number}"
@@ -101,6 +110,10 @@ class GateVisit(AuditModel):
 
     def current_weighing(self):
         return self.weighings.filter(replaced_at__isnull=True).first()
+
+    def papers_missing(self):
+        """What it lacks to leave, in words, as every registered departure check says: none, it may go."""
+        return [gap for check in DEPARTURE_CHECKS for gap in check(self)]
 
     @numbered_in_one_transaction
     def save(self, *args, **kwargs):
@@ -140,14 +153,27 @@ class GateVisit(AuditModel):
         return Weighing.objects.create(visit=self, scale_code=(scale_code or "").strip())
 
     @serialised("status")
-    def check_out(self, by=None):
-        """The out-entry: the vehicle leaves, with the passes approved for it."""
+    def check_out(self, by=None, release_reason=""):
+        """
+        The out-entry: the vehicle leaves, with the passes approved for it and its papers. Without the papers
+        it leaves only with `release_reason`, from someone who may let it (release_without_papers), kept here.
+        """
         if self.status != VisitStatus.IN:
             raise ValidationError(f"{self.number} is {self.get_status_display().lower()}.")
         weighing = self.current_weighing()
         if weighing is not None and not weighing.is_complete():
             raise ValidationError(f"{weighing.number} has no {'tare' if weighing.gross_kg is not None else 'gross'}"
                                   " weight yet: weigh it, or replace the weighing, before the vehicle leaves.")
+        # Asked under the visit's lock, which holds the company's numbering row: nothing posts, voids or
+        # cancels a paper between this look and the out-entry.
+        missing = self.papers_missing()
+        reason = " ".join((release_reason or "").split())
+        if missing and not reason:
+            raise ValidationError(f"{self.number} cannot leave without its papers: {'; '.join(missing)}. Someone who "
+                                  "may let a vehicle out without them can, saying why.")
+        if missing and (by is None or not by.has_perm("inventory.release_without_papers")):
+            raise ValidationError(f"{self.number} lacks its papers ({'; '.join(missing)}), and letting it out "
+                                  "without them is for someone who may.")
         # Held, and asked again as held: a pass approved or cancelled at this moment is seen as it ends.
         passes = list(self.gate_passes.order_by("pk"))
         lock_rows(*passes)
@@ -157,7 +183,11 @@ class GateVisit(AuditModel):
             raise ValidationError(f"{', '.join(waiting)} is not approved; the vehicle cannot take it out.")
         self.out_at = timezone.now()
         self.status = VisitStatus.OUT
-        super().save(update_fields=["out_at", "status", "updated_at"])
+        fields = ["out_at", "status", "updated_at"]
+        if missing:
+            self.released_by, self.release_reason = by, reason[:255]
+            fields += ["released_by", "release_reason"]
+        super().save(update_fields=fields)
         for each in passes:
             each._go_out(self.out_at, by)
         return self
@@ -182,6 +212,22 @@ class GateVisit(AuditModel):
         self.cancel_reason = reason.strip()[:255]
         super().save(update_fields=["status", "cancelled_at", "cancel_reason", "updated_at"])
         return self
+
+
+# What a vehicle must carry out, asked by the modules that know the papers: inventory imports neither sales nor
+# gst (CLAUDE.md), so they register here at their ready(). Each takes the visit and answers what it lacks, in words.
+DEPARTURE_CHECKS = []
+
+
+def register_departure_check(check):
+    if check not in DEPARTURE_CHECKS:
+        DEPARTURE_CHECKS.append(check)
+
+
+def left_without_papers(since):
+    """Vehicles out since `since` that went on somebody's word, or whose papers have since been withdrawn."""
+    visits = GateVisit.objects.filter(status=VisitStatus.OUT, out_at__gte=since).order_by("out_at", "pk")
+    return [visit for visit in visits if visit.release_reason or visit.papers_missing()]
 
 
 def open_too_long(hours=None, now=None):
