@@ -53,6 +53,20 @@ JUNE = (datetime.date(2026, 6, 1), datetime.date(2026, 6, 30))
 JULY_15 = datetime.date(2026, 7, 15)
 
 
+def confirmed_month_charges(since=datetime.date(2000, 1, 1), admin="0.50", least="500", edli="0.50"):
+    """
+    The EPF administration charge, its least a month and EDLI as confirmed test rows (O536): a run with a line
+    marked provident fund reads them, as it reads the ceilings.
+    """
+    from .statutory import FigureKind, StatutoryFigure
+
+    for kind, value in ((FigureKind.PF_ADMIN_RATE, admin), (FigureKind.PF_ADMIN_MINIMUM, least),
+                        (FigureKind.EDLI_RATE, edli)):
+        StatutoryFigure.objects.get_or_create(kind=kind, state="", effective_from=since,
+                                              defaults={"value": Decimal(value), "source": "test row",
+                                                        "confirmed_on": since})
+
+
 class StatutoryTestCase(TestCase):
     def setUp(self):
         self.inr = Currency.objects.create(code="INR", name="Rupee", is_base=True)
@@ -130,6 +144,8 @@ class StatutoryTestCase(TestCase):
         from .statutory import FigureKind, StatutoryFigure
 
         component.statutory = statutory
+        if statutory == "pf":
+            confirmed_month_charges()
         if statutory in ("esi", "esi_employer"):
             component.coverage_ceiling = None
             for kind, value in ((FigureKind.ESI_EMPLOYEE_RATE, "0.75"), (FigureKind.ESI_EMPLOYER_RATE, "3.25"),

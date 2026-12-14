@@ -7,7 +7,7 @@ the state where it applies, its value and its source:
 
     tds_rates.csv            TDS sections, rates and thresholds (1961 and 2025 Act sections)
     tcs_rates.csv            the TCS section and rate on scrap
-    provident_fund.csv       the EPF and EPS wage ceilings
+    provident_fund.csv       the EPF and EPS wage ceilings, the EPF administration charge and EDLI
     esi.csv                  the ESI rates and coverage ceiling
     professional_tax.csv     professional tax schedules (West Bengal from 1 October 2026; Maharashtra, with its
                              bands for women, from 1 July 2023)

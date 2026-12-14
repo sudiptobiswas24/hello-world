@@ -191,6 +191,7 @@ What differs is the **rule the demo plant is set up with**, not the sums:
 - The books owe 1,38,120. Nothing is calculated for EPF administration charges or the EDLI contribution. By
   the reviewer's arithmetic at 0.5% each: 2,877.50 on EPF wages and 1,050.00 on EDLI wages, so the challan
   would be about 1,42,048, not 1,38,120.
+  *Since built (O536, section 15): 2,878 and 1,050, the charge rounded to the rupee on the totals.*
 
 Questions for you:
 1. On what wages does the plant pay provident fund: basic and DA only, and limited to the ceiling or on full
@@ -368,6 +369,44 @@ is a constant (O551).
 3. Rule 138(1)'s third proviso is read as where the goods go: a job worker registered in another state taking
    goods at works inside this state is said in the bill's reason as not required. Confirm.
 4. Rule 55(5) has the invoice issued before the first lot leaves; this plant ships, then invoices (O559).
+
+## 15. Decided as the law requires, 13 December 2026: for you to confirm
+
+The owner left these to what the law requires. Each is built that way now; each is a reading of the law you may
+know better. Where your practice differs, say so and it changes.
+
+**Provident fund: administration charge and EDLI (O536).** Section 7's question 2, answered: the system now works
+both out. The administration charge is 0.50% of the month's EPF wages, at least 500 a month; EDLI is 0.50% of the
+month's EDLI wages (EPF wages up to the ceiling); EDLI's own administration charge is taken as nil. Each is worked
+on the month's totals as the ECR files them, rounded to the rupee once, as we understand the portal works the
+challan; it is booked into the employer's provident fund share's expense and liability accounts, so PF payable
+equals the challan. On section 7's figures (EPF wages 5,75,500, EDLI wages 2,10,000) that is 2,878 and 1,050. The
+rates are dated figures from 1 June 2018, loaded with their sources and waiting for your confirmation on the
+Statutory figures screen; no pay run posts until they are confirmed. *Confirm:* the rates and the least a month;
+that the portal rounds each to the rupee on the totals; that EDLI's administration charge is nil.
+
+**GSTR-2B: how far back the match reads (O621).** A supplier may file last year's invoice late. The match now reads
+the previous GST year's bills and statements as well as this year's, so a March invoice filed in May pairs with its
+bill. A bill never shown in any 2B is listed as waiting until 30 November after the end of its GST year (CGST
+s.16(4)), and after that it is no longer listed and the match says how many lapsed. The match does not know when
+the annual return was filed, which can end the window sooner. *Confirm:* 30 November is the date you work to.
+
+**TDS and TCS challans: the amount on the counterfoil (O634).** A challan now records the amount the bank's
+counterfoil shows. When the deductions waiting add up to it, they are all marked paid. When they do not, only those
+booked by the day the bank paid are marked paid (a bill entered after paying waits for the next challan). When
+neither adds up, the challan is refused and the screen lists each deduction with the day it was booked. *Confirm:*
+this matches how you reconcile a challan, and what you would do with a deduction booked after the bank paid.
+
+**ITC-04: losses at the job worker by their date (O663).** A loss now counts from its own date: work that came back
+before a loss is reported in full against its challan, and a loss recorded later no longer changes an earlier
+period's return. A loss withdrawn after its period stays on that period's return, and its withdrawal appears on the
+later period's, negative, on the day it was withdrawn, as a voided receipt already does. *Confirm:* reporting a
+withdrawn loss as a negative row in the later period is how you would correct it.
+
+**Sales price clauses revised after billing (O642, the owner's decision).** When an index value is revised after
+the variation bill, billing the window again bills the difference (a rise) or credits it (a fall) against the
+latest invoice that has enough left to credit. A return goes back at the value now known for its delivery's day.
+Nothing here needs your answer; it is listed because it changes what an invoice for a past month can carry.
 
 ## Decisions waiting on the register that touch these outputs
 

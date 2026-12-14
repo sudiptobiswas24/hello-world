@@ -61,6 +61,7 @@ from .statutory import (
     BONUS_CEILING_LABEL,
     CEILINGS,
     CONFIRMER,
+    MONTH_CHARGE_FIGURES,
     Confirmed,
     FigureKind,
     bonus_ceiling,
@@ -1041,6 +1042,10 @@ class PayRun(AuditModel):
         super().save(update_fields=[
             "number", "journal_entry", "status", "posted_at", "updated_at",
         ])
+        # The month's EPF administration charge and EDLI, worked again with this run in it (O536).
+        from .pf_charges import book_the_month
+
+        book_the_month(self, self.pay_date)
         return entry
 
     def _check_not_already_paid(self):
@@ -1109,7 +1114,15 @@ class PayRun(AuditModel):
         shares = {}
         for line in PayslipLine.objects.filter(payslip__run=self, posted_liability_account__isnull=False):
             shares[line.posted_liability_account] = shares.get(line.posted_liability_account, Decimal("0")) + line.amount
-        lock_rows(*shares)
+        # And what the month's EPF administration charge and EDLI come off by without it (O536): the challan
+        # paid them too. Worked under the lock, since another run of the month posted or voided moves it; the
+        # account it is owed into is the month's first booking's, a fact once booked.
+        from .pf_charges import book_the_month, change_without, month_account
+
+        lock_rows(*shares, month_account(self))
+        charged = change_without(self)
+        if charged is not None:
+            shares[charged[0]] = shares.get(charged[0], Decimal("0")) - charged[1]
         month = _month_of(self.period_end)
         for account, share in sorted(shares.items(), key=lambda pair: pair[0].code):
             paid_over, left = remitted(account, month), _deducted(account, month) - share
@@ -1125,6 +1138,7 @@ class PayRun(AuditModel):
         self.status = PayRunStatus.VOIDED
         self.voided_at = timezone.now()
         super().save(update_fields=["voided_entry", "status", "voided_at", "updated_at"])
+        book_the_month(self, on_date, voided=True)
         return self.voided_entry
 
     def unpaid_net(self):
@@ -1580,6 +1594,12 @@ class Payslip(AuditModel):
                 kept = self._terms(component.pk)
                 kept["eps_ceiling"] = read_figure(
                     "PF", FigureKind.EPS_WAGE_CEILING, self.run.period_end, self.employee.work_state)[1]
+                if component.statutory == Statutory.PF:
+                    # The month's administration charge and EDLI are the establishment's, worked on the month's
+                    # wages as a run posts (pf_charges.py, O536); the figures are the month's, read here with the
+                    # ceilings and kept, so a run is refused while one waits and a figure it used is not edited.
+                    for figure in MONTH_CHARGE_FIGURES:
+                        kept[figure] = read_figure("PF", figure, self.run.period_end, self.employee.work_state)[1]
                 details = getattr(self.employee, "pay_details", None)
                 born = details.date_of_birth if details is not None else None
                 kept["born"] = born.isoformat() if born else None
@@ -2421,13 +2441,15 @@ def _month_of(day):
 
 
 def _deducted(account, period):
-    """What posted runs for `period` owe into `account`."""
+    """What posted runs for `period` owe into `account`, with the month's EPF administration charge and EDLI."""
+    from .pf_charges import charged_into
+
     period = _month_of(period)
     following = (period + datetime.timedelta(days=32)).replace(day=1)
-    return PayslipLine.objects.filter(
+    return (PayslipLine.objects.filter(
         posted_liability_account=account, payslip__run__status=PayRunStatus.POSTED,
         payslip__run__period_end__gte=period, payslip__run__period_end__lt=following,
-    ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0")) + charged_into(account, period)
 
 
 class StatutoryRemittance(AuditModel):
@@ -2580,6 +2602,14 @@ def statutory_liabilities(as_of=None):
         day = line.component.remit_by_day
         if day is not None:
             due_days[key] = min(due_days.get(key, day), day)
+    # The months' EPF administration charges and EDLI (O536): a post's change counts as its run's lines do,
+    # a void's from the day it was voided.
+    from .pf_charges import PfMonthCharge
+
+    for charge in PfMonthCharge.objects.filter(run__period_end__lte=as_of).exclude(
+            voided=True, date__gt=as_of).select_related("liability_account"):
+        key = (charge.liability_account, charge.period)
+        rows[key] = rows.get(key, Decimal("0")) + charge.booked()
     result = []
     for (account, period), deducted in sorted(rows.items(),
                                               key=lambda item: (item[0][1], item[0][0].code)):

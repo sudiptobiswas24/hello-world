@@ -1,6 +1,7 @@
 """
 The figures the law sets for payroll, as dated data: the EPF and EPS wage
-ceilings and the overtime multiplier. Professional tax and the Labour
+ceilings, the EPF administration charge and EDLI on the month
+(pf_charges.py), and the overtime multiplier. Professional tax and the Labour
 Welfare Fund are banded or monthly, so they are dated slabs of their own
 components (PayComponentSlab.state, .effective_from); the rule for which
 row stands on a day is the same.
@@ -56,6 +57,9 @@ class FigureKind(models.TextChoices):
     BONUS_FLOOR = "bonus_floor", "Bonus calculation ceiling, the floor below the minimum wage"
     BONUS_ELIGIBILITY = "bonus_eligibility", "Bonus eligibility, a month's wages at most"
     GRATUITY_CEILING = "gratuity_ceiling", "Gratuity, the most paid to one person"
+    PF_ADMIN_RATE = "pf_admin_rate", "EPF administration charge, per cent of the month's EPF wages"
+    PF_ADMIN_MINIMUM = "pf_admin_minimum", "EPF administration charge, the least a month"
+    EDLI_RATE = "edli_rate", "EDLI, the employer's contribution, per cent of the month's EDLI wages"
 
 
 # What the code used before these were data: EPS_CEILING and the PF component's 15,000, and the
@@ -68,7 +72,9 @@ FIGURE_DEFAULTS = {
 CEILINGS = (FigureKind.EPF_WAGE_CEILING, FigureKind.EPS_WAGE_CEILING)
 # The figures each engine's calculation reads, one list per engine: the pay run reads them from here and
 # go_live_check asks each of them (statutory_check), so a figure added to a calculation is asked too.
-PF_FIGURES = (FigureKind.EPF_WAGE_CEILING, FigureKind.EPS_WAGE_CEILING)
+# The establishment's own charges on the month, read with the ceilings and kept on each PF line (pf_charges.py, O536).
+MONTH_CHARGE_FIGURES = (FigureKind.PF_ADMIN_RATE, FigureKind.PF_ADMIN_MINIMUM, FigureKind.EDLI_RATE)
+PF_FIGURES = (FigureKind.EPF_WAGE_CEILING, FigureKind.EPS_WAGE_CEILING, *MONTH_CHARGE_FIGURES)
 ESI_FIGURES = (FigureKind.ESI_EMPLOYEE_RATE, FigureKind.ESI_EMPLOYER_RATE, FigureKind.ESI_WAGE_CEILING)
 BONUS_FIGURES = (FigureKind.BONUS_FLOOR, FigureKind.BONUS_ELIGIBILITY, FigureKind.BONUS_MINIMUM_PERCENT,
                  FigureKind.BONUS_MAXIMUM_PERCENT)

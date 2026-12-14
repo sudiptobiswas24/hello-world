@@ -94,8 +94,7 @@ class TheWageCeilingIsKeptForTheMonthTests(DatedFiguresTestCase):
         super().setUp()
         for component, marked in ((self.pf, Statutory.PF), (self.pf_er, Statutory.PF_EMPLOYER)):
             component.base_ceiling, component.ceiling_figure = None, FigureKind.EPF_WAGE_CEILING
-            component.statutory = marked
-            component.save()
+            self.mark(component, marked)
         self.c = self.person("C", basic="20000")
         for number, person in enumerate((self.a, self.b, self.c)):
             person.uan = f"10000000000{number}"
@@ -156,8 +155,7 @@ class ThePensionShareStopsAfter58Tests(DatedFiguresTestCase):
     def setUp(self):
         super().setUp()
         for component, marked in ((self.pf, Statutory.PF), (self.pf_er, Statutory.PF_EMPLOYER)):
-            component.statutory = marked
-            component.save()
+            self.mark(component, marked)
         self.c = self.person("C", basic="20000")
         self.c.uan = "100000000009"
         self.c.save()
