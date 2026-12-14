@@ -117,14 +117,18 @@ def _slips(run):
         "lines__component__base_components").order_by("employee__employee_number")
 
 
-def _month_members(run, kind):
+def _month_members(run, kind, excluding=None):
     """
     {employee: [(slip, lines by kind)]} for every member with a `kind` line on a posted run of `run`'s month,
     in employee-number order: each file is one row a member a month (O301, decided), whatever number of runs
-    paid the month. Two fortnights of June filed a member twice, each at its own run's wages.
+    paid the month. Two fortnights of June filed a member twice, each at its own run's wages. `excluding`, a
+    run of the month, is left out: the month as it would stand voided.
     """
     members = {}
-    for month_run in _month_runs(run.period_end).order_by("period_end", "pk"):
+    month_runs = _month_runs(run.period_end)
+    if excluding is not None:
+        month_runs = month_runs.exclude(pk=excluding.pk)
+    for month_run in month_runs.order_by("period_end", "pk"):
         for slip in _slips(month_run):
             members.setdefault(slip.employee, []).append((slip, _lines(slip)))
     # Every run of the month counts in the member's row, also one that took nothing (review 2): the ceiling
@@ -155,6 +159,24 @@ def _total(slips, kind):
     return sum((line.amount for _slip, lines in slips for line in lines.get(kind, [])), Decimal("0"))
 
 
+def _pf_wages(slips):
+    """(the member's last PF line, the month's EPF wages, its EDLI wages: EPF wages to the pension ceiling)."""
+    line = _last_line(slips, Statutory.PF)
+    epf_wages = _month_base(slips, Statutory.PF)
+    return line, epf_wages, min(epf_wages, pension_ceiling(line))
+
+
+def month_pf_wages(run, excluding=None):
+    """
+    [(the member's last PF line, EPF wages, EDLI wages)] of `run`'s month, a member a month, each in whole rupees
+    as the ECR files it: what the month's EPF administration charge and EDLI are worked on (pf_charges.py), so
+    the two cannot differ. `excluding` as _month_members.
+    """
+    return [(line, _rupees(epf_wages), _rupees(edli_wages))
+            for line, epf_wages, edli_wages in (_pf_wages(slips) for slips in _month_members(
+                run, Statutory.PF, excluding=excluding).values())]
+
+
 def ecr_rows(run):
     """[{uan, name, gross, epf_wages, eps_wages, edli_wages, epf, eps, epf_diff, ncp_days, refund}] a member a month."""
     _posted(run)
@@ -163,11 +185,9 @@ def ecr_rows(run):
         if not employee.uan:
             unnamed.append(employee.employee_number)
             continue
-        pf = [_last_line(slips, Statutory.PF)]
-        last = pf[0].payslip
-        epf_wages = _month_base(slips, Statutory.PF)
-        capped = min(epf_wages, pension_ceiling(pf[0]))
-        born = born_as_kept(last, pf[0])
+        pf_line, epf_wages, capped = _pf_wages(slips)
+        last = pf_line.payslip
+        born = born_as_kept(last, pf_line)
         if born is None:
             undated.append(employee.employee_number)
             continue

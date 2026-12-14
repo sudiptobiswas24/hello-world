@@ -58,6 +58,24 @@ class PieceworkTestCase(StationTestCase):
             employee=employee or self.weaver, component=component, amount=Decimal(amount),
             effective_from=start, effective_to=end)
 
+    def employer_pf_share(self, liability):
+        """
+        The employer's 12% beside a PF deduction, with the month's EPF administration charge and EDLI as confirmed
+        test rows: the charge is booked where the share is, and a run deducting PF with none is refused (O536).
+        """
+        from apps.hr.payroll import Statutory
+        from apps.hr.tests_statutory import confirmed_month_charges
+
+        expense = Account.objects.create(code="6100", name="Employer contributions", account_type=AccountType.EXPENSE)
+        share = PayComponent.objects.create(
+            code="PF-ER", name="PF, the employer's", kind=ComponentKind.EMPLOYER_COST,
+            basis=ComponentBasis.PERCENT_OF_GROSS, expense_account=expense, liability_account=liability,
+            sequence=501, statutory=Statutory.PF_EMPLOYER)
+        share.base_components.set([self.per_metre])
+        self.rate(share, "12", SEP(1))
+        confirmed_month_charges()
+        return share
+
     def woven(self, metres, day, loom=None, weaver=None, declared=None):
         return self.weigh(gross=gross(metres), declared=str(declared or metres),
                           machine=loom or self.l30, when=at(day, 10),
@@ -385,6 +403,7 @@ class ATakeBackOutsideAFinalRunTests(PieceworkTestCase):
             code="PF", name="PF", kind=ComponentKind.DEDUCTION, basis=ComponentBasis.PERCENT_OF_GROSS,
             liability_account=owed, sequence=500, statutory=Statutory.PF)
         self.pf.base_components.set([self.per_metre])
+        self.pf_er = self.employer_pf_share(owed)
         self.esi = PayComponent.objects.create(
             code="ESI", name="ESI", kind=ComponentKind.DEDUCTION, basis=ComponentBasis.PERCENT_OF_GROSS,
             liability_account=owed, sequence=510, statutory=Statutory.ESI, rounding=Rounding.RUPEE_UP)

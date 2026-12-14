@@ -47,11 +47,18 @@ can prove.
    *Do:* re-measure the lists people complain about in the pilot.
 5. **Backups are only as good as the last restore.** The runbook asks
    for a monthly restore check; nothing enforces it.
-6. **TDS rates are the plant's to enter, and none are entered.** The
-   sections, their rates, thresholds and accounts are kept on the TDS
-   sections screen because they change with every budget. *Do:* enter
-   this year's 194Q, 194C, 194J and 194I with the plant's accountant,
-   and each vendor's PAN and section, before the first bill is paid.
+6. **The law's figures wait for the accountant.** `setup_statutory`
+   loads them from statutory/, each with its source and unconfirmed:
+   the TDS sections for 2025-26 and 2026-27 (194C, 194H, 194I, 194J,
+   194Q, with the 2025 Act's section 393 beside them), the PF ceilings,
+   the EPF administration charge and EDLI, ESI, bonus, gratuity, the
+   professional tax and welfare fund schedules and the minimum wages.
+   Nothing deducts or posts at a figure until the Controller confirms it,
+   and `go_live_check` names each that waits. Several sources say the
+   notification itself was not read. *Do:* the plant's accountant reads
+   each against the Act and the notification and confirms it, and enters
+   each vendor's PAN and section, before the first bill is paid or the
+   first pay run posted.
 
 ## Known limits in the code
 
@@ -298,7 +305,6 @@ missing), **minor**.
 | O500 | purchasing | MSMED Act readings the code cannot settle (g34 O498): a bill with no terms is read as nothing agreed, so the Act's 15 days apply (an unwritten agreement would put it under the 45-day cap); and while an objection stands on a no-terms bill the bill's own date is used, as the Act gives no day. The tax adviser confirms both (seen 2026-11-09, g34) | decide | MSME bills with no terms |
 | O534 | gst | GSTR-3B 4(A)(5) claims input credit without reading GSTR-2B and warns of nothing (returns.py:608). Demo September: 398,250.00 claimed while the 2B match lists all three bills as not in any 2B. Section 16(2)(aa) limits credit to what 2B shows: limit it, warn, or leave it to the officer (seen 2026-11-11, g37_stat; /home/user/work/reports/g37_stat.md) | statutory | decide: the tax adviser |
 | O535 | gst | The GSTR-1 JSON may not be the offline tool's shape: `hsn` is written as {b2b, b2c} (returns.py:736), export items are nested as num/itm_det (692-696), and there is no shipping bill (sbnum, sbdt, sbpcode) nor gt/cur_gt/version. Not verifiable here; one import of a month's file into the GST offline tool settles it (seen 2026-11-11, g37_stat; /home/user/work/reports/g37_stat.md) | statutory | open: needs the offline tool |
-| O536 | hr | No EPF administration charge or EDLI contribution is calculated anywhere (no component, no figure in statutory/provident_fund.csv). Demo September: PF payable 138,120; at 0.5% each the reviewer makes admin 2,877.50 on 575,500 and EDLI 1,050.00 on 210,000, so the challan is about 142,048 and employer cost is short by about 3,928. Rates and the minimum are the accountant's to confirm before it is built (seen 2026-11-11, g37_stat; /home/user/work/reports/g37_stat.md) | statutory | open |
 | O538 | hr | statutory/provident_fund.csv:6-7 holds an EPF ceiling of 25,000 from 2026-09-17 marked "Gazette not read", and a rule that the whole of September is paid at the ceiling standing on the 30th. Unconfirmed figures in a statutory file: at 25,000 the EPS share of a member above it is 2,082.50, not 1,250. The accountant confirms the notification and the split-month rule, or the row comes out of the file (seen 2026-11-11, g37_stat; /home/user/work/reports/g37_stat.md) | statutory | decide: the accountant |
 | O540 | web | The demo bills woven PP sacks under HSN 63053300 at 18%. The reviewer recalls PP woven sacks placed under 3923 by circular. Demo data only; the plant enters its own codes, and the accountant says which (seen 2026-11-11, g37_stat; /home/user/work/reports/g37_stat.md) | statutory | demo data |
 | O550 | web (demo) | load_demo seeds BONUS but gives it to nobody (it calls seed_payroll, so `give_statutory_accruals` never runs) and go_live_check's Bonus line names all 14 people. Giving it would refuse every demo run: the demo loads no Maharashtra minimum wage (statutory/minimum_wages.csv holds West Bengal only) and the bonus ceiling reads it (load_demo.py:222-233) (seen 2026-11-12, g38_hr) | rule | demo |
@@ -309,6 +315,7 @@ missing), **minor**.
 | O592 | web (tests) | On bba172d the sqlite lane's browser sweep (tests_browser_sweep SalesBuyingAndBooksSweepTests, role Auditor) failed with "Navigation failed because page crashed!" while the migration lane (two workers, about 8 GB) and an agent's migration run (about 4 GB) held 12.9 of 16 GB: Chromium's renderer most likely ran out of memory. The gate now keeps browser lanes (sqlite, pg-c) off the migration lane; whether it recurs without that is the next sqlite run's answer. A failure the machine's load decides is a defect, not a flake: if it recurs, the sweep should say which page and how much memory was free (seen 2026-11-15, g42 gate) | test | minor |
 | O595 | web (tests) | On deb1ab7 the ist lane failed tests_browser_lut (LutAndSeededDefaultsInTheBrowserTests): "Mark reviewed" never appeared within 30 s on /app/settings/seeded-defaults/<pk>. Alone under Asia/Kolkata it passes in 5 s. It ran beside the twelve-app migration lane and pg-a, the second browser failure beside a migration lane in a day (O592): the gate now runs no browser lane (sqlite, ist, pg-c) beside mig. A test the machine's load decides is a defect: if it recurs alone, record what the page showed (self.problems, a screenshot) before changing anything (seen 2026-11-16, g42 gate) | test | minor |
 | O663 | manufacturing, gst | The job-work allocation counts a loss from before everything: each line's room for work back is sent less back less every loss it has (allocation, `room`), whatever the loss's date, so work that came back before a loss is laid as if the loss had already happened. 600 out on 1 June, all 600 back on the 3rd, 100 sent back for rework on the 10th and lost there the same day: nothing is at the job worker, and the line reads 100 still out, as 100 of the 3rd's 600 is laid against no challan (tests_jobwork_by_the_day, test_lost_once_the_rework_went_out, run). ITC-04's received rows are those events, and it reads the allocation standing_on a period's end, not as of it: a loss recorded in July would take 100 off June's return (read, not run). Laying losses by their dates changes what a filed period recomputes, so it is a change to ITC-04 as much as a fix (seen 2026-12-09, calc_g82) | books | open |
+| O679 | hr | A pay run voided on a day before a later run of its month was posted books its change to the month's EPF administration charge and EDLI as worked with that later run standing (pf_charges.book_the_month), dated the void's day. Two June runs of 15,000 of EPF wages each at 0.5%, the second posted on 1 July: the first books 500 and 75, the second 0 and 75; the first voided on 5 July, dated 20 June, takes 75 of EDLI off on 20 June and leaves the least a month, so PF payable and statutory_liabilities as of a day from 20 to 30 June read 500 owed for June where no run of it then stood. The two agree, and from 1 July on they are right; only the days between read wrong. Putting it right dates again the change the later run's post booked, an entry already posted (seen 2026-12-13, g94 review; worked by hand, not run) | books | minor |
 
 Upgrade notes, true of data made before the 8 October fixes:
 - Landed cost allocated before the stores fix releases to cost of sales, and old inventory differences stay where they were.

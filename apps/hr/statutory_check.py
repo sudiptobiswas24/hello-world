@@ -110,6 +110,17 @@ def _not_given(components, day):
     return missing
 
 
+def _no_employer_share(marked):
+    """
+    A deduction marked provident fund with no employer's share beside it: the month's EPF administration charge
+    and EDLI are booked where that share is (pf_charges._accounts), so its first run's post would be refused.
+    """
+    if marked(Statutory.PF) and not marked(Statutory.PF_EMPLOYER, Statutory.EPS):
+        return [f"no active pay component marked '{Statutory.PF_EMPLOYER.label}' (or '{Statutory.EPS.label}'): "
+                "the month's EPF administration charge and EDLI are booked where it is"]
+    return []
+
+
 def statutory_gaps(day):
     """[(engine, used, missing)] for every engine, in ENGINES order."""
     from apps.accounting.models import TcsSection, TdsSection
@@ -126,7 +137,7 @@ def statutory_gaps(day):
         ("TDS", TdsSection.objects.filter(is_active=True).exists(), _rates(TdsSection, day)),
         ("TCS", TcsSection.objects.filter(is_active=True).exists(), _rates(TcsSection, day)),
         # Each engine's line asks every figure its calculation reads (statutory.ENGINE_FIGURES).
-        ("PF", bool(marked(*PF_KINDS)), _figures(ENGINE_FIGURES["PF"], day, states)),
+        ("PF", bool(marked(*PF_KINDS)), _figures(ENGINE_FIGURES["PF"], day, states) + _no_employer_share(marked)),
         ("ESI", bool(marked(Statutory.ESI, Statutory.ESI_EMPLOYER)), _figures(ENGINE_FIGURES["ESI"], day, states)),
         _levy("PT", (Statutory.PT,), "professional_tax", marked, day, states),
         _levy("LWF", (Statutory.LWF, Statutory.LWF_EMPLOYER), "labour_welfare_fund", marked, day, states),

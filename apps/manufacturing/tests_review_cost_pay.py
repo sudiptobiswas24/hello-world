@@ -106,6 +106,7 @@ class LeaverProbes(PieceworkTestCase):
             liability_account=self.pf_payable, sequence=500, statutory=Statutory.PF)
         pf.base_components.set([self.per_metre])
         self.rate(pf, "12", SEP(1))
+        self.employer_pf_share(self.pf_payable)
         self.weaver.uan = "100200300499"
         # The ECR asks every member's date of birth: the pension share stops after 58.
         from apps.hr.pay_details import EmployeePayDetails

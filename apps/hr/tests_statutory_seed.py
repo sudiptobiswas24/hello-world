@@ -31,7 +31,7 @@ from apps.accounting.statutory_load import rows
 
 from .payroll import ComponentBasis, ComponentKind, PayComponent, PayComponentSlab, Rounding, Statutory
 from .pay_details import EmployeePayDetails
-from .statutory import BONUS_CEILING, FigureKind, MinimumWage, Skill, StatutoryFigure
+from .statutory import BONUS_CEILING, MONTH_CHARGE_FIGURES, FigureKind, MinimumWage, Skill, StatutoryFigure
 from .statutory_check import statutory_gaps
 from .tests_dated_figures import DatedFiguresTestCase
 
@@ -176,15 +176,27 @@ class SetupStatutoryTests(LoadedTestCase):
         self.pf.base_ceiling, self.pf.ceiling_figure, self.pf.statutory = None, FigureKind.EPF_WAGE_CEILING, \
             Statutory.PF
         self.pf.save()
+        # The employer's share beside it, where the month's EPF administration charge and EDLI are booked (O536).
+        self.pf_er.base_ceiling, self.pf_er.ceiling_figure, self.pf_er.statutory = \
+            None, FigureKind.EPF_WAGE_CEILING, Statutory.PF_EMPLOYER
+        self.pf_er.save()
         person = self.worker("P", work_state="WB")
         self.paid(person, self.basic, "20000")
         self.paid(person, self.pf, "12")
+        self.paid(person, self.pf_er, "12")
         with self.assertRaisesMessage(ValidationError, "EPF wage ceiling, a month's wages of 25000 from 17 Sep 2026 "
                                                        "is not confirmed, so nothing that posts may use it yet"):
             self.month_run(2026, 10, post=False, employees=[person])
         controller = User.objects.create_user("controller-pf")
         for kind in (FigureKind.EPF_WAGE_CEILING, FigureKind.EPS_WAGE_CEILING):
             StatutoryFigure.objects.get(kind=kind, effective_from=D(2026, 9, 17)).confirm(controller)
+        # The run reads the month's EPF administration charge and EDLI beside the ceilings (O536), loaded the same
+        # way and waiting the same way.
+        with self.assertRaisesMessage(ValidationError, "EPF administration charge, per cent of the month's EPF "
+                                                       "wages of 0.5 from 01 Jun 2018 is not confirmed"):
+            self.month_run(2026, 10, post=False, employees=[person])
+        for kind in MONTH_CHARGE_FIGURES:
+            StatutoryFigure.objects.get(kind=kind).confirm(controller)
         october = self.month_run(2026, 10, employees=[person])
         self.assertEqual(self.line(october, person, self.pf).amount, Decimal("2400.00"))
 
@@ -229,7 +241,8 @@ class GoLiveStatutoryTests(LoadedTestCase):
         return out.getvalue()
 
     def test_each_engine_needs_a_confirmed_figure_covering_today_and_a_planted_gap_fails_by_name(self):
-        for component, marked in ((self.pf, Statutory.PF), (self.esi, Statutory.ESI)):
+        for component, marked in ((self.pf, Statutory.PF), (self.pf_er, Statutory.PF_EMPLOYER),
+                                  (self.esi, Statutory.ESI)):
             self.mark(component, marked)
         bonus = PayComponent.objects.create(
             code="BONUS", name="Bonus", kind=ComponentKind.EMPLOYER_COST, basis=ComponentBasis.PERCENT_OF_GROSS,

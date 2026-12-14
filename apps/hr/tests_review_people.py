@@ -332,8 +332,7 @@ class TheLawsFigures(DatedFiguresTestCase):
     def test_L3_a_posted_months_files_do_not_follow_a_row_entered_afterwards(self):
         for component, marked in ((self.pf, Statutory.PF), (self.pf_er, Statutory.PF_EMPLOYER)):
             component.base_ceiling, component.ceiling_figure = None, FigureKind.EPF_WAGE_CEILING
-            component.statutory = marked
-            component.save()
+            self.mark(component, marked)
         c = self.person("C", basic="20000")
         c.uan = "100000000078"
         c.save()
@@ -512,8 +511,7 @@ class PensionPast58AndTheBooks(DatedFiguresTestCase):
     def setUp(self):
         super().setUp()
         for component, marked in ((self.pf, Statutory.PF), (self.pf_er, Statutory.PF_EMPLOYER)):
-            component.statutory = marked
-            component.save()
+            self.mark(component, marked)
         self.eps_payable = Account.objects.create(code="2340", name="EPS payable", account_type=AccountType.LIABILITY)
         self.eps = self.percent("EPS", 65, ComponentKind.EMPLOYER_COST, self.eps_payable, base=[self.basic, self.special],
                                 ceiling="15000", rounding=self.pf.rounding)

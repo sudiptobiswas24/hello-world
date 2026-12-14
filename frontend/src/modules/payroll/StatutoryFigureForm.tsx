@@ -19,6 +19,8 @@ export default function StatutoryFigureForm() {
           ["esi_employee_rate", "ESI, employee's share %"], ["esi_employer_rate", "ESI, employer's share %"], ["esi_ceiling", "ESI coverage ceiling"],
           ["bonus_minimum_percent", "Bonus, least %"], ["bonus_maximum_percent", "Bonus, most %"], ["bonus_floor", "Bonus calculation floor"],
           ["bonus_eligibility", "Bonus eligibility ceiling"], ["gratuity_ceiling", "Gratuity ceiling"],
+          ["pf_admin_rate", "EPF administration charge %"], ["pf_admin_minimum", "EPF administration charge, least a month"],
+          ["edli_rate", "EDLI, employer's %"],
         ] },
         { key: "state", label: "State", hint: "Blank applies in every state" },
         { key: "effective_from", label: "Applies from", kind: "date" },

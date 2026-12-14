@@ -598,11 +598,18 @@ class Month:
                "coverage_components": [self.components[c] for c in ("BASIC", "HRA")], "coverage_period_months": 6}
         # ESI's rates and ceiling are the law's dated figures: the Payroll Officer enters them, the Controller
         # confirms each (g24); the component carries no rate or ceiling of its own.
-        for kind, value in (("esi_employee_rate", "0.75"), ("esi_employer_rate", "3.25"), ("esi_ceiling", "21000")):
+        # So are the month's EPF administration charge, its least a month and EDLI (O536).
+        for kind, value, since, source in (
+                ("esi_employee_rate", "0.75", "2019-07-01", "ESI rules"),
+                ("esi_employer_rate", "3.25", "2019-07-01", "ESI rules"),
+                ("esi_ceiling", "21000", "2019-07-01", "ESI rules"),
+                ("pf_admin_rate", "0.50", "2018-06-01", "EPFO contribution rates"),
+                ("pf_admin_minimum", "500", "2018-06-01", "EPFO contribution rates"),
+                ("edli_rate", "0.50", "2018-06-01", "EPFO contribution rates")):
             figure = self.post("Payroll Officer", "/api/hr/statutory-figures/", {
-                "kind": kind, "state": "", "effective_from": "2019-07-01", "value": value, "source": "ESI rules"})
+                "kind": kind, "state": "", "effective_from": since, "value": value, "source": source})
             self.post("Controller", f"/api/hr/statutory-figures/{figure['id']}/confirm/", {
-                "kind": kind, "state": "", "effective_from": "2019-07-01", "value": figure["value"]})
+                "kind": kind, "state": "", "effective_from": since, "value": figure["value"]})
         self.pay_component("ESI", "deduction", sequence=70, statutory="esi", **esi)
         self.pay_component("ESI-ER", "employer_cost", sequence=80, statutory="esi_employer",
                            expense_account=a["6100"].pk, **esi)
@@ -929,11 +936,18 @@ class PlantMonthTests(TestCase):
                "coverage_components": [self.components[c] for c in ("BASIC", "HRA")], "coverage_period_months": 6}
         # ESI's rates and ceiling are the law's dated figures: the Payroll Officer enters them, the Controller
         # confirms each (g24); the component carries no rate or ceiling of its own.
-        for kind, value in (("esi_employee_rate", "0.75"), ("esi_employer_rate", "3.25"), ("esi_ceiling", "21000")):
+        # So are the month's EPF administration charge, its least a month and EDLI (O536).
+        for kind, value, since, source in (
+                ("esi_employee_rate", "0.75", "2019-07-01", "ESI rules"),
+                ("esi_employer_rate", "3.25", "2019-07-01", "ESI rules"),
+                ("esi_ceiling", "21000", "2019-07-01", "ESI rules"),
+                ("pf_admin_rate", "0.50", "2018-06-01", "EPFO contribution rates"),
+                ("pf_admin_minimum", "500", "2018-06-01", "EPFO contribution rates"),
+                ("edli_rate", "0.50", "2018-06-01", "EPFO contribution rates")):
             figure = self.post("Payroll Officer", "/api/hr/statutory-figures/", {
-                "kind": kind, "state": "", "effective_from": "2019-07-01", "value": value, "source": "ESI rules"})
+                "kind": kind, "state": "", "effective_from": since, "value": value, "source": source})
             self.post("Controller", f"/api/hr/statutory-figures/{figure['id']}/confirm/", {
-                "kind": kind, "state": "", "effective_from": "2019-07-01", "value": figure["value"]})
+                "kind": kind, "state": "", "effective_from": since, "value": figure["value"]})
         self.pay_component("ESI", "deduction", sequence=70, statutory="esi", **esi)
         self.pay_component("ESI-ER", "employer_cost", sequence=80, statutory="esi_employer",
                            expense_account=a["6100"].pk, **esi)
@@ -1115,7 +1129,10 @@ class PlantMonthTests(TestCase):
         self.assertEqual(self.m.lwf_register["rows"], [])
 
     def test_payroll_booked_its_cost(self):
-        self.assertEqual((self.bal("6000"), self.bal("6100")), (D("66000.00"), D("7213.00")))
+        # 6100 holds the month's EPF administration charge and EDLI too (O536): the ECR's EDLI wages are
+        # 12,000 + 8,000 + 15,000 + 14,000 = 49,000 (M2 past 58 still in EDLI), so 0.5% is 245, under the least
+        # of 500, and EDLI 0.5% is 245: 745 on the 7,213.00 of the slips.
+        self.assertEqual((self.bal("6000"), self.bal("6100")), (D("66000.00"), D("7958.00")))
 
     # -- 7. close -------------------------------------------------------------------
 
@@ -1172,7 +1189,8 @@ class PlantMonthTests(TestCase):
             "1900": D("0"),  # suspense
             "1350": D("0"),  # work in progress
             "2400": D("-9352.00"),  # net pay payable: D1's transfer came back
-            "2410": D("-11760.00"), "2420": D("-1641.00"), "2430": D("-370.00"),  # PF, ESI, PT, due in November
+            # PF: the members' 11,760.00 and the month's administration charge and EDLI, 745 (O536).
+            "2410": D("-12505.00"), "2420": D("-1641.00"), "2430": D("-370.00"),  # PF, ESI, PT, due in November
             "2440": D("0"),  # LWF: West Bengal's is June's and December's
             "1400": D("4035.00"),  # salary advances still owed
         }
@@ -1229,7 +1247,7 @@ class PlantMonthTests(TestCase):
         self.assertEqual(totals["d"], totals["c"])
         kinds = lambda *types: sum((balance(a) for a in Account.objects.filter(account_type__in=types)), D("0"))
         profit = -kinds(AccountType.INCOME, AccountType.EXPENSE)
-        self.assertEqual(profit, D("153363.00"))
+        self.assertEqual(profit, D("152618.00"))  # 153,363.00 less the month's PF charge and EDLI, 745 (O536)
         # No capital came in: what the month made is what the balance sheet gained.
         self.assertEqual(kinds(AccountType.ASSET) + kinds(AccountType.LIABILITY, AccountType.EQUITY), profit)
 
