@@ -185,9 +185,23 @@ class ALossIsAskedByTheDayTests(jobwork.JobWorkTestCase):
         self.moved("600", june(3))
         self.moved("100", june(10), is_return=True)
         self.lose(challan, "100", june(10))
-        # Nothing is left at the job worker. What the allocation lays against the line here is O663's: it counts
-        # the loss from before the 3rd's 600 came back.
+        # Nothing is left at the job worker, and the line says so: the 3rd's 600 is all laid on it, the rework
+        # opens 100 of it again, and the loss of the 10th closes that (O663). Counted from before everything, the
+        # loss left room for only 500 on the 3rd, and the line read 100 still out.
         self.assertIsNone(first_day_unaccounted(self.coat, june(1)))
+        state = allocation(self.coat)[challan.lines.get().pk]
+        self.assertEqual((state["back"], state["lost"], state["outstanding"]),
+                         (Decimal("500"), Decimal("100"), Decimal("0")))
+        self.assertEqual([quantity for _movement, quantity in state["events"]], [Decimal("600"), Decimal("-100")])
+
+    def test_as_of_a_day_before_the_loss_it_is_not_there_yet(self):
+        challan = self.challan("600", day=june(1))
+        self.moved("500", june(3))
+        self.lose(challan, "100", june(20))
+        line = challan.lines.get().pk
+        self.assertEqual((allocation(self.coat, june(19))[line]["lost"], allocation(self.coat, june(19))[line][
+            "outstanding"]), (Decimal("0"), Decimal("100")))
+        self.assertEqual(allocation(self.coat, june(20))[line]["outstanding"], Decimal("0"))
 
     def test_lost_after_the_rework_went_out(self):
         challan = self.challan("600", day=june(1))

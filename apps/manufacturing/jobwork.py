@@ -379,10 +379,19 @@ def live_lines(operation, as_of=None):
     return list(lines.select_related("challan").order_by("challan__challan_date", "challan_id", "id"))
 
 
-def live_losses(line, as_of=None):
-    losses = line.losses.filter(voided_at__isnull=True)
+def live_losses(line, as_of=None, standing_on=None):
+    """
+    The line's losses that stand, by `as_of` if given. `standing_on` takes a loss withdrawn after that day as
+    standing, as allocation() takes a movement (O663): what a return for a period ending then reported.
+    """
+    if standing_on is None:
+        losses = line.losses.filter(voided_at__isnull=True)
+    else:
+        losses = line.losses.all()
     if as_of is not None:
         losses = losses.filter(loss_date__lte=as_of)
+    if standing_on is not None:
+        losses = [loss for loss in losses if loss.voided_at is None or to_date(loss.voided_at) > standing_on]
     return losses
 
 
@@ -398,17 +407,42 @@ def allocation(operation, as_of=None, standing_on=None):
 
     `standing_on` takes a movement voided after that day as standing:
     what a return for a period ending then reported, and keeps reporting
-    whenever the void comes (O187). The void is the later period's.
+    whenever the void comes (O187). The void is the later period's. A
+    loss withdrawn after it stands the same way.
+
+    A loss is laid on its own day, after that day's movements, and that
+    day's work back does not fill what it lost (O663).
+    Counted from before everything, it took room on its line from work
+    that came back before it: 600 out on 1 June, all back on the 3rd, 100
+    sent back for rework on the 10th and lost there that day left the line
+    reading 100 still out, 100 of the 3rd's laid against no challan; and a
+    loss recorded in July moved what June's return had laid.
     """
     lines = live_lines(operation, as_of)
     state = {
-        line.pk: {
-            "line": line, "sent": line.quantity, "back": ZERO,
-            "lost": sum((loss.quantity for loss in live_losses(line, as_of)), ZERO),
-            "events": [],
-        }
+        line.pk: {"line": line, "sent": line.quantity, "back": ZERO, "lost": ZERO, "events": []}
         for line in lines
     }
+    losses = sorted((loss.loss_date, loss.pk, line.pk, loss.quantity)
+                    for line in lines for loss in live_losses(line, as_of, standing_on))
+    next_loss = 0  # not `laid`: the loop below unpacks that name from `filled`
+
+    def lose_before(day):
+        """Lay every loss dated before `day` (all that are left, for None)."""
+        nonlocal next_loss
+        while next_loss < len(losses) and (day is None or losses[next_loss][0] < day):
+            _when, _pk, line_id, quantity = losses[next_loss]
+            state[line_id]["lost"] += quantity
+            next_loss += 1
+
+    def lost_on(line_id, day):
+        """
+        What `line_id` loses on `day` and is not laid yet: that day's work back cannot fill it, as
+        first_day_unaccounted counts the day's end. 12 lost on a line of 600 the day 700 came back leaves 588
+        of it back, not 600 back and 12 lost besides; work sent back for rework that day still reopens it first.
+        """
+        return sum((quantity for when, _pk, lost_line, quantity in losses[next_loss:]
+                    if when == day and lost_line == line_id), ZERO)
     filled = []  # (line id, quantity) in the order it was laid
     if standing_on is None:
         movements = operation.outside_receipts()
@@ -421,6 +455,8 @@ def allocation(operation, as_of=None, standing_on=None):
         movements = [movement for movement in movements
                      if movement.voided_at is None or movement.void_date() > standing_on]
     for movement in movements:
+        day = to_date(movement.movement_date)
+        lose_before(day)
         quantity = movement.quantity
         if movement.is_return:
             while quantity > 0 and filled:
@@ -434,7 +470,7 @@ def allocation(operation, as_of=None, standing_on=None):
             continue
         for line in lines:
             row = state[line.pk]
-            room = row["sent"] - row["back"] - row["lost"]
+            room = row["sent"] - row["back"] - row["lost"] - lost_on(line.pk, day)
             if room <= 0:
                 continue
             take = min(room, quantity)
@@ -444,6 +480,7 @@ def allocation(operation, as_of=None, standing_on=None):
             quantity -= take
             if quantity <= 0:
                 break
+    lose_before(None)
     for row in state.values():
         row["outstanding"] = row["sent"] - row["back"] - row["lost"]
     return state
