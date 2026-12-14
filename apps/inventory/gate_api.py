@@ -66,15 +66,29 @@ class GateVisitSerializer(ModelSerializer):
     passes = serializers.SerializerMethodField()
     # Time on site, to the hundredth of an hour: so far while in, gate to gate once out.
     hours_in = serializers.SerializerMethodField()
+    # What it lacks to leave, so the screen offers Out only with its papers and the release beside it.
+    papers_missing = serializers.SerializerMethodField()
+    released_by_name = serializers.SerializerMethodField()
 
     class Meta:
         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
-        read_back_lists = ["passes"]
+        read_back_lists = ["passes", "papers_missing"]
         model = GateVisit
         fields = ["id", "number", "vehicle_number", "driver_name", "driver_mobile", "transporter_name", "purpose",
                   "reference", "carried", "status", "in_at", "out_at", "cancelled_at", "cancel_reason",
-                  "weighings", "passes", "hours_in"]
-        read_only_fields = ["number", "status", "in_at", "out_at", "cancelled_at", "cancel_reason"]
+                  "weighings", "passes", "hours_in", "papers_missing", "released_by", "released_by_name",
+                  "release_reason"]
+        read_only_fields = ["number", "status", "in_at", "out_at", "cancelled_at", "cancel_reason", "released_by",
+                            "release_reason"]
+
+    def get_papers_missing(self, visit):
+        # Asked of one visit, while it is in: a list would read every truck's deliveries and invoices.
+        if self.parent is not None or visit.pk is None or visit.status != "in":
+            return []
+        return visit.papers_missing()
+
+    def get_released_by_name(self, visit):
+        return visit.released_by.get_username() if visit.released_by_id else ""
 
     def get_hours_in(self, visit):
         if visit.in_at is None:
@@ -163,11 +177,13 @@ class GateVisitViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "weigh": "inventory.add_weighing",
     }
 
-    # Not check_out(): the URL says what the guard does, the vehicle leaves.
+    # Not check_out(): the URL says what the guard does, the vehicle leaves. {release_reason}: why it goes without
+    # its papers, from someone who may let it (the model asks the permission).
     @action(detail=True, methods=["post"])
     def leave(self, request, pk=None):
+        takes_only(request.data, "release_reason")
         visit = self.get_object()
-        visit.check_out(by=request.user)
+        visit.check_out(by=request.user, release_reason=request.data.get("release_reason") or "")
         return Response(self.get_serializer(visit).data)
 
     @action(detail=True, methods=["post"])

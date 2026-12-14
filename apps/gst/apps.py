@@ -49,3 +49,10 @@ class GstConfig(AppConfig):
 
         # A filed return keeps its figures (O386).
         register_filing_follow_up(keep_filed_figures)
+
+        # A truck goes out with a sale's goods only with its delivery, invoice and e-way bill (gate-out rule, g97).
+        from apps.inventory.gate import register_departure_check
+
+        from .ewaybill import papers_missing_at_the_gate
+
+        register_departure_check(papers_missing_at_the_gate)

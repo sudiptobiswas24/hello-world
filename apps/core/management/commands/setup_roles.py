@@ -464,6 +464,9 @@ ROLES = {
         "inventory.approve_gatepass",
         *crud("inventory", "weighing", actions=("change",)),
         "inventory.type_weight",
+        # A truck out without its delivery papers, on the Stores Manager's word and reason, listed next morning.
+        "inventory.change_gatevisit",
+        "inventory.release_without_papers",
     ],
     # -- the gate (L17, L18) ---------------------------------------------
     # The guard records vehicles in and out, weighs them, writes the passes and takes back what returns.

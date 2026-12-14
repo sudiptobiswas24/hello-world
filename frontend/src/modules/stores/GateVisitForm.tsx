@@ -3,6 +3,8 @@ import { RecordScreen } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown> & { id: number };
 const inside = (row: Row) => row.status === "in";
+// What it lacks to leave: the server asks, for a truck out with a sale's goods (delivery, invoice, e-way bill).
+const missing = (row: Row) => (row.papers_missing as string[] | undefined) ?? [];
 
 const PURPOSES: [string, string][] = [
   ["inward_order", "In, against a purchase order"], ["inward_job_work", "In, against a job-work challan"],
@@ -33,13 +35,21 @@ export default function GateVisitForm() {
         { key: "in_at", label: "In", kind: "text", readOnly: true, existingOnly: true, show: (row) => dateTime(String(row.in_at)) },
         { key: "out_at", label: "Out", kind: "text", readOnly: true, existingOnly: true,
           show: (row) => (row.out_at ? dateTime(String(row.out_at)) : "Still in") },
+        { key: "papers_missing", label: "Cannot leave yet", kind: "text", readOnly: true, existingOnly: true, wide: true,
+          show: (row) => missing(row).join("; ") },
+        { key: "release_reason", label: "Let out without its papers", kind: "text", readOnly: true, existingOnly: true,
+          wide: true, show: (row) => (row.release_reason ? `${String(row.released_by_name ?? "")}: ${String(row.release_reason)}` : "") },
       ]}
       actions={[
         { label: "Weigh", path: "weigh", permission: "inventory.add_weighing",
           when: (row) => inside(row) && row.purpose !== "visitor", done: "Weighing begun",
           fields: [{ key: "scale_code", label: "Weighbridge scale", kind: "text", initial: "WB-1" }],
           then: (result) => `/stores/weighings/${String(result.id)}` },
-        { label: "Out", path: "leave", permission: "inventory.change_gatevisit", primary: true, when: inside, done: "Left" },
+        { label: "Out", path: "leave", permission: "inventory.change_gatevisit", primary: true,
+          when: (row) => inside(row) && missing(row).length === 0, done: "Left" },
+        { label: "Out without its papers", path: "leave", permission: "inventory.release_without_papers", danger: true,
+          when: (row) => inside(row) && missing(row).length > 0, done: "Left",
+          fields: [{ key: "release_reason", label: "Why it goes without them", kind: "text" }] },
         { label: "Cancel", path: "cancel", permission: "inventory.change_gatevisit", danger: true,
           when: (row) => row.status !== "cancelled", done: "Cancelled", fields: [{ key: "reason", label: "Why", kind: "text" }] },
       ]}
