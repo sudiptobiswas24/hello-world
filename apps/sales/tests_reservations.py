@@ -279,6 +279,44 @@ class ReorderSeesReservationsTests(ReservationTestCase):
         self.assertEqual(len(suggestions), 1)
         self.assertEqual(suggestions[0]["on_hand"], Decimal("5"))
 
+    def test_a_reservation_is_not_taken_off_twice_and_the_screen_is_told_how_much(self):
+        # O687: 30 on the shelf, 25 reserved for a confirmed order still to ship. Projected is 30 - 25 = 5,
+        # not available (5) less the same 25 again (-20); short of the target of 100 by 95, so order 95.
+        from django.contrib.auth.models import Permission, User
+        from rest_framework.test import APIClient
+
+        from apps.purchasing.models import ReorderRule, reorder_suggestions
+
+        rule = ReorderRule.objects.create(item=self.item, warehouse=self.warehouse,
+                                          minimum=Decimal("20"), target=Decimal("100"))
+        self.order_for("25")
+        self.assertEqual((rule.projected(), rule.shortfall(), rule.suggested_quantity()),
+                         (Decimal("5"), Decimal("95"), Decimal("95")))
+        self.assertEqual(reorder_suggestions()[0]["quantity"], Decimal("95"))
+        buyer = User.objects.create_user("buyer")
+        buyer.user_permissions.add(Permission.objects.get(codename="view_purchaseorder"))
+        client = APIClient()
+        client.force_authenticate(buyer)
+        response = client.get("/api/purchasing/purchasing-reports/reorder/")
+        self.assertEqual(response.status_code, 200, response.content)
+        row = response.json()[0]
+        self.assertEqual((Decimal(row["on_hand"]), Decimal(row["shortfall"]), Decimal(row["suggested"])),
+                         (Decimal("5"), Decimal("95"), Decimal("95")))
+
+    def test_stock_in_quarantine_is_not_counted_towards_a_reorder(self):
+        # O687: projected reads on hand now, and on hand counts a quarantine bay's 40. Nobody may pick it,
+        # so the rule still orders the whole target.
+        from apps.purchasing.models import ReorderRule
+
+        bay = Warehouse.objects.create(code="QB", name="Quality hold", is_quarantine=True)
+        StockMovement.objects.create(item=self.item, warehouse=bay, movement_type=MovementType.RECEIPT,
+                                     uom=self.item.uom, quantity=Decimal("40"), unit_cost=Decimal("4"),
+                                     occurred_at=timezone.now())
+        self.assertEqual(self.item.on_hand_at(bay), Decimal("40"))
+        rule = ReorderRule.objects.create(item=self.item, warehouse=bay,
+                                          minimum=Decimal("20"), target=Decimal("100"))
+        self.assertEqual((rule.projected(), rule.suggested_quantity()), (Decimal("0"), Decimal("100")))
+
 
 class LineChangesFollowThroughTests(ReservationTestCase):
     def test_growing_a_line_takes_more_stock(self):
