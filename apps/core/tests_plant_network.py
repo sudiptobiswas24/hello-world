@@ -96,6 +96,28 @@ class OutsideThePlantTests(PlantCase):
             said[where] = (answer.status_code, "signs in with a second factor" in answer.content.decode())
         self.assertEqual(said, {"plant": (200, False), "outside": (403, True)})
 
+    def test_through_the_public_listener_a_plant_address_is_outside(self):
+        # O685: a router that rewrites callers' addresses made the internet "the plant". The public site marks
+        # what came through it (RUNBOOK.md), and that is outside whatever the address says.
+        public = Client(REMOTE_ADDR=PLANT, HTTP_X_ERP_ZONE="public")
+        self.assertEqual((public.get("/station/").status_code, public.get("/admin/").status_code), (403, 403))
+        self.assertFalse(from_the_plant(RequestFactory().get("/", REMOTE_ADDR=PLANT, HTTP_X_ERP_ZONE="public")))
+        self.assertTrue(from_the_plant(RequestFactory().get("/", REMOTE_ADDR=PLANT, HTTP_X_ERP_ZONE="plant")))
+        self.person("stores", "Stores Manager")
+        web = Client(REMOTE_ADDR=PLANT, HTTP_X_ERP_ZONE="public")
+        answer = web.post("/accounts/login/?next=/app/", {"username": "stores", "password": PW})
+        self.assertEqual(answer.status_code, 302, answer.content[:300])
+        self.assertNotEqual(answer["Location"], "/app/", "a password alone signed in through the public site")
+        self.assertEqual(web.get(ME).status_code, 403)
+
+    def test_the_health_check_answers_the_plant_and_the_machine_itself_only(self):
+        # It names the disk, the backup's age and the migrations: not for the internet (O685).
+        refused = Client(REMOTE_ADDR=OUTSIDE).get("/healthz/")
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("The health check answers only on the plant network", refused.content.decode())
+        self.assertNotEqual(Client(REMOTE_ADDR=PLANT).get("/healthz/").status_code, 403)
+        self.assertNotEqual(Client(REMOTE_ADDR="127.0.0.1").get("/healthz/").status_code, 403)
+
     @override_settings(TRUSTED_PROXIES=1)
     def test_behind_the_proxy_the_address_is_the_one_the_proxy_saw(self):
         # The caller writes what it likes before the proxy's own entry; only the proxy's is read.

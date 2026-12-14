@@ -15,9 +15,15 @@ which callers are the plant's, read from the address the proxy saw (auth.client_
 - a login with no factor yet cannot enrol one there (second_factor.step): whoever held only its password would
   enrol their own phone. A person enrols at the plant once, and that phone then signs in from anywhere.
 
-Left empty, every caller is the plant's and none of this applies: the server is then for the plant network
-alone, and go_live_check warns in production. With ranges given, a request whose address cannot be read is not
-the plant's; a request that is no request (a command) is.
+The plant's server does not start without it (config/settings.py, O685): left empty, every caller counted as
+the plant's, the internet's included. On a developer's machine it may be empty, and every caller is then the
+plant's. With ranges given, a request whose address cannot be read is not the plant's; a request that is no
+request (a command) is, and so is the machine itself (the container asking its own /healthz/).
+
+A request the proxy marks as come through the public listener (X-ERP-Zone: public, RUNBOOK.md) is outside,
+whatever its address: a router that rewrites callers' addresses to its own made the internet "the plant", and
+only a phone on mobile data showed it. A caller can mark itself public and only lose by it; it cannot mark itself
+the plant's, since the plant is said by address alone.
 """
 
 import ipaddress
@@ -27,7 +33,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponseForbidden
 
 # Served only to the plant network, by path.
-PLANT_ONLY = ("/station/", "/admin/")
+PLANT_ONLY = ("/station/", "/admin/", "/healthz/")
 OUTSIDE = ("{what} answers only on the plant network. From outside the plant, sign in to the office application "
            "with your second factor.")
 
@@ -50,7 +56,11 @@ def networks():
 
 
 def from_the_plant(request):
-    """Whether `request` came from the plant network: always, while no network is named or with no request."""
+    """Whether `request` came from the plant network: never through the public listener; always with no request,
+    from the machine itself, or while no network is named (a developer's machine only: the plant's server
+    refuses to start so)."""
+    if request is not None and (getattr(request, "META", {}) or {}).get("HTTP_X_ERP_ZONE", "").strip().lower() == "public":
+        return False
     ranges = networks()
     if not ranges or request is None:
         return True
@@ -63,7 +73,7 @@ def from_the_plant(request):
         return False
     if caller.version == 6 and caller.ipv4_mapped:
         caller = caller.ipv4_mapped
-    return any(caller in network for network in ranges)
+    return caller.is_loopback or any(caller in network for network in ranges)
 
 
 class PlantOnly:
@@ -74,6 +84,7 @@ class PlantOnly:
 
     def __call__(self, request):
         if request.path.startswith(PLANT_ONLY) and not from_the_plant(request):
-            what = "The station" if request.path.startswith("/station/") else "The admin"
+            what = ("The station" if request.path.startswith("/station/")
+                    else "The health check" if request.path.startswith("/healthz/") else "The admin")
             return HttpResponseForbidden(OUTSIDE.format(what=what), content_type="text/plain; charset=utf-8")
         return self.get_response(request)

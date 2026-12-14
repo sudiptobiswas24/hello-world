@@ -92,6 +92,7 @@ and set these lines in `.env`; leave the rest as they are:
 | `DJANGO_ALLOWED_HOSTS` | `localhost` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost` |
 | `DJANGO_HTTPS` | `false`. Nothing leaves the laptop, so plain HTTP is safe here, and only here. |
+| `ERP_PLANT_NETWORKS` | `127.0.0.1/32,172.16.0.0/12`: the laptop and Docker's own networks count as the plant |
 
 Then start it and load the demo plant:
 
@@ -260,9 +261,9 @@ the internet does not, and it answers the internet too:
    itself, so no device needs `plant-root.crt`. Put the name in
    `ERP_SITE` and `DJANGO_ALLOWED_HOSTS`, and `https://` and the name in
    `DJANGO_CSRF_TRUSTED_ORIGINS`.
-2. **Before the router forwards anything**, name the plant's own address
-   ranges in `.env`: `ERP_PLANT_NETWORKS=192.168.1.0/24` (several,
-   comma-separated). From any other address:
+2. Name the plant's own address ranges in `.env`:
+   `ERP_PLANT_NETWORKS=192.168.1.0/24` (several, comma-separated). The
+   server does not start without it. From any other address:
    - the station pages and the admin are refused;
    - an integration's API key is refused (the scale bridges stay in the
      plant);
@@ -271,9 +272,22 @@ the internet does not, and it answers the internet too:
      it up once at the plant, and the phone then signs them in from
      anywhere. A station tablet's shared login never works outside.
 
-   Left empty, every caller counts as the plant's and a password alone
-   signs in from the internet wherever no second factor is required;
-   `go_live_check` warns of it.
+   Better still, give the internet its own site in `deploy/Caddyfile`,
+   so a router that rewrites callers' addresses cannot make the internet
+   "the plant": the server treats everything that comes through it as
+   outside, whatever the address, and it refuses the plant-only pages
+   itself. Keep `ERP_SITE` for the plant's own name and add:
+
+   ```
+   erp.example.in {
+   	encode gzip
+   	@plantonly path /admin/* /station/* /healthz/*
+   	respond @plantonly "This answers only on the plant network." 403
+   	reverse_proxy web:8000 {
+   		header_up X-ERP-Zone public
+   	}
+   }
+   ```
 3. Inside the plant, have the plant's DNS (or the router) answer the
    public name with the server's plant address, so the tablets and scale
    bridges reach it directly and keep working without the internet.
