@@ -7,7 +7,7 @@ from apps.accounting.models import Account, AccountType
 from apps.core.models import Company, Party, PartyRole, PartyRoleAssignment, UnitOfMeasure
 from apps.inventory.models import Item, Warehouse
 
-from .models import Bill, BillLine, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
+from .models import Bill, BillLine, BillPolicy, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
 
 
 class PurchasingTestCase(TestCase):
@@ -100,6 +100,31 @@ class PurchaseOrderTests(PurchasingTestCase):
         )
         self.assertEqual(order.total(), Decimal("40"))
 
+
+
+    def test_the_screen_is_told_the_refusal_cancel_gives_and_nothing_where_it_takes_it(self):
+        # O681, as on the sales side: the screen offers no Cancel while cancel() would refuse.
+        received = self.make_po_line()
+        self.receive(received, Decimal("4"))
+        # Billed before anything came: an order billed as ordered.
+        ordered = PurchaseOrder.objects.create(vendor=self.vendor, order_date="2026-01-01",
+                                               bill_policy=BillPolicy.ORDERED)
+        billed = PurchaseOrderLine.objects.create(order=ordered, item=self.item, uom=self.uom,
+                                                  quantity=Decimal("10"), unit_price=Decimal("5"))
+        ordered.confirm()
+        self.make_bill(quantity=Decimal("2"), unit_price=Decimal("5"), order_line=billed).post()
+        for line, says in ((received, "Goods have been received"), (billed, "has been billed")):
+            order = line.order
+            refusal = order.refused_cancelling()
+            self.assertIn(says, refusal)
+            with self.assertRaises(ValidationError) as raised:
+                order.cancel()
+            self.assertEqual(raised.exception.messages, [refusal])
+        awaited = self.make_po_line().order
+        self.assertEqual(awaited.refused_cancelling(), "")
+        awaited.cancel()
+        awaited.refresh_from_db()
+        self.assertEqual(awaited.status, "cancelled")
 
 class BillPostingTests(PurchasingTestCase):
     def test_posting_creates_balanced_journal_entry(self):

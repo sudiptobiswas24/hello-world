@@ -210,6 +210,24 @@ class CancelledOrderTests(SalesGuardTestCase):
         with self.assertRaises(ValidationError):
             order.cancel()
 
+    def test_the_screen_is_told_the_refusal_cancel_gives_and_nothing_where_it_takes_it(self):
+        # O681: the screen offered Cancel on an order cancel() would refuse. Both read one rule.
+        shipped = self.make_order("10")
+        self.ship(shipped, "4")
+        invoiced = self.make_order("10")
+        self.bill(invoiced)
+        for order in (shipped, invoiced):
+            refusal = order.refused_cancelling()
+            self.assertTrue(refusal.startswith("This order has been shipped or invoiced"), refusal)
+            with self.assertRaises(ValidationError) as raised:
+                order.cancel()
+            self.assertEqual(raised.exception.messages, [refusal])
+        waiting = self.make_order("10")
+        self.assertEqual(waiting.refused_cancelling(), "")
+        waiting.cancel()
+        waiting.refresh_from_db()
+        self.assertEqual((waiting.status, waiting.refused_cancelling()), ("cancelled", "This order is already cancelled."))
+
     def test_an_invoice_drafted_before_the_cancel_does_not_post_after_it(self):
         # Shipping asked whether the order still stood; invoicing did not, so the customer was
         # billed 100 for an order called off.

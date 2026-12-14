@@ -2262,33 +2262,38 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
             lock_rows(self, deleting=True)
             return super().delete(*args, **kwargs)
 
-    @serialised("status")
-    @takes_back
-    def cancel(self):
+    def refused_cancelling(self):
+        """
+        Why this order cannot be cancelled, or "". cancel() refuses for exactly these and the screen offers no
+        Cancel while one stands (O681, as SalesOrder.refused_cancelling).
+        """
         if self.status == OrderStatus.CANCELLED:
-            raise ValidationError("This order is already cancelled.")
+            return "This order is already cancelled."
         for line in self.lines.all():
             if line.quantity_received():
-                raise ValidationError(
-                    "Goods have been received against this order and it cannot be cancelled. "
-                    "Return them instead."
-                )
+                return ("Goods have been received against this order and it cannot be cancelled. "
+                        "Return them instead.")
             # Billed before anything came (an order billed as ordered, a freight charge): the bill
             # is owed whatever the order says. Sales refuses an invoiced order the same way; this
             # side asked only about goods, and a blanket agreement got back volume it had billed.
             if line.quantity_billed():
-                raise ValidationError(
-                    f"{line.label()} has been billed and the order cannot be cancelled. Raise a debit "
-                    "note on the bill first."
-                )
+                return (f"{line.label()} has been billed and the order cannot be cancelled. Raise a debit "
+                        "note on the bill first.")
         # Paid up front is billed, as sales asks of a deposit: cancelled, nothing would draw
         # the prepayment down, and the vendor would hold it with nobody asking for it back.
         held = [prepayment for prepayment in self.prepayments() if prepayment.prepayment_unapplied() > 0]
         if held:
-            raise ValidationError(
-                f"Prepayment {', '.join(prepayment.number for prepayment in held)} still holds "
-                f"{sum(prepayment.prepayment_unapplied() for prepayment in held)} on this order. "
-                "Raise a debit note for it before cancelling.")
+            return (f"Prepayment {', '.join(prepayment.number for prepayment in held)} still holds "
+                    f"{sum(prepayment.prepayment_unapplied() for prepayment in held)} on this order. "
+                    "Raise a debit note for it before cancelling.")
+        return ""
+
+    @serialised("status")
+    @takes_back
+    def cancel(self):
+        refused = self.refused_cancelling()
+        if refused:
+            raise ValidationError(refused)
         self.status = OrderStatus.CANCELLED
         self.save(update_fields=["status", "updated_at"])
         # What a requisition asked for is no longer on order, so it is open

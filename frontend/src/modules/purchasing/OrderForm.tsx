@@ -20,6 +20,8 @@ import { SmartButtons } from "../../views/SmartButtons";
 import { purchaseOrderButtons } from "./smart";
 
 interface PurchaseOrder {
+  // Why the order refuses Cancel, or "" (O681): the record's own refusal, so no Cancel is offered to fail.
+  not_cancellable?: string;
   id: number;
   number: string;
   vendor: number | null;
@@ -127,7 +129,7 @@ export default function OrderForm() {
             Bill
           </ActionButton>
         )}
-        {order && order.status !== "cancelled" && can("purchasing.change_purchaseorder") && (
+        {order && order.status !== "cancelled" && !order.not_cancellable && can("purchasing.change_purchaseorder") && (
           <ActionButton danger pending={act.pending} onClick={() => {
             if (window.confirm(`Cancel ${order.number || "this order"}? It cannot be undone.`)) void run("cancel", "Order cancelled");
           }}>
