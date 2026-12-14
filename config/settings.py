@@ -278,6 +278,12 @@ TRUSTED_PROXIES = int(os.environ.get("DJANGO_TRUSTED_PROXIES", "0"))
 # The plant's own address ranges (apps/core/plant_network.py): from anywhere else the station and the admin are
 # refused, API keys too, and every login needs its second factor. Empty: every caller is the plant's.
 PLANT_NETWORKS = [part.strip() for part in os.environ.get("ERP_PLANT_NETWORKS", "").split(",") if part.strip()]
+if PRODUCTION and not PLANT_NETWORKS:
+    # Left empty, every caller counted as the plant's, the internet's included: no second factor asked of a
+    # caller from outside, the admin and the station pages served to anyone (O685). It fails closed now.
+    raise ImproperlyConfigured(
+        "ERP_PLANT_NETWORKS is not set: name the plant's own address ranges, such as 192.168.1.0/24 "
+        "(RUNBOOK.md, \"Reached from outside the plant\").")
 STATIC_ROOT = Path(os.environ.get("DJANGO_STATIC_ROOT", BASE_DIR / "staticfiles"))
 # Attachments (apps/core/attachments.py). Served through the API under the
 # record's own permission, never by URL, so no MEDIA_URL is published.

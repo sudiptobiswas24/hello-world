@@ -38,7 +38,7 @@ FIELD_KEY = "a2V5LWZvci10aGUtc2V0dGluZ3MtdGVzdHMtb25seS0="
 
 def read(**env):
     clean = {key: value for key, value in os.environ.items()
-             if not key.startswith(("DJANGO_", "DATABASE_", "ERP_FIELD_KEYS", "ERP_DATABASE_"))}
+             if not key.startswith(("DJANGO_", "DATABASE_", "ERP_FIELD_KEYS", "ERP_DATABASE_", "ERP_PLANT_NETWORKS"))}
     # A server's own field key, unless a case is about that key (TheFieldKeysTests).
     clean["ERP_FIELD_KEYS"] = FIELD_KEY
     clean.update(env)
@@ -60,7 +60,7 @@ class ADevelopersMachineTests(SimpleTestCase):
 class ThePlantsServerTests(SimpleTestCase):
     def production(self, **env):
         return read(**{"DJANGO_ENV": "production", "DJANGO_SECRET_KEY": SECRET,
-                       "DJANGO_ALLOWED_HOSTS": "erp.example.in", **env})
+                       "DJANGO_ALLOWED_HOSTS": "erp.example.in", "ERP_PLANT_NETWORKS": "10.20.0.0/16", **env})
 
     def test_refuses_without_its_own_secret(self):
         self.assertIn("DJANGO_SECRET_KEY is not set",
@@ -77,6 +77,10 @@ class ThePlantsServerTests(SimpleTestCase):
         self.assertIn("DJANGO_SECRET_KEY is not set",
                       read(DJANGO_ENV="production", DJANGO_SECRET_KEY=DEV_SECRET_KEY,
                            DJANGO_ALLOWED_HOSTS="erp.example.in"))
+
+    def test_refuses_without_the_plants_own_network(self):
+        # O685: left empty, every caller counted as the plant's, the internet's included.
+        self.assertIn("ERP_PLANT_NETWORKS is not set", self.production(ERP_PLANT_NETWORKS=""))
 
     def test_refuses_without_its_host_names(self):
         self.assertIn("DJANGO_ALLOWED_HOSTS is not set",
@@ -138,7 +142,7 @@ class TheFieldKeysTests(SimpleTestCase):
 
     def production(self, **env):
         return read(**{"DJANGO_ENV": "production", "DJANGO_SECRET_KEY": SECRET,
-                       "DJANGO_ALLOWED_HOSTS": "erp.example.in", **env})
+                       "DJANGO_ALLOWED_HOSTS": "erp.example.in", "ERP_PLANT_NETWORKS": "10.20.0.0/16", **env})
 
     def test_the_server_refuses_to_start_without_one(self):
         self.assertIn("ERP_FIELD_KEYS is not set", self.production(ERP_FIELD_KEYS=""))

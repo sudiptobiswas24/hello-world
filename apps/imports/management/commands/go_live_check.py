@@ -335,10 +335,10 @@ def _settings(add):
         add(WARN, "Settings: proxy", "DJANGO_TRUSTED_PROXIES is 0: behind a proxy, every sign-in "
             "looks as if it came from the proxy and one address's lock is everybody's.")
     if production and not getattr(settings, "PLANT_NETWORKS", None):
-        add(WARN, "Settings: plant network", "ERP_PLANT_NETWORKS is empty, so every caller counts as the plant's. "
-            "Fine while the server answers the plant network alone; before it answers the internet, name the "
-            "plant's address ranges (RUNBOOK.md, \"Reached from outside the plant\"), or the station, the admin "
-            "and API keys answer from anywhere and a password alone signs in where no second factor is required.")
+        # Unreachable on the plant's server, which refuses to start so (O685); said as a failure all the same.
+        add(FAIL, "Settings: plant network", "ERP_PLANT_NETWORKS is empty, so every caller would count as the "
+            "plant's, the internet's included: name the plant's address ranges (RUNBOOK.md, \"Reached from outside "
+            "the plant\").")
     else:
         from django.core.exceptions import ImproperlyConfigured
 
