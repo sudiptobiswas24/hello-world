@@ -5,6 +5,7 @@ Karnataka, so the rate is reported as integrated tax.
 
 import datetime
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -21,6 +22,13 @@ from .itc04 import itc04
 from .models import UnitQuantityCode
 
 H1 = (datetime.date(2026, 4, 1), datetime.date(2026, 9, 30))
+H2 = (datetime.date(2026, 10, 1), datetime.date(2027, 3, 31))
+
+
+def on_the_day(day):
+    """The clock at 12:00 in Kolkata on `day`: a void is dated by it."""
+    return mock.patch("django.utils.timezone.now", return_value=datetime.datetime(
+        day.year, day.month, day.day, 6, 30, tzinfo=datetime.timezone.utc))
 
 
 class Itc04TestCase(JobWorkTestCase):
@@ -78,10 +86,14 @@ class ReceivedTests(Itc04TestCase):
         self.assertEqual((row["original_challan"], row["quantity"], row["losses_quantity"]),
                          (self.first.number, 0, Decimal("12")))
 
-    def test_a_voided_loss_is_not_reported(self):
-        JobWorkLoss.objects.create(line=self.first.lines.get(), loss_date=TODAY,
-                                   quantity=Decimal("12")).void()
+    def test_a_loss_withdrawn_within_its_period_is_not_reported(self):
+        # Withdrawn on 1 July, before the half-year ended: never a loss on its return. Voided at the real clock,
+        # this read whichever side of 30 September the suite ran on (O663).
+        loss = JobWorkLoss.objects.create(line=self.first.lines.get(), loss_date=TODAY, quantity=Decimal("12"))
+        with on_the_day(datetime.date(2026, 7, 1)):
+            loss.void()
         self.assertEqual(itc04(*H1)["received"], [])
+        self.assertEqual([r for r in itc04(*H2)["received"] if r["losses_quantity"]], [])
 
     def test_receipts_and_losses_outside_the_period_are_not_in_it(self):
         self.back(self.lamination, "700", "1400")
@@ -321,3 +333,46 @@ class AVoidIsReportedInItsOwnPeriodTests(Itc04TestCase):
         self.assertEqual(receipt.voided_on, datetime.date(2026, 6, 2))
         self.assertEqual(itc04(*H1)["received"], [])
         self.assertEqual(itc04(*self.H2)["received"], [])
+
+
+class ALossIsLaidOnItsOwnDayTests(Itc04TestCase):
+    """
+    O663. 600 out on 30 May (the first challan), all 600 back on 1 June, 100 sent back for rework on 5 June and
+    lost there on the 8th. The half-year's return lays the 1st's 600 on the challan and the loss on its own day;
+    counted from before everything, the loss left room for only 500 on the 1st.
+    """
+
+    def moved(self, quantity, day, is_return=False):
+        from apps.manufacturing.outside import OutsideMovement
+
+        movement = OutsideMovement.objects.create(
+            operation=self.coat, movement_date=day, is_return=is_return, quantity=Decimal(quantity),
+            value=Decimal(quantity) * 2, credit_account=self.grni)
+        movement.post()
+        return movement
+
+    def setUp(self):
+        super().setUp()
+        self.moved("600", datetime.date(2026, 6, 1))
+        self.moved("100", datetime.date(2026, 6, 5), is_return=True)
+        self.loss = JobWorkLoss.objects.create(line=self.first.lines.get(), loss_date=datetime.date(2026, 6, 8),
+                                               quantity=Decimal("100"), note="Edge trim")
+
+    def rows(self, period):
+        return [(r["original_challan"], r["date"], r["quantity"], r["losses_quantity"])
+                for r in itc04(*period)["received"]]
+
+    def test_the_work_back_before_the_loss_is_all_laid(self):
+        self.assertEqual(self.rows(H1), [
+            (self.first.number, datetime.date(2026, 6, 1), Decimal("600"), Decimal("0")),
+            (self.first.number, datetime.date(2026, 6, 8), Decimal("0"), Decimal("100")),
+        ])
+
+    def test_a_loss_withdrawn_after_its_period_stays_on_its_return_and_is_withdrawn_on_the_next(self):
+        withdrawn = datetime.date(2026, 11, 5)
+        with on_the_day(withdrawn):
+            self.loss.void()
+        self.assertIn((self.first.number, datetime.date(2026, 6, 8), Decimal("0"), Decimal("100")), self.rows(H1))
+        self.assertEqual(self.rows(H2), [(self.first.number, withdrawn, Decimal("0"), Decimal("-100"))])
+        self.assertTrue(any("was withdrawn on 2026-11-05; withdrawn here" in w for w in itc04(*H2)["warnings"]))
+

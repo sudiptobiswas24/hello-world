@@ -23,6 +23,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 
 from apps.accounting.gst import GstSettings
+from apps.core.models import to_date
 from apps.manufacturing.jobwork import JobWorkLine, JobWorkLoss, allocation
 
 ZERO = Decimal("0")
@@ -138,20 +139,32 @@ def itc04(start, end):
                 })
         received.extend(_withdrawn(operation, start, end, warnings))
     # A loss is only ever recorded against an issued challan, and a
-    # challan with losses cannot be withdrawn; a loss withdrawn as an
-    # error was never a loss.
-    for loss in JobWorkLoss.objects.filter(
-        loss_date__gte=start, loss_date__lte=end, voided_at__isnull=True,
-    ).select_related("line__challan__job_worker", "line__operation__work_order__uom__gst_uqc"):
+    # challan with losses cannot be withdrawn. A loss withdrawn by the end
+    # of the period it is dated in was never a loss on that period's return;
+    # withdrawn after it, it stands there, and its withdrawal is the later
+    # period's, negative on the day it was withdrawn, as a receipt voided
+    # after its period is (_withdrawn, O187; O663). As for a receipt, when it
+    # was recorded does not matter: what one return adds, one withdraws.
+    for loss in JobWorkLoss.objects.filter(loss_date__lte=end).select_related(
+            "line__challan__job_worker", "line__operation__work_order__uom__gst_uqc"):
+        withdrawn = to_date(loss.voided_at) if loss.voided_at is not None else None
+        if start <= loss.loss_date and (withdrawn is None or withdrawn > end):
+            day, quantity = loss.loss_date, loss.quantity
+        elif loss.loss_date < start and withdrawn is not None and start <= withdrawn <= end:
+            day, quantity = withdrawn, -loss.quantity
+            warnings.append(f"{loss.quantity} of {loss.line.description} recorded lost at the job worker on "
+                            f"{loss.loss_date} was withdrawn on {withdrawn}; withdrawn here.")
+        else:
+            continue
         line = loss.line
         received.append({
             **_worker(line.challan),
-            "job_worker_challan": "", "date": loss.loss_date,
+            "job_worker_challan": "", "date": day,
             "description": line.description, "uqc": _uqc(line), "quantity": ZERO,
             "original_challan": line.challan.number,
             "original_challan_date": line.challan.challan_date,
             "nature_of_job_work": line.operation.name,
-            "losses_uqc": _uqc(line), "losses_quantity": loss.quantity,
+            "losses_uqc": _uqc(line), "losses_quantity": quantity,
         })
     received.sort(key=lambda row: (row["date"], row["original_challan"]))
     for row in sent + received:
