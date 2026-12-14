@@ -138,16 +138,25 @@ def post_reading(scale_code, gross_kg, stable, at=None, net_kg=None, key=None):
         return kept
 
 
-def latest(station, at=None):
+def latest(station, at=None, held=True):
+    """
+    The scale's latest reading up to `at`. Held (the default) is for taking it: a raw row lock, after the
+    company's numbering row (O257), so two confirms cannot both weigh with it. Not held is for looking at it:
+    the station's screen asks every second what the scale reads, and each ask took the plant-wide numbering
+    row, so while a long posting held it (a pay run, a plan) the polls of three stations held all three
+    workers and the whole application stopped answering (O684). Looking needs no lock; taking keeps one.
+    """
     at = at or timezone.now()
-    numbering_first()  # a raw row lock, after the company's numbering row (O257)
-    return (ScaleReading.objects.select_for_update(no_key=True)
-            .filter(scale_code=station.scale_code, read_at__lte=at).first())
+    readings = ScaleReading.objects.filter(scale_code=station.scale_code, read_at__lte=at)
+    if not held:
+        return readings.first()
+    numbering_first()
+    return readings.select_for_update(no_key=True).first()
 
 
-def take_reading(station, at):
-    """The reading a bridged station weighs with now, or why there is none."""
-    reading = latest(station, at)
+def take_reading(station, at, held=True):
+    """The reading a bridged station weighs with now, or why there is none (not held: only to say so)."""
+    reading = latest(station, at, held=held)
     scale = station.scale_code
     if reading is None:
         raise ValidationError(f"Scale {scale} has reported nothing. Check its bridge, or "

@@ -142,6 +142,9 @@ class LoomStationViewSet(viewsets.GenericViewSet):
             "shift": shift.code if shift else None,
             "shift_name": shift.name if shift else None,
             "shift_date": shift.shift_date_for(now) if shift else None,
+            # The day a tape count closes by default: the plant's yesterday. The page worked it out in UTC,
+            # and before 05:30 in Kolkata offered the day before that (O688).
+            "yesterday": timezone.localdate(now) - datetime.timedelta(days=1),
             "operator": _person(operator) if operator else None,
             "locked": station.is_locked(now),
             "looms": [
@@ -770,13 +773,13 @@ class LoomStationViewSet(viewsets.GenericViewSet):
         if not station.scale_bridged:
             return Response({"bridged": False})
         now = timezone.now()
-        with transaction.atomic():
-            reading = latest(station, now)
-            try:
-                take_reading(station, now)
-                refusal = None
-            except DjangoValidationError as exc:
-                refusal = exc.messages[0]
+        # Looked at, not taken: the confirm takes it, held (station_scale.latest, O684).
+        reading = latest(station, now, held=False)
+        try:
+            take_reading(station, now, held=False)
+            refusal = None
+        except DjangoValidationError as exc:
+            refusal = exc.messages[0]
         return Response({
             "bridged": True, "scale": station.scale_code,
             "gross_kg": _exact(reading.gross_kg) if reading and reading.gross_kg is not None else None,

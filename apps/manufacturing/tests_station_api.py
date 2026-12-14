@@ -1,11 +1,12 @@
 """The loom exit station over HTTP, and the label it prints."""
 
 import datetime
+from pathlib import Path
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import Permission, User
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.hr.models import Employee
@@ -93,6 +94,16 @@ class StationApiTests(StationApiTestCase):
         self.assertEqual(body["cores"], [{"code": "C-76", "tare_kg": "2.400"}])
         self.assertEqual((body["shift"], body["shift_date"]), ("D", "2026-06-01"))
         self.assertIsNone(body["operator"])
+
+    @override_settings(TIME_ZONE="Asia/Kolkata")
+    def test_the_day_a_count_closes_is_the_plants_yesterday_even_before_half_past_five(self):
+        # O688: at 00:30 on 2 June in Kolkata it is still 1 June in UTC, and the page offered 31 May.
+        late = datetime.datetime(2026, 6, 1, 19, 0, tzinfo=datetime.timezone.utc)
+        with patch("apps.manufacturing.station_views.timezone.now", return_value=late):
+            body = self.client.get(self.base).json()
+        self.assertEqual(body["yesterday"], "2026-06-01")
+        page = (Path(__file__).parent / "templates" / "manufacturing" / "station.html").read_text()
+        self.assertNotIn("toISOString().slice(0, 10)", page, "the page works a day out in UTC again")
 
     def test_signing_in_names_the_person(self):
         wrong = "000001" if self.pin != "000001" else "000002"
