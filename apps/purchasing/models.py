@@ -1863,16 +1863,18 @@ class ReorderRule(AuditModel):
 
     def projected(self):
         """
-        What will be on hand once everything already agreed has happened.
+        What will be on hand once everything already agreed has happened: on hand, plus what is on order, less
+        the confirmed sales still to ship.
 
-        On hand alone would reorder for stock that is spoken for, and
-        ignore stock already inbound.
+        On hand, not available: a reservation is held for a confirmed sale that committed() already takes off,
+        and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
+        hand too (apps/planning/mrp.py). A shelf nobody may pick from holds nothing here, as available_at says.
         """
-        return (
-            Decimal(self.item.available_at(self.warehouse))
-            + self.on_order()
-            - self.committed()
-        )
+        if self.warehouse.nobody_picks_from():
+            shelf = Decimal("0")
+        else:
+            shelf = Decimal(self.item.on_hand_at(self.warehouse))
+        return shelf + self.on_order() - self.committed()
 
     def shortfall(self):
         projected = self.projected()
@@ -6427,6 +6429,7 @@ def reorder_suggestions(warehouse=None, on_date=None):
             "on_order": rule.on_order(),
             "committed": rule.committed(),
             "projected": rule.projected(),
+            "shortfall": rule.shortfall(),
             "quantity": quantity,
             "vendor": vendor,
             "unit_price": (

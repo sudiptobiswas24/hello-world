@@ -137,6 +137,14 @@ class Warehouse(AuditModel):
         """
         return bool(self.consignment_vendor_id or self.held_for_id)
 
+    def nobody_picks_from(self):
+        """
+        Stock here is owned or held and on no shelf anybody may pick from: in quarantine, in transit, or another's
+        goods. One rule for what is available, what a reorder rule counts and what planning plans against: the
+        reorder rule kept its own copy and lost it in a rewrite (O687).
+        """
+        return self.is_quarantine or self.is_transit or self.holds_others_goods()
+
     def receipt_steps(self):
         """
         Every place arriving goods pass through, in order, ending here.
@@ -625,7 +633,7 @@ class Item(Extensible, AuditModel):
         pick from. Reserved stock is on the shelf and spoken for, which
         for anyone asking "can I promise this?" is the same answer.
         """
-        if warehouse.is_quarantine or warehouse.is_transit or warehouse.holds_others_goods():
+        if warehouse.nobody_picks_from():
             return 0
         return self.on_hand_at(warehouse) - self.reserved_at(warehouse)
 

@@ -843,8 +843,10 @@ class PurchasingReportViewSet(viewsets.ViewSet):
                 "item": str(row["item"]),
                 "warehouse": str(row["warehouse"]),
                 "on_hand": row["on_hand"],
-                "shortfall": row.get("shortfall"),
-                "suggested": row.get("suggested"),
+                # The keys the rows carry: asked as row.get("suggested"), the screen's Short by and Order were
+                # blank on every row (O687).
+                "shortfall": row["shortfall"],
+                "suggested": row["quantity"],
             }
             for row in reorder_suggestions()
         ])
