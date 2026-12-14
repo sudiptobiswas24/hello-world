@@ -366,6 +366,12 @@ class BrowserMixin:
     def rows(self):
         return self.page.locator("tbody tr:not(.skeleton)")
 
+    def sideways(self, page):
+        """How far the screen scrolls sideways, in pixels. It is the content pane that scrolls: the page itself is
+        the window's width whatever is drawn in it, so measured there a board twice a phone's width read as fitting."""
+        return page.evaluate("() => { const pane = document.querySelector('main.content');"
+                             " return pane.scrollWidth - pane.clientWidth; }")
+
     def toast(self, page, text):
         expect(page.locator(".toast", has_text=text).first).to_be_visible()
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { csrfToken } from "../api/client";
@@ -8,6 +8,7 @@ import { CommandPalette, type Command } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
+import { keepCellsLabelled } from "../lib/cellLabels";
 import { DraftOffer, SessionClock } from "./SessionClock";
 
 function useOnline(): boolean {
@@ -48,6 +49,7 @@ export function Shell() {
   const online = useOnline();
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
+  const pane = useRef<HTMLElement>(null);
 
   const modules = useMemo(
     () =>
@@ -82,6 +84,8 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => setMenu(false), [location.pathname]);
+  // A phone draws a wide table one card a row, each cell under its column's name (lib/cellLabels.ts).
+  useEffect(() => (pane.current ? keepCellsLabelled(pane.current) : undefined), []);
   // The plant's own name in the tab: it was the demo's, written into the page (seen on a first installation).
   useEffect(() => {
     document.title = me.company ? `${me.company} ERP` : "ERP";
@@ -149,7 +153,7 @@ export function Shell() {
             No network. What is on screen may be out of date; nothing can be saved until it is back.
           </div>
         )}
-        <main className="content">
+        <main className="content" ref={pane}>
           <SessionClock times={me.session} />
           <DraftOffer login={me.id} />
           <Outlet />

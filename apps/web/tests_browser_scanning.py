@@ -61,7 +61,7 @@ class ScanningInTheBrowserTests(BrowserMixin, stores.ScanTestCase, StaticLiveSer
         expect(offered).to_contain_text(f"Draft count #{count.pk}")
         offered.get_by_role("link", name="Count").click()
         page.wait_for_url(re.compile(rf"/stores/scan-count/{count.pk}$"))
-        self.assertLessEqual(page.evaluate("() => document.documentElement.scrollWidth"), PHONE["width"])
+        self.assertEqual(self.sideways(page), 0)
 
         scan(page, "Bin", "N-01")
         expect(page.get_by_text("Counting in N-01")).to_be_visible()
