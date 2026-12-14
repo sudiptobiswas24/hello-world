@@ -75,11 +75,20 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
             "payment_terms", "freight_terms", "incoterm", "port_of_loading",
             "shipping_note", "drop_ship_for", "subcontract_warehouse",
             "receipt_status", "bill_status", "subtotal", "tax_total", "total", "extra", "taxes_taken_under",
+            "not_cancellable",
         ]
         # Status moves by confirm/cancel, which ask what they ask. Written
         # here, a clerk confirmed past the approval tiers. Sales always had
         # it read-only.
         read_only_fields = ["number", "status", "taxes_taken_under"]
+
+    not_cancellable = serializers.SerializerMethodField()
+
+    def get_not_cancellable(self, order):
+        """Why the screen offers no Cancel (PurchaseOrder.refused_cancelling, O681); on the record only."""
+        if self.parent is not None:
+            return ""
+        return order.refused_cancelling()
 
 
 class BillLineSerializer(MoneyLineSerializerMixin, ModelSerializer):

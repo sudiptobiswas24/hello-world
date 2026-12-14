@@ -979,27 +979,39 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                              pdf=self.render_pdf(proforma=proforma),
                              filename=f"{what} {self.number or 'draft'}.pdf")
 
-    @serialised("status")
-    @takes_back
-    def cancel(self):
-        """Cancel an order that hasn't been acted on yet."""
+    def refused_cancelling(self):
+        """
+        Why this order cannot be cancelled, or "". cancel() refuses for exactly these and the screen offers no
+        Cancel while one stands (O681): it offered Cancel on an order shipped and invoiced in full, asked whether
+        to go ahead, and then met this refusal.
+        """
         if self.status == OrderStatus.CANCELLED:
-            raise ValidationError("This order is already cancelled.")
-        for line in self.lines.all():
+            return "This order is already cancelled."
+        lines = list(self.lines.all())
+        for line in lines:
             if line.quantity_shipped() or line.quantity_invoiced():
-                raise ValidationError(
-                    "This order has been shipped or invoiced and cannot be cancelled. "
-                    "Return the goods or issue a credit note instead."
-                )
-        refuse_awaited_from_a_vendor(list(self.lines.all()), "cancelling the order")
+                return ("This order has been shipped or invoiced and cannot be cancelled. "
+                        "Return the goods or issue a credit note instead.")
+        try:
+            refuse_awaited_from_a_vendor(lines, "cancelling the order")
+        except ValidationError as refusal:
+            return " ".join(refusal.messages)
         # Billed up front is billed: cancelled, nothing would draw the deposit down,
         # and one still unpaid would be chased for an order that is not coming.
         held = [deposit for deposit in self.deposits() if deposit.deposit_unapplied() > 0]
         if held:
-            raise ValidationError(
-                f"Down payment {', '.join(deposit.number for deposit in held)} still holds "
-                f"{sum(deposit.deposit_unapplied() for deposit in held)} on this order. "
-                "Credit it back before cancelling.")
+            return (f"Down payment {', '.join(deposit.number for deposit in held)} still holds "
+                    f"{sum(deposit.deposit_unapplied() for deposit in held)} on this order. "
+                    "Credit it back before cancelling.")
+        return ""
+
+    @serialised("status")
+    @takes_back
+    def cancel(self):
+        """Cancel an order that hasn't been acted on yet."""
+        refused = self.refused_cancelling()
+        if refused:
+            raise ValidationError(refused)
         self.status = OrderStatus.CANCELLED
         self.save(update_fields=["status", "updated_at"])
         # The stock this order was holding is free the moment it is not

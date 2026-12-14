@@ -80,12 +80,19 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
             "invoice_status", "delivery_status", "is_job_work", "supplied_items",
             "third_party_inspection",
             "freight_terms", "incoterm", "port_of_discharge", "sacks_per_bale", "marking",
-            "invoice_policy", "extra", "taxes_taken_under",
+            "invoice_policy", "extra", "taxes_taken_under", "not_cancellable",
         ]
         read_only_fields = ["number", "status", "taxes_taken_under"]
 
     supplied_items = serializers.SerializerMethodField()
     port_address_label = serializers.SerializerMethodField()
+    not_cancellable = serializers.SerializerMethodField()
+
+    def get_not_cancellable(self, order):
+        """Why the screen offers no Cancel (SalesOrder.refused_cancelling, O681); on the record only, not in a list."""
+        if self.parent is not None:
+            return ""
+        return order.refused_cancelling()
 
     def get_port_address_label(self, order):
         """How the port reads once the order cannot be changed: its name and place, not its key."""
