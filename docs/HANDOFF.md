@@ -50,6 +50,41 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g93 is pushed (c5506f67, 14 December 2026), all six lanes green on one tip (gated as 897f85af).** Four commits on
+965b367, each the owner's answer of 13 December ("6. Yes required for many staffs. 5. Further bill or credit note as
+per discussion. 4. 3. Do as required"). Remote access: the server can face the internet for many staff on phones,
+with ERP_PLANT_NETWORKS naming the plant's own ranges (apps/core/plant_network.py): the floor stations, the admin and
+API keys answer only from those ranges; every sign-in from elsewhere asks the second factor; a factor is set up only
+at the plant; go_live_check warns while no range is named, and RUNBOOK.md, "Reached from outside the plant", has the
+router, DNS and the proof from a phone on mobile data. O642: a sales price clause follows a later index revision with
+a further variation bill or credit note, and a return goes back at the value now known for its delivery's day. O621:
+the GSTR-2B match reads the previous GST year too, and a document whose credit lapsed on 30 November (CGST s.16(4))
+is said, not listed. O634: a TDS or TCS challan records the counterfoil's amount, leaves a deduction booked after the
+bank paid for the next challan, and otherwise is refused naming the rows. The suite before the commits: 9403 tests,
+the two browser challan tests failing for want of the amount the screen now asks, those filled and run again, 5 OK;
+apps.e2e on PostgreSQL 439 OK. The gate's first ui lane stopped on the screen check (scripts/gate/screenkeys.py still
+reviewed the challan's create as six fields); the entry was read again and folded into the O634 commit, and the gate
+run again.
+
+The gate ran from 15:41 on 13 December to 01:57 on 14 December UTC. The migration lane ran every app, since
+config/settings.py changed: 66 migration-tagged tests from 17:39 to 00:40, sales the longest at 3947 seconds; pg-a
+and pg-b then ran together, 01:34 and 01:57.
+
+Next, g94, written in /home/user/work/g94 while g93 gated and not yet run (backed up to claude/erp-wip-g94): O536,
+the EPF administration charge and EDLI on the month's wages as the ECR files them, booked a change at a time by each
+post and void of the month's runs (hr/pf_charges.py), with three new dated figures loaded unconfirmed from
+statutory/provident_fund.csv; O663, a job-work loss laid on its own day, and ITC-04 keeping a loss withdrawn after
+its period on that period's return; docs/STATUTORY_REVIEW.md section 15 for the accountant (the five rules decided as
+required, each to confirm); and RISKS' first-day item 6 reworded (the TDS rates are loaded with their sources,
+waiting for the accountant to confirm, not unentered). The fixtures that mark provident fund need the three figures
+confirmed and, where they lack one, an employer share, since the charge is booked where that share is. Read before it
+ran: PayRun.void now works the month's charge change after its locks, not before, and the allocation's loss counter
+no longer shares a name with the loop's unpacking. O679 is registered, not fixed: a void dated back before a later
+run of its month posted reads the month's charge wrong for the days between.
+
+Then Stage 0 (docs/PILOT.md), which waits on the plant's exports and server. O346 waits on its next recurrence.
+claude/erp-wip-g77 to claude/erp-wip-g93 hold commits now on the branch under other hashes; the owner's to delete.
+
 **g92 is pushed (9f0ede2, 11 December 2026), all six lanes green on one tip (gated as be84353).** One commit on
 3645540, O678, registered there from probe g92 (calc_g92/probes/tests_probe92.py). A reverse-charge payment voucher
 was cancelled with its payment's void and by nothing else, while the allocation it was issued for could be deleted,
