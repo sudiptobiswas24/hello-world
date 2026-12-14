@@ -674,8 +674,8 @@ async function start() {
   station.cores.forEach((c) => {
     const o = document.createElement("option"); o.value = c.code; o.textContent = `${c.code} · ${c.tare_kg} kg`; core.appendChild(o);
   });
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  document.getElementById("c-date").value = yesterday;
+  // The plant's yesterday, from the server: worked out here in UTC it was the day before that until 05:30 (O688).
+  document.getElementById("c-date").value = station.yesterday || "";
   translate();
   if (station.operator) showWeigh();
 

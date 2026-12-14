@@ -15,6 +15,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from rest_framework.test import APIClient
 
+from apps.core.models import numbering_first
+
 from .station import LoomStation
 from .station_scale import ScaleReading, post_reading
 from .station_tape import record_tape
@@ -245,6 +247,20 @@ class BridgeApiTests(StationApiTestCase):
         LoomStation.objects.filter(pk=self.station.pk).update(scale_bridged=False)
         self.sign_in()
         self.assertEqual(self.client.get(self.base + "scale/").json(), {"bridged": False})
+
+    def test_the_screen_looks_at_the_scale_without_the_plant_wide_lock_and_a_confirm_takes_it_held(self):
+        # O684: the screen asks every second; each ask took the company's numbering row, so while a long
+        # posting held it the polls of three stations held all three workers. Looking takes no lock now.
+        self.sign_in()
+        self.post_reading()
+        with patch("apps.manufacturing.station_scale.numbering_first",
+                   side_effect=AssertionError("the poll took the plant-wide lock")):
+            body = self.client.get(self.base + "scale/").json()
+        self.assertEqual((body["gross_kg"], body["usable"]), ("106.800", True))
+        with patch("apps.manufacturing.station_scale.numbering_first", wraps=numbering_first) as held:
+            response = self.roll(gross_kg="")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(held.called, "taking the reading must hold it, or two confirms weigh with it twice")
 
 
 class OnlyTheBridgePostsReadingsTests(StationApiTestCase):
