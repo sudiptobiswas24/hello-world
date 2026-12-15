@@ -13,6 +13,8 @@ from django.utils import timezone
 from .bank import stock_statement
 from .checks import inbox
 from .health import integrity, server
+from .morning import management_pack
+from .margins import GROUPINGS, margin_report
 from .search import search
 from .summary import groupings, list_view, summarise
 
@@ -23,6 +25,54 @@ def _margin(params, name, default):
     if value > 100:
         raise ValidationError({name: ["A margin is from 0 to 100 percent."]})
     return value
+
+
+def _day(params, name):
+    from django.core.exceptions import ValidationError as Refused
+
+    from apps.core.models import to_date
+
+    try:
+        return to_date(params.get(name) or None)
+    except Refused as refused:
+        raise ValidationError({name: refused.messages}) from None
+
+
+def _plant_wide(user):
+    """The management figures are the whole plant's: not for a login the rep scope keeps to its own customers."""
+    from rest_framework.exceptions import PermissionDenied
+
+    from .morning import reads_management
+
+    if not reads_management(user):
+        raise PermissionDenied("These are the whole plant's figures; a login kept to its own customers reads "
+                               "their own screens.")
+
+
+class ManagementView(viewsets.ViewSet):
+    """?day: the managing director's morning (morning.py): yesterday's, unless a day is named."""
+
+    permission_classes = [IsAuthenticated, RequiredPermission]
+    required_permission = "core.view_management"
+
+    def list(self, request):
+        _plant_wide(request.user)
+        return Response(management_pack(_day(request.query_params, "day")))
+
+
+class MarginView(viewsets.ViewSet):
+    """?from&to&group_by=customer|item|month: sold less what it cost (margins.py)."""
+
+    permission_classes = [IsAuthenticated, RequiredPermission]
+    required_permission = "core.view_management"
+
+    def list(self, request):
+        _plant_wide(request.user)
+        params = request.query_params
+        group_by = params.get("group_by", "customer")
+        if group_by not in GROUPINGS:
+            raise ValidationError({"group_by": [f"Group by one of: {', '.join(GROUPINGS)}."]})
+        return Response(margin_report(_day(params, "from"), _day(params, "to"), group_by=group_by))
 
 
 class InboxView(viewsets.ViewSet):
