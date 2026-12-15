@@ -53,7 +53,7 @@ class SalesOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
             "quantity_open", "closed_short_at", "closed_short_reason",
             "gross_amount", "discount_amount", "net_amount", "tax_total", "total",
             "charge", "description", "warehouse", "delivery_date", "label",
-            "order_number", "customer_name",
+            "order_number", "customer_name", "customer_line", "customer_material",
         ]
 
 
@@ -74,7 +74,8 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
         read_back_lists = ["supplied_items"]
         model = SalesOrder
         fields = [
-            "id", "number", "customer", "customer_name", "order_date", "reference", "status", "currency",
+            "id", "number", "customer", "customer_name", "order_date", "reference", "customer_po_date", "status",
+            "currency",
             "payment_terms", "billing_address", "shipping_address", "shipping_address_label", "port_address",
             "port_address_label", "sales_rep", "lines", "subtotal", "tax_total", "total",
             "invoice_status", "delivery_status", "is_job_work", "supplied_items",
@@ -304,7 +305,8 @@ class CustomerProfileSerializer(ModelSerializer):
                   "release_covers_returns",
             "over_delivery_percent", "under_delivery_percent", "sales_rep", "sales_rep_name",
             "industry", "freight_terms", "incoterm", "port_of_discharge", "transporter", "transporter_name",
-            "credit_hold", "credit_hold_reason", "overdue_days_allowed", "invoice_policy", "sacks_per_bale",
+            "credit_hold", "credit_hold_reason", "overdue_days_allowed", "invoice_policy", "our_vendor_code",
+            "sacks_per_bale",
             "marking",
         ]
 
