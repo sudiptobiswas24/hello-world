@@ -1484,6 +1484,8 @@ class Address(AuditModel):
         Country, null=True, blank=True, on_delete=models.PROTECT, related_name="addresses"
     )
     is_primary = models.BooleanField(default=False)
+    # Made primary, it takes the flag from the others (take_primary): asked by save(), not refused before it.
+    TAKES_OVER = ("is_primary",)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -1569,6 +1571,8 @@ class Contact(AuditModel):
     phone = models.CharField(max_length=32, blank=True)
     mobile = models.CharField(max_length=32, blank=True)
     is_primary = models.BooleanField(default=False)
+    # Made primary, it takes the flag from the others (take_primary): asked by save(), not refused before it.
+    TAKES_OVER = ("is_primary",)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -1683,6 +1687,17 @@ class PartyBankAccount(ConfirmedBySomeoneElse, AuditModel):
         ]
         permissions = [("confirm_partybankaccount",
                         "Can confirm a party's bank account that somebody else entered or changed")]
+
+    # Made primary, it takes the flag from the others (take_primary): asked by save(), not refused before it.
+    TAKES_OVER = ("is_primary",)
+
+    def locked_before_it(self):
+        """
+        The party (or the two, moved), as save() holds it before clearing its other primaries (take_primary), as an
+        address's and a contact's do (g102b): without it the API held the account it edits and then cleared the
+        party's other primary, a lower key of the same table, and the lock order was broken.
+        """
+        return documents_it_answers_to(self, "party")
 
     def __str__(self):
         return f"{self.account_name} ({self.party.name})"
