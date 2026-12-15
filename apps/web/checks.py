@@ -343,6 +343,20 @@ def _backup_stale(day):
     return 1 if kept["configured"] and kept["stale"] else 0
 
 
+def _offsite_stale(day):
+    from .health import offsite
+
+    away = offsite()
+    return 1 if away["configured"] and away["stale"] else 0
+
+
+def _drill_due(day):
+    from .health import drill
+
+    proved = drill()
+    return 1 if proved["configured"] and proved["stale"] else 0
+
+
 CHECKS = [
     Check("maintenance_due", "Maintenance due", ("manufacturing.view_maintenanceschedule",), "/plant/due",
           _maintenance_due),
@@ -418,6 +432,10 @@ CHECKS = [
     Check("books_disagree", "Books that do not agree with themselves", ("core.check_health",), "/settings/health",
           _books_disagree),
     Check("backup_stale", "No backup in the last day", ("core.check_health",), "/settings/health", _backup_stale),
+    Check("offsite_stale", "No off-site copy in the last day", ("core.check_health",), "/settings/health",
+          _offsite_stale),
+    Check("restore_drill_due", "No backup restored in the last 35 days", ("core.check_health",), "/settings/health",
+          _drill_due),
 ]
 
 

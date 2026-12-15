@@ -517,11 +517,21 @@ For a backup right now (before an update, before an import):
 docker compose run --rm backup now
 ```
 
-**These backups sit on the same disk as the database.** They protect
-against a bad import or a mistaken deletion. They do not protect against
-the disk failing, fire or theft. Copy `backups/` off the machine every
-day: to another computer, a NAS, or cloud storage with `rclone`. Which one
-is the plant's choice. Having none is the one choice that is wrong.
+**Put the backups on a second disk.** Out of the box they sit in
+`backups/` beside the database, on the same disk: they protect against a
+bad import or a mistaken deletion, not against that disk failing. Fit a
+second disk (or a NAS share), mount it, and point the backups at it in
+`.env`; every service that reads or writes them follows:
+
+```sh
+sudo mkdir -p /mnt/erp-backups && sudo mount /dev/sdb1 /mnt/erp-backups   # and a line in /etc/fstab
+echo "BACKUP_HOST_DIR=/mnt/erp-backups" >> .env
+docker compose up -d
+```
+
+Even on a second disk they do not survive fire or theft. Copy them off the
+premises every day, as below. Having no copy away from the plant is the one
+choice that is wrong, and `go_live_check` fails a plant that sends none.
 
 ### The copy off the premises, with rclone
 
@@ -541,27 +551,38 @@ sudo rclone config        # n: new remote "erpvault", type crypt, remote offsite
 where `ERP_FIELD_KEYS` is kept: off the machine and apart from the
 backups. Without them the off-site copy is noise.
 
-Then one cron line for root (`sudo crontab -e`), after the nightly
-backup has finished (`BACKUP_AT` is 02:00 by default):
+**Choose storage in India.** The Companies (Accounts) Rules ask a
+company keeping its books electronically to keep a daily backup on
+servers physically in India; pick the storage's India region (Mumbai,
+Hyderabad or Delhi) when making the `offsite` remote. Confirm the current
+wording with the accountant.
 
+The copy runs as a service of its own, `offsite` (deploy/offsite.sh),
+after the night's backup (`OFFSITE_AT`, 03:30 by default). It copies the
+last two days' backups, asks the far side that the newest arrived, and
+writes the time and the file to `offsite/last_copy` beside the backups.
+Give it the configuration rclone just wrote, then start it:
+
+```sh
+sudo mkdir -p rclone && sudo cp /root/.config/rclone/rclone.conf rclone/
+echo "ERP_OFFSITE=yes" >> .env
+docker compose --profile offsite up -d
+docker compose run --rm offsite now      # one copy now, to see it work
 ```
-30 3 * * * rclone copy /srv/erp/backups erpvault: --max-age 48h --log-file /var/log/erp-offsite.log
-```
+
+`ERP_OFFSITE=yes` tells the application a copy is sent: the Health screen
+and the morning checks then list a copy older than thirty hours, and
+`check_health` fails. `rclone/rclone.conf` holds the storage's login and
+the crypt passwords: readable by root only (`sudo chmod 600`), and kept
+off the machine as well, with `ERP_FIELD_KEYS`.
 
 `copy`, not `sync`: a backup deleted here, by accident or by
 `BACKUP_KEEP_DAYS`, stays there. Set how long the storage keeps files
 in the storage's own settings (a lifecycle rule), or prune by hand.
-
-Once a week, look that last night's arrived:
-
-```sh
-sudo rclone lsl erpvault: --max-age 2d
-```
-
-It lists the last two days' `.dump`, `.media.tar.gz` and `.media.sha256`.
-Nothing listed means nothing left the plant: read
-`/var/log/erp-offsite.log`. Once a quarter, fetch one back
-(`rclone copy erpvault:<stamp>.dump /tmp/check/`) and prove it as below.
+A night that fails writes `offsite/last_failure` with the reason, and
+`docker compose logs offsite` says the same. Once a quarter, fetch one
+back (`rclone copy erpvault:<stamp>.dump /tmp/check/`) and prove it as
+below.
 
 ### Restoring
 
@@ -585,16 +606,27 @@ alone when that is what is meant.
 ### Proving a backup restores
 
 A backup that has never been restored is a hope, not a backup. Once a
-month, restore the latest into a scratch database and look at it:
+month, the drill:
 
 ```sh
-docker compose exec db createdb -U erp erp_check
-docker compose exec -T db pg_restore -U erp -d erp_check --no-owner < backups/<newest file>.dump
-docker compose exec db psql -U erp -d erp_check -c "select count(*) from accounting_journalentry"
-docker compose exec db psql -U erp -d erp_check -c "select count(*) from core_attachment"
-docker compose exec db dropdb -U erp erp_check
-tar -tzf backups/<newest file>.media.tar.gz | grep -vc '/$'
+docker compose run --rm backup drill
 ```
+
+It restores the newest backup into a scratch database beside the live
+one, checks every attachment in its archive against the manifest, counts
+the journal entries and attachments that came back, drops the scratch
+database and says how long it took:
+
+```
+2027-01-05T10:12:41+0530 erp_2027-01-05_0200.dump restored in 48s: 18432 journal entries, 912 attachments on record, 912 files matched
+```
+
+The line is kept in `drills/last_drill`, and the morning checks list a
+drill older than 35 days. The time it took is the restore's own: a
+restore after a failure takes about that, plus starting the server. The
+live database and the attachments are not touched. Once a year, do it
+the hard way as well: a fresh machine, the off-site copy, `.env` from
+where it is kept, and a full restore as below, timed.
 
 The restore checks every attachment it unpacks against the `.sha256`
 manifest before it touches the database or the files, and refuses an
@@ -614,16 +646,22 @@ and restores it, on PostgreSQL, with these same scripts.
 
 ## Updating to a new version
 
+A version is a tag (`v2027.01.05`): a tip the full release gate passed,
+named in the tag's message. Update to a tag, never to a branch:
+
 ```sh
 docker compose run --rm backup now
-git pull
+git fetch --tags
+git checkout v2027.01.05
 docker compose up -d --build
 docker compose logs -f web
 ```
 
 Database changes apply by themselves when `web` starts. If anything
 looks wrong afterwards, restore the backup you just took, check out the
-previous version (`git checkout <previous tag>`), and rebuild.
+previous tag (`git tag --sort=-creatordate | head` lists them), and
+rebuild. A version whose tag message says "hotfix lane" passed the
+one-hour gate only; the next version is the full gate's.
 
 ## Day to day
 

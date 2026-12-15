@@ -42,6 +42,8 @@ ZERO = Decimal("0")
 SHOW = 10  # rows named on the screen; the count says the rest
 KEEP_FOR = 10 * 60  # seconds an answer serves the inbox
 BACKUP_STALE_AFTER = datetime.timedelta(hours=26)  # nightly, with a late night's grace
+OFFSITE_STALE_AFTER = datetime.timedelta(hours=30)  # an hour and a half after the backup, with a night's grace
+DRILL_STALE_AFTER = datetime.timedelta(days=35)  # monthly, with a few days' grace
 DISK_LOW_MB = 1024
 
 
@@ -560,6 +562,44 @@ def backups(now=None):
             "age_hours": round(age.total_seconds() / 3600, 1), "stale": age > BACKUP_STALE_AFTER}
 
 
+def _written(directory, name, now, stale_after):
+    """
+    A line the backup side wrote beside the backups (deploy/offsite.sh, deploy/restore_drill.sh) and how old it is:
+    `said` is the line, `stale` whether it is older than `stale_after` or missing. The web container reads the
+    backups' directory and writes nothing there.
+    """
+    path = os.path.join(directory, name)
+    try:
+        with open(path, encoding="utf-8") as kept:
+            said = kept.read().strip()[:300]
+        written = datetime.datetime.fromtimestamp(os.path.getmtime(path), tz=datetime.timezone.utc)
+    except OSError:
+        return {"said": "", "age_hours": None, "stale": True}
+    age = now - written
+    return {"said": said, "age_hours": round(age.total_seconds() / 3600, 1), "stale": age > stale_after}
+
+
+def offsite(now=None):
+    """
+    When the off-site copy last arrived (deploy/offsite.sh writes offsite/last_copy beside the backups), asked only
+    where ERP_OFFSITE says the plant sends one: `configured` False otherwise, and go_live_check says so.
+    """
+    directory = settings.BACKUP_DIR
+    if not directory or not settings.OFFSITE_REQUIRED:
+        return {"configured": False, "said": "", "age_hours": None, "stale": False}
+    return {"configured": True, **_written(directory, os.path.join("offsite", "last_copy"),
+                                           now or timezone.now(), OFFSITE_STALE_AFTER)}
+
+
+def drill(now=None):
+    """When a backup was last restored and found whole (deploy/restore_drill.sh writes drills/last_drill)."""
+    directory = settings.BACKUP_DIR
+    if not directory:
+        return {"configured": False, "said": "", "age_hours": None, "stale": False}
+    return {"configured": True, **_written(directory, os.path.join("drills", "last_drill"),
+                                           now or timezone.now(), DRILL_STALE_AFTER)}
+
+
 def _migrations_pending():
     from django.db.migrations.executor import MigrationExecutor
 
@@ -589,5 +629,10 @@ def server():
     kept = backups()
     if kept["configured"] and kept["stale"]:
         problems.append("no backup in the last day" if kept["newest"] else "no backup found")
+    # A night whose backup was taken and never left the plant is a backup a fire takes with the server.
+    away = offsite()
+    if away["configured"] and away["stale"]:
+        problems.append("no off-site copy in the last day" if away["said"] else "no off-site copy found")
     return {"ok": not problems, "problems": problems, "database": database, "migrations_pending": pending,
-            "disk_free_mb": free_mb, "disk_low": free_mb < DISK_LOW_MB, "backups": kept}
+            "disk_free_mb": free_mb, "disk_low": free_mb < DISK_LOW_MB, "backups": kept, "offsite": away,
+            "drill": drill()}
