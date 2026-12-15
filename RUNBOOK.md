@@ -348,9 +348,11 @@ What one person cannot do alone with the plant's money:
   read that day, and its remittance prints that.
 - **Enter a vendor twice.** A GSTIN already on another party is refused, and so is a PAN, unless both
   parties hold a GSTIN (one company registered in two states).
-- **Pay from outside the plant.** Posting or voiding a payment, confirming a bank account, posting a pay run
-  or marking it paid, and paying an expense claim are refused outside `ERP_PLANT_NETWORKS`, whatever the
-  role. From outside, the books can be read, not paid from.
+- **Pay, or change the books, from outside the plant.** Posting or voiding a payment, confirming a bank
+  account, posting a pay run or marking it paid, paying an expense claim, posting or reversing a journal
+  (and running a recurring journal that posts itself), closing or reopening a month, and bringing the old
+  system's records in are refused outside `ERP_PLANT_NETWORKS`, whatever the role (g98, g118). From outside,
+  the books can be read, not paid from or changed.
 
 Floor operators do not need logins of their own. A station tablet is
 logged in once with a user in the Station role, and each operator then
