@@ -253,6 +253,11 @@ class DeliverySerializer(ModelSerializer):
     transporter_name = serializers.CharField(source="transporter.name", read_only=True, default="")
     invoice_number = serializers.CharField(source="invoice.number", read_only=True, default="")
     port = serializers.SerializerMethodField()
+    credit_released_by_name = serializers.SerializerMethodField()
+
+    def get_credit_released_by_name(self, delivery):
+        """Who in accounts let it past the customer's credit (g115)."""
+        return delivery.credit_released_by.get_username() if delivery.credit_released_by_id else ""
 
     def get_port(self, delivery):
         """For an export: the place in India the lorry goes to, as its order names it."""
@@ -265,10 +270,12 @@ class DeliverySerializer(ModelSerializer):
             "id", "number", "sales_order", "order_number", "customer_name", "delivery_date",
             "reference", "shipping_address", "reverses", "backorder_of", "posted", "posted_at", "lines",
             "returned_under_release", "transporter", "transporter_name", "lr_number", "lr_date", "vehicle_number",
-            "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_release_reason",
+            "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_released_by_name",
+            "credit_released_at", "credit_released_for", "credit_release_reason",
         ]
         read_only_fields = ["weighing", "number", "reverses", "backorder_of", "posted", "posted_at",
-                            "returned_under_release", "invoice", "credit_released_by", "credit_release_reason"]
+                            "returned_under_release", "invoice", "credit_released_by", "credit_released_at",
+                            "credit_released_for", "credit_release_reason"]
 
 
 class PriceListItemSerializer(ModelSerializer):
