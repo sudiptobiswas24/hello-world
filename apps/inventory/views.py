@@ -443,7 +443,8 @@ class StockCountViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, views
             # As stored: the variance of the line in hand went out at every digit the unit conversion made
             # (-111172.257700000), the same line read back at its column's four.
             line.refresh_from_db()
-        return Response({"line": StockCountLineSerializer(line).data if line is not None else None,
+        return Response({"line": StockCountLineSerializer(line, context={"request": request}).data
+                         if line is not None else None,
                          "again": again})
 
     @action(detail=True, methods=["post"])
@@ -469,7 +470,7 @@ class StockCountViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, views
         # As stored, as the scan endpoint answers (O437): the line in hand carries what was sent at every digit,
         # and its variance went out so (-111172.257700000), not at the column's four.
         line.refresh_from_db()
-        return Response(StockCountLineSerializer(line).data)
+        return Response(StockCountLineSerializer(line, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
     def post(self, request, pk=None):
