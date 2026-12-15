@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounting.defaults import chosen_or_default
 from apps.core.api import flag, money_amount, number, posts_its_notes, quantities_by_line, record_or_404, takes_only
+from apps.core.papers import PrintsItsPaper
 from apps.inventory.models import Warehouse
 from apps.core.models import to_date
 from apps.core.permissions import ActionPermission, RequiredPermission
@@ -42,6 +43,7 @@ from .models import (
     vendor_performance,
     with_line_figures,
 )
+from .documents import render_receipt_pdf
 from .documents_api import _item_label
 from .serializers import (
     BillPaymentSerializer,
@@ -485,7 +487,8 @@ class BillLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     serializer_class = BillLineSerializer
 
 
-class GoodsReceiptViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class GoodsReceiptViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewSet):
+    paper = staticmethod(render_receipt_pdf)  # the goods received note (g106)
     search_fields = ["number", "reference", "purchase_order__number", "purchase_order__vendor__code", "purchase_order__vendor__name"]
     filter_fields = ["purchase_order", "purchase_order__vendor", "posted", "reverses", "reverses__isnull"]
     date_field = "receipt_date"

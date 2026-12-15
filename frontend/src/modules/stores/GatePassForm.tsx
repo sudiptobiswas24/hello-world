@@ -17,6 +17,7 @@ export default function GatePassForm() {
   return (
     <RecordScreen
       endpoint="/api/inventory/gate-passes/"
+      links={[{ label: "PDF", href: (row) => `/api/inventory/gate-passes/${String(row.id)}/pdf/` }]}
       back="/stores/gate-passes"
       backLabel="Gate passes"
       newTitle="New gate pass"
@@ -29,6 +30,8 @@ export default function GatePassForm() {
         { key: "kind", label: "Kind", kind: "choice", choices: [["returnable", "Returnable"], ["non_returnable", "Non-returnable"]], createOnly: true },
         { key: "pass_date", label: "Date", kind: "date" },
         { key: "party_name", label: "To", kind: "text", hint: "The repairer, the buyer" },
+        { key: "party_address", label: "Their address", kind: "textarea", hint: "As the challan names it" },
+        { key: "party_gstin", label: "Their GSTIN", kind: "text", hint: "When they are registered" },
         { key: "purpose", label: "Purpose", kind: "text" },
         { key: "expected_return_date", label: "Due back", kind: "date", hint: "A returnable pass" },
         { key: "visit", label: "Vehicle", kind: "ref", ref: VISIT },
@@ -58,6 +61,7 @@ export default function GatePassForm() {
         columns: [
           { key: "label", label: "What" },
           { key: "quantity", label: "Quantity", kind: "quantity", width: "9rem" },
+          { key: "value", label: "Value", kind: "money", width: "9rem" },
           { key: "returned", label: "Back", kind: "quantity", width: "8rem" },
           { key: "outstanding", label: "Still out", kind: "quantity", width: "8rem" },
         ],
@@ -67,9 +71,10 @@ export default function GatePassForm() {
             { key: "item", label: "Item", kind: "pick", pick: ITEM },
             { key: "asset", label: "Or an asset", kind: "pick", pick: ASSET },
             { key: "quantity", label: "Quantity", kind: "decimal" },
+            { key: "value", label: "Value", kind: "money", hint: "For the challan. Blank: what the stock leaves at" },
           ],
           body: (values, record) => ({ gate_pass: record.id, item: values.item, asset: values.asset,
-            quantity: values.quantity || (values.asset ? "1" : values.quantity) }) },
+            quantity: values.quantity || (values.asset ? "1" : values.quantity), value: values.value || null }) },
         remover: { permission: "inventory.delete_gatepassline", when: draft,
           url: (row) => `/api/inventory/gate-pass-lines/${row.id}/` },
       }]}

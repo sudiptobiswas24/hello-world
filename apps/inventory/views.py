@@ -22,6 +22,7 @@ from apps.core.permissions import ActionPermission, RequiredPermission
 from rest_framework.response import Response
 
 from apps.core.api import flag, takes_only
+from apps.core.papers import PrintsItsPaper
 from apps.core.audit import AuditableViewSetMixin
 
 from .models import (
@@ -70,6 +71,7 @@ from .serializers import (
     StorageBinSerializer,
     WarehouseSerializer,
 )
+from .documents import render_transfer_pdf
 from .tracking import expiring, traceability
 
 
@@ -487,7 +489,8 @@ class StockCountLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     serializer_class = StockCountLineSerializer
 
 
-class StockTransferViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class StockTransferViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewSet):
+    paper = staticmethod(render_transfer_pdf)  # the challan the lorry carries between our places (g106)
     queryset = StockTransfer.objects.select_related("from_warehouse", "to_warehouse").prefetch_related(
         "lines__item", "lines__lot")
     serializer_class = StockTransferSerializer
