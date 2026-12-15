@@ -23,9 +23,9 @@ def render_payment_pdf(payment):
     ]
     if payment.reference:
         meta.append(["Reference", payment.reference])
-    account = payment.party.bank_accounts.filter(is_active=True).order_by("-is_primary").first()
-    if out and account:
-        meta.append(["Paid to", account.particulars()])
+    # Where it went as it posted, kept on the payment: the party's page as it reads today is no record of it.
+    if out and payment.paid_to_particulars:
+        meta.append(["Paid to", payment.paid_to_particulars])
     rows, applied = [], Decimal("0")
     if out:
         header = ["Bill", "Their number", "Dated", "Bill total", "Paid"]

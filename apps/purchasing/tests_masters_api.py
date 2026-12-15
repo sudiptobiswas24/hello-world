@@ -110,7 +110,8 @@ class BudgetTests(MastersTestCase):
 
 class ApprovalPolicyTests(MastersTestCase):
     def test_one_policy_is_in_force_and_its_tiers_name_a_role(self):
-        manager = self.as_("AP Manager")
+        # The limits are the Controller's, who neither approves nor pays under them (g98).
+        manager = self.as_("Controller")
         first = manager.post("/api/purchasing/approval-policies/", {"code": "P1", "name": "First",
                                                                      "max_order_value": "50000"}, format="json")
         second = manager.post("/api/purchasing/approval-policies/", {"code": "P2", "name": "Second",
