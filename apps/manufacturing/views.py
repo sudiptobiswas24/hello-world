@@ -16,6 +16,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.api import NOT_NEGATIVE, number, plain, record_or_404, takes_only
+from apps.core.papers import PrintsItsPaper
 from apps.core.audit import AuditableViewSetMixin
 from apps.core.models import Party, to_date
 from apps.core.scoping import scoped
@@ -23,6 +24,7 @@ from apps.core.permissions import ActionPermission, RequiredPermission
 from apps.inventory.models import Item, Lot, StockAdjustmentLine, Warehouse
 from apps.sales.models import SalesOrderLine
 
+from .documents import render_issue_pdf
 from .bom import (
     BillOfMaterials,
     BomByproduct,
@@ -1623,7 +1625,8 @@ class WorkOrderViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         ])
 
 
-class MaterialIssueViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class MaterialIssueViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewSet):
+    paper = staticmethod(render_issue_pdf)  # the issue or return slip (g106)
     queryset = MaterialIssue.objects.select_related(
         "work_order__item", "warehouse"
     ).prefetch_related("lines__item", "lines__uom", "lines__lot")

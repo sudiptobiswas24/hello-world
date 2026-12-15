@@ -463,6 +463,9 @@ class GatePass(AuditModel):
     kind = models.CharField(max_length=16, choices=PassKind.choices)
     pass_date = models.DateField(default=timezone.localdate)
     party_name = models.CharField(max_length=120, help_text="Who it goes to: the repairer, the buyer of the scrap.")
+    # The consignee as the challan of rule 55 names them (g106): the pass printed for the driver carries them.
+    party_address = models.TextField(blank=True, help_text="Where it goes, as the challan names it.")
+    party_gstin = models.CharField(max_length=15, blank=True, help_text="The consignee's GSTIN, when registered.")
     purpose = models.CharField(max_length=255, blank=True)
     expected_return_date = models.DateField(null=True, blank=True)
     visit = models.ForeignKey(GateVisit, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_passes",
@@ -514,6 +517,14 @@ class GatePass(AuditModel):
                 raise ValidationError({"kind": "A pass is numbered as what it is; cancel it and write another."})
         if self.kind == PassKind.NON_RETURNABLE:
             self.expected_return_date = None
+        if self.party_gstin:
+            from apps.accounting.gst import validate_gstin
+
+            self.party_gstin = self.party_gstin.strip().upper()
+            try:
+                validate_gstin(self.party_gstin)
+            except ValidationError as refused:
+                raise ValidationError({"party_gstin": refused.messages}) from refused
         if self.visit_id and GateVisit.objects.filter(pk=self.visit_id).exclude(status=VisitStatus.IN).exists():
             raise ValidationError({"visit": "That vehicle is not in."})
         super().save(*args, **kwargs)
@@ -681,6 +692,9 @@ class GatePassLine(AuditModel):
     description = models.CharField(max_length=255, blank=True)
     quantity = models.DecimalField(max_digits=18, decimal_places=4,
                                    help_text="In the item's stocking unit; an asset is one.")
+    # Rule 55 asks the challan for the goods' value (g106): what is declared, else what the stock left at.
+    value = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True,
+                                help_text="The goods' value for the challan. Blank: what the stock left the shelf at.")
     movement = models.ForeignKey(
         StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_pass_lines",
         help_text="An item leaving for good: the stock movement that took it off the shelf (a delivery, a "
@@ -690,6 +704,7 @@ class GatePassLine(AuditModel):
         ordering = ["gate_pass", "id"]
         constraints = [
             models.CheckConstraint(check=Q(quantity__gt=0), name="gate_pass_line_quantity_positive"),
+            models.CheckConstraint(check=Q(value__isnull=True) | Q(value__gte=0), name="gate_pass_line_value_not_negative"),
             models.CheckConstraint(check=Q(item__isnull=True) ^ Q(asset__isnull=True),
                                    name="gate_pass_line_item_or_asset"),
         ]
@@ -701,6 +716,14 @@ class GatePassLine(AuditModel):
         if self.asset_id:
             return f"{self.asset.number} {self.asset.name}"
         return f"{self.item.sku} {self.item.name}" if self.item_id else self.description
+
+    def value_for_the_challan(self):
+        """What the challan says the goods are worth (g106): declared, else what the stock left at; None unknown."""
+        if self.value is not None:
+            return self.value
+        if self.movement_id and self.movement.value is not None:
+            return abs(self.movement.value)
+        return None
 
     def returned(self):
         return self.returns.filter(cancelled_at__isnull=True).aggregate(total=Sum("quantity"))["total"] or Decimal("0")

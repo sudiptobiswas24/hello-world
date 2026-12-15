@@ -109,6 +109,7 @@ export default function GoodsReceiptForm() {
         {receipt.posted && !receipt.reverses && can("purchasing.post_goodsreceipt") && returning === null && (
           <ActionButton pending={act.pending} onClick={() => setReturning({})}>Send goods back</ActionButton>
         )}
+        <a className="btn" href={`${ENDPOINT}${receipt.id}/pdf/`} target="_blank" rel="noopener">PDF</a>
       </DocHeader>
 
       {!receipt.posted && unnamed.length > 0 && (
