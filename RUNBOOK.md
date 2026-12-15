@@ -322,13 +322,32 @@ everyone everything.
 | GST Officer | GSTR-1, GSTR-3B, ITC-04, e-invoice and e-way bill payloads | book or change an invoice or a bill |
 | Bookkeeper, Controller | the ledger; the Controller posts and closes | |
 | Sales Rep, AR Manager | orders and invoices; the AR Manager posts and collects | |
-| Purchasing Clerk, AP Manager | orders and bills; the AP Manager approves, posts and pays | |
+| Purchasing Clerk, AP Manager | orders and bills; the AP Manager posts and pays, and confirms a vendor's bank account somebody else entered | approve an order or decide a requisition |
+| Purchase Manager | approves purchase orders and decides requisitions; rate contracts and weight claims | pay, post a bill, or set the approval limits (the Controller's) |
 | Warehouse Staff | receipts and deliveries, naming each new batch as it comes in | |
 | HR Admin | employees and leave | |
 | Payroll Officer | pay components (PF, ESI, PT rules), what each person is paid, working out each month's payroll | post it to the ledger or pay it: the Controller does both, and pays PF, ESI and tax over |
 | Employee Self Service | leave requests and purchase requisitions | read anyone's pay, or the ledger. They do see everyone's leave requests: limiting a person to their own is not built yet |
 
 A login alone reads nothing: every screen needs the role that shows it.
+
+### Money controls (g98)
+
+What one person cannot do alone with the plant's money:
+
+- **Approve and pay.** The Purchase Manager approves orders and decides requisitions; the AP Manager pays;
+  the Controller keeps the amounts above which an order waits. Give nobody both the Purchase Manager and the
+  AP Manager or Controller role: `go_live_check` fails while any login may both approve an order and pay,
+  and while no approval policy is in force.
+- **Change where a vendor is paid.** A bank account entered or changed by one person is paid into only once
+  somebody else (the AP Manager or the Controller) confirms it on the party's page. Any change to the
+  number, IFSC, bank or name takes the confirmation away. Each payment keeps the account it went to as it
+  read that day, and its remittance prints that.
+- **Enter a vendor twice.** A GSTIN already on another party is refused, and so is a PAN, unless both
+  parties hold a GSTIN (one company registered in two states).
+- **Pay from outside the plant.** Posting or voiding a payment, confirming a bank account, posting a pay run
+  or marking it paid, and paying an expense claim are refused outside `ERP_PLANT_NETWORKS`, whatever the
+  role. From outside, the books can be read, not paid from.
 
 Floor operators do not need logins of their own. A station tablet is
 logged in once with a user in the Station role, and each operator then
@@ -339,8 +358,8 @@ with their employee PIN.
 
 Logins that pay money, change where it goes, see pay or keep logins
 (setup_roles `SECOND_FACTOR`: the Controller, AR and AP Managers,
-Bookkeeper, Purchasing Clerk, Payroll Officer, HR Admin, and every
-superuser) sign in with the password and then a code from an
+Purchase Manager, Bookkeeper, Purchasing Clerk, Payroll Officer, HR Admin,
+and every superuser) sign in with the password and then a code from an
 authenticator app. Any other login may choose it from the user menu.
 
 - First sign-in: the login sets up its phone, typing its password again,

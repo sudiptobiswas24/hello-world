@@ -34,8 +34,10 @@ class RemittanceTests(SalesTestCase):
         self.vendor = Party.objects.create(code="V-1", name="Granule House", default_currency=self.usd,
                                            email="billing@granules.example")
         PartyRoleAssignment.objects.create(party=self.vendor, role=PartyRole.VENDOR)
-        PartyBankAccount.objects.create(party=self.vendor, account_name="Granule House", bank_name="SBI, Pune",
-                                        account_number="30012345678", ifsc="SBIN0000300", is_primary=True)
+        account = PartyBankAccount.objects.create(party=self.vendor, account_name="Granule House", bank_name="SBI, Pune",
+                                                  account_number="30012345678", ifsc="SBIN0000300", is_primary=True)
+        # Paid into only once a second person has confirmed it (g98): the accountant, who did not enter it.
+        account.confirm(by=User.objects.create_superuser("accountant", "", "x"))
         self.bills = []
         for reference, amount in (("GH/101", "6000"), ("GH/102", "4000")):
             bill = Bill.objects.create(vendor=self.vendor, bill_date=datetime.date(2026, 3, 5), currency=self.usd,

@@ -447,7 +447,7 @@ class ApprovalOverTheApiTests(ScreensTestCase):
         ApprovalTier.objects.create(policy=self.policy, group=Group.objects.get(name="Controller"),
                                     up_to_amount=Decimal("1000"))
         order = self.make_order(quantity="10", price="5", confirm=False)
-        response = self.as_("AP Manager").post(f"/api/purchasing/purchase-orders/{order.pk}/approve/")
+        response = self.as_("Purchase Manager").post(f"/api/purchasing/purchase-orders/{order.pk}/approve/")
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("cannot approve", str(response.json()))
 
@@ -455,8 +455,8 @@ class ApprovalOverTheApiTests(ScreensTestCase):
         order = self.make_order(quantity="10", price="5", confirm=False)
         clerk = self.as_("Purchasing Clerk")
         self.assertEqual(clerk.post(f"/api/purchasing/purchase-orders/{order.pk}/confirm/").status_code, 400)
-        response = self.as_("AP Manager").post(f"/api/purchasing/purchase-orders/{order.pk}/approve/",
-                                               {"note": "Monsoon stock"}, format="json")
+        response = self.as_("Purchase Manager").post(f"/api/purchasing/purchase-orders/{order.pk}/approve/",
+                                                     {"note": "Monsoon stock"}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(clerk.post(f"/api/purchasing/purchase-orders/{order.pk}/confirm/").status_code, 200)
         order.refresh_from_db()

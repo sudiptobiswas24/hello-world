@@ -176,8 +176,9 @@ class PurchasingInTheBrowserTests(BrowserTestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, "draft")
 
+        # Signed by the Purchase Manager, who pays nothing (g98: the AP Manager pays, so approves nothing).
         approver = self.new_page()
-        self.sign_in(self.person("AP Manager"), f"/app/purchasing/orders/{order.pk}", page=approver)
+        self.sign_in(self.person("Purchase Manager"), f"/app/purchasing/orders/{order.pk}", page=approver)
         approver.get_by_role("button", name="Approve", exact=True).click()
         expect(approver.get_by_role("note")).to_have_count(0)
         order.refresh_from_db()

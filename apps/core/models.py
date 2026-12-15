@@ -1610,6 +1610,15 @@ class PartyBankAccount(AuditModel):
     )
     is_primary = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    # A second person's word that the account is the party's: whoever entered or changed it cannot give it. Any
+    # change to where the money would go takes it away again (save), and a payment refuses an account without it.
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="+", editable=False)
+    confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    # Where the money goes: a change to any of these is a new account, to be confirmed again.
+    WHERE_MONEY_GOES = ("party_id", "account_name", "bank_name", "account_number", "iban", "swift_bic", "ifsc",
+                        "currency_id")
 
     class Meta:
         ordering = ["party", "-is_primary"]
@@ -1620,6 +1629,8 @@ class PartyBankAccount(AuditModel):
                 name="one_primary_bank_account_per_party",
             )
         ]
+        permissions = [("confirm_partybankaccount",
+                        "Can confirm a party's bank account that somebody else entered or changed")]
 
     def __str__(self):
         return f"{self.account_name} ({self.party.name})"
@@ -1632,8 +1643,31 @@ class PartyBankAccount(AuditModel):
         # office writes through the API. Only the admin ever asked this.
         self._check_number()
         with transaction.atomic():
+            stored = type(self)._base_manager.filter(pk=self.pk).values(*self.WHERE_MONEY_GOES).first() \
+                if self.pk else None
+            if stored is not None and any(stored[name] != getattr(self, name) for name in self.WHERE_MONEY_GOES):
+                # One person changed where the money goes: it waits for a second person again (the review panel).
+                self.confirmed_by, self.confirmed_at = None, None
+                if kwargs.get("update_fields") is not None:
+                    kwargs["update_fields"] = list({*kwargs["update_fields"], "confirmed_by", "confirmed_at"})
             take_primary(self, party_id=self.party_id)
             super().save(*args, **kwargs)
+
+    @serialised("party", "account_name", "bank_name", "account_number", "iban", "swift_bic", "ifsc", "currency",
+                "confirmed_at")
+    def confirm(self, by):
+        """A second person's word that the money goes to the party: never the word of who entered or changed it."""
+        from .approvals import authors, check_not_raised_by
+
+        if by is None or not by.has_perm("core.confirm_partybankaccount"):
+            raise ValidationError("Confirming a bank account is for someone who may.")
+        if self.confirmed_at is not None:
+            raise ValidationError(f"{self.particulars()} is confirmed already, by "
+                                  f"{self.confirmed_by.get_username() if self.confirmed_by_id else 'nobody named'}.")
+        check_not_raised_by(by, authors(self), self)
+        self.confirmed_by, self.confirmed_at = by, timezone.now()
+        super().save(update_fields=["confirmed_by", "confirmed_at", "updated_at"])
+        return self
 
     def _check_number(self):
         if not self.account_number and not self.iban:

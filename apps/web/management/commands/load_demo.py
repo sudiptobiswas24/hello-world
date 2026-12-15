@@ -1174,8 +1174,11 @@ class Command(BaseCommand):
             for vendor, bank_name, number, ifsc in (
                     (granule, "ICICI Bank, Vadodara Alkapuri", "000405012345", "ICIC0000004"),
                     (western, "State Bank of India, Thane West", "38291045672", "SBIN0000575")):
-                M("core.PartyBankAccount").objects.create(party=vendor, account_name=vendor.name, bank_name=bank_name,
-                                                          account_number=number, ifsc=ifsc, currency=inr, is_primary=True)
+                account = M("core.PartyBankAccount").objects.create(
+                    party=vendor, account_name=vendor.name, bank_name=bank_name, account_number=number, ifsc=ifsc,
+                    currency=inr, is_primary=True)
+                # Paid into once a second person has confirmed it: the accountant, who entered neither.
+                account.confirm(by=controller)
 
         with step("Stoppages"):
             for code, when, reason, minutes, shift, note in (
