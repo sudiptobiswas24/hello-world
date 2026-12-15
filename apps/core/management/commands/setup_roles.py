@@ -266,6 +266,36 @@ ROLES = {
         *view("sales", "campaign"),
         # deliberately NOT sales.post_invoice
     ],
+    # The reps' manager (the review panel's sales seat, g103): every customer, the reps' discounts and margin floor
+    # signed off, the team's targets, the price lists and campaigns. Not the money: posting an invoice, taking a
+    # payment and letting a load past a customer's credit stay with accounts.
+    "Sales Manager": [
+        *REFERENCE,
+        *crud("sales", "salesorder"),
+        *crud("sales", "salesorderline"),
+        *view("sales", "invoice", "invoiceline", "delivery", "deliveryline"),
+        *crud("core", "party", actions=("add", "change", "view")),
+        *crud("core", "address", actions=("add", "change", "view")),
+        *crud("core", "contact", actions=("add", "change", "view")),
+        *crud("core", "paymentterms", actions=("view",)),
+        *crud("sales", "pricelist"),
+        *crud("sales", "pricelistitem"),
+        *crud("accounting", "chargetype", actions=("view",)),
+        *crud("sales", "approvalpolicy", actions=("view",)),
+        "sales.approve_order",
+        *crud("sales", "customerprofile", actions=("view",)),
+        *crud("sales", "quotation"),
+        *crud("sales", "quotationline"),
+        *crud("manufacturing", "costsheet", actions=("view",)),
+        *crud("sales", "salesrep"),
+        *crud("sales", "salesteam"),
+        *crud("sales", "salestarget"),
+        *crud("sales", "commissionplan", actions=("view",)),
+        *full("sales", "lead", "opportunity", "activity", "campaign"),
+        *full("sales", "calloff", "pricevariationclause", "supplieditem"),
+        *view("sales", "priceindex", "priceindexvalue"),
+        # deliberately NOT sales.post_invoice, accounting.post_payment or sales.release_credit
+    ],
     "AR Manager": [
         *REFERENCE,
         *full("sales", "lead", "opportunity", "activity", "campaign"),

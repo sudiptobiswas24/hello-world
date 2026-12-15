@@ -92,6 +92,7 @@ def checks():
     _gst(add)
     _people(add)
     _money(add)
+    _vendors(add)
     _copies(add)
     _statutory(add)
     _making(add)
@@ -265,6 +266,28 @@ def _money(add):
     if waiting:
         add(WARN, "Bank accounts not confirmed", f"{waiting} in use, and nothing is paid into them until somebody "
             "other than whoever entered each confirms it, on the party's page (Bank accounts, Confirm).")
+
+
+def _vendors(add):
+    """
+    What the first vendor payments and the first truck out need on file (g103): a PAN, or TDS is deducted at the
+    no-PAN rate of section 206AA whatever the section; and how far a truck may weigh from its bales.
+    """
+    from django.db.models import Q
+
+    from apps.core.models import Company, Party, PartyRole
+
+    lacking = Party.objects.filter(is_active=True, role_assignments__role=PartyRole.VENDOR).exclude(
+        Q(tax_profile__pan__gt="") | Q(tax_profile__gstin__gt="")).distinct().order_by("code")
+    if lacking.exists():
+        codes = list(lacking.values_list("code", flat=True)[:8])
+        add(WARN, "Vendors with no PAN", f"{lacking.count()}: {', '.join(codes)}{' and more' if lacking.count() > 8 else ''}. "
+            "TDS on their bills is deducted at the no-PAN rate (section 206AA) until one is on file: the parties "
+            "import's pan column, or the party's tax profile.")
+    company = Company.get()
+    if company is not None and company.weighbridge_tolerance_percent is None:
+        add(WARN, "Weighbridge tolerance", "Not set, so a truck leaves whatever it weighs against the bales on it: "
+            "set it under Settings, Company (two per cent is a common start).")
 
 
 def _copies(add):
