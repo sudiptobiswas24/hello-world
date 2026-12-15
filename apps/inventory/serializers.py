@@ -388,6 +388,11 @@ class StockAdjustmentSerializer(HidesStockMoney, ModelSerializer):
         return adjustment.is_voided()
 
 
+# Who reads what the books say on a sheet still being counted: whoever may post it (g108). A counter shown the
+# books' figure writes it down; the sheet is blind to them until it posts, then reads as it always did.
+READS_THE_BOOKS = "inventory.change_stockcount"
+
+
 class StockCountLineSerializer(ModelSerializer):
     item_label = serializers.SerializerMethodField()
     lot_code = serializers.CharField(source="lot.code", read_only=True, default="")
@@ -407,6 +412,15 @@ class StockCountLineSerializer(ModelSerializer):
 
     def get_variance(self, line):
         return line.variance()
+
+    def to_representation(self, line):
+        row = super().to_representation(line)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not line.count.posted and not (user is not None and user.has_perm(READS_THE_BOOKS)):
+            row.pop("system_quantity", None)
+            row.pop("variance", None)
+        return row
 
 
 class StockCountSerializer(ModelSerializer):
