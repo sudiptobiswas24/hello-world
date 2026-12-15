@@ -23,6 +23,13 @@ class ManufacturingConfig(AppConfig):
         register_dated_draft(JobWorkChallan, "challan_date", lambda challan: "job-work challan")
         register_dated_draft(Rebatch, "rebatched_on", lambda rebatch: "rebatch")
 
+        # A truck leaves with the bales its weighbridge net says it carries (g103).
+        from apps.inventory.gate import register_departure_check
+
+        from .bales import weight_against_the_load
+
+        register_departure_check(weight_against_the_load)
+
         from apps.inventory.scanning import ScanDocument, register_scan_document
 
         from .scanning import issue_scan_actions
