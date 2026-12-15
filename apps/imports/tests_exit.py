@@ -244,8 +244,8 @@ class ExitRoundTripTests(ExitTestCase):
 
             self.assertFalse(Party.objects.exists() or Item.objects.exists() or Invoice.objects.exists())
 
-            # Taken in again by the import's own code, on the day the books open (the shelf moves when the stock
-            # is posted, the books on the day it is dated: loaded later, the shelf as at the day reads nothing).
+            # Taken in again by the import's own code, on the day the books open (opening stock stands on its
+            # shelves on the day it is dated whenever it is brought in: O694).
             with self.on(DAY):
                 BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
                 for kind in ("parties", "items", "opening_stock", "open_invoices", "open_bills", "opening_balances",
