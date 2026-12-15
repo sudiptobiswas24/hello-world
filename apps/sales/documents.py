@@ -66,6 +66,33 @@ def _undertaking(invoice, posting):
     return found.as_kept() if found else None
 
 
+def their_words(ordered):
+    """The buyer's own words for an order line, as their PO has it (g104): its line number and their material code."""
+    if ordered is None:
+        return []
+    return [part for part in (f"Your line {ordered.customer_line}" if ordered.customer_line else "",
+                              f"material {ordered.customer_material}" if ordered.customer_material else "") if part]
+
+
+def their_order(order):
+    """The buyer's PO as their papers name it (g104): its number, and its date when it was given."""
+    if order is None or not order.reference:
+        return ""
+    return order.reference + (f" of {order.customer_po_date:%d %b %Y}" if order.customer_po_date else "")
+
+
+def _buyer(invoice):
+    """What the buyer's accounts match an invoice against beside its number (g104): their PO, dated; our code."""
+    profile = getattr(invoice.customer, "customer_profile", None)
+    said = {}
+    if their_order(invoice.sales_order if invoice.sales_order_id else None):
+        # Their PO as printed, and as the invoice's reference took it: the one is not printed twice.
+        said["order"], said["reference"] = their_order(invoice.sales_order), invoice.sales_order.reference
+    if profile is not None and profile.our_vendor_code:
+        said["vendor_code"] = profile.our_vendor_code
+    return said
+
+
 def issued_particulars(invoice, posting=False):
     """
     Who issued the invoice to whom, and where, as it stands at posting: what
@@ -105,7 +132,9 @@ def issued_particulars(invoice, posting=False):
         "delivery": None,
         "lut": _undertaking(invoice, posting),
         # What each line was called and counted in: an item renamed later is not what was sold (review F5).
-        "lines": {str(line.pk): {"description": line.label(), "unit": _unit(line)} for line in invoice.lines.all()},
+        "lines": {str(line.pk): {"description": line.label(), "unit": _unit(line), "theirs": their_words(line.order_line if line.order_line_id else None)}
+                  for line in invoice.lines.all()},
+        "buyer": _buyer(invoice),
     }
     if shipped is not None and (billed is None or shipped.pk != billed.pk):
         particulars["delivery"] = {"address": _address_lines(shipped), "state": _state_of(shipped),
@@ -227,6 +256,8 @@ def tax_invoice(invoice, copy="original"):
             by_rate[key] = by_rate.get(key, Decimal("0")) + amount
         lines.append({
             "description": kept["description"],
+            # The buyer's own words for the line, as issued (g104): an invoice issued before they were kept has none.
+            "theirs": kept.get("theirs", []),
             "hsn": (line.hsn_code if invoice.taxes_recorded else line.current_hsn()) or "",
             "quantity": line.quantity, "unit": kept["unit"], "unit_price": line.unit_price,
             "discount_percent": line.discount_percent, "taxable": taxable, "taxes": charged,
@@ -238,6 +269,8 @@ def tax_invoice(invoice, copy="original"):
         "number": invoice.number or "(draft)",
         "date": invoice.invoice_date,
         "supplier": supplier | {"state_name": _state_name(supplier["state"])},
+        # Issued before the buyer's references were kept: none (g104).
+        "buyer": issued.get("buyer") or {},
         "recipient": recipient | {"state_name": _state_name(recipient["state"])},
         "delivery": (issued["delivery"] | {"state_name": _state_name(issued["delivery"]["state"])}
                      if issued["delivery"] else None),
@@ -305,8 +338,13 @@ def render_invoice_pdf(invoice, copy="original"):
         meta.append(["Terms", invoice.payment_terms.name])
     if invoice.sales_order_id:
         meta += freight_meta(invoice.sales_order)
-    if invoice.reference:
+    if invoice.reference and invoice.reference != printed["buyer"].get("reference"):
         meta.append(["Reference", invoice.reference])
+    # What the buyer's accounts match the invoice against (g104), as issued: their PO, dated, and our code in their
+    # books.
+    for label, key in (("Your order", "order"), ("Our vendor code", "vendor_code")):
+        if printed["buyer"].get(key):
+            meta.append([label, printed["buyer"][key]])
     from .models import invoice_stamps
 
     qr = None
@@ -318,6 +356,8 @@ def render_invoice_pdf(invoice, copy="original"):
     rows = []
     for line in printed["lines"]:
         description = line["description"]
+        if line["theirs"]:
+            description = lines([description, ", ".join(line["theirs"])])
         if line["discount_percent"]:
             description = lines([description, f"less {line['discount_percent'].normalize():f}%"])
         rows.append([
@@ -412,8 +452,8 @@ def render_order_pdf(order, proforma=False):
         ["Number", order.number or "(draft)"],
         ["Date", order.order_date.strftime("%d %b %Y") if order.order_date else ""],
     ]
-    if order.reference:
-        meta.append(["Your order", order.reference])
+    if their_order(order):
+        meta.append(["Your order", their_order(order)])
     if order.payment_terms_id:
         meta.append(["Terms", order.payment_terms.name])
     meta += freight_meta(order)
@@ -540,6 +580,8 @@ def render_delivery_pdf(delivery):
         ["Date", delivery.delivery_date.strftime("%d %b %Y") if delivery.delivery_date else ""],
         ["Order", order.number or ""],
     ]
+    if their_order(order):
+        meta.append(["Your order", their_order(order)])
     if delivery.reference:
         meta.append(["Reference", delivery.reference])
     if delivery.reverses_id:
@@ -556,7 +598,9 @@ def render_delivery_pdf(delivery):
     header = ["Description", "Lot", "Quantity", "Unit"]
     rows, total = [], Decimal("0")
     for line in delivery.lines.select_related("order_line__item__uom", "order_line__uom", "lot"):
-        rows.append([line.order_line.label(), batches_shipped(line),
+        words = their_words(line.order_line)
+        rows.append([lines([line.order_line.label(), ", ".join(words)]) if words else line.order_line.label(),
+                     batches_shipped(line),
                      counted(line.quantity_shipped), line.order_line.uom.code if line.order_line.uom_id else ""])
         total += line.quantity_shipped
     if not rows:
