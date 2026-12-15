@@ -50,6 +50,54 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g96 and g97 are pushed (4d9eb483, 15 December 2026), all six lanes green on one tip (gated as f867f061).** Five
+commits on ce2c9051. O681: an order already shipped, received or billed no longer offers Cancel
+(refused_cancelling, sales and purchasing alike, read by the screens through not_cancellable). O684 and O688: a
+station's scale poll reads without the company's lock, so a pay run or MRP no longer stops the floor answering, and
+a station's "yesterday" is the plant's. O685: production refuses an empty ERP_PLANT_NETWORKS (it failed open: every
+caller counted as inside), a request through the public listener counts as outside, and /healthz/ answers the plant
+alone. O687: the reorder screen shows what a rule projects and suggests (it was always blank). O559: no truck leaves
+without its papers: GateVisit.check_out asks every registered departure check, gst's asks for the posted delivery,
+the invoice and an e-way bill in date, and only someone with release_without_papers lets one out, saying why, kept on
+the visit and listed on the health check.
+
+The gate ran from 23:18 (14 December) to 11:03 (15 December) UTC. The container restarted twice (00:31 and 00:53,
+almost certainly out of memory: the gate's lanes and two-worker test runs together on 15 GB with no swap), and the
+machine itself at about 06:54; each time the chain was started again, a lane that had passed on the tip was kept and
+the migration lane kept each app it had passed. Nothing heavy runs beside a gate now. ui 23:23 (14 December), ist and
+pg-c 02:40 (9442 and 1184 tests), mig 09:44 (66 migration-tagged tests, one app at a time), pg-b 10:46, pg-a 11:03.
+
+Registered in this commit, both fixed in the next batch: O689, published vulnerabilities in the pins (Django, DRF,
+cryptography; react-router and vite), with nothing in the gate asking; and O690, docker-compose.yml unreadable since
+g97's O685 (a ": " in an unquoted value), which no test read. And O691, open: a sealed bale's bags are held by
+nothing, so a write-off, transfer or loose delivery draws them while the bale reads sealed (the panel's supply chain
+seat, confirmed in manufacturing/apps.py, which registers only the creels with the lot hold).
+
+Next: the batch written while g97 gated, backed up to claude/erp-wip-g98 .. g112 (g101b, g102b, g105b, g110b and g111b
+their own) and built in order by /home/user/work/calc_g97/build_stack.sh: g98 money controls (approver who cannot pay,
+a vendor's bank account confirmed by a second person, the account a payment went to kept, one party per GSTIN and PAN,
+money moved only from the plant), g99 a person's PAN, bank account and birth date sealed (O686), g100 ship-to, billing
+by the lorry, credit at the gate and O682, g101 the go-live files' missing columns and O683 (a count at its own
+moment), g101b an employee's bank account confirmed by someone else (one shared rule with the vendor's), g102 O689 and
+O690 with the off-site copy and restore drill checked, a hotfix lane and tagged releases, g103 the weighbridge against
+the bales, vendors with no PAN named, a Sales Manager role, g104 the buyer's PO date, line and material code and our
+vendor code on the invoice as issued, g105 a stock adjustment or count past the company's limit approved by somebody
+else, g106 the goods received note, issue slip, gate pass as the challan of rule 55 and transfer challan printed, g107
+O691 (a sealed bale's bags held, still cover for the plan), g108 a count sheet blind to whoever counts until it posts,
+g109 the restore drill's tests asking after their own scratch database, and g110 the managing director's morning page
+and mail and margin by customer, product and month, with O692 (the sales revenue report counted a dollar invoice's net
+as rupees) found and fixed in it, and g111 the lock timeout (10s), nine workers and the load test, measured on the
+demo plant (three workers and no timeout: the stations unanswered for up to 55.5s while a posting held the numbering
+row; the defaults: 0.05s), with O693 (a station's PIN sign-in waits behind a long posting) registered, and g112 one
+scheduler for the timed jobs in place of the host's cron lines, each run kept and a job not run on its day named on
+the Health screen and by /healthz/. g102b goes straight after g102: DRF 3.18.3, which g102 brings in, refused a second
+address, contact or bank account made primary before save() ran (found on the new pins by a wider run; g102's own had
+run only its tests), and the bank account made primary over the API broke the lock order, as it does on the pushed
+tip. build_stack.sh's arguments are in calc_g97/batch_refs.txt. Before its pre-commit run, install
+requirements-dev.txt into the gate's venv (Django 5.2.20, DRF 3.18.3, cryptography 51.0.1, pip-audit, PyYAML). Its
+suite has not yet run as one: g100's credit release used window.prompt, which vitest's O418 check refuses, and was
+caught only when g102's tree ran vitest; it is fixed in g100's own snapshot.
+
 **g95 is pushed (eeab4a7c, 14 December 2026), all six lanes green on one tip (gated as ef0254ac).** One commit on
 a972d20, O680: the office screens on a phone. A table of four columns or more is drawn one card a row below 760
 pixels, each cell under its column's name read from the table's own header (frontend/src/lib/cellLabels.ts, which the
