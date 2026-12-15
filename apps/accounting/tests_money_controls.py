@@ -254,3 +254,67 @@ class MoneyMovesOnlyFromThePlantTests(SalesTestCase):
             self.assertEqual(posted.status_code, 200, posted.content)
         payment.refresh_from_db()
         self.assertEqual((payment.posted, payment.paid_to_id), (True, account.pk))
+
+
+class TheBooksChangeOnlyFromThePlantTests(SalesTestCase):
+    """
+    The review panel's accounts seat (g118): a journal posted, a month closed and the old system's records brought
+    in, like money paid, only from a desk in the plant. From outside, the books are read and not changed.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from django.test import override_settings
+
+        from .models import AccountingPeriod, JournalEntry, JournalLine
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("controller")
+        user.groups.add(Group.objects.get(name="Controller"))
+        self.api = APIClient()
+        self.api.force_authenticate(user)
+        self.entry = JournalEntry.objects.create(date=DAY, memo="Accrued rent")
+        JournalLine.objects.create(entry=self.entry, account=self.bank, debit=Decimal("100"))
+        JournalLine.objects.create(entry=self.entry, account=self.revenue, credit=Decimal("100"))
+        self.period = AccountingPeriod.objects.create(name="Jan", start_date=datetime.date(2026, 1, 1),
+                                                      end_date=datetime.date(2026, 1, 31))
+        self.plant = override_settings(PLANT_NETWORKS=["10.20.0.0/16"])
+        self.plant.enable()
+        self.addCleanup(self.plant.disable)
+
+    def test_outside_the_plant_a_journal_is_read_and_not_posted_a_month_not_closed_and_nothing_brought_in(self):
+        from apps.core.permissions import MONEY_FROM_THE_PLANT
+
+        outside = {"REMOTE_ADDR": "203.0.113.5"}
+        self.assertEqual(self.api.get(f"/api/accounting/journal-entries/{self.entry.pk}/", **outside).status_code, 200)
+        for path, body in ((f"/api/accounting/journal-entries/{self.entry.pk}/post_entry/", {}),
+                           (f"/api/accounting/periods/{self.period.pk}/close/", {}),
+                           ("/api/imports/records/run/", {"kind": "parties"})):
+            refused = self.api.post(path, body, format="json", **outside)
+            self.assertEqual((refused.status_code, refused.json()["detail"]), (403, MONEY_FROM_THE_PLANT), path)
+        # Reading what may be brought in stays open.
+        self.assertEqual(self.api.get("/api/imports/records/", **outside).status_code, 200)
+        self.entry.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual((self.entry.posted, self.period.closed_at), (False, None))
+
+    def test_from_a_desk_in_the_plant_the_same_clicks_post_and_close(self):
+        inside = {"REMOTE_ADDR": "10.20.4.7"}
+        posted = self.api.post(f"/api/accounting/journal-entries/{self.entry.pk}/post_entry/", {}, format="json",
+                               **inside)
+        self.assertEqual(posted.status_code, 200, posted.content)
+        closed = self.api.post(f"/api/accounting/periods/{self.period.pk}/close/", {}, format="json", **inside)
+        self.assertEqual(closed.status_code, 200, closed.content)
+
+    def test_a_schedule_that_posts_what_it_makes_is_not_run_from_outside(self):
+        from apps.core.permissions import MONEY_FROM_THE_PLANT
+
+        from .recurring import RecurringJournal, RecurringJournalLine
+
+        schedule = RecurringJournal.objects.create(code="RENT", memo="Rent", interval="monthly", start_date=DAY,
+                                                   next_run_date=DAY, auto_post=True)
+        RecurringJournalLine.objects.create(schedule=schedule, account=self.bank, debit=Decimal("100"))
+        RecurringJournalLine.objects.create(schedule=schedule, account=self.revenue, credit=Decimal("100"))
+        refused = self.api.post(f"/api/accounting/recurring-journals/{schedule.pk}/generate/", {}, format="json",
+                                REMOTE_ADDR="203.0.113.5")
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (403, MONEY_FROM_THE_PLANT))

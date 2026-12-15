@@ -138,11 +138,17 @@ class RecurringJournalViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     }
 
     def _may_post(self, request, schedules):
+        from apps.core.permissions import MONEY_FROM_THE_PLANT, from_the_plant
+
         # A schedule that posts what it makes posts as whoever runs it.
         if any(schedule.auto_post for schedule in schedules) and not request.user.has_perm(
                 "accounting.post_journalentry"):
             raise PermissionDenied("This schedule posts each entry it makes, which takes the right to post "
                                    "journal entries.")
+        # And only from the plant, as posting one by hand is (g118): run from outside, it posted what a journal's own
+        # Post was refused.
+        if any(schedule.auto_post for schedule in schedules) and not from_the_plant(request):
+            raise PermissionDenied(MONEY_FROM_THE_PLANT)
 
     @action(detail=True, methods=["post"])
     def generate(self, request, pk=None):
