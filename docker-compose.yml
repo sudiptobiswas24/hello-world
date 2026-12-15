@@ -45,7 +45,8 @@ services:
       DJANGO_TRUSTED_PROXIES: "1"
       # The plant's address ranges, once the server answers the internet too
       # (RUNBOOK.md, "Reached from outside the plant").
-      ERP_PLANT_NETWORKS: ${ERP_PLANT_NETWORKS:?set ERP_PLANT_NETWORKS in .env: the plant's own address ranges}
+      # Quoted (O690): unquoted, the ": " in the message made the whole file unreadable to compose.
+      ERP_PLANT_NETWORKS: "${ERP_PLANT_NETWORKS:?set ERP_PLANT_NETWORKS in .env: the plant's own address ranges}"
       TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
       EMAIL_HOST: ${EMAIL_HOST:-}
       EMAIL_PORT: ${EMAIL_PORT:-587}
@@ -56,10 +57,12 @@ services:
       DJANGO_ADMINS: ${DJANGO_ADMINS:-}
       # Where the backup container writes, read here for their age.
       BACKUP_DIR: /backups
+      # yes once the offsite service below runs: the Health screen then asks that its copy arrived.
+      ERP_OFFSITE: ${ERP_OFFSITE:-}
     volumes:
       - ./imports:/app/imports
       - media:/app/media
-      - ./backups:/backups:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
     # The application asks itself whether the database answers, the schema
     # is current, the disk has room and last night's backup exists;
     # `docker compose ps` shows the answer as (healthy) or (unhealthy).
@@ -99,9 +102,26 @@ services:
       TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
     volumes:
       - ./deploy:/deploy:ro
-      - ./backups:/backups
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
       # The attachments, archived with each dump and put back by a restore.
       - media:/media
+
+  # The copy off the premises (deploy/offsite.sh), once rclone is set up (RUNBOOK.md): started with
+  # docker compose --profile offsite up -d, and ERP_OFFSITE=yes in .env so the Health screen asks after it.
+  offsite:
+    image: rclone/rclone:1.68.2
+    profiles: ["offsite"]
+    restart: unless-stopped
+    depends_on: [backup]
+    entrypoint: ["/deploy/offsite.sh"]
+    environment:
+      OFFSITE_AT: ${OFFSITE_AT:-03:30}
+      OFFSITE_REMOTE: ${OFFSITE_REMOTE:-erpvault:}
+      TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
+    volumes:
+      - ./deploy:/deploy:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+      - ./rclone:/config/rclone:ro
 
 volumes:
   pgdata:
