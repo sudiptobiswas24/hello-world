@@ -58,8 +58,8 @@ COLUMNS = {
     "items": ["sku", "name", "uom", "item_type", "hsn_code", "track_inventory", "costing_method",
               "tracking", "sale_price", "standard_cost", "stock_class", "sales_taxes", "purchase_taxes"],
     "opening_stock": ["sku", "warehouse", "quantity", "unit_cost", "lot", "bin", "expires_on", "manufactured_on"],
-    "open_invoices": ["customer", "reference", "date", "amount", "payment_terms", "currency"],
-    "open_bills": ["vendor", "reference", "date", "amount", "payment_terms", "currency"],
+    "open_invoices": ["customer", "reference", "date", "amount", "payment_terms", "currency", "exchange_rate"],
+    "open_bills": ["vendor", "reference", "date", "amount", "payment_terms", "currency", "exchange_rate"],
     "opening_balances": ["account", "debit", "credit", "description"],
     "shipment_history": ["sku", "warehouse", "month", "quantity", "note"],
 }
@@ -506,6 +506,14 @@ def _open_document(row, options, side):
         BillLine.objects.create(bill=document, description=memo, quantity=Decimal("1"),
                                 unit_price=amount, expense_account=against)
     document.post(memo=memo) if side == "sales" else document.post(memo=memo, apply_prepayments=False)
+    # The rate the old books held it at, when the file says (an exit export always does): it posts at its day's
+    # rate in the rate table, and a different one would put another base on the control account than the books
+    # it came from held. Refused, naming both, rather than read and dropped.
+    booked = decimal(row, "exchange_rate", places=8)
+    if booked is not None and booked != (document.exchange_rate or Decimal("1")):
+        raise RowError("exchange_rate", f"the old books held it at {booked}; it posts at {document.exchange_rate}, "
+                                        f"the rate for {currency.code if currency else 'its currency'} on {on}. "
+                                        "Enter that day's rate first, or correct the row.")
 
 
 # The kinds that post the opening position, with what each says while the books have no opening day.
