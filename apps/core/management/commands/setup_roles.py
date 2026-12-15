@@ -880,6 +880,12 @@ ROLES["Scale bridge"] = ["manufacturing.add_scalereading"]
 # what. The Controller reads it; so does the auditor, who reads the books and changes nothing. Added after the
 # rights every role is given above, so the auditor is given no note, file or follow-up to add (read only).
 ROLES["Controller"] = [*ROLES["Controller"], "core.view_recordevent"]
+
+# A stock adjustment or count past the company's limit is approved by somebody other than the Stores Manager who
+# wrote it (the review panel's supply chain seat, g105): the Controller reads both, lines and all, and approves.
+ROLES["Controller"] = [*ROLES["Controller"], *view("inventory", "stockadjustment", "stockadjustmentline",
+                                                   "stockcount", "stockcountline"),
+                       "inventory.approve_stockadjustment"]
 def _reads_everything():
     """Every right to read a kind of record, of every model: the auditor's (read only, nothing added or changed)."""
     from django.apps import apps
@@ -921,6 +927,7 @@ SECOND_FACTOR = [
     "hr.view_employeepaydetails",  # sees pay and bank details
     "auth.change_user",  # keeps logins
     "auth.add_user",
+    "inventory.approve_stockadjustment",  # signs for stock written off past the limit (g105)
 ]
 
 
