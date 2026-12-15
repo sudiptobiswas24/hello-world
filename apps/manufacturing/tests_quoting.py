@@ -588,6 +588,37 @@ class QuotedAgainstTheOrderTests(QuoteTests):
                          (sheet, Decimal("15.37"), sheet.cost))
         self.assertEqual(found["direct"], sheet.material + sheet.conversion - sheet.credit)
 
+    def test_a_sack_made_to_order_is_costed_from_its_sheet_for_the_margin_floor(self):
+        # O682: nothing of it is in stock to average, and the floor tripped nothing. The sheet it was quoted on
+        # costs it now, a sack at the sheet's cost per sack.
+        from apps.accounting.models import round_money
+        from apps.sales.models import ApprovalPolicy, SalesOrderLine
+
+        quote_line = quote(self.sheet, self.quotation, [])
+        self.quotation.mark_sent()
+        self.quotation.accept(order_date=DAY)
+        line = SalesOrderLine.objects.get(quotation_line=quote_line)
+        order, sheet = line.order, CostSheet.objects.get(pk=self.sheet.pk)
+        self.assertEqual(self.bag_item.average_cost(), 0)
+        self.assertEqual((order.cost_total(), order.uncosted_lines()),
+                         (round_money(sheet.cost * line.quantity_in_stock_units()), 0))
+        ApprovalPolicy.objects.create(code="STD", name="Standard", min_margin_percent=Decimal("90"))
+        reasons = order.approval_reasons()
+        self.assertTrue(any("below the 90" in reason for reason in reasons), reasons)
+
+    def test_a_sack_neither_in_stock_nor_quoted_is_named_not_passed(self):
+        from apps.sales.models import ApprovalPolicy, SalesOrder, SalesOrderLine
+
+        sale = SalesOrder.objects.create(customer=self.customer, order_date=DAY)
+        SalesOrderLine.objects.create(order=sale, item=self.bag_item, uom=self.bag_item.uom, quantity=Decimal("10"),
+                                      unit_price=Decimal("15"))
+        self.assertEqual((sale.margin_percent(), sale.uncosted_lines()), (None, 1))
+        self.assertEqual(sale.approval_reasons(), [])
+        ApprovalPolicy.objects.create(code="STD", name="Standard", min_margin_percent=Decimal("10"))
+        self.assertEqual(sale.approval_reasons(), [
+            "1 line(s) have no cost on file, neither stock to average nor a quoted cost sheet, so the 10.00% "
+            "margin floor cannot be asked of them."])
+
     def test_a_line_not_quoted_so_has_none(self):
         from apps.sales.models import SalesOrder, SalesOrderLine
 

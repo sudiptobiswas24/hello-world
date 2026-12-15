@@ -47,6 +47,8 @@ interface Delivery {
   received_on: string | null;
   received_by: string;
   receipt_reference: string;
+  /** Let past the customer's credit as it posted: why, kept (g100). */
+  credit_release_reason?: string;
 }
 
 /** Bales scanned onto a draft delivery, one label at a time: the bale's bundles become its lines. */
@@ -323,12 +325,18 @@ export default function DeliveryForm() {
   const warehouseName = (wid: number) => warehouses.data?.find((w) => w.id === wid)?.code ?? `#${wid}`;
   const state = delivery.reverses ? "Return" : delivery.posted ? "Shipped" : "Draft";
 
-  const post = async () => {
+  const post = async (credit_release_reason?: string) => {
     setShipping(true);
-    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`, {}, {
+    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`,
+      credit_release_reason ? { credit_release_reason } : {}, {
       done: (result) => `${(result as Delivery).number} shipped`,
     });
     if (!outcome.ok) setShipping(false);
+  };
+  // A load the customer's credit refuses goes on the word of someone who may, saying why (g100).
+  const postPastCredit = () => {
+    const reason = window.prompt("Why does this load go past the customer's credit?");
+    if (reason && reason.trim()) void post(reason.trim());
   };
   const backorder = async () => {
     const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/backorder/`, {}, { done: "Backorder drafted" });
@@ -353,6 +361,9 @@ export default function DeliveryForm() {
         {!delivery.posted && can("sales.post_delivery") && (
           <ActionButton primary pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void post()}>Ship</ActionButton>
         )}
+        {!delivery.posted && !delivery.reverses && can("sales.release_credit") && (
+          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={postPastCredit}>Ship past their credit</ActionButton>
+        )}
         {delivery.posted && !delivery.reverses && can("sales.post_delivery") && (
           <ActionButton pending={act.pending} onClick={() => void backorder()}>Backorder the rest</ActionButton>
         )}
@@ -373,6 +384,9 @@ export default function DeliveryForm() {
           <Field label="Order">{(fid) => <output id={fid}><Link to={`/sales/orders/${delivery.sales_order}`}>{delivery.order_number || "Open the order"}</Link></output>}</Field>
           <Field label="Date">{(fid) => <output id={fid}>{date(delivery.delivery_date)}</output>}</Field>
           <Field label="Reference">{(fid) => <output id={fid}>{delivery.reference || "—"}</output>}</Field>
+          {delivery.credit_release_reason ? (
+            <Field label="Past their credit">{(fid) => <output id={fid}>{delivery.credit_release_reason}</output>}</Field>
+          ) : null}
           {delivery.reverses && <Field label="Returns">{(fid) => <output id={fid}><Link to={`/sales/deliveries/${delivery.reverses}`}>The original delivery</Link></output>}</Field>}
         </div>
 

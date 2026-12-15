@@ -345,9 +345,18 @@ class ContactViewSet(PartyScopedMixin, AuditableViewSetMixin, viewsets.ModelView
 
 
 class PartyBankAccountViewSet(PartyScopedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = PartyBankAccount.objects.select_related("party", "currency")
+    queryset = PartyBankAccount.objects.select_related("party", "currency", "confirmed_by")
     serializer_class = PartyBankAccountSerializer
     filter_fields = ["party", "is_active"]
+    action_permission_map = {"confirm": "core.confirm_partybankaccount"}
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        """A second person's word that the account is the party's (PartyBankAccount.confirm)."""
+        takes_only(request.data)
+        account = self.get_object()
+        account.confirm(by=request.user)
+        return Response(self.get_serializer(account).data)
 
 
 class PartyTagViewSet(RowHeldViewSetMixin, viewsets.ModelViewSet):

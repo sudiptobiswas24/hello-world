@@ -8,6 +8,7 @@ import { ActionButton, DocHeader, Sheet, Steps, Totals } from "../../forms/Docum
 import { Field, today } from "../../forms/fields";
 import { Lines, NewLines, lineBody, type NewLine, type TradeLine } from "../../forms/Lines";
 import { PartyPicker } from "../../forms/PartyPicker";
+import { RecordPicker } from "../../forms/RecordPicker";
 import { useDraft } from "../../forms/useDraft";
 import { owesWithoutAWarehouse, WarehouseChoice } from "../../forms/WarehouseChoice";
 import { date, money, quantity } from "../../lib/format";
@@ -197,6 +198,22 @@ export default function OrderForm() {
         {/* The order's own, taken from the party's terms when it was made: a new order has them once it is saved. */}
         {!isNew && <FieldSection title="Terms" fields={TERM_FIELDS} value={value} set={(key, next) => draft.set(key, next as never)}
           errors={draft.errors} editable={editable} refs={refs} />}
+        {/* Which of the customer's sites the goods go to: a grinding unit, a depot. Its own addresses only (g100). */}
+        {!isNew && (
+          <div className="field-grid">
+            <Field label="Ship to" hint={editable ? "One of the customer's addresses; add a new site on the customer first" : undefined}
+              errors={draft.errors.shipping_address}>
+              {(fid) => editable
+                ? <RecordPicker<{ id: number; label: string; one_line: string }> id={fid} endpoint="/api/core/addresses/"
+                    fixed={{ party: String(value.customer ?? ""), is_active: "true" }}
+                    value={(value.shipping_address as number | null) ?? null}
+                    onChange={(next) => draft.set("shipping_address" as never, next as never)}
+                    label={(row) => [row.label, row.one_line].filter(Boolean).join(", ")}
+                    placeholder="The customer's site" invalid={!!draft.errors.shipping_address} />
+                : <output id={fid}>{String(order?.shipping_address_label || "—")}</output>}
+            </Field>
+          </div>
+        )}
         <ExtraFields kind="sales.salesorder" value={value.extra as Record<string, unknown> | undefined} set={(next) => draft.set("extra", next as never)} errors={draft.errors} editable={editable} />
         {draft.errors.non_field_errors && <p className="form-error" role="alert">{draft.errors.non_field_errors.join(" ")}</p>}
 

@@ -25,6 +25,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.sealed import SealedCharField
 from apps.core.models import (
     require_role,
     numbering_first,
@@ -126,12 +127,13 @@ class Employee(Extensible, AuditModel):
         help_text="A keyed digest of the person's shop-floor PIN, never the PIN. "
                   "Unique, because a station knows who you are from the PIN alone.",
     )
-    uan = models.CharField(
+    # Sealed in the database, as the pay details are (apps.core.sealed, O686).
+    uan = SealedCharField(
         max_length=12, blank=True,
         help_text="The provident fund's Universal Account Number, twelve digits: what the "
                   "monthly ECR file names the person by.",
     )
-    esi_number = models.CharField(
+    esi_number = SealedCharField(
         max_length=17, blank=True,
         help_text="The ESI insurance number (IP number), ten digits: what the monthly "
                   "contribution file names the person by.",

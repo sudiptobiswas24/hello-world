@@ -75,8 +75,8 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
         model = SalesOrder
         fields = [
             "id", "number", "customer", "customer_name", "order_date", "reference", "status", "currency",
-            "payment_terms", "billing_address", "shipping_address", "port_address", "port_address_label", "sales_rep",
-            "lines", "subtotal", "tax_total", "total",
+            "payment_terms", "billing_address", "shipping_address", "shipping_address_label", "port_address",
+            "port_address_label", "sales_rep", "lines", "subtotal", "tax_total", "total",
             "invoice_status", "delivery_status", "is_job_work", "supplied_items",
             "third_party_inspection",
             "freight_terms", "incoterm", "port_of_discharge", "sacks_per_bale", "marking",
@@ -86,6 +86,7 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
 
     supplied_items = serializers.SerializerMethodField()
     port_address_label = serializers.SerializerMethodField()
+    shipping_address_label = serializers.SerializerMethodField()
     not_cancellable = serializers.SerializerMethodField()
 
     def get_not_cancellable(self, order):
@@ -93,6 +94,10 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
         if self.parent is not None:
             return ""
         return order.refused_cancelling()
+
+    def get_shipping_address_label(self, order):
+        site = order.shipping_address
+        return ", ".join(part for part in (site.label, site.one_line()) if part) if site is not None else ""
 
     def get_port_address_label(self, order):
         """How the port reads once the order cannot be changed: its name and place, not its key."""
@@ -259,10 +264,10 @@ class DeliverySerializer(ModelSerializer):
             "id", "number", "sales_order", "order_number", "customer_name", "delivery_date",
             "reference", "shipping_address", "reverses", "backorder_of", "posted", "posted_at", "lines",
             "returned_under_release", "transporter", "transporter_name", "lr_number", "lr_date", "vehicle_number",
-            "received_on", "received_by", "receipt_reference",
+            "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_release_reason",
         ]
         read_only_fields = ["weighing", "number", "reverses", "backorder_of", "posted", "posted_at",
-                            "returned_under_release", "invoice"]
+                            "returned_under_release", "invoice", "credit_released_by", "credit_release_reason"]
 
 
 class PriceListItemSerializer(ModelSerializer):
@@ -299,7 +304,8 @@ class CustomerProfileSerializer(ModelSerializer):
                   "release_covers_returns",
             "over_delivery_percent", "under_delivery_percent", "sales_rep", "sales_rep_name",
             "industry", "freight_terms", "incoterm", "port_of_discharge", "transporter", "transporter_name",
-            "credit_hold", "credit_hold_reason", "sacks_per_bale", "marking",
+            "credit_hold", "credit_hold_reason", "overdue_days_allowed", "invoice_policy", "sacks_per_bale",
+            "marking",
         ]
 
 

@@ -182,6 +182,13 @@ ROLES = {
         *crud("accounting", "partytaxprofile"),
         *crud("accounting", "payment"),
         "accounting.post_payment",
+        *view("core", "partybankaccount"),
+        "core.confirm_partybankaccount",
+        # The amounts above which a purchase order waits for the Purchase Manager: kept by whoever neither
+        # approves nor raises orders (the review panel, g98). The roles a tier names, to choose one.
+        *crud("purchasing", "purchaseapprovalpolicy"),
+        *crud("purchasing", "approvaltier"),
+        "auth.view_group",
         # Payroll: posts what the Payroll Officer worked out, pays it, and
         # pays PF, ESI and tax over.
         *view("hr", "employee", "paycomponent", "paycomponentslab", "employeecompensation",
@@ -284,6 +291,10 @@ ROLES = {
         *crud("accounting", "chargetype"),
         *crud("sales", "approvalpolicy"),
         *crud("sales", "customerprofile"),
+        # A load the customer's credit refuses goes only on their word: they post it, saying why (g100).
+        *view("sales", "delivery", "deliveryline"),
+        "sales.post_delivery",
+        "sales.release_credit",
         # Accounts opens a customer's account as a rep does, terms and all, in one form.
         *crud("core", "party", actions=("add", "change", "view")),
         *crud("core", "address", actions=("add", "change", "view")),
@@ -363,19 +374,19 @@ ROLES = {
         *crud("purchasing", "vendorprice"),
         *crud("purchasing", "purchaserequisition"),
         *crud("purchasing", "purchaserequisitionline"),
-        "purchasing.decide_purchaserequisition",
         *crud("purchasing", "blanketorder"),
         *crud("purchasing", "blanketorderline"),
-        *crud("purchasing", "purchaseapprovalpolicy"),
-        *crud("purchasing", "approvaltier"),
-        # The roles a tier names, to choose one.
-        "auth.view_group",
+        # Pays, so approves nothing it pays: an order's approval and a requisition's decision are the Purchase
+        # Manager's, the limits they are given under the Controller's (the review panel, g98). Reads the limits.
+        *view("purchasing", "purchaseapprovalpolicy", "approvaltier"),
         *crud("purchasing", "billpayment"),
-        "purchasing.approve_purchaseorder",
         *crud("purchasing", "prepaymentapplication", actions=("view",)),
         *crud("accounting", "payment"),
         "purchasing.post_bill",
         "accounting.post_payment",
+        # A vendor's bank account another person entered or changed, read and confirmed before it is paid into.
+        *view("core", "partybankaccount"),
+        "core.confirm_partybankaccount",
         # A transporter's freight bill is matched to the deliveries it carried.
         *view("sales", "delivery"),
         # The supplier's goods objected to in writing move an MSME bill's
@@ -483,6 +494,12 @@ ROLES = {
     # supplier's bill or a recovery from the transporter.
     "Purchase Manager": [
         *REFERENCE,
+        # Approves what is bought and decides requisitions, and pays nothing (the review panel, g98): the AP
+        # Manager pays, under limits the Controller keeps.
+        "purchasing.approve_purchaseorder",
+        "purchasing.decide_purchaserequisition",
+        *view("purchasing", "purchaserequisition", "purchaserequisitionline", "purchaseapprovalpolicy",
+              "approvaltier"),
         # The supplier's certificate of analysis on what was bought (L28): read, not recorded.
         *view("quality", "suppliercertificate", "suppliercertificateline"),
         *view("purchasing", "purchaseorder", "purchaseorderline", "goodsreceipt", "goodsreceiptline", "bill",
@@ -863,6 +880,8 @@ SECOND_FACTOR = [
     "hr.pay_expenseclaim",  # pays an approved expense claim
     "core.add_partybankaccount",  # where a party's money goes
     "core.change_partybankaccount",
+    "core.confirm_partybankaccount",  # says money may go to an account (g98)
+    "purchasing.approve_purchaseorder",  # signs for what is spent (g98)
     "hr.add_employeepaydetails",  # where a person's pay goes
     "hr.change_employeepaydetails",
     "hr.add_salarytransferfile",  # the bank file that pays the run

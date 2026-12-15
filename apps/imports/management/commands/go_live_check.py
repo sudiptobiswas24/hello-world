@@ -91,6 +91,7 @@ def checks():
 
     _gst(add)
     _people(add)
+    _money(add)
     _statutory(add)
     _making(add)
     _old_todos(add)
@@ -244,6 +245,25 @@ def _people(add):
             f"{', '.join(sorted(states))}, whose professional tax has bands for women, and are taxed at the "
             "general ones. Say it on each employee's page.")
     _reps(add, users)
+
+
+def _money(add):
+    """The review panel's money controls, asked before the first real payment (g98)."""
+    from apps.core.models import PartyBankAccount
+    from apps.purchasing.models import PurchaseApprovalPolicy
+
+    if not PurchaseApprovalPolicy.objects.filter(is_active=True).exists():
+        add(FAIL, "Purchase approval", "No active policy, so no purchase order waits for approval at any amount: "
+            "the Controller sets one under Purchasing > Approval policies.")
+    both = sorted(user.get_username() for user in User.objects.filter(is_active=True, is_superuser=False)
+                  if user.has_perm("purchasing.approve_purchaseorder") and user.has_perm("accounting.post_payment"))
+    if both:
+        add(FAIL, "Approve and pay", f"{', '.join(both)} may both approve a purchase order and pay it: whoever "
+            "approves pays nothing. Take one of the two roles away from each.")
+    waiting = PartyBankAccount.objects.filter(is_active=True, confirmed_at__isnull=True).count()
+    if waiting:
+        add(WARN, "Bank accounts not confirmed", f"{waiting} in use, and nothing is paid into them until somebody "
+            "other than whoever entered each confirms it, on the party's page (Bank accounts, Confirm).")
 
 
 def _reps(add, users):

@@ -782,9 +782,11 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
 
     @action(detail=True, methods=["post"])
     def post_delivery(self, request, pk=None):
+        """Ship it; {credit_release_reason} lets a load past the customer's credit, from someone who may."""
+        takes_only(request.data, "credit_release_reason")
         delivery = self.get_object()
         try:
-            delivery.post()
+            delivery.post(by=request.user, credit_release_reason=request.data.get("credit_release_reason") or "")
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
         return Response(self.get_serializer(delivery).data)

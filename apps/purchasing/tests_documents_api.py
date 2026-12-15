@@ -66,13 +66,15 @@ class RequisitionTests(DocumentsTestCase):
         return made["id"], line["id"]
 
     def test_asked_for_approved_and_ordered(self):
-        # Asked for by one person and approved by another: nobody approves their own request.
-        asker, manager = self.as_("Employee Self Service"), self.as_("AP Manager")
+        # Asked for by one person and approved by another: nobody approves their own request. The Purchase
+        # Manager decides it and the AP Manager orders it (g98: whoever approves pays nothing).
+        asker, approver, manager = (self.as_("Employee Self Service"), self.as_("Purchase Manager"),
+                                    self.as_("AP Manager"))
         requisition, _ = self.asked(asker)
         self.assertEqual(self.ok(asker.post(f"/api/purchasing/requisitions/{requisition}/submit/"))["status"],
                          "submitted")
-        approved = self.ok(manager.post(f"/api/purchasing/requisitions/{requisition}/approve/",
-                                        {"note": "Within budget"}, format="json"))
+        approved = self.ok(approver.post(f"/api/purchasing/requisitions/{requisition}/approve/",
+                                         {"note": "Within budget"}, format="json"))
         self.assertEqual((approved["status"], approved["decision_note"]), ("approved", "Within budget"))
         made = self.ok(manager.post(f"/api/purchasing/requisitions/{requisition}/order/", {
             "vendor": self.vendor.pk, "order_date": "2026-01-10"}, format="json"), 201)
@@ -94,7 +96,7 @@ class RequisitionTests(DocumentsTestCase):
         asker, manager = self.as_("Employee Self Service"), self.as_("AP Manager")
         requisition, line = self.asked(asker)
         asker.post(f"/api/purchasing/requisitions/{requisition}/submit/")
-        self.ok(manager.post(f"/api/purchasing/requisitions/{requisition}/approve/"))
+        self.ok(self.as_("Purchase Manager").post(f"/api/purchasing/requisitions/{requisition}/approve/"))
         self.refused(manager.patch(f"/api/purchasing/requisition-lines/{line}/", {"quantity": "1000"},
                                    format="json"), "what is approved is what is ordered")
         self.refused(manager.post("/api/purchasing/requisition-lines/", {
@@ -109,7 +111,7 @@ class RequisitionTests(DocumentsTestCase):
         asker, manager = self.as_("Employee Self Service"), self.as_("AP Manager")
         requisition, _ = self.asked(asker)
         asker.post(f"/api/purchasing/requisitions/{requisition}/submit/")
-        self.ok(manager.post(f"/api/purchasing/requisitions/{requisition}/approve/"))
+        self.ok(self.as_("Purchase Manager").post(f"/api/purchasing/requisitions/{requisition}/approve/"))
         made = self.ok(manager.post(f"/api/purchasing/requisitions/{requisition}/order/",
                                     {"vendor": self.vendor.pk}, format="json"), 201)
         PurchaseOrder.objects.get(pk=made["order"]).cancel()
