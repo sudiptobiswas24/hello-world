@@ -39,8 +39,8 @@ class CountingTests(AdjustmentTestCase):
         line = store.post(f"/api/inventory/stock-counts/{count}/add/",
                           {"item": self.item.pk, "counted_quantity": "96"}, format="json")
         self.assertEqual(line.status_code, 200, line.content)
-        self.assertEqual((line.json()["item_label"], line.json()["system_quantity"]),
-                         ("W · Widget", "100.0000"))
+        # Named, and not told what the books say: the sheet is blind to whoever counts until it posts (g108).
+        self.assertEqual((line.json()["item_label"], "system_quantity" in line.json()), ("W · Widget", False))
         # Whoever counted does not post what was found.
         self.assertEqual(store.post(f"/api/inventory/stock-counts/{count}/post/", {},
                                     format="json").status_code, 403)
