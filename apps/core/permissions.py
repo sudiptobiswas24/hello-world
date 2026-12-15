@@ -77,9 +77,15 @@ PLANT_ONLY_RIGHTS = frozenset({
     "hr.confirm_employeepaydetails",    # says a person's pay may go to an account (g101)
     "hr.post_payrun",                   # posts a pay run and marks it paid
     "hr.pay_expenseclaim",              # pays an expense claim
+    # The books themselves, as the review panel's accounts seat asked (g118): a journal posted or reversed, a month
+    # closed or reopened, the old system's records brought in.
+    "accounting.post_journalentry",
+    "accounting.close_accountingperiod",
+    "core.import_records",
 })
-MONEY_FROM_THE_PLANT = ("Money moves only from the plant's own network. Do this from a desk in the plant; from "
-                        "outside it the books can be read, not paid from.")
+MONEY_FROM_THE_PLANT = ("Money moves, and the books are posted to, closed and loaded, only from the plant's own "
+                        "network. Do this from a desk in the plant; from outside it the books can be read, not paid "
+                        "from or changed.")
 
 
 def moves_money(required):
@@ -153,5 +159,10 @@ class RequiredPermission(BasePermission):
 
     def has_permission(self, request, view):
         needed = getattr(view, "required_permission", None)
+        if needed and request.method not in SAFE_METHODS and moves_money(needed) and not from_the_plant(request):
+            # A view with no model behind it that changes the books (the old system's records brought in) is held to
+            # the plant as an action is (g118); reading it is not.
+            self.message = MONEY_FROM_THE_PLANT
+            return False
         return bool(needed and request.user and request.user.has_perm(needed))
 
