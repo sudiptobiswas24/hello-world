@@ -241,6 +241,42 @@ def break_bale(bale, reason):
     return bale
 
 
+def weight_against_the_load(visit):
+    """
+    What a truck going out lacks when its weighbridge net is not the bales on it (the review panel's supply chain
+    seat): a short load is otherwise found by the customer. Asked by GateVisit.check_out, as the papers are
+    (register_departure_check, at manufacturing's ready()), and let through only as they are, by someone who may,
+    saying why.
+
+    The load is each bale's floor-scale weight where it was weighed, strapping and all, else the bags at the weight
+    they were checked against. Asked only where the company says how far the two may differ, and only of a truck
+    whose every delivery line is in a bale: of loose bags nothing here knows the weight.
+    """
+    from apps.core.models import Company
+    from apps.inventory.gate import VisitPurpose
+    from apps.sales.models import DeliveryLine
+
+    company = Company.get()
+    tolerance = company.weighbridge_tolerance_percent if company is not None else None
+    if tolerance is None or visit.purpose != VisitPurpose.OUTWARD_DELIVERY:
+        return []
+    weighing = visit.current_weighing()
+    if weighing is None or not weighing.is_complete():
+        return []  # the papers' check says it was not weighed, and check_out refuses half a weighing
+    bales = list(Bale.objects.filter(delivery__weighing=weighing, broken_at__isnull=True).order_by("pk"))
+    carried = set(DeliveryLine.objects.filter(delivery__weighing=weighing).values_list("pk", flat=True))
+    baled = set(BaleLine.objects.filter(bale__in=bales).values_list("delivery_line_id", flat=True))
+    if not bales or carried - baled:
+        return []
+    load = sum((bale.gross_kg if bale.gross_kg is not None else bale.nominal_kg() for bale in bales), ZERO)
+    net = weighing.net_kg()
+    apart = net - load
+    if abs(apart) * 100 <= load * tolerance:
+        return []
+    return [f"{weighing.number} weighs {net} kg net and its {len(bales)} bales {load} kg: {abs(apart)} kg "
+            f"{'more' if apart > 0 else 'less'}, past the {tolerance}% allowed. Count the bales on the truck again"]
+
+
 @transaction.atomic
 def load(delivery, bales, order_line=None):
     """Put sealed bales on a draft delivery: a line per bundle."""
