@@ -209,7 +209,7 @@ the fortnight before that.
 | `POSTGRES_PASSWORD` | output of `openssl rand -hex 32`. Hex only: it goes inside a URL. The database owner's: migrations, backup and restore. |
 | `POSTGRES_APP_PASSWORD` | another `openssl rand -hex 32`, different from the one above. The application's own login, which owns no table, so the audit trail cannot be switched off from it. |
 | `DJANGO_SECRET_KEY` | another `openssl rand -hex 32`. Signs every login. The server refuses to start without one. |
-| `ERP_FIELD_KEYS` | `openssl rand -base64 32 \| tr '+/' '-_'` (or `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Seals every login's second factor in the database, so a copy of the database holds none of them. The server refuses to start without one. It is not in any backup: keep a copy off the machine, apart from the backups (see "Backups"). |
+| `ERP_FIELD_KEYS` | `openssl rand -base64 32 \| tr '+/' '-_'` (or `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Seals every login's second factor in the database, and each person's PAN, bank account number, date of birth, UAN and ESI number, so a copy of the database holds none of them. The server refuses to start without one. It is not in any backup: keep a copy off the machine, apart from the backups (see "Backups"). Lost, those particulars are lost with it. |
 | `ERP_SITE` | what people type in the browser: `erp.deccanpolysacks.in`, or `erp.plant.local`, or `192.168.1.10`. |
 | `ERP_TLS` | empty for a public domain name; `tls internal` for a name or address on the plant network. |
 | `DJANGO_ALLOWED_HOSTS` | the same name(s) as `ERP_SITE`, comma-separated. Anything else is refused. |
@@ -322,13 +322,32 @@ everyone everything.
 | GST Officer | GSTR-1, GSTR-3B, ITC-04, e-invoice and e-way bill payloads | book or change an invoice or a bill |
 | Bookkeeper, Controller | the ledger; the Controller posts and closes | |
 | Sales Rep, AR Manager | orders and invoices; the AR Manager posts and collects | |
-| Purchasing Clerk, AP Manager | orders and bills; the AP Manager approves, posts and pays | |
+| Purchasing Clerk, AP Manager | orders and bills; the AP Manager posts and pays, and confirms a vendor's bank account somebody else entered | approve an order or decide a requisition |
+| Purchase Manager | approves purchase orders and decides requisitions; rate contracts and weight claims | pay, post a bill, or set the approval limits (the Controller's) |
 | Warehouse Staff | receipts and deliveries, naming each new batch as it comes in | |
 | HR Admin | employees and leave | |
 | Payroll Officer | pay components (PF, ESI, PT rules), what each person is paid, working out each month's payroll | post it to the ledger or pay it: the Controller does both, and pays PF, ESI and tax over |
 | Employee Self Service | leave requests and purchase requisitions | read anyone's pay, or the ledger. They do see everyone's leave requests: limiting a person to their own is not built yet |
 
 A login alone reads nothing: every screen needs the role that shows it.
+
+### Money controls (g98)
+
+What one person cannot do alone with the plant's money:
+
+- **Approve and pay.** The Purchase Manager approves orders and decides requisitions; the AP Manager pays;
+  the Controller keeps the amounts above which an order waits. Give nobody both the Purchase Manager and the
+  AP Manager or Controller role: `go_live_check` fails while any login may both approve an order and pay,
+  and while no approval policy is in force.
+- **Change where a vendor is paid.** A bank account entered or changed by one person is paid into only once
+  somebody else (the AP Manager or the Controller) confirms it on the party's page. Any change to the
+  number, IFSC, bank or name takes the confirmation away. Each payment keeps the account it went to as it
+  read that day, and its remittance prints that.
+- **Enter a vendor twice.** A GSTIN already on another party is refused, and so is a PAN, unless both
+  parties hold a GSTIN (one company registered in two states).
+- **Pay from outside the plant.** Posting or voiding a payment, confirming a bank account, posting a pay run
+  or marking it paid, and paying an expense claim are refused outside `ERP_PLANT_NETWORKS`, whatever the
+  role. From outside, the books can be read, not paid from.
 
 Floor operators do not need logins of their own. A station tablet is
 logged in once with a user in the Station role, and each operator then
@@ -339,8 +358,8 @@ with their employee PIN.
 
 Logins that pay money, change where it goes, see pay or keep logins
 (setup_roles `SECOND_FACTOR`: the Controller, AR and AP Managers,
-Bookkeeper, Purchasing Clerk, Payroll Officer, HR Admin, and every
-superuser) sign in with the password and then a code from an
+Purchase Manager, Bookkeeper, Purchasing Clerk, Payroll Officer, HR Admin,
+and every superuser) sign in with the password and then a code from an
 authenticator app. Any other login may choose it from the user menu.
 
 - First sign-in: the login sets up its phone, typing its password again,
@@ -467,18 +486,23 @@ Neither is a backup without the other: the database says a file is
 attached, and only the archive holds it. Copy them together.
 
 **The backups do not hold `ERP_FIELD_KEYS`, on purpose.** The database
-keeps each login's second factor sealed with it, so a stolen backup
-signs nobody in. A restore needs that key as well: restored without it
-(or with a different one), every enrolled login is told its second
-factor can no longer be read, and whoever keeps logins resets each one
-so that it sets up its phone again. Keep a copy of `.env`, or at least
-that line, off the machine and apart from the backups.
+keeps each login's second factor sealed with it, and each person's PAN,
+bank account number, date of birth, UAN and ESI number (O686), so a
+stolen backup signs nobody in and names nobody's money. A restore needs
+that key as well. Restored without it (or with a different one), every
+enrolled login is told its second factor can no longer be read and is
+reset, and **the people's particulars cannot be read at all**: payroll,
+the bank file and the PF and ESI returns stop until the key is put back.
+There is no other copy of them. Keep a copy of `.env`, or at least that
+line, off the machine and apart from the backups, in two places.
 
 To change the key: put the new one first in `ERP_FIELD_KEYS`, the old
 one after it, comma-separated; restart; run
 `docker compose exec web python manage.py rotate_field_keys`; then drop
 the old key and restart again. A login the command names could not be
-opened with any key: reset its second factor. The log
+opened with any key: reset its second factor. A person's particular it
+names could not be opened either: do not drop the old key until the
+command names none. The log
 line for each backup names both files and how many attachments it holds.
 Check that it is working:
 

@@ -13,7 +13,9 @@ from django.apps import apps
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.core.sealed import SEALED_FIELDS, Unreadable, reseal
+from apps.core.sealed import FERNET_MARK, SEALED_COLUMNS, SEALED_FIELDS, Unreadable, reseal, unseal
+from django.db.models import TextField
+from django.db.models.functions import Cast
 
 
 class Command(BaseCommand):
@@ -32,6 +34,23 @@ class Command(BaseCommand):
                         unreadable.append(f"{label} {row.pk} ({row})")
                         continue
                     model.objects.filter(pk=row.pk).update(**{field: value})
+                    resealed += 1
+        # A person's particulars (O686): each token read as it stands (through the model, a value no key opens
+        # would stop the read), opened with any key, and written back through the model, which seals it under the
+        # first. The edit log keeps only that it changed.
+        for label, field in SEALED_COLUMNS:
+            model = apps.get_model(label)
+            kind = model._meta.get_field(field)
+            with transaction.atomic():
+                numbering_first()
+                tokens = model.objects.annotate(token=Cast(field, TextField())).filter(token__startswith=FERNET_MARK)
+                for pk, token in tokens.values_list("pk", "token").order_by("pk"):
+                    try:
+                        plain = unseal(token)
+                    except Unreadable:
+                        unreadable.append(f"{label} {pk} {field}")
+                        continue
+                    model.objects.filter(pk=pk).update(**{field: kind.to_python(plain)})
                     resealed += 1
         self.stdout.write(f"{resealed} sealed again under the first key.")
         if unreadable:

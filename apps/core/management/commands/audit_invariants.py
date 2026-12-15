@@ -2854,6 +2854,8 @@ class Command(BaseCommand):
         "released_at": "a work order released to the floor, a reservation let go: neither corrects anything",
         "released_by": "a truck let out of the gate without its papers: written in its out-entry, which a save never "
                        "changes (GateVisit refuses any change once it has left), and corrects nothing",
+        "credit_released_by": "a load let go past the customer's credit: written as the delivery posts, which a save "
+                              "never changes after (a posted delivery is not edited), and corrects nothing",
     }
     CORRECTION_NAMED = re.compile(r"void|cancel|reversed|reversal|taken_back|withdrawn|released")
 

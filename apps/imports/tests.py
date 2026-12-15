@@ -745,6 +745,10 @@ class GoLiveCheckTests(ImportTestCase):
 
         shrink = Account.objects.create(code="5300", name="Stock written off", account_type=AccountType.EXPENSE)
         AdjustmentReason.objects.create(code="SHORT", name="Short on count", account=shrink, direction="decrease")
+        # And a purchase order above an amount waits for approval (g98: none in force fails the check).
+        from apps.purchasing.models import PurchaseApprovalPolicy
+
+        PurchaseApprovalPolicy.objects.create(code="STD", name="Standard", max_order_value=Decimal("500000"))
         ready, said = self.check()
         self.assertTrue(ready, said)
         self.assertIn("ok    Trial balance", said)
