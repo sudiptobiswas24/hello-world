@@ -275,7 +275,8 @@ def _fields(model, names=None):
 
 
 def _secret(field):
-    return bool(SECRET.search(field.name))
+    # And a sealed column (apps.core.sealed, O686): kept sealed in the database, it is not written down plain here.
+    return bool(SECRET.search(field.name)) or getattr(field, "sealed", False)
 
 
 def _label(field, value, instance=None):

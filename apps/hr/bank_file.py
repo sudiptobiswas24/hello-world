@@ -26,6 +26,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
+from apps.core.sealed import SealedCharField
 from apps.core.models import AuditModel, Company, DocumentSequence, correction_date, lock_rows
 
 
@@ -150,7 +151,7 @@ class SalaryTransfer(AuditModel):
     file = models.ForeignKey(SalaryTransferFile, on_delete=models.CASCADE, related_name="rows")
     payslip = models.ForeignKey("hr.Payslip", on_delete=models.PROTECT, related_name="transfers")
     holder = models.CharField(max_length=255)
-    account_number = models.CharField(max_length=18)
+    account_number = SealedCharField(max_length=18)  # sealed in the database (apps.core.sealed, O686)
     ifsc = models.CharField(max_length=11)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
     returned_by = models.OneToOneField(
