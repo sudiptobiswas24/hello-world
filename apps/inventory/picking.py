@@ -27,7 +27,7 @@ from .tracking import allocate, lot_held
 
 
 def plan_issue(item, warehouse, quantity, lot=None, storage_bin=None,
-               on_date=None, allow_expired=False, holds_let_through=None, preferring=None):
+               on_date=None, allow_expired=False, holds_let_through=None, preferring=None, holder=None):
     """
     Work out which lots and bins a withdrawal will actually take.
 
@@ -74,7 +74,7 @@ def plan_issue(item, warehouse, quantity, lot=None, storage_bin=None,
             # A batch named by hand past what allocate leaves out (O340): tape on a
             # backflushed run's creels is that run's, asked when the plan is made,
             # not only at the door that draws it.
-            refuse_drawing_what_is_promised(lot, warehouse, quantity, action="be planned to go")
+            refuse_drawing_what_is_promised(lot, warehouse, quantity, holder=holder, action="be planned to go")
 
     plan = []
     for chosen_lot, chosen_quantity in chosen:
@@ -169,9 +169,11 @@ def pick_list(needs, on_date=None):
             order.append(key)
         return merged[key]
 
-    for item, warehouse, quantity, lot, storage_bin, reference in needs:
+    for item, warehouse, quantity, lot, storage_bin, reference, *holder in needs:
         try:
-            plan = plan_issue(item, warehouse, quantity, lot=lot, storage_bin=storage_bin, on_date=on_date)
+            # A need may name what draws it (a delivery line loaded with a bale draws the bale's bags, O691).
+            plan = plan_issue(item, warehouse, quantity, lot=lot, storage_bin=storage_bin, on_date=on_date,
+                              holder=holder[0] if holder else None)
         except ValidationError as error:
             row = row_for(item, warehouse, lot, storage_bin)
             row["quantity"] += Decimal(quantity)

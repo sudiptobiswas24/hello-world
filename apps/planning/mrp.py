@@ -142,7 +142,8 @@ def unusable_on_hand(item, warehouse, on_date):
     if item.tracking == TrackingMode.NONE:
         return ZERO
     total = ZERO
-    for lot, quantity, promised in free_lots_at(item, warehouse):
+    # Bags sealed in a bale still cover demand, the bale shipping whole: only what a run holds is not (O691).
+    for lot, quantity, promised in free_lots_at(item, warehouse, sealed=False):
         if quantity + promised <= 0:
             continue
         # The release gate's answer, not one worked out here from today's
@@ -169,7 +170,7 @@ def expiring_unused(item, warehouse, on_date, demands):
     if item.tracking == TrackingMode.NONE:
         return []
     batches = sorted(
-        ((lot, quantity) for lot, quantity, _promised in free_lots_at(item, warehouse)
+        ((lot, quantity) for lot, quantity, _promised in free_lots_at(item, warehouse, sealed=False)
          if quantity > 0 and lot.expires_on is not None and not lot.has_expired(on_date)
          and may_be_drawn(item, lot, warehouse)),
         key=lambda row: (row[0].expires_on, row[0].pk),

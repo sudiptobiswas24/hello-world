@@ -155,6 +155,42 @@ def _standing(lines):
         bale__delivery__posted=True)
 
 
+class SealedIn:
+    """
+    What holds a bale's bags against a draw (O691): the bale, sealed; once it is loaded on a draft delivery, that
+    delivery's line, which alone may draw them as it posts (it compares equal to the line it is).
+    """
+
+    def __init__(self, bale, delivery_line):
+        self.bale, self.delivery_line = bale, delivery_line
+
+    def __eq__(self, other):
+        return self.delivery_line is not None and other == self.delivery_line
+
+    def __hash__(self):
+        return hash((self.bale.pk, getattr(self.delivery_line, "pk", None)))
+
+    def __str__(self):
+        return str(self.bale)
+
+    def hold_words(self):
+        loaded = f", loaded on {self.delivery_line.delivery}" if self.delivery_line is not None else ""
+        return f"sealed in bale {self.bale}{loaded}"
+
+
+def bale_seals(lot, warehouse):
+    """
+    [(holder, bags)] of `lot` sealed in bales on `warehouse`, not broken and not shipped (O691): registered with the
+    lot hold every draw asks (inventory.tracking.register_lot_seal), so a write-off, a transfer or a loose delivery
+    cannot take a sealed bale's bags while its label still says it holds them.
+    """
+    if lot is None:
+        return []
+    rows = _standing(BaleLine.objects.filter(lot=lot, bale__warehouse=warehouse)).select_related(
+        "bale", "delivery_line__delivery")
+    return [(SealedIn(row.bale, row.delivery_line), row.quantity) for row in rows]
+
+
 def baled(lot):
     """Bags of this batch sealed in bales still on the shelf: spoken for."""
     return sum((line.quantity for line in _standing(BaleLine.objects.filter(lot=lot))), ZERO)
