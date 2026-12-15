@@ -9,7 +9,12 @@ services:
     restart: unless-stopped
     # A restore replaces every table in one transaction, so that a failed
     # one changes nothing; that takes more locks than the default allows.
-    command: ["postgres", "-c", "max_locks_per_transaction=1024"]
+    # A wait on a lock longer than a second, and a statement longer than two, go to the database's log, and
+    # every statement's time is counted in pg_stat_statements (RUNBOOK.md, "Is it keeping up").
+    command: ["postgres", "-c", "max_locks_per_transaction=1024",
+              "-c", "log_lock_waits=on", "-c", "deadlock_timeout=1s",
+              "-c", "log_min_duration_statement=2000",
+              "-c", "shared_preload_libraries=pg_stat_statements"]
     environment:
       POSTGRES_DB: erp
       POSTGRES_USER: erp
@@ -28,13 +33,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    # The scheduler below runs with the same settings.
+    environment: &app_environment
       DJANGO_ENV: production
       # Two roles (the audit trail cannot be disabled, Companies (Accounts) Rules 2014 rule 3(1)): the
       # application connects as erp_app, which owns nothing; migrations run as erp, which owns the tables,
       # the triggers and the change log. The first migrate makes erp_app with POSTGRES_APP_PASSWORD.
       DATABASE_URL: postgres://erp_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}@db:5432/erp
       DATABASE_OWNER_URL: postgres://erp:${POSTGRES_PASSWORD}@db:5432/erp
+      # How long a request waits for a row a long posting holds before it is told "busy, try again"; and how
+      # many requests are answered at once (RUNBOOK.md, "Load").
+      DATABASE_LOCK_TIMEOUT: ${DATABASE_LOCK_TIMEOUT:-10s}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-9}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
       ERP_FIELD_KEYS: ${ERP_FIELD_KEYS:?set ERP_FIELD_KEYS in .env}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?set DJANGO_ALLOWED_HOSTS in .env}
@@ -59,6 +69,8 @@ services:
       BACKUP_DIR: /backups
       # yes once the offsite service below runs: the Health screen then asks that its copy arrived.
       ERP_OFFSITE: ${ERP_OFFSITE:-}
+      # The scheduler below runs the timed jobs: the Health screen asks that each ran on its day.
+      ERP_SCHEDULER: "yes"
     volumes:
       - ./imports:/app/imports
       - media:/app/media
@@ -72,6 +84,23 @@ services:
       timeout: 15s
       retries: 3
       start_period: 90s
+
+  # The timed jobs at the plant's time: the morning mail, the recurring invoices and entries, the pruning of what API
+  # keys did (apps/core/schedule.py). Each run is kept, and the Health screen names a job that did not run on its day.
+  # It waits for the web process to bring the schema up to the code before it runs anything.
+  scheduler:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+    command: ["python", "manage.py", "run_schedule"]
+    environment: *app_environment
+    volumes:
+      - media:/app/media
+      - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
 
   proxy:
     image: caddy:2

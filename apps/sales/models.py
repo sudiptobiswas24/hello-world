@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 from collections import defaultdict
 from decimal import Decimal
@@ -916,7 +917,15 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     def policy_figures(self):
         """What the policy weighs, as the order stands: each line's discount, the total, the margin, the uncosted."""
         return {"discounts": {line.pk: line.discount_percent for line in self.lines.all()},
-                "total": self.total_in_base(), "margin": self.margin_percent(), "uncosted": self.uncosted_lines()}
+                "total": self.total_in_base(), "margin": self.margin_percent(), "uncosted": self.uncosted_lines(),
+                "clauses": {clause.order_line_id: {clause.terms_key(): 1} for clause in self.price_clauses()}}
+
+    def price_clauses(self):
+        """The price clauses on its lines (apps.sales.price_variation), by line."""
+        from .price_variation import PriceVariationClause
+
+        return PriceVariationClause.objects.filter(order_line__order=self).select_related(
+            "index", "order_line__order").order_by("order_line_id")
 
     def total_in_base(self):
         """
@@ -952,8 +961,13 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         return total
 
     def costed_revenue(self):
-        """Net revenue of the lines that cost_total() could price."""
-        return sum((line.net_amount() for line in self._goods_lines() if line_unit_cost(line)), Decimal("0"))
+        """
+        Net revenue of the lines that cost_total() could price, each with what its price clause moves it by on the
+        first bill (g113): a clause based above the index credits every unit from the start, and the margin is what
+        the order earns after it.
+        """
+        return sum((line.net_amount() + line.first_bill_move() for line in self._goods_lines() if line_unit_cost(line)),
+                   Decimal("0"))
 
     def uncosted_lines(self):
         """Goods lines with no cost on file: the margin floor cannot be asked of them (O682)."""
@@ -1039,6 +1053,12 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                                  f"{uncosted} line(s) have no cost on file, neither stock to average nor a quoted "
                                  f"cost sheet, so the {policy.min_margin_percent}% margin floor cannot be asked of "
                                  "them."))
+        # A price clause is part of the price (g113): approved with it, by its terms. Keyed by them, so a clause added
+        # or changed on a confirmed order is terms no approval covered (ChangesWithinItsApproval refuses it), and the
+        # approver reads what its base does against the index on the order's own date.
+        for clause in self.price_clauses():
+            breaches.append((("clauses", clause.order_line_id, clause.terms_key()), 1, False,
+                             f"{clause.in_words()} A price clause is approved with the price."))
         return breaches
 
     def can_be_approved(self):
@@ -1800,6 +1820,47 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         lock_rows(*self.locked_before_it(), refresh=False)
         if self.pk is not None:
             lock_rows(self, refresh=False)
+
+    @contextlib.contextmanager
+    def changing_its_price_terms(self, removing=False):
+        """
+        A change to what this line is priced on beside its own fields, its price clause (g113), weighed as save()
+        weighs a re-price: on an approved draft the approval goes, and on a confirmed order the change is weighed
+        after it is made against the order as it stood and what its approval covered (ChangesWithinItsApproval).
+        A clause added or changed there is terms no approval covered (SalesOrder.policy_breaches), so with a policy
+        in force it is refused; one taken off is refused too, since a clause cuts both ways and the policy weighs
+        only what stands. Inside the caller's transaction; the clause's save() and delete() wrap their writes in it.
+        """
+        if not transaction.get_connection().in_atomic_block:
+            raise RuntimeError("changing_its_price_terms() outside a transaction holds nothing.")
+        answer_to_its_document(self, "order", self.ORDER_CLOSED)
+        before = self._policy_before()
+        if before is None:
+            self._hold_with_its_orders()
+        order = SalesOrder.objects.get(pk=self.order_id)
+        if before is not None and removing and ApprovalPolicy.active() is not None:
+            raise ValidationError(
+                f"{order} is confirmed with its price clause on '{self.label()}', as approved. A clause cuts both "
+                "ways, so taking it off changes the price; take the rest on a new order, which asks for approval.")
+        if before is None and order.approved_at:
+            order.withdraw_approval()
+        yield
+        if before is not None:
+            SalesOrder.objects.get(pk=self.order_id).refuse_going_past_the_policy(before)
+
+    def first_bill_move(self):
+        """
+        What its price clause moves it by on the first bill, the index on the order's date against the clause's base:
+        a credit where the base stands above it. Nothing with no clause, or an index with no value that day.
+        """
+        from .price_variation import PriceVariationClause, varied_amount
+
+        clause = PriceVariationClause.objects.filter(order_line_id=self.pk).select_related(
+            "index", "order_line__order").first() if self.pk else None
+        if clause is None:
+            return Decimal("0")
+        _value, per_unit = clause.on_the_order_date()
+        return Decimal("0") if per_unit is None else varied_amount(self.quantity, per_unit)
 
     def _policy_before(self):
         """
@@ -3173,7 +3234,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             if line.revenue_account_id is None:
                 raise ValidationError(f"Line '{line}' has no revenue account.")
             # The last of a deposit credited back books the base left on it (last_of_held).
-            base = line.held_base if line.held_base is not None else round_money(line.net_amount() * rate)
+            base = booked_in_base(line.net_amount(), rate, line.held_base)
             credits.append((line.revenue_account, base, line.description or str(line.item)))
 
         tax_totals = defaultdict(Decimal)
@@ -5982,6 +6043,19 @@ def run_dunning(as_of=None, send=True):
     return notices, refused
 
 
+def booked_in_base(net, rate, held=None):
+    """
+    What an invoice line books to its revenue account in the base currency: its net at the invoice's
+    rate, to the paisa, line by line; or, on the line giving back the last of a deposit, the base left
+    on it (`held`, O51). The posting and the revenue report ask this one rule, so the report reads what
+    the ledger holds: summed in the document's currency, a dollar invoice of 1,000.00 at 83.25 read as
+    1,000 rupees of revenue (O692).
+    """
+    if held is not None:
+        return held
+    return round_money(net * (rate or Decimal("1")))
+
+
 def sales_between(date_from=None, date_to=None, invoices=None):
     """
     The posted invoices and credit notes that are sales, between two
@@ -6005,10 +6079,16 @@ def industry_label(industry):
 
 def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=None):
     """
-    Net revenue over a period, from posted invoices less credit notes.
+    Net revenue over a period, from posted invoices less credit notes, in
+    the base currency.
 
     Reads the documents rather than the ledger so it can group by customer
-    or item, which the ledger doesn't record per line.
+    or item, which the ledger doesn't record per line. A line in another
+    currency counts what its posting booked (booked_in_base): its net at the
+    invoice's rate, rounded line by line as the entry was, so the net column
+    adds up to what the revenue accounts hold. Its tax is turned into rupees
+    line by line too; the entry rounds each tax account's total once, so on
+    such an invoice the tax column can stand a paisa from the ledger's (O692).
     """
     invoices = sales_between(date_from, date_to, invoices)
 
@@ -6054,17 +6134,31 @@ def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=N
             return row["description"] or "—"
         return row["invoice__invoice_date"].strftime("%Y-%m")
 
+    # Lines in the base currency are summed in the database; those of an
+    # invoice in another currency are turned into it one by one (O692).
+    in_rupees = models.Q(invoice__exchange_rate__isnull=True) | models.Q(invoice__exchange_rate=1)
     for sign, lines in ((Decimal("1"), recorded.filter(invoice__credits__isnull=True)),
                         (Decimal("-1"), recorded.filter(invoice__credits__isnull=False))):
-        for row in lines.order_by().values(*by).annotate(
+        for row in lines.filter(in_rupees).order_by().values(*by).annotate(
                 net=models.Sum("posted_net"), quantity=models.Sum("quantity")):
             bucket = totals[key_for(row)]
             bucket["net"] += sign * row["net"]
             bucket["quantity"] += sign * row["quantity"]
-        taxes = InvoiceLineTax.objects.filter(line__in=lines).order_by().values(
+        taxes = InvoiceLineTax.objects.filter(line__in=lines.filter(in_rupees)).order_by().values(
             *[f"line__{field}" for field in by]).annotate(tax=models.Sum("amount"))
         for row in taxes:
             totals[key_for({field: row[f"line__{field}"] for field in by})]["tax"] += sign * row["tax"]
+        foreign = list(lines.exclude(in_rupees).order_by("pk").values(
+            "pk", *by, "posted_net", "held_base", "quantity", "invoice__exchange_rate"))
+        foreign_tax = defaultdict(Decimal)
+        for row in InvoiceLineTax.objects.filter(line__in=[row["pk"] for row in foreign]).values("line", "amount"):
+            foreign_tax[row["line"]] += row["amount"]
+        for row in foreign:
+            rate = row["invoice__exchange_rate"]
+            bucket = totals[key_for(row)]
+            bucket["net"] += sign * booked_in_base(row["posted_net"], rate, row["held_base"])
+            bucket["tax"] += sign * round_money(foreign_tax[row["pk"]] * rate)
+            bucket["quantity"] += sign * row["quantity"]
 
     unrecorded = invoices.filter(
         models.Q(taxes_recorded=False) | models.Q(lines__posted_net__isnull=True)).distinct()
@@ -6100,10 +6194,11 @@ def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=N
             else:
                 key = invoice.invoice_date.strftime("%Y-%m")
             bucket = totals[key]
-            bucket["net"] += sign * line.net_amount()
-            bucket["tax"] += sign * sum(
+            rate = invoice.exchange_rate or Decimal("1")
+            bucket["net"] += sign * booked_in_base(line.net_amount(), rate, line.held_base)
+            bucket["tax"] += sign * round_money(rate * sum(
                 (amount for _, amount in line_taxes.get(line, ())), Decimal("0")
-            )
+            ))
             bucket["quantity"] += sign * line.quantity
 
     return [

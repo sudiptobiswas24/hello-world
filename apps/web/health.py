@@ -600,6 +600,18 @@ def drill(now=None):
                                            now or timezone.now(), DRILL_STALE_AFTER)}
 
 
+def scheduled(now=None):
+    """
+    The timed jobs and how each went on its last due day (apps.core.schedule.standing), asked only where ERP_SCHEDULER
+    says the scheduler runs here: `configured` False otherwise, and go_live_check says so.
+    """
+    if not settings.SCHEDULER_RUNS:
+        return {"configured": False, "jobs": []}
+    from apps.core.schedule import standing
+
+    return {"configured": True, "jobs": standing(now)}
+
+
 def _migrations_pending():
     from django.db.migrations.executor import MigrationExecutor
 
@@ -633,6 +645,11 @@ def server():
     away = offsite()
     if away["configured"] and away["stale"]:
         problems.append("no off-site copy in the last day" if away["said"] else "no off-site copy found")
+    # A job that did not run, or died running, is the scheduler's: the server's problem. One that ran and failed is the
+    # job's own, and the Health screen shows why beside it (apps.core.schedule.standing).
+    timed = scheduled() if database == "ok" and not pending else {"configured": settings.SCHEDULER_RUNS, "jobs": []}
+    problems += [job["problem"] for job in timed["jobs"]
+                 if job["problem"] and (job["run"] is None or job["run"]["succeeded"] is None)]
     return {"ok": not problems, "problems": problems, "database": database, "migrations_pending": pending,
             "disk_free_mb": free_mb, "disk_low": free_mb < DISK_LOW_MB, "backups": kept, "offsite": away,
-            "drill": drill()}
+            "drill": drill(), "schedule": timed}

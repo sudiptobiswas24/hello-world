@@ -5,12 +5,13 @@ can use a Linux command line, not a Django developer.
 
 ## What runs
 
-One server, four containers, started together by `docker compose`:
+One server, five containers, started together by `docker compose`:
 
 | container | what it is | keeps its data in |
 |---|---|---|
 | `db` | PostgreSQL 16 | the `pgdata` volume |
-| `web` | the application (gunicorn, 3 workers) | nothing; it is rebuilt from the code |
+| `web` | the application (gunicorn, 9 workers: "Load") | nothing; it is rebuilt from the code |
+| `scheduler` | the timed jobs: the morning mail, recurring invoices and entries ("Morning checks") | the database (a record of each run) |
 | `proxy` | Caddy: HTTPS, and the only thing listening on ports 80/443 | the `caddy_data` volume (certificates) |
 | `backup` | a nightly `pg_dump` and an archive of the attachments | `./backups` next to this file |
 
@@ -113,7 +114,7 @@ database with it, to start again from nothing.
 ## First installation
 
 ```sh
-sudo mkdir -p /srv && cd /srv   # the cron lines below expect /srv/erp
+sudo mkdir -p /srv && cd /srv   # the check_health cron line below expects /srv/erp
 git clone https://github.com/sudiptobiswas24/hello-world.git erp
 cd erp
 cp .env.example .env
@@ -322,6 +323,7 @@ everyone everything.
 | GST Officer | GSTR-1, GSTR-3B, ITC-04, e-invoice and e-way bill payloads | book or change an invoice or a bill |
 | Bookkeeper, Controller | the ledger; the Controller posts and closes | |
 | Sales Rep, AR Manager | orders and invoices; the AR Manager posts and collects | |
+| Director | the managing director or the owner: every record read, the morning figures (yesterday's dispatch, production, cash, collections, overdue and late orders) and margin by customer, product and month; mailed the figures at six | add, change or post anything |
 | Sales Manager | every customer; signs off the reps' discounts and the margin floor; teams, targets, price lists and campaigns | post an invoice, take a payment, or let a load past a customer's credit (the AR Manager's) |
 | Purchasing Clerk, AP Manager | orders and bills; the AP Manager posts and pays, and confirms a vendor's bank account somebody else entered | approve an order or decide a requisition |
 | Purchase Manager | approves purchase orders and decides requisitions; rate contracts and weight claims | pay, post a bill, or set the approval limits (the Controller's) |
@@ -379,8 +381,8 @@ authenticator app. Any other login may choose it from the user menu.
   most).
 
 API keys are what the scale bridge and other programs sign in with (see
-deploy/scale_bridge/RUNBOOK.md). Run `python manage.py prune_api_key_uses`
-from the nightly job: it keeps 18 months of what each key did.
+deploy/scale_bridge/RUNBOOK.md). The scheduler prunes what each key did
+to 18 months, at a quarter past three each night.
 
 ## Email
 
@@ -400,34 +402,34 @@ DEFAULT_FROM_EMAIL=accounts@deccanpolysacks.in
 
 ## Morning checks
 
-Nothing in the application runs by itself. Each login's home page shows
-what fell due for them (maintenance and calibration due, licences to
-renew, bills past their MSME days, attendance unmarked, deliveries not
-signed for, freight unbilled, invoices and bills past due, drafts nobody
-posted, stock under its reorder level, meters unread, complaint actions
-overdue). To have the same mailed each morning, give the server one cron
-line, at six:
+Each login's home page shows what fell due for them (maintenance and
+calibration due, licences to renew, bills past their MSME days,
+attendance unmarked, deliveries not signed for, freight unbilled,
+invoices and bills past due, drafts nobody posted, stock under its
+reorder level, meters unread, complaint actions overdue). The
+`scheduler` container mails the same each morning, and runs the other
+jobs that come round by the clock, at the plant's time:
 
+| at | job | what it does |
+|---|---|---|
+| 03:15 | `prune_api_key_uses` | keeps 18 months of what each API key did |
+| 05:50 | `generate_recurring` | issues the recurring invoices and journal entries that fall due (rent accrued, insurance amortised), before the mail counts what is left; one it cannot (lines that do not balance, a date in a closed month) it names rather than forces |
+| 06:00 | `morning_checks` | one mail a person with something waiting and an address; nobody else hears. Without a mail server (above) it prints the lines instead, and says so |
+
+Each run is kept: the Health screen lists the jobs, when each last ran
+and how it went, and names one that did not run on its day, failed, or
+started and never finished. A job whose time passed while the server
+was down runs when it is back, the same day; a day missed whole is not
+made up. What a run printed:
+
+```sh
+docker compose logs --tail 100 scheduler
 ```
-0 6 * * * cd /srv/erp && docker compose run --rm web python manage.py morning_checks
-```
 
-One mail a person with something waiting and an address; nobody else
-hears. Without a mail server (above) the command prints the lines
-instead, and says so. `--dry-run` prints without sending.
-
-What recurs is taken the same way. Recurring invoices and recurring
-journal entries (rent accrued, insurance amortised) are issued by a
-second cron line, a few minutes before the checks so the morning mail
-counts what is left:
-
-```
-50 5 * * * cd /srv/erp && docker compose run --rm web python manage.py generate_recurring
-```
-
-It prints what it issued and names any schedule it could not run (lines
-that do not balance, a date in a closed month) rather than forcing it.
-Until it runs, each login's inbox counts what is due.
+Any of them can be run by hand as well, at any time:
+`docker compose run --rm web python manage.py morning_checks --dry-run`
+prints without sending. A server set up before the scheduler had cron
+lines for these: take them out of `crontab -e`, or the mail goes twice.
 
 The same inbox also counts what was left incomplete and would otherwise
 carry forward unseen: customers with no GST standing or GSTIN, items
@@ -644,6 +646,89 @@ attachments the database lists (more, if old files were replaced). An
 archive with none while records say "attached" is a backup that lost
 them. `apps/core/tests_backup.py` takes a backup, deletes an attachment
 and restores it, on PostgreSQL, with these same scripts.
+
+## Load
+
+Every posting takes one row first, the company's numbering row, and holds
+it until it is saved (docs/HANDOFF.md, O257). Two postings at once take
+turns; a long one, such as a pay run or a plan, holds every other posting
+for its length. The floor keeps working through it: a station asking its
+scale, and every screen reading a list, takes no such row. What waits is
+the next posting: a roll weighed, a delivery, a scale's reading.
+
+Two settings in `.env` decide how that waiting looks:
+
+| setting | default | what it does |
+|---|---|---|
+| `DATABASE_LOCK_TIMEOUT` | `10s` | how long a posting waits behind another before the person is told "The books are busy... try again in a minute", with nothing saved. PostgreSQL counts it for each lock it waits for, and a posting behind another that is waiting too waits twice (for its place in the queue, then for the row): up to 20 seconds. Without a limit each waiting request held one of the workers below for as long as the long posting ran, and three of them left nothing to answer the stations. |
+| `WEB_CONCURRENCY` | `9` | how many requests are answered at once (gunicorn's workers): twice the server's four cores and one. Each takes about 125 MB of memory. |
+
+### The load test, before the books go live
+
+On the plant's server, with the demo plant loaded or a restored copy
+(never the live books: it issues three API keys, revoked when it ends,
+gives one person a new station PIN and posts scale readings):
+
+```sh
+docker compose exec web python manage.py load_test --scratch
+```
+
+For three minutes six stations ask their scale once a second, twelve
+office screens read a list every three seconds and three scale bridges
+post a reading every five, and for a minute in the middle the numbering
+row is held as a pay run holds it. It prints, for each kind of request
+before, during and after the hold, the median, the slowest in twenty and
+the slowest, then a verdict, and exits 1 if any line of it fails:
+
+- the stations and screens kept answering while the row was held (19 in
+  20 within one second and two);
+- every posting behind the held row was answered, saved or "busy",
+  within twice the lock timeout and five seconds;
+- nothing failed on the server and nothing went unanswered.
+
+`--stations`, `--readers`, `--writers`, `--hold` and `--seconds` change the
+load: set them to the plant's own floor (how many stations, how many
+people at a screen at once) and to the longest posting it runs. On this
+code's build machine, with the demo plant and the defaults, it measured:
+
+| for the minute the row was held | stations' polls | screens' reads | postings behind it |
+|---|---|---|---|
+| 3 workers, no lock timeout (before g111) | 33 answered, the slowest in 55.5s | 30, the slowest in 55.4s | 3, the slowest 59.0s, holding every worker |
+| 3 workers, 10s lock timeout | 95, the slowest in 6.6s | 151, the slowest in 6.7s | 13: 10 told busy, the slowest 20.0s |
+| 9 workers, 10s lock timeout (the defaults) | 360, the slowest in 0.05s | 240, the slowest in 0.06s | 13: 10 told busy, the slowest 20.0s |
+
+(15 December 2026: the demo plant on PostgreSQL 16, four cores shared with a test run. Every request before and
+after the hold was answered within 0.3s; nothing failed on the server in any of the three.)
+
+A failed line says what to change. Stations or screens slow while the
+row is held: more workers (`WEB_CONCURRENCY`), if memory allows. Postings
+left hanging: a lock timeout is not set. Every posting during a pay run
+told "busy": that is the trade, and the pay run is posted when the floor
+posts least (not at a change of shift: a station's PIN sign-in is a
+posting too, and waits the same way).
+
+### Is it keeping up
+
+The database writes to its log every wait on a lock longer than a
+second, and every statement longer than two:
+
+```sh
+docker compose logs db | grep -E "still waiting|duration:"
+```
+
+and the application logs each request it told "busy":
+
+```sh
+docker compose logs web | grep "Turned away behind a held row"
+```
+
+What took the database's time, once the counting is switched on (once,
+after the first start):
+
+```sh
+docker compose exec db psql -U erp -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+docker compose exec db psql -U erp -c "SELECT calls, round(total_exec_time) AS ms, left(query, 80) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15"
+```
 
 ## Updating to a new version
 

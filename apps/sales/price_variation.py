@@ -70,6 +70,11 @@ def variation_per_unit(base_value, index_value, kg_per_unit, pass_through_percen
     return (move * kg_per_unit * pass_through_percent / HUNDRED).quantize(PER_UNIT)
 
 
+def _figure(value):
+    """A figure as written, without the places its column pads it to: 110, not 110.0000."""
+    return format(value.normalize(), "f")
+
+
 def varied_amount(quantity, per_unit):
     """A row's amount: quantity times the variation a unit, rounded once, at the end."""
     return round_money(quantity * per_unit) + 0
@@ -164,15 +169,66 @@ class PriceVariationClause(AuditModel):
     def __str__(self):
         return f"{self.index} clause on {self.order_line}"
 
-    def save(self, *args, **kwargs):
-        if PriceVariationLine.objects.filter(order_line_id=self.order_line_id).exists():
-            raise ValidationError(f"{self} has been billed on; its terms are as agreed.")
-        super().save(*args, **kwargs)
+    # A clause is part of the line's price (g113, the panel's sales head): added, changed or taken off, it is a re-price
+    # of the line, weighed by the line's own rule (SalesOrderLine.changing_its_price_terms). A rep added one to an
+    # approved order at a base of 110 against an index of 100, and every sack was credited from the first bill.
+    def locked_before_it(self):
+        """The order its line is on, then the line: held before the clause, by the lock order (apps.core.models)."""
+        line = self.order_line
+        return [*line.locked_before_it(), line]
 
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            stored = type(self)._base_manager.filter(pk=self.pk).values_list("order_line", flat=True).first()
+            if stored is not None and stored != self.order_line_id:
+                raise ValidationError("A price clause stays on the line it was agreed for: take it off that line and "
+                                      "put one on the other.")
+        with self.order_line.changing_its_price_terms():
+            if PriceVariationLine.objects.filter(order_line_id=self.order_line_id).exists():
+                raise ValidationError(f"{self} has been billed on; its terms are as agreed.")
+            super().save(*args, **kwargs)
+
+    @transaction.atomic
     def delete(self, *args, **kwargs):
-        if PriceVariationLine.objects.filter(order_line_id=self.order_line_id).exists():
-            raise ValidationError(f"{self} has been billed on; it stays.")
-        return super().delete(*args, **kwargs)
+        with self.order_line.changing_its_price_terms(removing=True):
+            if PriceVariationLine.objects.filter(order_line_id=self.order_line_id).exists():
+                raise ValidationError(f"{self} has been billed on; it stays.")
+            return super().delete(*args, **kwargs)
+
+    def on_the_order_date(self):
+        """
+        The index on its order's own date, and what one unit moves by at it, the move its first bill carries:
+        (value, per unit), or (None, None) where the index had no value then and the base cannot be weighed.
+        """
+        try:
+            value = self.index.value_on(self.order_line.order.order_date)
+        except ValidationError:
+            return None, None
+        return value, self.variation_per_unit(value)
+
+    def terms_key(self):
+        """Its terms as one text: an approval covers a clause by them, and another set is another clause."""
+        return ":".join([str(self.index_id), *(_figure(value) for value in (
+            self.base_value, self.polymer_kg_per_unit, self.pass_through_percent, self.threshold_percent))])
+
+    def in_words(self):
+        """Its terms and what they do on the first bill, as an approver reads them."""
+        value, per = self.on_the_order_date()
+        day = self.order_line.order.order_date
+        if value is None:
+            first = f"{self.index} had no value on or before {day:%d %b %Y}, so its base cannot be weighed against it"
+        elif per < 0:
+            first = (f"the index stood at {_figure(value)} on {day:%d %b %Y}, so each unit is credited {_figure(-per)} "
+                     "from the first bill")
+        elif per > 0:
+            first = (f"the index stood at {_figure(value)} on {day:%d %b %Y}, so each unit is billed {_figure(per)} "
+                     "more from the first bill")
+        else:
+            first = f"the index stood at {_figure(value)} on {day:%d %b %Y}, so nothing moves on the first bill"
+        return (f"'{self.order_line.label()}' is priced on {self.index}: base {_figure(self.base_value)}, "
+                f"{_figure(self.polymer_kg_per_unit)} kg a unit, {_figure(self.pass_through_percent)}% passed on, "
+                f"nothing within {_figure(self.threshold_percent)}%; {first}.")
 
     def variation_per_unit(self, index_value):
         """What one unit moves by at this index value: nothing inside the threshold."""

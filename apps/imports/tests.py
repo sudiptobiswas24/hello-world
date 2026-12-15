@@ -749,10 +749,11 @@ class GoLiveCheckTests(ImportTestCase):
         from apps.purchasing.models import PurchaseApprovalPolicy
 
         PurchaseApprovalPolicy.objects.create(code="STD", name="Standard", max_order_value=Decimal("500000"))
-        # And the backups leave the plant (g102: none sent fails the check).
+        # And the backups leave the plant (g102: none sent fails the check), and the timed jobs run (g112: nothing
+        # running them fails it; a job not yet run on its day only warns).
         from django.test import override_settings
 
-        with override_settings(OFFSITE_REQUIRED=True):
+        with override_settings(OFFSITE_REQUIRED=True, SCHEDULER_RUNS=True):
             ready, said = self.check()
         self.assertTrue(ready, said)
         self.assertIn("ok    Trial balance", said)
