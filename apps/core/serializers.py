@@ -71,13 +71,19 @@ class ContactSerializer(ModelSerializer):
 
 class PartyBankAccountSerializer(ModelSerializer):
     currency_code = serializers.CharField(source="currency.code", read_only=True, default="")
+    confirmed_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = PartyBankAccount
         fields = [
             "id", "party", "account_name", "bank_name", "account_number", "iban",
             "swift_bic", "ifsc", "currency", "is_primary", "is_active", "currency_code",
+            "confirmed_by", "confirmed_by_name", "confirmed_at",
         ]
+        read_only_fields = ["confirmed_by", "confirmed_at"]
+
+    def get_confirmed_by_name(self, account):
+        return account.confirmed_by.get_username() if account.confirmed_by_id else ""
 
 
 class PartyTagSerializer(ModelSerializer):

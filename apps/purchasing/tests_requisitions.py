@@ -292,7 +292,8 @@ class SuggestedVendorTests(RequisitionTestCase):
 class NobodyApprovesTheirOwnRequisitionTests(RequisitionTestCase):
     """
     O85: setup_roles says nobody approves their own request, and nothing
-    asked. An AP Manager who is the requester, or who raised it, does not.
+    asked. A Purchase Manager who is the requester, or who raised it, does not (the AP Manager decided
+    requisitions until g98 took deciding away from whoever pays).
     """
 
     def setUp(self):
@@ -305,7 +306,7 @@ class NobodyApprovesTheirOwnRequisitionTests(RequisitionTestCase):
 
         call_command("setup_roles", verbosity=0)
         self.ap = get_user_model().objects.create_user("ap")
-        self.ap.groups.add(*Group.objects.filter(name__in=["AP Manager", "Employee Self Service"]))
+        self.ap.groups.add(*Group.objects.filter(name__in=["Purchase Manager", "Employee Self Service"]))
         Employee.objects.create(party=self.employee, employee_number="E-1",
                                 hire_date=datetime.date(2020, 1, 1), user=self.ap)
         self.client_ = APIClient()
@@ -378,7 +379,7 @@ class WhoCallsARequestOffTests(RequisitionTestCase):
         self.assertEqual(self.cancel(self.dana), (200, RequisitionStatus.CANCELLED))
 
     def test_whoever_decides_requisitions_does(self):
-        self.assertEqual(self.cancel(self.login("ap", "AP Manager")), (200, RequisitionStatus.CANCELLED))
+        self.assertEqual(self.cancel(self.login("pm", "Purchase Manager")), (200, RequisitionStatus.CANCELLED))
 
     def test_the_model_asks_too(self):
         from django.core.exceptions import PermissionDenied

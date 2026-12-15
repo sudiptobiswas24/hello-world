@@ -191,6 +191,11 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
                 : <output id={fid}>{payment?.bank_account_name}</output>}
             </Field>
           )}
+          {payment?.posted && payment.paid_to_particulars ? (
+            <Field label="Paid to" hint="Their account as it read when this posted">
+              {(fid) => <output id={fid}>{String(payment.paid_to_particulars)}</output>}
+            </Field>
+          ) : null}
         </div>
         {[...(readsAccounts ? [] : ["bank_account"]), "counterpart_account", "non_field_errors"].map((key) => draft.errors[key] && (
           <p key={key} className="form-error" role="alert">{draft.errors[key]!.join(" ")}</p>

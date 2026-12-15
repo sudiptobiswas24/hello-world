@@ -222,9 +222,10 @@ class PaymentSerializer(ModelSerializer):
         fields = [
             "id", "number", "party", "party_name", "direction", "payment_date", "amount", "currency",
             "exchange_rate", "bank_account", "bank_account_name", "counterpart_account", "reference", "memo",
-            "journal_entry", "posted", "posted_at", "voided", "unallocated", "reconciled",
+            "paid_to", "paid_to_particulars", "journal_entry", "posted", "posted_at", "voided", "unallocated",
+            "reconciled",
         ]
-        read_only_fields = ["number", "exchange_rate", "journal_entry", "posted", "posted_at"]
+        read_only_fields = ["number", "exchange_rate", "journal_entry", "posted", "posted_at", "paid_to_particulars"]
         # Left out, the company's defaults (Payment.save).
         extra_kwargs = {"bank_account": {"required": False},
                         "counterpart_account": {"required": False}}

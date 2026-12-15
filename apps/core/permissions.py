@@ -56,12 +56,40 @@ class ModelPermissions(DjangoModelPermissions):
         user = request.user
         if not user or not user.is_authenticated:
             return False
+        if moves_money(required) and not from_the_plant(request):
+            # Staff phones reach the office from outside (RUNBOOK, "Reached from outside the plant"), and money
+            # moves only from a desk inside it: a stolen phone and password pay nobody (the review panel, g98).
+            self.message = MONEY_FROM_THE_PLANT
+            return False
         model = self._queryset(view).model
         return user.has_perms(self.get_required_permissions("GET", model)) and holds(user, required)
 
     def _changing(self, view):
         meta = self._queryset(view).model._meta
         return f"{meta.app_label}.change_{meta.model_name}"
+
+
+# The rights that move money or say where it goes, used only from the plant network. A right named here is refused
+# outside it whatever else the person holds; reading stays open, so the books can be seen from anywhere.
+PLANT_ONLY_RIGHTS = frozenset({
+    "accounting.post_payment",          # posts and voids a payment
+    "core.confirm_partybankaccount",    # says money may go to an account
+    "hr.post_payrun",                   # posts a pay run and marks it paid
+    "hr.pay_expenseclaim",              # pays an expense claim
+})
+MONEY_FROM_THE_PLANT = ("Money moves only from the plant's own network. Do this from a desk in the plant; from "
+                        "outside it the books can be read, not paid from.")
+
+
+def moves_money(required):
+    names = required if isinstance(required, tuple) else (required,)
+    return any(name in PLANT_ONLY_RIGHTS for name in names)
+
+
+def from_the_plant(request):
+    from .plant_network import from_the_plant as asked
+
+    return asked(request)
 
 
 def holds(user, required):
