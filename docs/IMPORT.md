@@ -102,6 +102,25 @@ code), `gst_registration` (`regular`, `composition`, `sez`,
 `address_line1`, `address_line2`, `city` (required with an address),
 `state`, `postal_code`, `country` (two-letter code).
 
+What is deducted and when a vendor is paid by: `pan` (read off the
+GSTIN when there is one; a PAN that differs from the GSTIN's is
+refused), `tds_section` (the code on the TDS sections screen, `194Q`,
+`194C`; vendors only), `msme_category` (`micro`, `small`, `medium`) and
+`udyam_number` (`UDYAM-WB-01-0012345`, needed with a category). A micro
+or small vendor is paid within 45 days or the expense waits for the
+payment before it is deducted (section 43B(h)), so the category is worth
+the column. One PAN is one person: a PAN already on another party is
+refused unless both parties carry a GSTIN (one person registered in two
+states).
+
+Where the money goes: `bank_account_name` (as the bank holds it),
+`bank_name`, `bank_account_number`, `bank_ifsc`. **The account comes in
+unconfirmed.** No payment goes to it until someone other than whoever ran
+the import confirms it on the party's page, against the vendor's
+cancelled cheque or letter: that is the check that stops a changed
+account number in a file paying the wrong person. `go_live_check` lists
+accounts still unconfirmed.
+
 A code already in the system is refused, not updated.
 
 ### employees
@@ -120,6 +139,16 @@ loaded) and `gender` (`female`, `male`, `other`: Maharashtra's
 professional tax exempts a woman's salary up to 25,000, a man's up to
 7,500, and someone whose gender is not said is taxed as a man;
 `go_live_check` names them).
+
+Their pay details, on the same row: `account_holder`, `account_number`
+(nine to eighteen digits) and `ifsc`, all three or none; `pan`,
+`date_of_birth`; and for the minimum-wage check `scheduled_employment`,
+`wage_zone` and `skill` (`unskilled`, `semi_skilled`, `skilled`,
+`highly_skilled`). The account number, PAN and date of birth are sealed
+in the database as one typed in is. Only a person the file makes gets
+them: an existing employee's bank account is changed on their page.
+Before the first pay run, compare each account against the old system's
+last salary bank file; Stage 3 of PILOT.md does that in full.
 
 No roles column: a login's roles are given on the Logins screen, by
 someone who holds them, and a file with a `roles` cell filled is refused
@@ -168,7 +197,13 @@ bearing no tax**, and its orders, invoices and bills go out with no GST;
 ### opening_stock — dated the day the books opened
 
 `sku*`, `warehouse*` (code), `quantity*` (above nothing), `unit_cost*`
-(what one stocking unit is worth), `lot` (batch code; made if new).
+(what one stocking unit is worth), `lot` (batch code; made if new),
+`bin` (the storage bin's code in that warehouse; a pickable bin, not an
+aisle), `expires_on` and `manufactured_on` (the lot's dates; a date with
+no lot is refused). First expired, first out picks by the expiry, and a
+lot brought in without one is picked last whatever its age. One lot has
+one expiry: a row giving another date for a lot already on file, in this
+file or before it, is refused.
 
 The stock is what was counted on the day the books opened (Settings,
 Books opening), and the adjustment is dated that day, so the trial

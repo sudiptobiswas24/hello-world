@@ -26,13 +26,20 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .base import Report, by_code, clean, date, decimal, once_only, read, required, stamped_by, yes_no  # noqa: F401
+from .base import (  # noqa: F401
+    Report, by_code, clean, date, decimal, once_only, read, required, saved, stamped_by, yes_no,
+)
 from .base import RowError, taxes_named
 from .cutover import CUTOVER, CUTOVER_OPENING, CUTOVER_PER_ROW, CUTOVER_WHOLE_FILE, cutover_columns
 
 KINDS = ("accounts", "parties", "employees", "customer_reps", "items", "opening_stock", "open_invoices",
          "open_bills", "opening_balances", "shipment_history", *CUTOVER)
 
+
+# What an employees file may carry of a person's pay details (hr.pay_details.EmployeePayDetails), each column
+# named as its field.
+PAY_DETAILS = ("account_holder", "account_number", "ifsc", "pan", "date_of_birth", "scheduled_employment",
+               "wage_zone", "skill")
 
 # Each kind's columns, in the order a template gives them; docs/IMPORT.md
 # says which are required and what each takes. The cutover kinds' are
@@ -41,13 +48,16 @@ COLUMNS = {
     "accounts": ["code", "name", "account_type", "parent", "currency", "holds_money"],
     "parties": ["code", "name", "roles", "legal_name", "email", "phone", "currency", "payment_terms",
                 "gstin", "gst_state", "gst_registration", "credit_limit", "address_line1",
-                "address_line2", "city", "state", "postal_code", "country"],
+                "address_line2", "city", "state", "postal_code", "country",
+                "pan", "tds_section", "msme_category", "udyam_number",
+                "bank_account_name", "bank_name", "bank_account_number", "bank_ifsc"],
     "employees": ["employee_number", "name", "party_code", "hire_date", "department", "manager",
-                  "job_title", "email", "username", "sales_rep", "uan", "esi_number", "work_state", "gender"],
+                  "job_title", "email", "username", "sales_rep", "uan", "esi_number", "work_state", "gender",
+                  *PAY_DETAILS],
     "customer_reps": ["customer", "rep"],
     "items": ["sku", "name", "uom", "item_type", "hsn_code", "track_inventory", "costing_method",
               "tracking", "sale_price", "standard_cost", "stock_class", "sales_taxes", "purchase_taxes"],
-    "opening_stock": ["sku", "warehouse", "quantity", "unit_cost", "lot"],
+    "opening_stock": ["sku", "warehouse", "quantity", "unit_cost", "lot", "bin", "expires_on", "manufactured_on"],
     "open_invoices": ["customer", "reference", "date", "amount", "payment_terms", "currency"],
     "open_bills": ["vendor", "reference", "date", "amount", "payment_terms", "currency"],
     "opening_balances": ["account", "debit", "credit", "description"],
@@ -80,12 +90,14 @@ def template(kind):
 
 def _party(row, options):
     from apps.accounting.models import PartyTaxProfile
+    from apps.accounting.tds import TdsSection
     from apps.core.models import (
         Address,
         AddressType,
         Country,
         Currency,
         Party,
+        PartyBankAccount,
         PartyRole,
         PartyRoleAssignment,
         PaymentTerms,
@@ -110,14 +122,22 @@ def _party(row, options):
     party.save()
     for role in roles:
         PartyRoleAssignment.objects.create(party=party, role=role)
-    if row.get("gstin") or row.get("gst_state") or row.get("gst_registration"):
+    # What is deducted from a vendor's bills and when they are paid by (the review panel's procurement seat): typed
+    # in by hand for hundreds of vendors, it is where wrong TDS rates and section 43B(h) disallowances come from.
+    section = by_code(TdsSection, row, "tds_section", required_=False)
+    if section is not None and PartyRole.VENDOR not in roles:
+        raise RowError("tds_section", "is what is deducted from a vendor's bills; this party is not one.")
+    taxed = ("gstin", "gst_state", "gst_registration", "pan", "tds_section", "msme_category", "udyam_number")
+    if any(row.get(column) for column in taxed):
         profile = PartyTaxProfile(
             party=party, gstin=row.get("gstin", "").upper(), gst_state=row.get("gst_state", ""),
-            gst_registration=row.get("gst_registration", "").lower(),
+            gst_registration=row.get("gst_registration", "").lower(), pan=row.get("pan", "").upper(),
+            tds_section=section, msme_category=row.get("msme_category", "").lower(),
+            udyam_number=row.get("udyam_number", ""),
         )
-        # Its checks are of the GSTIN and the state it names.
+        # Its own checks are of the GSTIN and the state it names; the rest name their field, the column's name.
         clean(profile, {"__all__": "gstin"})
-        profile.save()
+        saved(profile, {"__all__": "gstin"})
     limit = decimal(row, "credit_limit", places=2)
     if limit is not None:
         if PartyRole.CUSTOMER not in roles:
@@ -134,6 +154,38 @@ def _party(row, options):
         )
         clean(address, {"line1": "address_line1", "line2": "address_line2"})
         address.save()
+    # Where its money goes. It comes in unconfirmed, as one typed in does (g98): nothing is paid to it until someone
+    # other than whoever brought it in has checked it against the party's own cancelled cheque or letter.
+    banked = ("bank_account_name", "bank_name", "bank_account_number", "bank_ifsc")
+    if any(row.get(column) for column in banked):
+        account = PartyBankAccount(
+            party=party, account_name=row.get("bank_account_name", ""), bank_name=row.get("bank_name", ""),
+            account_number=row.get("bank_account_number", ""), ifsc=row.get("bank_ifsc", "").upper(),
+            is_primary=True,
+        )
+        clean(account, {"account_name": "bank_account_name", "account_number": "bank_account_number",
+                        "ifsc": "bank_ifsc", "__all__": "bank_account_number"})
+        saved(account, {"account_name": "bank_account_name", "account_number": "bank_account_number",
+                        "ifsc": "bank_ifsc", "__all__": "bank_account_number"})
+
+
+def _pay_details(employee, row):
+    """
+    Where a new employee's pay goes and what the statutory forms read of them, on the row that brings them in. Only a
+    person this file makes: an existing employee's bank account is changed on their page, never by a file.
+    """
+    from apps.hr.pay_details import EmployeePayDetails
+
+    if not any(row.get(column) for column in PAY_DETAILS):
+        return
+    details = EmployeePayDetails(
+        employee=employee, account_holder=row.get("account_holder", ""), account_number=row.get("account_number", ""),
+        ifsc=row.get("ifsc", ""), pan=row.get("pan", ""), date_of_birth=date(row, "date_of_birth", required_=False),
+        scheduled_employment=row.get("scheduled_employment", ""), wage_zone=row.get("wage_zone", ""),
+        skill=row.get("skill", "").lower(),
+    )
+    clean(details)
+    saved(details)
 
 
 def _account(row, options):
@@ -271,6 +323,7 @@ def _employees(rows, report, options):
                             raise RowError("username", said)
                     employee.user = user
                 employee.save()
+                _pay_details(employee, row)
                 if yes_no(row, "sales_rep", False):
                     from apps.sales.models import SalesRep
 
@@ -306,8 +359,8 @@ from apps.accounting.models import OPENING_BALANCES_REFERENCE as OPENING_BALANCE
 def _opening_stock(rows, report, options):
     """One posted adjustment a warehouse: Dr inventory / Cr the opening-balance account."""
     from apps.inventory.adjustments import AdjustmentReason, StockAdjustment, StockAdjustmentLine
+    from apps.inventory.bins import StorageBin
     from apps.inventory.models import Item, Warehouse
-    from apps.inventory.tracking import Lot
 
     reason = AdjustmentReason.objects.filter(code=options["reason"]).first()
     if reason is None:
@@ -334,14 +387,19 @@ def _opening_stock(rows, report, options):
                 cost = decimal(row, "unit_cost", places=8, required_=True)
                 if cost < 0:
                     raise RowError("unit_cost", "cannot be below nothing.")
-                lot = None
-                if row.get("lot"):
-                    lot, _ = Lot.objects.get_or_create(item=item, code=row["lot"])
+                lot = _opening_lot(item, row)
+                # Where on the shelf (the review panel's stores seat): without it every opening pallet was
+                # somewhere in the warehouse and the first pick list could name no bin.
+                place = by_code(StorageBin, row, "bin", required_=False, warehouse=warehouse)
+                if place is not None and not place.is_pickable:
+                    raise RowError("bin", f"{place.code} groups other bins rather than holding stock; name one of "
+                                          "the places inside it.")
                 # Opening stock is what credited the opening-balance account, whichever reason said so.
                 once_only(
-                    f"Opening stock of {item.sku} in {warehouse.code}" + (f", lot {lot.code}" if lot else ""),
+                    f"Opening stock of {item.sku} in {warehouse.code}" + (f", lot {lot.code}" if lot else "")
+                    + (f", bin {place.code}" if place else ""),
                     StockAdjustment.objects.filter(
-                        lines__item=item, lines__lot=lot, warehouse=warehouse,
+                        lines__item=item, lines__lot=lot, lines__bin=place, warehouse=warehouse,
                         reason__account_id=reason.account_id, posted=True,
                         voided_at__isnull=True).order_by("pk"),
                     "Void that adjustment to bring a corrected figure in.", column="sku")
@@ -351,8 +409,8 @@ def _opening_stock(rows, report, options):
                         memo=options.get("memo") or "Opening stock")
                 line = StockAdjustmentLine(
                     adjustment=by_warehouse[warehouse.pk], item=item, uom=item.uom,
-                    quantity=quantity, unit_cost=cost, lot=lot)
-                clean(line, {"unit_cost": "unit_cost", "lot": "lot"})
+                    quantity=quantity, unit_cost=cost, lot=lot, bin=place)
+                clean(line, {"unit_cost": "unit_cost", "lot": "lot", "bin": "bin"})
                 line.save()
                 report.created += 1
         except RowError as error:
@@ -366,6 +424,36 @@ def _opening_stock(rows, report, options):
             adjustment.post()
         except ValidationError as error:
             report.refuse(0, "", f"{adjustment.warehouse}: " + " ".join(error.messages))
+
+
+def _opening_lot(item, row):
+    """
+    The lot a row of opening stock is, with the dates it carries: first expired, first out picks by them, and a lot
+    brought in with none was picked last whatever its age. One lot is one expiry, in every row and warehouse it is in.
+    """
+    from apps.inventory.tracking import Lot
+
+    expires_on = date(row, "expires_on", required_=False)
+    made_on = date(row, "manufactured_on", required_=False)
+    if not row.get("lot"):
+        if expires_on or made_on:
+            raise RowError("expires_on" if expires_on else "manufactured_on",
+                           "is a lot's date: name the lot it belongs to.")
+        return None
+    if expires_on and made_on and expires_on < made_on:
+        raise RowError("expires_on", f"{expires_on:%d %b %Y} is before the lot was made, {made_on:%d %b %Y}.")
+    lot = Lot.objects.filter(item=item, code=row["lot"]).first()
+    if lot is None:
+        lot = Lot(item=item, code=row["lot"], expires_on=expires_on, manufactured_on=made_on)
+        clean(lot, {"code": "lot"})
+        lot.save()
+        return lot
+    for column, given, kept in (("expires_on", expires_on, lot.expires_on),
+                                ("manufactured_on", made_on, lot.manufactured_on)):
+        if given is not None and given != kept:
+            raise RowError(column, f"lot {lot.code} of {item.sku} is already on file with "
+                                   + (f"{kept:%d %b %Y}" if kept else "none") + "; one lot has one date.")
+    return lot
 
 
 def _open_document(row, options, side):
