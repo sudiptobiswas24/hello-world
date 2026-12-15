@@ -152,13 +152,20 @@ class TheRestoreDrillTests(SimpleTestCase):
         self.psql(self.url, "CREATE TABLE accounting_journalentry (id int); INSERT INTO accounting_journalentry "
                             "VALUES (1), (2), (3); CREATE TABLE core_attachment (id int); "
                             "INSERT INTO core_attachment VALUES (1)")
-        self.env = os.environ | {"DATABASE_URL": self.url, "BACKUP_DIR": str(self.backups),
-                                 "MEDIA_DIR": str(self.media)}
+        # The drill's scratch database, named for this test alone: asked after by name, not by any drill's prefix,
+        # so another lane's drill on the same server, or a scratch an interrupted run left, decides nothing (g109).
+        self.scratch = f"erp_drill_test_{os.getpid()}_{id(self)}"
+        self.env = os.environ | {"ERP_DRILL_SCRATCH": self.scratch, "DATABASE_URL": self.url,
+                                 "BACKUP_DIR": str(self.backups), "MEDIA_DIR": str(self.media)}
         taken = subprocess.run(["sh", str(DEPLOY / "backup.sh"), "now"], capture_output=True, text=True, env=self.env)
         self.assertEqual(taken.returncode, 0, taken.stderr)
 
     def drill(self):
         return subprocess.run(["sh", str(DEPLOY / "restore_drill.sh")], capture_output=True, text=True, env=self.env)
+
+    def scratch_left(self):
+        """Whether this test's drill left its scratch database on the server."""
+        return self.psql(SERVER, f"SELECT count(*) FROM pg_database WHERE datname = '{self.scratch}'") != "0"
 
     def test_an_archive_that_does_not_match_its_manifest_fails_the_drill(self):
         (manifest,) = self.backups.glob("erp_*.media.sha256")
@@ -168,7 +175,7 @@ class TheRestoreDrillTests(SimpleTestCase):
         self.assertIn("does not match its manifest", done.stderr)
         self.assertFalse((self.backups / "drills" / "last_drill").exists())
         self.assertTrue((self.backups / "drills" / "last_failure").exists())
-        self.assertNotIn("erp_drill_", self.psql(SERVER, "SELECT string_agg(datname, ' ') FROM pg_database"))
+        self.assertFalse(self.scratch_left())
 
     def test_a_manifest_listing_a_file_the_archive_lacks_fails_the_drill(self):
         (manifest,) = self.backups.glob("erp_*.media.sha256")
@@ -188,7 +195,7 @@ class TheRestoreDrillTests(SimpleTestCase):
         done = self.drill()
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("the restored books do not read", done.stderr)
-        self.assertNotIn("erp_drill_", self.psql(SERVER, "SELECT string_agg(datname, ' ') FROM pg_database"))
+        self.assertFalse(self.scratch_left())
 
     def test_the_newest_backup_restores_beside_the_books_and_is_recorded(self):
         done = self.drill()
@@ -197,4 +204,4 @@ class TheRestoreDrillTests(SimpleTestCase):
         self.assertIn("3 journal entries, 1 attachments on record, 1 files matched", said)
         # The live database untouched, and no scratch database left behind.
         self.assertEqual(self.psql(self.url, "SELECT count(*) FROM accounting_journalentry"), "3")
-        self.assertNotIn("erp_drill_", self.psql(SERVER, "SELECT string_agg(datname, ' ') FROM pg_database"))
+        self.assertFalse(self.scratch_left())
