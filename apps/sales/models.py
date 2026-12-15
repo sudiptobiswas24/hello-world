@@ -2284,6 +2284,12 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
     settlement_reversal_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
     )
+    # The customer disputes it (the review panel's sales seat, g116): held out of the reminders and out of money
+    # applied oldest first until accounts settle the dispute. Who held it, when and why; still owed meanwhile.
+    disputed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+", editable=False)
+    disputed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    dispute_reason = models.CharField(max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]
@@ -2291,11 +2297,18 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         permissions = [
             ("post_invoice", "Can post invoices and issue credit notes"),
             ("write_off_invoice", "Can write a receivable off to bad debt"),
+            ("dispute_invoice", "Can hold an invoice the customer disputes out of reminders, and settle it"),
         ]
         constraints = [
             models.UniqueConstraint(
                 fields=["number"], condition=~Q(number=""), name="unique_invoice_number"
-            )
+            ),
+            # A dispute is whole or not there: who, when and why.
+            models.CheckConstraint(
+                condition=(Q(disputed_by__isnull=True, disputed_at__isnull=True, dispute_reason="")
+                           | (Q(disputed_by__isnull=False, disputed_at__isnull=False) & ~Q(dispute_reason=""))),
+                name="invoice_dispute_whole",
+            ),
         ]
 
     def __str__(self):
@@ -2482,6 +2495,45 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         if contact and contact.email:
             return contact.email
         return self.customer.email or ""
+
+    @transaction.atomic
+    @serialised("posted", "disputed_at")
+    def hold_in_dispute(self, by, reason):
+        """
+        The customer disputes it: held out of the reminders (run_dunning) and out of money applied oldest first
+        until it is settled (settle_dispute). It is still owed, and the statement and the aging still show it.
+        """
+        name = self.number or "This invoice"
+        if by is None or not by.has_perm("sales.dispute_invoice"):
+            raise ValidationError("Holding an invoice in dispute is for someone who may.")
+        if not self.posted:
+            raise ValidationError(f"{name} is a draft: nothing is owed on it to dispute.")
+        if self.is_credit_note():
+            raise ValidationError(f"{name} is a credit note: it is ours to pay, not theirs to dispute.")
+        said = " ".join((reason or "").split())
+        if not said:
+            raise ValidationError("Say what the customer disputes.")
+        if self.disputed_at is not None:
+            raise ValidationError(f"{name} is held in dispute already, by {self.disputed_by.get_username()} since "
+                                  f"{to_date(self.disputed_at):%d %b %Y}: {self.dispute_reason}")
+        if self.amount_due() <= 0:
+            raise ValidationError(f"{name} is settled: nothing is owed on it to dispute.")
+        self.disputed_by, self.disputed_at, self.dispute_reason = by, timezone.now(), said[:255]
+        super(Invoice, self).save(update_fields=["disputed_by", "disputed_at", "dispute_reason", "updated_at"])
+        return self
+
+    @transaction.atomic
+    @serialised("posted", "disputed_at")
+    def settle_dispute(self, by):
+        """The dispute settled, however it went (a credit note, a claim, or nothing): it is chased again."""
+        name = self.number or "This invoice"
+        if by is None or not by.has_perm("sales.dispute_invoice"):
+            raise ValidationError("Settling a dispute is for someone who may.")
+        if self.disputed_at is None:
+            raise ValidationError(f"{name} is not held in dispute: there is nothing to settle.")
+        self.disputed_by, self.disputed_at, self.dispute_reason = None, None, ""
+        super(Invoice, self).save(update_fields=["disputed_by", "disputed_at", "dispute_reason", "updated_at"])
+        return self
 
     def refused_sending(self):
         """
@@ -4769,7 +4821,7 @@ def _statement_recipient(customer):
     return customer.email or ""
 
 
-def send_statements(as_of=None, since=None, customers=None, send=True):
+def send_statements(as_of=None, since=None, customers=None, send=True, owing_only=True):
     """
     Statement run: every customer with a balance gets one.
 
@@ -4798,7 +4850,8 @@ def send_statements(as_of=None, since=None, customers=None, send=True):
         except ValidationError as cannot:
             skipped.append((customer, " ".join(cannot.messages)))
             continue
-        if statement["closing_balance"] <= 0:
+        # The run writes to those who owe; one customer asked for by name is sent theirs whatever it shows (g116).
+        if owing_only and statement["closing_balance"] <= 0:
             continue
         if send:
             recipient = _statement_recipient(customer)
@@ -5982,6 +6035,29 @@ class DunningLevel(AuditModel):
         }
         return self.subject.format(**context), self.body.format(**context)
 
+    def render_for_customer(self, customer, rows):
+        """
+        One reminder for all a customer owes late (g116): this level's wording, its {number} every invoice listed,
+        {amount} what is overdue on them all, {days} the oldest's days and {due_date} its due date; then a line an
+        invoice, oldest first. `rows` are (invoice, days overdue, amount overdue, due since).
+        """
+        rows = sorted(rows, key=lambda row: (row[3], row[0].pk))
+        total = sum((row[2] for row in rows), Decimal("0"))
+        context = {
+            "number": ", ".join(row[0].number for row in rows),
+            "customer": customer.name,
+            "days": max(row[1] for row in rows),
+            "amount": grouped(total),
+            "due_date": rows[0][3].strftime("%d %b %Y"),
+        }
+        lines = [f"{invoice.number}  due {since:%d %b %Y}  {days} days late  {grouped(amount)}"
+                 for invoice, days, amount, since in rows]
+        body = self.body.format(**context) + "\n" + "\n".join(lines) + f"\n\nOverdue in all: {grouped(total)}\n"
+        # One invoice reads as the level was worded; several are counted, as a subject naming them all does not.
+        subject = (self.subject.format(**context) if len(rows) == 1
+                   else f"{self.name}: {len(rows)} invoices overdue, {grouped(total)} in all")
+        return subject, body
+
 
 class DunningNotice(AuditModel):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="dunning_notices")
@@ -6019,25 +6095,35 @@ def _dunning_level_due(sent, levels, days):
 
 def run_dunning(as_of=None, send=True):
     """
-    Walk overdue invoices and raise the reminders that are now due.
+    Walk overdue invoices and raise the reminders that are now due: one mail
+    to each customer, not one an invoice (the review panel's sales seat,
+    g116; forty open invoices sent forty mails).
 
     An invoice gets each level at most once, and only the highest level it
     has reached — jumping from nothing to the 60-day notice shouldn't also
     send the 7-day one. Nor afterwards: a reminder only goes up. Asked for
     the highest level not yet sent, the runs after a 60-day notice sent the
-    30-day and then the 7-day (O295).
+    30-day and then the 7-day (O295). A customer is written to when any of
+    theirs reaches a new level, and the mail lists everything of theirs that
+    is late, in the wording of the highest level reached; a notice is kept
+    for each invoice that reached one.
 
-    Each invoice is held while its notice is decided and written, and what
-    it has been sent is read again under the hold: two runs at once (the
-    scheduled one and a click) both read none, and the second ended the
-    whole run on the one-notice-a-level constraint (O296).
+    An invoice the customer disputes (Invoice.hold_in_dispute) is not chased
+    and not listed until the dispute is settled; it is handed back, with
+    why, as everything not chased is.
+
+    A customer's invoices are held while their notices are decided and
+    written, and what each has been sent is read again under the hold: two
+    runs at once (the scheduled one and a click) both read none, and the
+    second ended the whole run on the one-notice-a-level constraint (O296).
 
     Returns (raised, refused): the notices raised, and [(invoice, why)] for
     each invoice not chased, as the statements and the recurring runs hand
     theirs back. One address the mail server refused stopped the run, every
     invoice after it unchased and the API answering a server error; one with
-    no address was told only to the log (O673, O674). With no mail server
-    set up the run is refused in a sentence before anything is raised.
+    no address was told only to the log (O673, O674). A customer's notices
+    and their mail stand or fall together. With no mail server set up the
+    run is refused in a sentence before anything is raised.
     """
     from apps.core.mail import refuse_unless_set_up, sent_or_why
 
@@ -6048,12 +6134,13 @@ def run_dunning(as_of=None, send=True):
     if send:
         refuse_unless_set_up()
 
-    notices = []
     refused = []
+    reached = defaultdict(list)
     invoices = (
         not_paid_in_full(Invoice.objects.filter(posted=True, credits__isnull=True))
         .select_related("customer", "currency", "payment_terms")
         .prefetch_related(*INVOICE_FIGURES, "dunning_notices__level")
+        .order_by("customer_id", "pk")
     )
     for invoice in invoices:
         days = invoice.days_overdue(as_of)
@@ -6061,57 +6148,84 @@ def run_dunning(as_of=None, send=True):
             continue
         if _dunning_level_due(invoice.dunning_notices.all(), levels, days) is None:
             continue
+        if invoice.disputed_at is not None:
+            refused.append((invoice, f"{invoice.number} is held in dispute ({invoice.dispute_reason}): not chased "
+                                     "until it is settled."))
+            continue
+        reached[invoice.customer_id].append(invoice)
 
-        recipient = invoice.recipient_email()
+    notices = []
+    for chased in reached.values():
+        customer = chased[0].customer
+        recipient = chased[0].recipient_email()
         if send and not recipient:
             # Recording a notice we never delivered would mark this level
             # done and the customer would never be chased at it again.
-            refused.append((invoice, f"{invoice.customer} has no email address on the party or its primary contact."))
+            refused.extend((invoice, f"{customer} has no email address on the party or its primary contact.")
+                           for invoice in chased)
             continue
+        raised, why = _remind(customer, chased, levels, as_of, recipient if send else "", sent_or_why)
+        if why:
+            refused.extend((notice.invoice, why) for notice in raised)
+            continue
+        notices.extend(raised)
+    return notices, refused
 
-        # The notice and its email stand or fall together: a notice for a
-        # reminder the mail server refused would count the level as done,
-        # and the customer would never be chased at it.
-        why = ""
-        with transaction.atomic():
-            lock_rows(invoice, refresh=False)
+
+def _remind(customer, chased, levels, as_of, recipient, sent_or_why):
+    """
+    One customer's reminder: their invoices that reached a new level held, asked again under the hold, a notice
+    for each, and one mail listing everything of theirs that is late. Returns (notices, why the mail was refused);
+    refused, the notices go with it, and the level is not counted as done.
+    """
+    import datetime as _datetime
+
+    from django.core.mail import EmailMessage
+
+    why = ""
+    raised = []
+    with transaction.atomic():
+        lock_rows(*sorted(chased, key=lambda invoice: invoice.pk), refresh=False)
+        for held in chased:
             # Read again under the hold, not from the prefetch: a payment allocated since the walk began
             # left the invoice settled and it was still chased (the review of O296).
-            invoice = Invoice.objects.select_related("customer", "currency", "payment_terms").get(pk=invoice.pk)
+            invoice = Invoice.objects.select_related("customer", "currency", "payment_terms").get(pk=held.pk)
             days = invoice.days_overdue(as_of)
-            if days <= 0 or invoice.amount_due() <= 0:
+            if days <= 0 or invoice.amount_due() <= 0 or invoice.disputed_at is not None:
                 continue
-            due_level = _dunning_level_due(
+            level = _dunning_level_due(
                 DunningNotice.objects.filter(invoice=invoice).select_related("level"), levels, days)
-            if due_level is None:
+            if level is None:
                 continue
-            notice = DunningNotice.objects.create(
-                invoice=invoice, level=due_level, days_overdue=days,
+            raised.append(DunningNotice.objects.create(
+                invoice=invoice, level=level, days_overdue=days,
                 # What is actually late, not the whole balance. On a 50/50
                 # term, chasing a customer for a balance that is not due for
                 # another month is how you lose the argument about the half
                 # that is.
                 amount_due=invoice.amount_overdue(as_of),
-            )
-            if send:
-                from django.core.mail import EmailMessage
-
-                from datetime import timedelta
-
-                subject, body = due_level.render(invoice, days, amount=notice.amount_due,
-                                                 due_date=to_date(as_of) - timedelta(days=days))
-                why = sent_or_why(EmailMessage(subject=subject, body=body, to=[recipient]).send)
-                if why:
-                    transaction.set_rollback(True)  # the notice goes with the mail that did not
-                else:
-                    notice.sent_to = recipient
-                    notice.sent_at = timezone.now()
+            ))
+        if raised and recipient:
+            # Everything of theirs that is late, not only what reached a new level: the customer pays from one
+            # list. What they dispute is left off it.
+            late = []
+            for invoice in (not_paid_in_full(Invoice.objects.filter(
+                    customer=customer, posted=True, credits__isnull=True, disputed_at__isnull=True))
+                    .select_related("customer", "currency", "payment_terms").prefetch_related(*INVOICE_FIGURES)):
+                days = invoice.days_overdue(as_of)
+                overdue = invoice.amount_overdue(as_of) if days > 0 else Decimal("0")
+                if overdue > 0:
+                    late.append((invoice, days, overdue, as_of - _datetime.timedelta(days=days)))
+            level = max((notice.level for notice in raised), key=lambda level: level.days_overdue)
+            subject, body = level.render_for_customer(customer, late)
+            why = sent_or_why(EmailMessage(subject=subject, body=body, to=[recipient]).send)
+            if why:
+                transaction.set_rollback(True)  # the notices go with the mail that did not
+            else:
+                for notice in raised:
+                    notice.sent_to, notice.sent_at = recipient, timezone.now()
                     notice.save(update_fields=["sent_to", "sent_at", "updated_at"])
-        if why:
-            refused.append((invoice, why))
-            continue
-        notices.append(notice)
-    return notices, refused
+    return raised, why
 
 
 def booked_in_base(net, rate, held=None):

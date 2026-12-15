@@ -11,7 +11,7 @@ import { Lines, NewLines, lineBody, type NewLine, type TradeLine } from "../../f
 import { OldSupplyNote } from "../../forms/OldSupplyNote";
 import { useDraft } from "../../forms/useDraft";
 import { minus, positive } from "../../lib/decimal";
-import { date, money } from "../../lib/format";
+import { date, dateTime, money } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPicker } from "../../forms/RecordPicker";
 import { Consignments } from "../gst/Consignments";
@@ -44,6 +44,10 @@ export interface Invoice {
   amount_due: string;
   settlement_status: string;
   sent_at: string | null;
+  /** Held out of the reminders while the customer disputes it (g116). */
+  disputed_at: string | null;
+  disputed_by_name: string;
+  dispute_reason: string;
   [key: string]: unknown;
 }
 
@@ -138,6 +142,19 @@ export default function InvoiceForm() {
       done: "Written off to bad debt",
     });
   };
+  // The customer disputes it: held out of the reminders and of money applied oldest first until settled (g116).
+  const dispute = async () => {
+    const said = await ask({ title: `Hold ${invoice!.number} in dispute`, submit: "Hold it", fields: [
+      { key: "reason", label: "What the customer disputes" },
+    ] });
+    if (!said?.reason?.trim()) return;
+    await act.run("POST", `${ENDPOINT}${invoice!.id}/hold_in_dispute/`, { reason: said.reason }, {
+      done: "Held in dispute: no reminder goes for it",
+    });
+  };
+  const settleDispute = () => act.run("POST", `${ENDPOINT}${invoice!.id}/settle_dispute/`, {}, {
+    done: "Dispute settled: it is chased again",
+  });
   const email = () => act.run("POST", `${ENDPOINT}${invoice!.id}/send/`, {}, {
     done: (result) => `Sent to ${(result as unknown as { sent_to: string }).sent_to}`,
   });
@@ -157,6 +174,12 @@ export default function InvoiceForm() {
         )}
         {invoice?.posted && !invoice.credits && positive(invoice.amount_due) && can("sales.write_off_invoice") && (
           <ActionButton pending={act.pending} onClick={() => void writeOff()}>Write off</ActionButton>
+        )}
+        {invoice?.posted && !invoice.credits && !invoice.disputed_at && positive(invoice.amount_due) && can("sales.dispute_invoice") && (
+          <ActionButton pending={act.pending} onClick={() => void dispute()}>Hold in dispute</ActionButton>
+        )}
+        {invoice?.disputed_at && can("sales.dispute_invoice") && (
+          <ActionButton pending={act.pending} onClick={() => void settleDispute()}>Settle the dispute</ActionButton>
         )}
         {invoice?.posted && !invoice.credits && positive(invoice.amount_due) && can("accounting.add_payment") && (
           <Link className="btn" to={`/sales/receipts/new?customer=${invoice.customer}&invoice=${invoice.id}`}>Receive payment</Link>
@@ -190,6 +213,11 @@ export default function InvoiceForm() {
               ? <input id={fid} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} />
               : <output id={fid}>{invoice?.reference || "—"}</output>}
           </Field>
+          {invoice?.disputed_at && (
+            <Field label="In dispute">{(fid) => (
+              <output id={fid}>{invoice.dispute_reason}: held by {invoice.disputed_by_name} on {dateTime(invoice.disputed_at)}</output>
+            )}</Field>
+          )}
           {invoice?.sales_order && (
             <Field label="From order">{(fid) => <output id={fid}><Link to={`/sales/orders/${invoice.sales_order}`}>Open the order</Link></output>}</Field>
           )}

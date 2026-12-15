@@ -26,7 +26,7 @@ from apps.accounting.defaults import chosen_or_default
 from apps.core.audit import AuditableViewSetMixin
 from apps.inventory.models import Warehouse
 
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.utils import timezone
 
 from django.db.models import Count, Prefetch
@@ -43,7 +43,10 @@ from .models import (
     ThirdPartyRelease,
     ThirdPartyReleaseLine,
     bad_debt_report,
+    customer_statement,
+    render_statement_pdf,
     send_statements,
+    _statement_recipient,
     CommissionPlan,
     CustomerProfile,
     Delivery,
@@ -358,6 +361,9 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
         "debit_note": "sales.post_invoice",
         "credit_old_supply": "sales.post_invoice",
         "write_off": "sales.write_off_invoice",
+        # A customer's dispute holds it out of the reminders and of money applied oldest first (g116).
+        "hold_in_dispute": "sales.dispute_invoice",
+        "settle_dispute": "sales.dispute_invoice",
         "take_settlement_discount": "sales.add_invoicepayment",
         "claim": "sales.post_invoice",
         "claims": "sales.view_invoice",
@@ -365,6 +371,28 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
         # order's and the delivery's are.
         "send": "sales.change_invoice",
     }
+
+    @action(detail=True, methods=["post"])
+    def hold_in_dispute(self, request, pk=None):
+        """The customer disputes it: {reason}. Held out of the reminders until it is settled (g116)."""
+        takes_only(request.data, "reason")
+        invoice = self.get_object()
+        try:
+            invoice.hold_in_dispute(request.user, request.data.get("reason") or "")
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(invoice).data)
+
+    @action(detail=True, methods=["post"])
+    def settle_dispute(self, request, pk=None):
+        """The dispute settled: it is chased again."""
+        takes_only(request.data)
+        invoice = self.get_object()
+        try:
+            invoice.settle_dispute(request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(invoice).data)
 
     @action(detail=False, methods=["post"])
     def claim(self, request):
@@ -584,12 +612,40 @@ class InvoicePaymentViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets
 
     queryset = InvoicePayment.objects.select_related("invoice", "payment")
     serializer_class = InvoicePaymentSerializer
+    action_permission_map = {"oldest_first": "sales.add_invoicepayment"}
 
     def perform_create(self, serializer):
         try:
             super().perform_create(serializer)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
+
+    @action(detail=False, methods=["post"], url_path="oldest-first")
+    def oldest_first(self, request):
+        """
+        {payment}: what is left of a receipt applied to the customer's open invoices, oldest due first, each up to
+        what it still owes after the TDS and the credit notes recorded on it (g116). None the customer disputes.
+        """
+        from apps.accounting.models import Payment
+        from apps.accounting.settlement import apply_oldest_first
+
+        from .models import not_paid_in_full
+
+        takes_only(request.data, "payment")
+        payment = record_or_404(Payment, request.data.get("payment"), "payment")
+        if not scoped(Party.objects.filter(pk=payment.party_id), request.user).exists():
+            raise Http404
+        invoices = (not_paid_in_full(Invoice.objects.filter(
+            customer_id=payment.party_id, posted=True, credits__isnull=True, is_down_payment=False,
+            currency_id=payment.currency_id, receivable_account_id=payment.counterpart_account_id,
+            disputed_at__isnull=True)).exclude(payment_allocations__payment=payment)
+            .order_by("due_date", "invoice_date", "pk"))
+        try:
+            made = apply_oldest_first(payment, list(invoices), lambda invoice, amount: InvoicePayment.objects.create(
+                invoice=invoice, payment=payment, amount=amount))
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(made, many=True).data, status=201)
 
 
 def _pick_rows(rows):
@@ -1146,11 +1202,44 @@ class SalesReportViewSet(viewsets.ViewSet):
 
     required_permission = "sales.view_invoice"
 
-    # Bad debt is the write-offs': reading invoices alone let a rep through.
-    action_permission_map = {"statements": "sales.post_invoice", "bad_debt": "sales.view_invoicewriteoff"}
+    # Bad debt is the write-offs': reading invoices alone let a rep through. Sending mail is accounts'.
+    action_permission_map = {"statements": "sales.post_invoice", "send_statement": "sales.post_invoice",
+                             "bad_debt": "sales.view_invoicewriteoff"}
 
     def list(self, request):
-        return Response({"bad-debt": "bad-debt/", "statements": "statements/"})
+        return Response({"bad-debt": "bad-debt/", "statements": "statements/", "statement": "statement/",
+                         "send-statement": "send-statement/"})
+
+    def _customer(self, request, given):
+        """A customer the asker may read (the rep scope), or a 404 beside the field, as a record the asker may not see."""
+        customer = record_or_404(Party, given, "customer")
+        if not scoped(Party.objects.filter(pk=customer.pk), request.user).exists():
+            raise Http404
+        return customer
+
+    @action(detail=False, methods=["get"])
+    def statement(self, request):
+        """One customer's statement as a PDF (g116): ?customer=, and ?as_of= and ?since= if not today and all."""
+        customer = self._customer(request, request.query_params.get("customer"))
+        try:
+            drawn = customer_statement(customer, as_of=request.query_params.get("as_of") or None,
+                                       since=request.query_params.get("since") or None)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        response = HttpResponse(render_statement_pdf(drawn), content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="statement-{customer.code}-{drawn["as_of"]:%Y%m%d}.pdf"'
+        return response
+
+    @action(detail=False, methods=["post"], url_path="send-statement")
+    def send_statement(self, request):
+        """One customer's statement mailed to them (g116): {customer, as_of, since}, whatever its balance."""
+        takes_only(request.data, "as_of", "customer", "since")
+        customer = self._customer(request, request.data.get("customer"))
+        sent, skipped = send_statements(as_of=request.data.get("as_of") or None, since=request.data.get("since") or None,
+                                        customers=[customer], owing_only=False)
+        if skipped:
+            raise DRFValidationError([why for _, why in skipped])
+        return Response({"sent_to": _statement_recipient(customer), "closing_balance": sent[0]["closing_balance"]})
 
     @action(detail=False, methods=["get"], url_path="bad-debt")
     def bad_debt(self, request):
