@@ -1165,6 +1165,12 @@ class PartyTaxProfile(AuditModel):
     )
     udyam_number = models.CharField(max_length=19, blank=True, help_text="UDYAM-XX-00-0000000")
 
+    class Meta:
+        constraints = [
+            # One registration, one party: the rule's floor, under the words _refuse_a_second_party gives.
+            models.UniqueConstraint(fields=["gstin"], condition=~Q(gstin=""), name="one_party_per_gstin"),
+        ]
+
     def __str__(self):
         return f"Tax profile for {self.party}"
 
@@ -1177,7 +1183,33 @@ class PartyTaxProfile(AuditModel):
         # an exempt party with no exemption on file got through before.
         self._check()
         self._refuse_rewriting_a_used_certificate()
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            # Behind the company's numbering row: two clerks entering the same vendor at once meet here.
+            numbering_first()
+            self._refuse_a_second_party()
+            super().save(*args, **kwargs)
+
+    def _refuse_a_second_party(self):
+        """
+        One registration is one party, and one PAN one person. A second vendor with a GSTIN already on file took the
+        same invoice again, the duplicate-invoice rule being per vendor (the review panel's procurement seat). A
+        person registered in several states holds a GSTIN in each, each its own party with the one PAN inside it;
+        a PAN on two parties where either has no GSTIN is the same person entered twice.
+        """
+        others = PartyTaxProfile.objects.exclude(party_id=self.party_id).select_related("party")
+        if self.gstin:
+            twin = others.filter(gstin=self.gstin).first()
+            if twin is not None:
+                raise ValidationError({"gstin": f"{self.gstin} is on {twin.party} already: one registration is one "
+                                                "party. Use that party, or put its GSTIN right first."})
+        pan = self.pan_on_file()
+        if not pan:
+            return
+        for twin in others.filter(Q(pan=pan) | Q(gstin__contains=pan)):
+            if twin.pan_on_file() != pan or (self.gstin and twin.gstin):
+                continue
+            raise ValidationError({"pan": f"PAN {pan} is on {twin.party} already. The same person is one party, "
+                                          "or one for each state's GSTIN; give each its GSTIN, or use that party."})
 
     CERTIFICATE_TERMS = ("tds_section_id", "tds_rate_percent", "tds_rate_basis", "tds_rate_reference",
                          "tds_rate_from", "tds_rate_until", "tds_rate_limit")
@@ -1533,6 +1565,12 @@ class Payment(AuditModel):
     )
     reference = models.CharField(max_length=64, blank=True)
     memo = models.TextField(blank=True)
+    # Money out: the party's account it went to, named on the draft or its primary one, and that account as it
+    # read on the day it posted (_keep_where_it_went). Read back from here, never from the party's page today.
+    paid_to = models.ForeignKey(
+        "core.PartyBankAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="payments",
+        help_text="Money out: the party's account it goes to. Empty: their primary account, if they have one.")
+    paid_to_particulars = models.CharField(max_length=255, blank=True, editable=False)
     journal_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
         related_name="+", editable=False,
@@ -1587,7 +1625,39 @@ class Payment(AuditModel):
             raise ValidationError({"bank_account": [
                 f"{self.bank_account} is the account this payment settles as well; money moves "
                 "between two accounts, not out of one and into it again."]})
+        if self.paid_to_id is not None:
+            if self.is_receipt():
+                raise ValidationError({"paid_to": ["Money in goes into our account; it names none of theirs."]})
+            if self.paid_to.party_id != self.party_id:
+                raise ValidationError({"paid_to": [f"{self.paid_to.particulars()} is {self.paid_to.party}'s, not "
+                                                   f"{self.party}'s."]})
         super().save(*args, **kwargs)
+
+    def _keep_where_it_went(self):
+        """
+        The account money out went to, kept as it posts. The remittance printed the party's account as the party's
+        page read on the day it was printed, so a change to the page rewrote where past money had gone (a setting
+        read live where a fact should be kept). Named on the draft, else the party's primary active account; none
+        for a party with no account on file (a cheque). Paid only once somebody other than whoever entered or
+        changed the account has confirmed it: one person could otherwise redirect a vendor's money (the review panel).
+        """
+        from apps.core.models import PartyBankAccount
+
+        accounts = PartyBankAccount.objects.filter(party_id=self.party_id)
+        account = (accounts.filter(pk=self.paid_to_id).first() if self.paid_to_id
+                   else accounts.filter(is_active=True).order_by("-is_primary", "pk").first())
+        if account is None:
+            if self.paid_to_id:
+                raise ValidationError({"paid_to": [f"That account is not {self.party}'s."]})
+            return
+        lock_rows(account)
+        if not account.is_active:
+            raise ValidationError({"paid_to": [f"{account.particulars()} is archived; pay into an account in use."]})
+        if account.confirmed_at is None:
+            raise ValidationError({"paid_to": [
+                f"{account.particulars()} is not confirmed. Somebody other than whoever entered or changed it "
+                f"confirms it on {self.party}'s page before money goes to it."]})
+        self.paid_to, self.paid_to_particulars = account, account.particulars()[:255]
 
     @serialised("posted")
     def delete(self, *args, **kwargs):
@@ -1630,6 +1700,8 @@ class Payment(AuditModel):
                 f"not {self.currency.code if self.currency_id else 'the base currency'}.")
 
         self.payment_date = to_date(self.payment_date)
+        if not self.is_receipt():
+            self._keep_where_it_went()
         # Money dated into a restated day would be open there at its own rate (the mirror of E).
         from .restatement import refuse_behind_a_restatement
 
@@ -1667,7 +1739,7 @@ class Payment(AuditModel):
         super(Payment, self).save(
             update_fields=[
                 "number", "payment_date", "exchange_rate", "journal_entry",
-                "posted", "posted_at", "updated_at",
+                "posted", "posted_at", "paid_to", "paid_to_particulars", "updated_at",
             ]
         )
 

@@ -488,7 +488,12 @@ class RealisedOnTheAllocationsDayTests(FxSettlementTestCase):
 class AllocationsDatedAsTheyWereMigrationTests(TransactionTestCase):
     """Allocations made before they kept a day realised theirs on the payment's: that is their day."""
 
-    before = [("sales", "0062_allocation_keeps_its_cost"), ("purchasing", "0059_landed_cost_keeps_each_shelf")]
+    # Accounting is named too: left at its newest, its table kept a column the models built from this state do
+    # not know, and since 0046 one is required (paid_to_particulars), so the payment below could not be written.
+    # 0045 is the newest it can stand at here (it needs no sales or purchasing past these); the test's last step
+    # applies 0046 again.
+    before = [("sales", "0062_allocation_keeps_its_cost"), ("purchasing", "0059_landed_cost_keeps_each_shelf"),
+              ("accounting", "0045_one_party_per_gstin")]
     after = [("sales", "0063_allocation_dated_on_its_own_day"),
              ("purchasing", "0060_allocation_dated_on_its_own_day")]
 

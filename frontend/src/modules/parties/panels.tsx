@@ -122,6 +122,9 @@ export const PARTY_PANELS: PanelDef[] = [
       { key: "swift_bic", label: "SWIFT / BIC", width: "8rem" },
       { key: "currency_code", label: "Currency", width: "6rem" },
       { key: "is_primary", label: "", width: "6rem", render: state },
+      // Paid into only once somebody other than whoever entered or changed it has confirmed it.
+      { key: "confirmed_by_name", label: "Confirmed by", width: "9rem",
+        render: (row) => (row.confirmed_at ? String(row.confirmed_by_name || "Yes") : "Not yet: not paid into") },
     ],
     adder: {
       label: "Add a bank account", permission: "core.add_partybankaccount", url: () => "/api/core/bank-accounts/",
@@ -137,7 +140,12 @@ export const PARTY_PANELS: PanelDef[] = [
       ],
       body: (values, party) => ({ ...values, party: party.id }),
     },
-    rowActions: kept("bank account", "/api/core/bank-accounts/", "partybankaccount"),
+    rowActions: [
+      ...kept("bank account", "/api/core/bank-accounts/", "partybankaccount"),
+      { label: "Confirm", permission: "core.confirm_partybankaccount",
+        url: (row) => `/api/core/bank-accounts/${String(row.id)}/confirm/`,
+        when: (row) => !row.confirmed_at && row.is_active !== false, done: "Confirmed: money may go to it" },
+    ],
   },
   {
     // What GST reads: an e-invoice, GSTR-1 and the place of supply all
