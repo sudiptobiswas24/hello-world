@@ -94,10 +94,30 @@ def _scanned_at(value):
 
 def _run(callable_, *args, **kwargs):
     """Let a model's refusal reach the caller as the sentence it wrote."""
+    from apps.core.approvals import PolicyRefusal
+
     try:
         return callable_(*args, **kwargs)
+    except PolicyRefusal:
+        # Worded by the exception handler for whoever asked: a figure only to whoever may read it (g105).
+        raise
     except DjangoValidationError as exc:
         raise DRFValidationError(exc.messages)
+
+
+class ApprovedAboveALimitActions:
+    """
+    A stock adjustment or count's approval past the company's limit (adjustments.ApprovedAboveALimit, g105); what
+    holds a draft up is its serializer's `approval`. Who may approve is the document's own check as well as this
+    view's.
+    """
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        takes_only(request.data, "note")
+        document = self.get_object()
+        _run(document.approve, by=request.user, note=request.data.get("note", ""))
+        return Response(self.get_serializer(self.get_object()).data)
 
 
 class WarehouseViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
@@ -343,7 +363,7 @@ class AdjustmentReasonViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     ordering_fields = ["code"]
 
 
-class StockAdjustmentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class StockAdjustmentViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = StockAdjustment.objects.select_related("warehouse", "reason").prefetch_related(
         "lines__item", "lines__lot")
     serializer_class = StockAdjustmentSerializer
@@ -354,6 +374,7 @@ class StockAdjustmentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     action_permission_map = {
         "post": "inventory.change_stockadjustment",
         "void": "inventory.change_stockadjustment",
+        "approve": "inventory.approve_stockadjustment",
     }
 
     @action(detail=True, methods=["post"])
@@ -385,7 +406,7 @@ class StockAdjustmentLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     serializer_class = StockAdjustmentLineSerializer
 
 
-class StockCountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class StockCountViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = StockCount.objects.select_related("warehouse", "reason").prefetch_related(
         "lines__item", "lines__lot")
     serializer_class = StockCountSerializer
@@ -396,7 +417,8 @@ class StockCountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     # Putting an item on the sheet adds a line, as the count lines' own
     # address does: the counter's, while posting the differences is not.
     action_permission_map = {"post": "inventory.change_stockcount", "add": "inventory.add_stockcountline",
-                             "scan": "inventory.add_stockcountline"}
+                             "scan": "inventory.add_stockcountline",
+                             "approve": "inventory.approve_stockadjustment"}
 
     @action(detail=True, methods=["post"])
     def scan(self, request, pk=None):
