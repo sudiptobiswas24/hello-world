@@ -13,7 +13,8 @@ set -eu
 
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 DRILLS="$BACKUP_DIR/drills"
-scratch="erp_drill_$$"
+# Named by whoever runs it, or by its own process: a test names its own, and asks only after that one (g109).
+scratch="${ERP_DRILL_SCRATCH:-erp_drill_$$}"
 scratch_url="${DATABASE_URL%/*}/$scratch"
 
 failed() {
