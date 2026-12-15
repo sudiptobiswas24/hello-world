@@ -8,6 +8,9 @@ const columns: Column<Row>[] = [
   { key: "account_number", label: "Account", width: "12rem" },
   { key: "ifsc", label: "IFSC", width: "9rem" },
   { key: "pan", label: "PAN", width: "9rem" },
+  // Paid by the salary file only once somebody other than whoever entered or changed it has confirmed it.
+  { key: "confirmed_by_name", label: "Confirmed by", width: "9rem",
+    render: (row) => (row.confirmed_at ? String(row.confirmed_by_name || "Yes") : "Not yet: not paid") },
 ];
 
 export default function PayDetails() {

@@ -75,6 +75,12 @@ class SalaryTransferFile(AuditModel):
         if missing:
             raise ValidationError(f"No bank account on {', '.join(missing)}: the bank pays an account. "
                                   "Enter their bank details, or pay them by a payment of their own.")
+        waiting = [slip.employee.employee_number for slip in slips if slip.employee.pay_details.confirmed_at is None]
+        if waiting:
+            # g101: one person cannot send a month's pay to an account of their choosing.
+            raise ValidationError(f"The bank account of {', '.join(waiting)} is not confirmed: someone other than "
+                                  "whoever entered or changed it confirms it on Bank and PAN, against the person's "
+                                  "own passbook or cancelled cheque, before the bank is told to pay it.")
         narration = f"Salary {run.period_end:%b %Y}"[:30]
         rows = []
         for slip in slips:
