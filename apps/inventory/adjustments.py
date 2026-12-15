@@ -449,7 +449,10 @@ class StockAdjustment(ApprovedAboveALimit, AuditModel):
             self.refuse_unapproved()
 
         self.adjustment_date = to_date(self.adjustment_date)
-        occurred_at = timezone.now()
+        posted_at = timezone.now()
+        # Opening stock moves its shelves on the day it stands for, as its entry does (O694); its shelves are
+        # held above, so what it asks of them cannot change before it lands.
+        occurred_at = self.opening_moment(lines, posted_at) if opening_stock else posted_at
         if not self.number:
             self.number = DocumentSequence.next_for(
                 "inventory.adjustment", self.adjustment_date,
@@ -474,11 +477,52 @@ class StockAdjustment(ApprovedAboveALimit, AuditModel):
         entry = self._post_ledger(lines, label)
         self.journal_entry = entry
         self.posted = True
-        self.posted_at = occurred_at
+        self.posted_at = posted_at
         super().save(update_fields=[
             "number", "adjustment_date", "journal_entry", "posted", "posted_at", "updated_at",
         ])
         return entry
+
+    def opening_moment(self, lines, posted_at):
+        """
+        When opening stock is on its shelves: the start of the day it is dated, before anything else that day
+        (O694). Its entry is dated that day; stamped with the clock instead, a stock-take brought in on 3 October
+        for books opened on the 1st had the inventory account at 195.50 as at the 1st and the shelf at nothing.
+        A day still to come is not reached early: the clock, as any other adjustment.
+
+        Every movement carries the money its document booked (O269), so standing earlier changes no posted figure.
+        What it would change is what was taken off the shelf after it: a withdrawal, a revaluation or a landed
+        cost spread was priced on the shelf without this stock, and walked after it the layers it drew from are
+        not the ones it booked. So opening stock is refused while anything has left those shelves, or their value
+        moved without goods, since that moment. What arrived since keeps its place, after the opening stock, where
+        it would have been had the stock-take come in on time; and the void of what stood there already (opening
+        stock voided to bring a corrected figure in) was not priced without it: it takes back exactly what it
+        reverses, which stands before this stock in the walk.
+        Opening stock brings stock in: a line that takes some off would be priced on today's shelf and walked
+        before what came since.
+        """
+        moment = timezone.make_aware(datetime.datetime.combine(self.adjustment_date, datetime.time.min))
+        if moment > posted_at:
+            return posted_at
+        for line in lines:
+            if line.quantity < 0:
+                raise ValidationError(
+                    f"Opening stock brings stock in; the line of {format(line.quantity.normalize(), 'f')} "
+                    f"{line.item} takes it off. Post that as an adjustment of its own.")
+        voids_of_what_stood = StockAdjustmentLine.objects.filter(
+            reversal_movement__isnull=False, movement__occurred_at__lte=moment).values("reversal_movement")
+        for item in {line.item for line in lines}:
+            since = (StockMovement.objects.filter(item=item, warehouse=self.warehouse, occurred_at__gt=moment)
+                     .exclude(quantity__gt=0).exclude(pk__in=voids_of_what_stood)
+                     .order_by("occurred_at", "id").first())
+            if since is not None:
+                raise ValidationError(
+                    f"Opening stock of {item} in {self.warehouse} stands at the start of "
+                    f"{self.adjustment_date:%d-%m-%Y}, and {since.reference or since.movement_type} on "
+                    f"{to_date(since.occurred_at):%d-%m-%Y} has taken stock off that shelf or changed its value "
+                    "since, priced without it. Bring the opening stock in before anything leaves the shelf, or "
+                    "post the difference as an adjustment dated today.")
+        return moment
 
     def _post_ledger(self, lines, label):
         """
