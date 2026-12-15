@@ -5,7 +5,7 @@ import { list } from "../../api/client";
 import { useGet } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { ActionButton } from "../../forms/Document";
-import { count, dateTime } from "../../lib/format";
+import { count, date, dateTime } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 
 interface Finding {
@@ -18,6 +18,9 @@ interface Finding {
   href: string;
 }
 interface Backups { configured: boolean; directory: string; newest: string; age_hours: number | null; stale: boolean }
+interface TimedRun { started_at: string; finished_at: string | null; succeeded: boolean | null; said: string }
+interface TimedJob { job: string; at: string; does: string; due_on: string; run: TimedRun | null; problem: string | null }
+interface Schedule { configured: boolean; jobs: TimedJob[] }
 interface Server {
   ok: boolean;
   problems: string[];
@@ -26,6 +29,7 @@ interface Server {
   disk_free_mb: number;
   disk_low: boolean;
   backups: Backups;
+  schedule: Schedule;
 }
 interface Check { key: string; label: string; count: number; href: string }
 interface Report { day: string; checked_at: string; books: Finding[]; server: Server; checks: Check[] }
@@ -122,6 +126,39 @@ export default function Health() {
                 </small>
               </div>
             </div>
+          )}
+
+          {server && (
+            <>
+              <h2 className="section-title">Timed jobs</h2>
+              {!server.schedule.configured ? (
+                <p className="muted">Nothing on this server says it runs them: the scheduler service sets ERP_SCHEDULER (RUNBOOK.md, &quot;Morning checks&quot;).</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th scope="col">Job</th><th scope="col">At</th><th scope="col">Last due</th><th scope="col">Ran</th><th scope="col">Result</th></tr>
+                    </thead>
+                    <tbody>
+                      {server.schedule.jobs.map((job) => (
+                        <tr key={job.job} className={job.problem ? "bad" : ""} title={job.does}>
+                          <td>{job.job}</td>
+                          <td>{job.at}</td>
+                          <td>{date(job.due_on)}</td>
+                          <td>{job.run ? dateTime(job.run.started_at) : <span className="muted">not run</span>}</td>
+                          <td>
+                            {job.problem ? <span className="pill pill-bad">{job.problem}</span>
+                              : job.run?.succeeded ? <span className="pill pill-done">Done</span>
+                                : <span className="pill pill-warn">Running</span>}
+                            {job.run && job.run.succeeded === false && <pre className="said">{job.run.said}</pre>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
 
           {can("core.view_servererror") && (

@@ -5,12 +5,13 @@ can use a Linux command line, not a Django developer.
 
 ## What runs
 
-One server, four containers, started together by `docker compose`:
+One server, five containers, started together by `docker compose`:
 
 | container | what it is | keeps its data in |
 |---|---|---|
 | `db` | PostgreSQL 16 | the `pgdata` volume |
 | `web` | the application (gunicorn, 9 workers: "Load") | nothing; it is rebuilt from the code |
+| `scheduler` | the timed jobs: the morning mail, recurring invoices and entries ("Morning checks") | the database (a record of each run) |
 | `proxy` | Caddy: HTTPS, and the only thing listening on ports 80/443 | the `caddy_data` volume (certificates) |
 | `backup` | a nightly `pg_dump` and an archive of the attachments | `./backups` next to this file |
 
@@ -113,7 +114,7 @@ database with it, to start again from nothing.
 ## First installation
 
 ```sh
-sudo mkdir -p /srv && cd /srv   # the cron lines below expect /srv/erp
+sudo mkdir -p /srv && cd /srv   # the check_health cron line below expects /srv/erp
 git clone https://github.com/sudiptobiswas24/hello-world.git erp
 cd erp
 cp .env.example .env
@@ -380,8 +381,8 @@ authenticator app. Any other login may choose it from the user menu.
   most).
 
 API keys are what the scale bridge and other programs sign in with (see
-deploy/scale_bridge/RUNBOOK.md). Run `python manage.py prune_api_key_uses`
-from the nightly job: it keeps 18 months of what each key did.
+deploy/scale_bridge/RUNBOOK.md). The scheduler prunes what each key did
+to 18 months, at a quarter past three each night.
 
 ## Email
 
@@ -401,34 +402,34 @@ DEFAULT_FROM_EMAIL=accounts@deccanpolysacks.in
 
 ## Morning checks
 
-Nothing in the application runs by itself. Each login's home page shows
-what fell due for them (maintenance and calibration due, licences to
-renew, bills past their MSME days, attendance unmarked, deliveries not
-signed for, freight unbilled, invoices and bills past due, drafts nobody
-posted, stock under its reorder level, meters unread, complaint actions
-overdue). To have the same mailed each morning, give the server one cron
-line, at six:
+Each login's home page shows what fell due for them (maintenance and
+calibration due, licences to renew, bills past their MSME days,
+attendance unmarked, deliveries not signed for, freight unbilled,
+invoices and bills past due, drafts nobody posted, stock under its
+reorder level, meters unread, complaint actions overdue). The
+`scheduler` container mails the same each morning, and runs the other
+jobs that come round by the clock, at the plant's time:
 
+| at | job | what it does |
+|---|---|---|
+| 03:15 | `prune_api_key_uses` | keeps 18 months of what each API key did |
+| 05:50 | `generate_recurring` | issues the recurring invoices and journal entries that fall due (rent accrued, insurance amortised), before the mail counts what is left; one it cannot (lines that do not balance, a date in a closed month) it names rather than forces |
+| 06:00 | `morning_checks` | one mail a person with something waiting and an address; nobody else hears. Without a mail server (above) it prints the lines instead, and says so |
+
+Each run is kept: the Health screen lists the jobs, when each last ran
+and how it went, and names one that did not run on its day, failed, or
+started and never finished. A job whose time passed while the server
+was down runs when it is back, the same day; a day missed whole is not
+made up. What a run printed:
+
+```sh
+docker compose logs --tail 100 scheduler
 ```
-0 6 * * * cd /srv/erp && docker compose run --rm web python manage.py morning_checks
-```
 
-One mail a person with something waiting and an address; nobody else
-hears. Without a mail server (above) the command prints the lines
-instead, and says so. `--dry-run` prints without sending.
-
-What recurs is taken the same way. Recurring invoices and recurring
-journal entries (rent accrued, insurance amortised) are issued by a
-second cron line, a few minutes before the checks so the morning mail
-counts what is left:
-
-```
-50 5 * * * cd /srv/erp && docker compose run --rm web python manage.py generate_recurring
-```
-
-It prints what it issued and names any schedule it could not run (lines
-that do not balance, a date in a closed month) rather than forcing it.
-Until it runs, each login's inbox counts what is due.
+Any of them can be run by hand as well, at any time:
+`docker compose run --rm web python manage.py morning_checks --dry-run`
+prints without sending. A server set up before the scheduler had cron
+lines for these: take them out of `crontab -e`, or the mail goes twice.
 
 The same inbox also counts what was left incomplete and would otherwise
 carry forward unseen: customers with no GST standing or GSTIN, items

@@ -95,6 +95,7 @@ def checks():
     _vendors(add)
     _stores(add)
     _copies(add)
+    _scheduler(add)
     _statutory(add)
     _making(add)
     _old_todos(add)
@@ -306,6 +307,22 @@ def _stores(add):
     if company is not None and company.stock_adjustment_approval_above is None:
         add(WARN, "Stock adjustment approval", "No limit set, so the Stores Manager posts a count or write-off of "
             "any value alone: set one under Settings, Company (Stock adjustments approved above).")
+
+
+def _scheduler(add):
+    """The timed jobs (apps/core/schedule.py), asked before the books hold anything real (g112)."""
+    from django.conf import settings
+
+    if not settings.SCHEDULER_RUNS:
+        add(FAIL, "Timed jobs", "Nothing runs the morning mail, the recurring invoices and entries, or the pruning of "
+            "what API keys did: start the scheduler service and set ERP_SCHEDULER=yes in .env (RUNBOOK.md, "
+            "\"Morning checks\").")
+        return
+    from apps.web.health import scheduled
+
+    late = [job["problem"] for job in scheduled()["jobs"] if job["problem"]]
+    if late:
+        add(WARN, "Timed jobs", "; ".join(late) + ": docker compose logs scheduler says why.")
 
 
 def _copies(add):
