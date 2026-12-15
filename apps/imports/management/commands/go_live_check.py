@@ -93,6 +93,7 @@ def checks():
     _people(add)
     _money(add)
     _vendors(add)
+    _stores(add)
     _copies(add)
     _statutory(add)
     _making(add)
@@ -288,6 +289,16 @@ def _vendors(add):
     if company is not None and company.weighbridge_tolerance_percent is None:
         add(WARN, "Weighbridge tolerance", "Not set, so a truck leaves whatever it weighs against the bales on it: "
             "set it under Settings, Company (two per cent is a common start).")
+
+
+def _stores(add):
+    """Who writes stock off (g105): past the company's limit, somebody other than whoever wrote the adjustment."""
+    from apps.core.models import Company
+
+    company = Company.get()
+    if company is not None and company.stock_adjustment_approval_above is None:
+        add(WARN, "Stock adjustment approval", "No limit set, so the Stores Manager posts a count or write-off of "
+            "any value alone: set one under Settings, Company (Stock adjustments approved above).")
 
 
 def _copies(add):
