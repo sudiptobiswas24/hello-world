@@ -143,11 +143,13 @@ def usable_from(snapshot, as_of):
     if snapshot is None:
         return None
     if as_of is not None:
-        # `as_of` is compared against occurred_at__date, which the database
-        # evaluates in the active timezone; the boundary has to be read the
-        # same way or the two disagree wherever that is not UTC, and the
-        # fold would then quietly include a movement past the date asked
-        # about.
+        # `as_of` is compared against booked_on, the day each movement's
+        # entry is dated, which is never after the plant's day of its moment
+        # (StockMovement._settle_day, O700). So a fold whose boundary falls on
+        # or before `as_of`, read in the active timezone as to_date reads a
+        # moment, holds only movements the report counts; read in UTC it
+        # would disagree wherever that is not UTC, and the fold would quietly
+        # include a movement past the date asked about.
         boundary = timezone.localtime(snapshot.boundary_at).date()
         if boundary > as_of:
             # The fold includes movements the caller has not asked about.

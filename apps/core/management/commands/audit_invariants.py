@@ -257,6 +257,7 @@ class Command(BaseCommand):
         findings += self.unlocked_open_runs(labels, sources)
         findings += self.outbound_at_a_posted_figure(labels, sources)
         findings += self.movements_without_their_money(labels, sources)
+        findings += self.movements_without_their_day(labels, sources)
         findings += self.unserialised_state_changes(labels, sources)
         findings += self.untested_corrections(all_code, all_tests)
         findings += self.mutable_posted_documents(labels, sources)
@@ -691,6 +692,41 @@ class Command(BaseCommand):
                         "movement without its money",
                         f"{label}/{path.name}:{node.lineno} writes a stock movement without value=: "
                         "say what its document booked to the inventory account, to the paisa.",
+                    ))
+        return findings
+
+    def movements_without_their_day(self, labels, sources):
+        """
+        A stock movement written without `booked_on=`, the day its
+        document's entry is dated (O700). The shelf moves at the clock and
+        the entry on the document's day; an as-at report reads the day
+        booked, and a writer that leaves it out has the movement count on the
+        clock's day: a write-off dated the 2nd and posted on the 3rd left the
+        shelf 16.00 above the ledger as at the 2nd.
+
+        The early word only, as movements_without_their_money is: the rule is
+        StockMovement._settle_day, which refuses a movement application code
+        wrote without its day however the call was spelt, and any day after
+        the one it moved on or still to come (O701).
+        """
+        findings = []
+        for label in labels:
+            for path, text in sorted(sources[label].items()):
+                if "test" in path.name or "migrations" in path.parts:
+                    continue
+                if "StockMovement" not in text:
+                    continue
+                for node in ast.walk(ast.parse(text)):
+                    if not isinstance(node, ast.Call):
+                        continue
+                    if ast.unparse(node.func) not in ("StockMovement.objects.create", "StockMovement"):
+                        continue
+                    if any(keyword.arg in ("booked_on", None) for keyword in node.keywords):
+                        continue  # said, or **fields, which cannot be read here
+                    findings.append((
+                        "movement without its day",
+                        f"{label}/{path.name}:{node.lineno} writes a stock movement without booked_on=: "
+                        "say the day its document's entry is dated.",
                     ))
         return findings
 

@@ -169,8 +169,9 @@ def _documents(export, name, names):
 def _stock(export, names):
     """
     What was on each shelf at the close of the day: the quantity by item, warehouse, bin and lot from the
-    movements, and the value by item and warehouse from the replay (the grain the cost is kept at), shared
-    over its bins and lots by quantity, total first, divide last (accounting.balances.spread).
+    movements, each counted on the day its entry is dated as the value's are (booked_on, O700), and the value
+    by item and warehouse from the replay (the grain the cost is kept at), shared over its bins and lots by
+    quantity, total first, divide last (accounting.balances.spread).
     """
     from django.db.models import Sum
 
@@ -178,12 +179,12 @@ def _stock(export, names):
     from apps.inventory.costing import preloaded
     from apps.inventory.models import Item, StockMovement, Warehouse
 
-    held = (StockMovement.objects.filter(occurred_at__date__lte=export.as_of, item__track_inventory=True)
+    held = (StockMovement.objects.filter(booked_on__lte=export.as_of, item__track_inventory=True)
             .values("item", "warehouse", "bin", "lot").annotate(quantity=Sum("quantity")))
     places = defaultdict(list)
     for row in held:
         places[(row["item"], row["warehouse"])].append(row)
-    for row in (StockMovement.objects.filter(occurred_at__date__lte=export.as_of, item__track_inventory=True)
+    for row in (StockMovement.objects.filter(booked_on__lte=export.as_of, item__track_inventory=True)
                 .values("item", "warehouse").distinct()):
         places.setdefault((row["item"], row["warehouse"]), [])
     items = Item.objects.in_bulk({item for item, _ in places})

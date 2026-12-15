@@ -921,6 +921,12 @@ class StockMovement(AuditModel):
     )
     reference = models.CharField(max_length=64, blank=True, help_text="e.g. PO number, SO number")
     occurred_at = models.DateTimeField()
+    booked_on = models.DateField(
+        editable=False,
+        help_text="The day its document's entry is dated: the day an as-at report counts it on, the ledger's "
+                  "day for the same money (O700). occurred_at stays the moment it moved, the order every replay "
+                  "priced by. Never after that moment's day, nor a day still to come (O701).",
+    )
     notes = models.TextField(blank=True)
     moved_from = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="arrivals",
@@ -1000,6 +1006,7 @@ class StockMovement(AuditModel):
                         else Decimal("0")
                     )
             self._settle_money(gross)
+            self._settle_day()
         else:
             raise ValidationError(
                 f"{self} has already been written. A stock ledger is appended "
@@ -1026,6 +1033,42 @@ class StockMovement(AuditModel):
             raise ValidationError(
                 f"{self.item}'s costing method changed to {method} while this movement was worked out under "
                 f"{self.item.costing_method}; post it again.")
+
+    def _settle_day(self):
+        """
+        The day this movement counts on in every as-at report: the day its
+        document's entry is dated, said by the writer as `booked_on=` (O700).
+
+        The shelf moves at the clock and its entry on the document's day; an
+        as-at report that read the clock's day parted from the ledger by every
+        document dated back (a write-off of 16.00 dated the 2nd and posted on
+        the 3rd read 16.00 apart as at the 2nd). Read by the day booked, the
+        as-at shelf is the sum of the same money on the same days as the
+        ledger. The replay still walks by occurred_at: that is the order every
+        withdrawal was priced in, and a posted figure is never priced again.
+
+        Never after the day it moved, so a fold, which ends at a moment, holds
+        nothing an as-at report on or after that moment's day would leave out;
+        and never a day still to come (O701): an adjustment dated tomorrow had
+        its entry tomorrow and its shelf now. A test's fixture may leave it out
+        and count on the day it moved; application code may not.
+        """
+        moved_on = to_date(self.occurred_at)
+        if self.booked_on is None:
+            writer = _writer_of(sys._getframe(1))
+            if not is_test_source(writer):
+                raise ValidationError(
+                    f"A stock movement of {self.quantity} {self.item} was written without the day its document "
+                    f"booked it ({writer or 'unknown writer'}). Pass booked_on=: the day its entry is dated."
+                )
+            self.booked_on = moved_on
+        self.booked_on = to_date(self.booked_on)
+        latest = min(moved_on, timezone.localdate())
+        if self.booked_on > latest:
+            raise ValidationError(
+                f"{self.reference or 'A stock document'} is not dated {self.booked_on:%d-%m-%Y}: stock moves on a day "
+                "that has come, and that day has not."
+            )
 
     def _settle_money(self, gross):
         """
