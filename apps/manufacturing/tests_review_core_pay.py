@@ -272,8 +272,8 @@ class Settled(piecework.AFormerEmployeesShortfallIsSettledTests):
             Group.objects.filter(permissions__codename=codename).values_list("name", flat=True))
         self.assertEqual(holders("write_off_shortfall"), ["Controller"])
         self.assertEqual(holders("void_shortfallsettlement"), ["Controller"])
-        # Reading is not deciding: the Auditor reads every record, read-only (g24, the edit log).
-        self.assertEqual(holders("view_shortfallsettlement"), ["Auditor", "Controller"])
+        # Reading is not deciding: the Auditor and the Director read every record, read-only (g24, g110).
+        self.assertEqual(holders("view_shortfallsettlement"), ["Auditor", "Controller", "Director"])
 
     def test_a_write_off_is_dated_by_the_rule(self):
         controller = self.as_("Controller")

@@ -4,7 +4,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from apps.assets.tax import TaxBlockRate
-from apps.core.management.commands.setup_roles import ROLES
+from apps.core.management.commands.setup_roles import READS_EVERY_RECORD, ROLES
 
 from .tests_restatement import RestatementTestCase
 
@@ -29,8 +29,9 @@ class Roles(RestatementTestCase):
             for method, path in PATHS:
                 status = getattr(client, method)(path, {"as_of": "2026-03-31", "year": "2025-04-01"},
                                                  format="json").status_code
-                # The Auditor reads every record, read-only (g24, the edit log): it may read these, never write.
-                if role == "Auditor" and method == "get":
+                # The Auditor and the Director read every record, read-only (g24, g110): they may read these,
+                # never write.
+                if role in READS_EVERY_RECORD and method == "get":
                     continue
                 if status != 403 and role != "Controller":
                     leaks.append((role, method, path, status))

@@ -290,11 +290,13 @@ class SalesInTheBrowserTests(BrowserTestCase):
         other = Party.objects.create(code="C-90", name="Other Cement")
         PartyRoleAssignment.objects.create(party=other, role=PartyRole.CUSTOMER)
         SalesOrder.objects.create(customer=other, order_date=first.order_date)
-        page = self.sign_in(self.person("AR Manager"), f"/app/sales/customers/{self.customer.pk}")
+        # The Controller reads customers and orders and not deliveries (the AR Manager does now: it posts a load the
+        # customer's credit refuses, g100).
+        page = self.sign_in(self.person("Controller"), f"/app/sales/customers/{self.customer.pk}")
         related = page.get_by_role("navigation", name="Related")
         expect(related.get_by_role("link", name=re.compile(r"^2\s*Orders"))).to_be_visible()
         expect(related.get_by_role("link", name=re.compile(r"^1\s*To ship"))).to_be_visible()
-        # Deliveries are the store's: a count of what the AR Manager may not read is not offered.
+        # A count of what the Controller may not read is not offered.
         expect(related.locator("a").filter(has_text=re.compile(r"Deliveries$"))).to_have_count(0)
         related.get_by_role("link", name=re.compile(r"Orders$")).first.click()
         page.wait_for_url(re.compile(rf"/sales/orders\?customer={self.customer.pk}$"))
