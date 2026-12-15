@@ -3173,7 +3173,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             if line.revenue_account_id is None:
                 raise ValidationError(f"Line '{line}' has no revenue account.")
             # The last of a deposit credited back books the base left on it (last_of_held).
-            base = line.held_base if line.held_base is not None else round_money(line.net_amount() * rate)
+            base = booked_in_base(line.net_amount(), rate, line.held_base)
             credits.append((line.revenue_account, base, line.description or str(line.item)))
 
         tax_totals = defaultdict(Decimal)
@@ -5982,6 +5982,19 @@ def run_dunning(as_of=None, send=True):
     return notices, refused
 
 
+def booked_in_base(net, rate, held=None):
+    """
+    What an invoice line books to its revenue account in the base currency: its net at the invoice's
+    rate, to the paisa, line by line; or, on the line giving back the last of a deposit, the base left
+    on it (`held`, O51). The posting and the revenue report ask this one rule, so the report reads what
+    the ledger holds: summed in the document's currency, a dollar invoice of 1,000.00 at 83.25 read as
+    1,000 rupees of revenue (O692).
+    """
+    if held is not None:
+        return held
+    return round_money(net * (rate or Decimal("1")))
+
+
 def sales_between(date_from=None, date_to=None, invoices=None):
     """
     The posted invoices and credit notes that are sales, between two
@@ -6005,10 +6018,16 @@ def industry_label(industry):
 
 def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=None):
     """
-    Net revenue over a period, from posted invoices less credit notes.
+    Net revenue over a period, from posted invoices less credit notes, in
+    the base currency.
 
     Reads the documents rather than the ledger so it can group by customer
-    or item, which the ledger doesn't record per line.
+    or item, which the ledger doesn't record per line. A line in another
+    currency counts what its posting booked (booked_in_base): its net at the
+    invoice's rate, rounded line by line as the entry was, so the net column
+    adds up to what the revenue accounts hold. Its tax is turned into rupees
+    line by line too; the entry rounds each tax account's total once, so on
+    such an invoice the tax column can stand a paisa from the ledger's (O692).
     """
     invoices = sales_between(date_from, date_to, invoices)
 
@@ -6054,17 +6073,31 @@ def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=N
             return row["description"] or "—"
         return row["invoice__invoice_date"].strftime("%Y-%m")
 
+    # Lines in the base currency are summed in the database; those of an
+    # invoice in another currency are turned into it one by one (O692).
+    in_rupees = models.Q(invoice__exchange_rate__isnull=True) | models.Q(invoice__exchange_rate=1)
     for sign, lines in ((Decimal("1"), recorded.filter(invoice__credits__isnull=True)),
                         (Decimal("-1"), recorded.filter(invoice__credits__isnull=False))):
-        for row in lines.order_by().values(*by).annotate(
+        for row in lines.filter(in_rupees).order_by().values(*by).annotate(
                 net=models.Sum("posted_net"), quantity=models.Sum("quantity")):
             bucket = totals[key_for(row)]
             bucket["net"] += sign * row["net"]
             bucket["quantity"] += sign * row["quantity"]
-        taxes = InvoiceLineTax.objects.filter(line__in=lines).order_by().values(
+        taxes = InvoiceLineTax.objects.filter(line__in=lines.filter(in_rupees)).order_by().values(
             *[f"line__{field}" for field in by]).annotate(tax=models.Sum("amount"))
         for row in taxes:
             totals[key_for({field: row[f"line__{field}"] for field in by})]["tax"] += sign * row["tax"]
+        foreign = list(lines.exclude(in_rupees).order_by("pk").values(
+            "pk", *by, "posted_net", "held_base", "quantity", "invoice__exchange_rate"))
+        foreign_tax = defaultdict(Decimal)
+        for row in InvoiceLineTax.objects.filter(line__in=[row["pk"] for row in foreign]).values("line", "amount"):
+            foreign_tax[row["line"]] += row["amount"]
+        for row in foreign:
+            rate = row["invoice__exchange_rate"]
+            bucket = totals[key_for(row)]
+            bucket["net"] += sign * booked_in_base(row["posted_net"], rate, row["held_base"])
+            bucket["tax"] += sign * round_money(foreign_tax[row["pk"]] * rate)
+            bucket["quantity"] += sign * row["quantity"]
 
     unrecorded = invoices.filter(
         models.Q(taxes_recorded=False) | models.Q(lines__posted_net__isnull=True)).distinct()
@@ -6100,10 +6133,11 @@ def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=N
             else:
                 key = invoice.invoice_date.strftime("%Y-%m")
             bucket = totals[key]
-            bucket["net"] += sign * line.net_amount()
-            bucket["tax"] += sign * sum(
+            rate = invoice.exchange_rate or Decimal("1")
+            bucket["net"] += sign * booked_in_base(line.net_amount(), rate, line.held_base)
+            bucket["tax"] += sign * round_money(rate * sum(
                 (amount for _, amount in line_taxes.get(line, ())), Decimal("0")
-            )
+            ))
             bucket["quantity"] += sign * line.quantity
 
     return [

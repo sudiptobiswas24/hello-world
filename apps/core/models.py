@@ -2255,6 +2255,8 @@ class Company(AuditModel):
         permissions = [
             ("import_records", "Can bring the old system's records in"),
             ("check_health", "Can read whether the books agree and the server is well"),
+            # The managing director's morning and the margin report (apps/web/morning.py, margins.py).
+            ("view_management", "Can read the plant's figures: sales, margin, cash and what is owed"),
         ]
 
     def __str__(self):

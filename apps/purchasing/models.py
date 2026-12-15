@@ -7868,7 +7868,7 @@ class GoodsReceipt(AuditModel):
             super(GoodsReceiptLine, line).save(update_fields=[
                 "accrued_unit_price", "accrued_unit_cost", "updated_at",
             ])
-            value = round_money(line.quantity_received * line.accrued_unit_cost)
+            value = line.drop_ship_cost()
             if value:
                 totals[cogs_account_for(item)] += value
 
@@ -8910,6 +8910,14 @@ class GoodsReceiptLine(AuditModel):
                   "Frozen, because a return has to take them back off the shelf "
                   "they are really on.",
     )
+
+    def drop_ship_cost(self):
+        """
+        What this line of a drop-ship receipt books to cost of sales: what was received at the cost frozen as it
+        posted, to the paisa. The posting and the margin report (apps/web/margins.py) both ask this, so a sale's
+        margin is costed at what the books charged for it.
+        """
+        return round_money(self.quantity_received * self.accrued_unit_cost)
 
     def arrived_at(self):
         """Where the goods landed — the destination, if nothing says otherwise."""

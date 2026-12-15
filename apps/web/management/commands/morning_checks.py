@@ -11,6 +11,11 @@ escalate_quality_decisions, was scheduled nowhere: no cron line, the
 RUNBOOK or a deploy file named it, and nothing was ever escalated. Escalated
 once (`Inspection.escalated_on`), so a second run the same day sends nothing.
 A dry run escalates nothing.
+
+Whoever may read the plant's figures (core.view_management, not kept to
+their own customers) gets yesterday's at the top: dispatch, production,
+cash, collections, overdue, late orders and the month's margin
+(apps/web/morning.py), worked out once for all of them.
 """
 
 from django.contrib.auth import get_user_model
@@ -20,6 +25,7 @@ from django.core.management.base import BaseCommand
 
 from apps.core.mail import refuse_unless_set_up, sent_or_why
 from apps.web.checks import inbox
+from apps.web.morning import mail_lines, management_pack, reads_management
 
 
 class Command(BaseCommand):
@@ -44,12 +50,16 @@ class Command(BaseCommand):
                 # No mail server: said once, and each person's lines printed instead.
                 self.stdout.write(" ".join(refused.messages))
                 set_up = False
+        figures = None  # the plant's, worked out once for whoever may read them
         for user in get_user_model().objects.filter(is_active=True).order_by("username"):
-            rows = inbox(user, counted=counted)
-            if not rows:
+            lines = [f"{row['label']}: {row['count']}" for row in inbox(user, counted=counted)]
+            if reads_management(user):
+                if figures is None:
+                    figures = mail_lines(management_pack())
+                lines = [*figures, *([""] if lines else []), *lines]
+            if not lines:
                 quiet += 1
                 continue
-            lines = [f"{row['label']}: {row['count']}" for row in rows]
 
             def show():
                 nonlocal printed

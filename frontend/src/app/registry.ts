@@ -140,6 +140,11 @@ export const MODULES: Module[] = [
         keywords: "revenue turnover report", load: () => import("../modules/sales/Revenue"),
       },
       {
+        path: "margins", label: "Margin", permission: "core.view_management",
+        keywords: "margin profit gross contribution by customer product month cost of sales",
+        load: () => import("../modules/sales/Margins"),
+      },
+      {
         path: "call-offs", label: "Call-offs", permission: "sales.view_calloff",
         create: "sales.add_calloff",
         keywords: "schedule release delivery call off", load: () => import("../modules/sales/CallOffs"),
@@ -654,6 +659,11 @@ export const MODULES: Module[] = [
     label: "Plant",
     icon: "plant",
     screens: [
+      {
+        path: "morning", label: "The plant yesterday", permission: "core.view_management",
+        keywords: "managing director owner morning dispatch tonnes billed cash bank collections overdue late margin",
+        load: () => import("../modules/plant/Morning"),
+      },
       {
         path: "daily", label: "Yesterday's production", permission: "manufacturing.view_productionentry",
         also: ["manufacturing.view_workcentre"],
