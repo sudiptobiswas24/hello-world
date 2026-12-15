@@ -20,6 +20,7 @@ import re
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 
+from apps.core.sealed import SealedCharField, SealedDateField
 from apps.core.models import AuditModel, documents_it_answers_to, to_date
 
 from .models import Employee, hold_the_employee
@@ -33,10 +34,11 @@ ACCOUNT = re.compile(r"^[0-9]{9,18}$")
 class EmployeePayDetails(AuditModel):
     employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name="pay_details")
     account_holder = models.CharField(max_length=255, blank=True)
-    account_number = models.CharField(max_length=18, blank=True)
+    # Sealed in the database (apps.core.sealed, O686): a copy of it, a backup included, holds none of these.
+    account_number = SealedCharField(max_length=18, blank=True)
     ifsc = models.CharField(max_length=11, blank=True, verbose_name="IFSC")
-    pan = models.CharField(max_length=10, blank=True, verbose_name="PAN")
-    date_of_birth = models.DateField(null=True, blank=True)
+    pan = SealedCharField(max_length=10, blank=True, verbose_name="PAN")
+    date_of_birth = SealedDateField(null=True, blank=True)
     # What the minimum wage they are owed is read by (statutory.MinimumWage): the bonus ceiling is the higher of
     # the dated floor and that wage.
     scheduled_employment = models.CharField(
