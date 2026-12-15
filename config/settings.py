@@ -94,6 +94,9 @@ ADMINS = [(address, address) for address in _env_list("DJANGO_ADMINS")]
 # Where the nightly backups land (deploy/backup.sh), for the health checks
 # to read their age. Unset, the checks say so rather than guessing.
 BACKUP_DIR = os.environ.get("BACKUP_DIR") or None
+# Whether the plant sends a copy off the premises (the `offsite` service, deploy/offsite.sh): the checks then ask
+# that last night's arrived, and go_live_check refuses a plant that sends none.
+OFFSITE_REQUIRED = os.environ.get("ERP_OFFSITE", "").strip().lower() in ("1", "yes", "true")
 CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Signing in from the address bar lands on the office application; the

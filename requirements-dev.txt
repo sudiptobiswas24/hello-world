@@ -1,0 +1,6 @@
+# What the gate and a developer need beside what the server runs (requirements.txt).
+-r requirements.txt
+# Asked of every pin by the gate's ui lane (scripts/gate/depsaudit.py): a published vulnerability fails the gate.
+pip-audit==2.10.1
+# Reads docker-compose.yml in apps/core/tests_deploy.py: a file compose cannot read stops the plant's start (O690).
+PyYAML==6.0.5

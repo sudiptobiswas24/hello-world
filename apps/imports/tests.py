@@ -749,7 +749,11 @@ class GoLiveCheckTests(ImportTestCase):
         from apps.purchasing.models import PurchaseApprovalPolicy
 
         PurchaseApprovalPolicy.objects.create(code="STD", name="Standard", max_order_value=Decimal("500000"))
-        ready, said = self.check()
+        # And the backups leave the plant (g102: none sent fails the check).
+        from django.test import override_settings
+
+        with override_settings(OFFSITE_REQUIRED=True):
+            ready, said = self.check()
         self.assertTrue(ready, said)
         self.assertIn("ok    Trial balance", said)
         self.assertIn("WARN  Logins with no role: idle", said)

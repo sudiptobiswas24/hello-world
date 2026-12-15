@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, get, request } from "../../api/client";
 import { useAct, useGet, useRecord, useReference } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
+import { useAsk } from "../../forms/Ask";
 import { ActionButton, DocHeader, Sheet } from "../../forms/Document";
 import { ScanBox } from "../../views/ScanBox";
 import { CommitDecimal, DecimalInput, Field } from "../../forms/fields";
@@ -310,6 +311,7 @@ export default function DeliveryForm() {
   const record = useRecord<Delivery>(ENDPOINT, id);
   const warehouses = useReference<Warehouse>("/api/inventory/warehouses/");
   const act = useAct<Delivery>();
+  const { ask, dialog } = useAsk();
   const [returning, setReturning] = useState<Record<number, string> | null>(null);
   const [credit, setCredit] = useState(true);
   // Shipping takes the pick list away before the answer comes: the write
@@ -334,9 +336,15 @@ export default function DeliveryForm() {
     if (!outcome.ok) setShipping(false);
   };
   // A load the customer's credit refuses goes on the word of someone who may, saying why (g100).
-  const postPastCredit = () => {
-    const reason = window.prompt("Why does this load go past the customer's credit?");
-    if (reason && reason.trim()) void post(reason.trim());
+  // Asked in a labelled dialog, as every action's question is (O418), never a bare prompt.
+  const postPastCredit = async () => {
+    const said = await ask({
+      title: "Ship past their credit", submit: "Ship", danger: true,
+      note: "The customer is over their limit or overdue. The load goes on your word, and the reason is kept on it.",
+      fields: [{ key: "reason", label: "Why does this load go past the customer's credit?" }],
+    });
+    const reason = said?.reason?.trim();
+    if (reason) void post(reason);
   };
   const backorder = async () => {
     const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/backorder/`, {}, { done: "Backorder drafted" });
@@ -362,7 +370,7 @@ export default function DeliveryForm() {
           <ActionButton primary pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void post()}>Ship</ActionButton>
         )}
         {!delivery.posted && !delivery.reverses && can("sales.release_credit") && (
-          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={postPastCredit}>Ship past their credit</ActionButton>
+          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void postPastCredit()}>Ship past their credit</ActionButton>
         )}
         {delivery.posted && !delivery.reverses && can("sales.post_delivery") && (
           <ActionButton pending={act.pending} onClick={() => void backorder()}>Backorder the rest</ActionButton>
@@ -434,6 +442,7 @@ export default function DeliveryForm() {
           </div>
         )}
       </Sheet>
+      {dialog}
 
       {!delivery.posted && !shipping && !delivery.reverses && delivery.lines.length > 0 && <PickList key={`pick-${delivery.id}-${delivery.lines.length}`} delivery={delivery} />}
       {!delivery.reverses && <TravelsOn key={`on-${delivery.id}-${delivery.invoice}`} delivery={delivery} editable={can("sales.change_delivery") && can("sales.view_invoice")} mayOpen={can("sales.view_invoice")} />}
