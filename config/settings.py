@@ -58,11 +58,12 @@ DEV_FIELD_KEY = "ZGV2ZWxvcG1lbnQtb25seS1uZXZlci1wcm9kdWN0aW8="
 FIELD_KEYS = _env_list("ERP_FIELD_KEYS") or [DEV_FIELD_KEY]
 if PRODUCTION and (not _env_list("ERP_FIELD_KEYS") or DEV_FIELD_KEY in FIELD_KEYS):
     raise ImproperlyConfigured(
-        "ERP_FIELD_KEYS is not set. Every login's second factor is sealed with it; the server "
-        "will not start on the published development key. Make one with `python -c \"from "
-        "cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"`, keep it "
-        "beside the backups' copy of .env, and never lose it: without it every enrolled login "
-        "sets up its phone again."
+        "ERP_FIELD_KEYS is not set. Every login's second factor, and each person's PAN, bank account "
+        "and date of birth, is sealed with it; the server will not start on the published development "
+        "key. Make one with `python -c \"from cryptography.fernet import Fernet; "
+        "print(Fernet.generate_key().decode())\"`, keep it beside the backups' copy of .env, and never "
+        "lose it: without it every enrolled login sets up its phone again and the people's particulars "
+        "cannot be read."
     )
 
 if PRODUCTION:
