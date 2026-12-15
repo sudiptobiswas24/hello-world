@@ -798,6 +798,54 @@ previous tag (`git tag --sort=-creatordate | head` lists them), and
 rebuild. A version whose tag message says "hotfix lane" passed the
 one-hour gate only; the next version is the full gate's.
 
+## Going back to the old system
+
+If the pilot fails, the plant goes back to its old system with the balances, open items and stock as they
+stand on the day it leaves. Nothing else is migrated back: what happened here before that day stays here,
+for the auditors.
+
+**Who decides.** The owner, in writing, naming the last day this system is the books (the *exit day*).
+Nobody else starts it: from the morning after, every posting belongs in the old system.
+
+**On the exit day.** Post everything dated on or before it: the day's deliveries, receipts, invoices,
+bills and payments. Apply every receipt and payment to its invoices or bills, and settle every credit or
+debit note: money on account and an open note go back in no file, so the export refuses while any is
+open. Then, after the day has closed:
+
+```bash
+docker compose run --rm --user root web python manage.py export_for_exit /app/imports/exit-2027-03-31 --as-of 2027-03-31
+```
+
+The files land in `imports/exit-2027-03-31/` beside the compose file (the container sees `imports/` as
+`/app/imports/`, as the go-live import did).
+
+It reads everything as at the close of that day, in one read-only snapshot (the plant may go on working
+while it runs; nothing it posts after the day is in the files), and writes nothing to the database. The
+directory must be new or empty. It writes, in the import's own columns (docs/IMPORT.md):
+
+| File | What it is | Load it in the old system as |
+|---|---|---|
+| `parties.csv`, `items.csv` | Every active party and item, and any other an open item names. No PAN or bank details: those go back by hand. Employees are not in the export. | Masters, first |
+| `opening_balances.csv` | The trial balance at the day, but the receivable, payable and stock, which come as documents; the opening-balance account carries what those documents put on it, so the file balances | Opening balances, dated the exit day |
+| `open_invoices.csv`, `open_bills.csv` | Each document with anything due, at what is due, in its currency, with the rate it was booked at | Open receivables and payables |
+| `opening_stock.csv` | Quantity and value by item, warehouse, bin and batch with its expiry, from the stock ledger | Opening stock, against the opening-balance account |
+| `open_sales_orders.csv`, `open_purchase_orders.csv` | What is still to ship and to receive on each confirmed order | The order book |
+| `totals.txt` | The trial balance's debit and credit totals, receivables, payables and stock value, from the ledger and worked out again from the files | Keep with the files; tick each figure off in the old system after loading |
+
+The command reads the files back and foots them to the ledger. Where they disagree it leaves only
+`totals.txt`, says where in words, and exits non-zero: fix what it names (usually an unapplied payment,
+an open note, or stock posted after the day it is dated) and run it again into an empty directory.
+`totals.txt` also names the balances the old system takes as balances but this system brings in another
+way (goods received not billed, the fixed-asset register), and any stock cost carried past four places.
+
+**Afterwards.**
+- Keep the old system's licence live for 12 months from the exit day, whatever the old vendor offers,
+  so the files can be loaded again if a load goes wrong and the old system can be read back.
+- This system stays up, read-only, for the auditors: take every role but read-only ones away
+  (Settings, Logins), close every period up to the exit day, stop the scheduler (`ERP_SCHEDULER` off in
+  `.env`), and keep the backups (Backups, above) for as long as the books must be kept.
+- Keep the export directory, `totals.txt` signed by the controller, with the books of the exit year.
+
 ## Day to day
 
 | to | run |

@@ -222,7 +222,10 @@ moved since is entered as it happened.
 `reference*` (the old document's number: refused if that party already
 has one with it), `date*` (the old document's date), `amount*` (what is
 still owed, tax included), `payment_terms` (code; default the party's),
-`currency` (code; default the party's). The reference must be the old
+`currency` (code; default the party's), `exchange_rate` (the rate the old
+books held it at: it posts at the rate table's rate for its date, and a row
+whose rate differs is refused rather than brought in at another base). The
+reference must be the old
 invoice's number exactly as it was filed: a credit note with GST raised
 on it later is reported against that number.
 
