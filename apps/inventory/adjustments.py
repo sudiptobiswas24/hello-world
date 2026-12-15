@@ -19,6 +19,7 @@ sales going out. An adjustment's counterpart is the reason it was made,
 and no argument to that helper spells that.
 """
 
+import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -37,23 +38,56 @@ from .valuation import inventory_account_for
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
 
-def _system_quantity(item, warehouse, lot=None, storage_bin=None):
+def _system_quantity(item, warehouse, lot=None, storage_bin=None, at=None):
     """
-    What the books say is in the place a count line looked at.
+    What the books say is in the place a count line looked at, as they stood at the moment `at` it was looked at
+    (O683): what moved after it was not on the shelf the counter saw, and what moved before it was.
 
     A sheet may count a whole warehouse, one batch, one shelf, or one
     batch on one shelf, and the comparison has to be against the same
     slice it counted — anything wider reads a legitimate elsewhere as a
     variance.
     """
+    return _slice(item, warehouse, lot, storage_bin, until=at).aggregate(total=Sum("quantity"))["total"] \
+        or Decimal("0")
+
+
+def _slice(item, warehouse, lot=None, storage_bin=None, since=None, until=None):
+    """The movements of the stock a count line looks at, those after `since` and up to `until` where given."""
+    movements = item.movements.filter(warehouse=warehouse)
     if storage_bin is not None:
-        movements = item.movements.filter(bin__in=storage_bin.descendants())
-        if lot is not None:
-            movements = movements.filter(lot=lot)
-        return movements.aggregate(total=Sum("quantity"))["total"] or Decimal("0")
+        movements = movements.filter(bin__in=storage_bin.descendants())
     if lot is not None:
-        return lot.on_hand_at(warehouse)
-    return item.on_hand_at(warehouse)
+        movements = movements.filter(lot=lot)
+    if since is not None:
+        movements = movements.filter(occurred_at__gt=since)
+    if until is not None:
+        movements = movements.filter(occurred_at__lte=until)
+    return movements
+
+
+# How far ahead of the server a device's clock may run before a scan it timed is refused as not yet made.
+CLOCK_ALLOWANCE = datetime.timedelta(minutes=5)
+
+
+def counted_when(count, at):
+    """
+    The moment a scan says it was made, as a count line keeps it: a device counting with no network sends each
+    scan's own time, and the books are read as they stood then. Never after now, nor before the sheet it is on was
+    made: either is the device's clock, and books read at a wrong moment write a wrong difference off.
+    """
+    now = timezone.now()
+    if at is None:
+        return now
+    if at > now + CLOCK_ALLOWANCE:
+        raise ValidationError(f"This scan is timed {timezone.localtime(at):%d %b %H:%M}, after now: the device's "
+                              "clock is ahead. Set it right and scan again.")
+    if at < count.created_at - CLOCK_ALLOWANCE:
+        raise ValidationError(f"This scan is timed {timezone.localtime(at):%d %b %H:%M}, before {count} was made: "
+                              "the device's clock is behind. Set it right and scan again.")
+    # Within the allowance a device's clock reads as the nearer end: its milliseconds a hair before the sheet
+    # was made, or a minute ahead of the server.
+    return min(max(at, count.created_at), now)
 
 
 def _same_stock(line, other):
@@ -826,9 +860,11 @@ class StockCount(AuditModel):
         return self.adjustments.first()
 
     @serialised("posted")
-    def add(self, item, counted, uom=None, lot=None, storage_bin=None):
+    def add(self, item, counted, uom=None, lot=None, storage_bin=None, at=None):
         """
-        Put an item on the sheet, freezing what the system says right now.
+        Put an item on the sheet, freezing what the system said at the
+        moment it was counted: now, or `at`, a scan's own time when it was
+        made with no network and sent later (O683).
 
         Freezing here rather than at posting time is the whole point of
         the document: the sheet records a moment, and the moment is when
@@ -842,10 +878,11 @@ class StockCount(AuditModel):
             raise ValidationError(
                 f"{item} is tracked; say which batch was counted."
             )
+        moment = counted_when(self, at)
         return StockCountLine.objects.create(
             count=self, item=item, uom=uom, lot=lot, bin=storage_bin,
-            counted_quantity=Decimal(counted),
-            system_quantity=_system_quantity(item, self.warehouse, lot, storage_bin),
+            counted_quantity=Decimal(counted), counted_at=moment,
+            system_quantity=_system_quantity(item, self.warehouse, lot, storage_bin, at=moment),
         )
 
     @serialised("posted")
@@ -879,14 +916,17 @@ class StockCount(AuditModel):
         # The shelves held before they are read: asked first, a movement landing between the question and
         # adjustment.post()'s lock passed the stale check and the count posted over it (O252).
         lock_positions((line.item, self.warehouse) for line in lines)
+        # Asked of the moment each line was counted (O683): stock moved since was not on the shelf the counter saw,
+        # and the difference found then is the difference now, so a polymer count posts while production draws on
+        # it. What changes the books as they stood at that moment, recorded since, makes the difference another.
         stale = [
             line for line in lines if line.current_system_quantity() != line.system_quantity
         ]
         if stale:
             names = ", ".join(str(line.item) for line in stale[:3])
             raise ValidationError(
-                f"Stock moved after this sheet was written ({names}). The variance on "
-                "it is no longer the variance in the system; recount those lines."
+                f"Stock was recorded as moving before these lines were counted, after they were written ({names}). "
+                "The difference on them is no longer the difference in the system; recount those lines."
             )
 
         variances = [line for line in lines if line.variance()]
@@ -975,6 +1015,11 @@ class StockCountLine(AuditModel):
                   "stocking unit. Frozen: re-reading it at posting time would hide "
                   "anything that moved in between.",
     )
+    counted_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When the place was looked at: the books are read as they stood then (O683). A scan made with no "
+                  "network keeps its own time. Empty on a line written before it was kept, read as when it was "
+                  "written.")
     notes = models.CharField(max_length=255, blank=True)
 
     class Meta:
@@ -1017,9 +1062,27 @@ class StockCountLine(AuditModel):
     def counted_in_stock_units(self):
         return self.item.to_stock_quantity(self.counted_quantity, self.uom)
 
+    def moment(self):
+        """When this line's place was looked at."""
+        return self.counted_at or self.created_at
+
     def current_system_quantity(self):
-        """What the books say right now, for whatever this line counted."""
-        return _system_quantity(self.item, self.count.warehouse, self.lot, self.bin)
+        """What the books now say stood, at the moment it was counted, in whatever this line counted."""
+        return _system_quantity(self.item, self.count.warehouse, self.lot, self.bin, at=self.moment())
+
+    def refuse_a_later_look(self, at):
+        """
+        A second scan of the same place at `at` adds to what the first one found only if nothing moved there in
+        between: a bin counted to ten, five issued out of it, and five more scanned there counted fifteen against
+        books read before the issue.
+        """
+        first, then = sorted((self.moment(), at))
+        if _slice(self.item, self.count.warehouse, self.lot, self.bin, since=first, until=then).exists():
+            where = f" in {self.bin}" if self.bin_id else ""
+            raise ValidationError(
+                f"{self.item} moved{where} between two scans of it ({timezone.localtime(first):%H:%M} and "
+                f"{timezone.localtime(then):%H:%M}): what each found was a different shelf. Take the line off and "
+                "count the place again from the start.")
 
     def variance(self):
         """

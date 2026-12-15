@@ -417,12 +417,14 @@ def release_batch(line, quantity_field, waiting):
 
 # --- Inventory's own documents ----------------------------------------------------------------------------------
 
-def scan_into_count(count, request, code, quantity, bin_code=None, key=None):
+def scan_into_count(count, request, code, quantity, bin_code=None, key=None, at=None):
     """
     Count what was scanned in a bin: a line for the item (its batch, the
-    bin) counted up by `quantity`, or put on the sheet with it.
+    bin) counted up by `quantity`, or put on the sheet with it. `at` is when
+    the device scanned it, sent with a scan made with no network: the books
+    are read as they stood then (O683).
     """
-    from .adjustments import StockCountLine
+    from .adjustments import StockCountLine, counted_when
 
     quantity = positive_quantity(quantity)
     with transaction.atomic():
@@ -435,7 +437,8 @@ def scan_into_count(count, request, code, quantity, bin_code=None, key=None):
             storage_bin = bin_named(bin_code, request, count.warehouse) if bin_code else None
             line = StockCountLine.objects.filter(count=count, item=item, lot=lot, bin=storage_bin).first()
             if line is None:
-                return count.add(item, quantity, lot=lot, storage_bin=storage_bin)
+                return count.add(item, quantity, lot=lot, storage_bin=storage_bin, at=at)
+            line.refuse_a_later_look(counted_when(count, at))
             line.counted_quantity += quantity
             line.save()
             return line
