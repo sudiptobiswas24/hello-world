@@ -16,6 +16,7 @@ try:
 except ImportError:  # pragma: no cover - the base class skips, saying why
     expect = None
 
+from django.contrib.auth.models import User
 from django.utils import timezone
 
 from apps.accounting.models import Account, AccountType, Payment
@@ -211,6 +212,26 @@ class SalesInTheBrowserTests(BrowserTestCase):
         self.assertEqual([(row.invoice_id, row.amount) for row in InvoicePayment.objects.filter(payment=receipt)],
                          [(newer.pk, Decimal("100.00"))])
         expect(accounts.locator(".pill", has_text="50.00 not yet applied")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+    def test_a_paper_invoice_written_while_the_server_was_down_is_entered_back_with_its_number(self):
+        from apps.core.downtime import DowntimeBook
+        from apps.sales.models import Invoice, InvoiceLine
+
+        controller = User.objects.create_superuser("owner", "", "x")
+        DowntimeBook.issue("sales.invoice", 3, controller, on_date=datetime.date(2026, 3, 1))
+        paper = Invoice.objects.create(customer=self.customer, invoice_date=datetime.date(2026, 3, 1),
+                                       receivable_account=self.ar)
+        InvoiceLine.objects.create(invoice=paper, item=self.item, description="Widgets", quantity=Decimal("10"),
+                                   unit_price=Decimal("10"), revenue_account=self.revenue)
+        accounts = self.sign_in(self.person("AR Manager"), f"/app/sales/invoices/{paper.pk}")
+        accounts.get_by_role("button", name="Enter back from paper").click()
+        dialog = accounts.get_by_role("dialog", name="Enter back from paper")
+        dialog.get_by_label("Number on the paper invoice").fill("INV-D-2026-00002")
+        dialog.get_by_role("button", name="Post with this number").click()
+        self.toast(accounts, "INV-D-2026-00002 entered back")
+        paper.refresh_from_db()
+        self.assertEqual((paper.posted, paper.number), (True, "INV-D-2026-00002"))
         self.assertEqual(self.problems, [])
 
     def test_with_two_warehouses_the_store_is_asked_which(self):

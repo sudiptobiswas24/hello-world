@@ -548,10 +548,15 @@ def _documents_issued(start, end):
             posted=True, challan_date__gte=start, challan_date__lte=end).exclude(number="").values_list(
             "number", "voided_at")),
     )
+    # A leaf of a downtime book spoiled on paper is a number of its series cancelled (g117).
+    from apps.core.downtime import SpoiledLeaf
+
+    spoiled = {"invoices": [(leaf.number, True) for leaf in SpoiledLeaf.objects.filter(
+        book__kind="sales.invoice", on_date__gte=start, on_date__lte=end)]}
     rows = []
     for kind, issued in kinds:
         series = defaultdict(list)
-        for number, withdrawn in issued:
+        for number, withdrawn in [*issued, *spoiled.get(kind, [])]:
             key, place = _series_of(number)
             series[key].append((place, number, withdrawn is not None))
         for numbers in (sorted(found) for _, found in sorted(series.items())):
