@@ -1,4 +1,5 @@
 import { RecordScreen } from "../../views/RecordScreen";
+import { APPROVAL_FIELD, approveAction } from "./approval";
 import { BIN, ITEM, LOT, REASON, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
@@ -26,8 +27,9 @@ export default function CountForm() {
         { key: "reason", label: "Differences booked as", kind: "ref", ref: REASON },
         { key: "counted_by", label: "Counted by", kind: "text" },
         { key: "memo", label: "Memo", kind: "text", wide: true },
+        APPROVAL_FIELD,
       ]}
-      actions={[{ label: "Post the differences", path: "post", permission: "inventory.change_stockcount",
+      actions={[approveAction(counting), { label: "Post the differences", path: "post", permission: "inventory.change_stockcount",
         when: counting, primary: true, done: "Posted", fields: [{ key: "memo", label: "Memo", kind: "text" }] }]}
       panels={[{
         title: "Counted", permission: "inventory.view_stockcount", endpoint: "", query: () => ({}),

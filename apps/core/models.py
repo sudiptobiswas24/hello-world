@@ -2239,6 +2239,11 @@ class Company(AuditModel):
         max_digits=5, decimal_places=2, null=True, blank=True,
         help_text="How far a loaded truck's net weight may differ from the bales on it before the gate holds it. "
                   "Empty: not asked.")
+    # Empty: one person posts any stock adjustment or count (the review panel's supply chain seat, g105).
+    stock_adjustment_approval_above = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        help_text="A stock adjustment or count that moves stock worth more than this, at cost, is approved by "
+                  "somebody other than whoever wrote it before it posts. Empty: not asked.")
     claims_recoverable_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Asset account holding what a transporter owes for goods short on the weighbridge, until "

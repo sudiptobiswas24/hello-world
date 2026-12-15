@@ -107,6 +107,13 @@ class ApprovableMixin(models.Model):
         """The logins that made or changed this document or its parts: never its approver."""
         return authors(self, *self.approval_parts)
 
+    def approval_authors(self):
+        """
+        Whom approve() refuses: raised_by(), as a document overrides it. A document whose own field is named
+        raised_by (a stock adjustment says what document raised it, g105) answers here instead.
+        """
+        return self.raised_by()
+
     def approval_reasons(self):
         """
         Every policy threshold this document breaches, in plain words.
@@ -153,7 +160,7 @@ class ApprovableMixin(models.Model):
             raise ValidationError("This document cannot be approved in its current state.")
         check_login_acts(by)
         self.check_approver(by)
-        check_not_raised_by(by, self.raised_by(), self)
+        check_not_raised_by(by, self.approval_authors(), self)
         if self.approved_at:
             raise ValidationError("This document has already been approved.")
         if not self.requires_approval():
