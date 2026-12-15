@@ -98,6 +98,9 @@ BACKUP_DIR = os.environ.get("BACKUP_DIR") or None
 # Whether the plant sends a copy off the premises (the `offsite` service, deploy/offsite.sh): the checks then ask
 # that last night's arrived, and go_live_check refuses a plant that sends none.
 OFFSITE_REQUIRED = os.environ.get("ERP_OFFSITE", "").strip().lower() in ("1", "yes", "true")
+# Whether the database archives its WAL for a restore to a moment (the compose file's db service, deploy/archive_wal.sh):
+# the health checks then ask PostgreSQL that it does (pg_stat_archiver), and go_live_check refuses a plant that does not.
+WAL_ARCHIVE_REQUIRED = os.environ.get("ERP_WAL_ARCHIVE", "").strip().lower() in ("1", "yes", "true")
 # Whether the scheduler runs the timed jobs here (the compose file's `scheduler`, apps/core/schedule.py): the health
 # checks then ask that each ran on its day, and go_live_check refuses a plant where nothing runs them.
 SCHEDULER_RUNS = os.environ.get("ERP_SCHEDULER", "").strip().lower() in ("1", "yes", "true")

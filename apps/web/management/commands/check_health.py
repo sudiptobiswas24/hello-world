@@ -36,6 +36,11 @@ class Command(BaseCommand):
         away = state["offsite"]
         if away["configured"]:
             self.stdout.write(f"{MARK[not away['stale']]}  Off-site copy: {away['said'] or 'none recorded'}")
+        wal = state["archive"]
+        if not wal["applies"]:
+            self.stdout.write(f"{MARK[None]}  WAL archive: {wal['said']}")
+        elif wal["configured"]:
+            self.stdout.write(f"{MARK[wal['ok'] is True]}  WAL archive: {'; '.join(wal['problems']) or wal['said']}")
         proved = state["drill"]
         if proved["configured"]:
             # A drill overdue is said, not counted: the server is not broken for want of one.

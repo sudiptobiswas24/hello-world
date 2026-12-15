@@ -350,6 +350,13 @@ def _offsite_stale(day):
     return 1 if away["configured"] and away["stale"] else 0
 
 
+def _archive_failing(day):
+    from .health import archive
+
+    wal = archive()
+    return 1 if wal["applies"] and wal["configured"] and not wal["ok"] else 0
+
+
 def _drill_due(day):
     from .health import drill
 
@@ -434,6 +441,8 @@ CHECKS = [
     Check("backup_stale", "No backup in the last day", ("core.check_health",), "/settings/health", _backup_stale),
     Check("offsite_stale", "No off-site copy in the last day", ("core.check_health",), "/settings/health",
           _offsite_stale),
+    Check("wal_archive_failing", "The database's changes are not reaching the WAL archive", ("core.check_health",),
+          "/settings/health", _archive_failing),
     Check("restore_drill_due", "No backup restored in the last 35 days", ("core.check_health",), "/settings/health",
           _drill_due),
 ]
