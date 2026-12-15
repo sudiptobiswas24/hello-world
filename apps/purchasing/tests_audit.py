@@ -946,3 +946,40 @@ class ADebitLineIsHeldToItsShareOfTheLineTests(ADebitLineDebitsOnlyItsNotesBillT
         self.assertEqual(bill.lines.get().quantity_debitable(), Decimal("9"))
         note.delete()
         self.assertEqual(bill.lines.get().quantity_debitable(), Decimal("10"))
+
+
+class PaidOldestFirstTests(AuditTestCase):
+    """A payment to a vendor applied bill by bill, oldest due first: the mirror of a customer's receipt, by one rule."""
+
+    def test_a_payment_is_applied_to_the_oldest_bill_first_and_the_rest_to_the_next(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        from apps.accounting.models import Account, AccountType, Payment, PaymentDirection
+
+        from .models import BillPayment
+
+        bank = Account.objects.create(code="1010", name="Bank", account_type=AccountType.ASSET, holds_money=True)
+        bills = []
+        for day in (datetime.date(2026, 1, 10), datetime.date(2026, 1, 5)):
+            order = self.make_order("10", "5")
+            self.receive(order, "10")
+            bill = order.create_bill(self.payable, bill_date=day)
+            bill.post()
+            bills.append(bill)
+        newer, older = bills
+        payment = Payment.objects.create(
+            party=self.vendor, direction=PaymentDirection.DISBURSEMENT, payment_date=datetime.date(2026, 1, 20),
+            amount=Decimal("80"), currency=self.usd, bank_account=bank, counterpart_account=self.payable)
+        payment.post()
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("payables")
+        user.groups.add(Group.objects.get(name="AP Manager"))
+        api = APIClient()
+        api.force_authenticate(user)
+        answer = api.post("/api/purchasing/bill-payments/oldest-first/", {"payment": payment.pk}, format="json")
+        self.assertEqual(answer.status_code, 201, answer.content)
+        self.assertEqual(sorted((row.bill_id, row.amount) for row in BillPayment.objects.filter(payment=payment)),
+                         sorted([(older.pk, Decimal("50.00")), (newer.pk, Decimal("30.00"))]))
+        self.assertEqual(type(newer).objects.get(pk=newer.pk).amount_due(), Decimal("20.00"))

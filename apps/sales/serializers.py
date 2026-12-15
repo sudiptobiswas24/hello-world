@@ -154,6 +154,11 @@ class InvoiceSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSer
     not_sendable = serializers.SerializerMethodField()
     lacks_where_it_went = serializers.SerializerMethodField()
     delivery_recorded_by_name = serializers.SerializerMethodField()
+    disputed_by_name = serializers.SerializerMethodField()
+
+    def get_disputed_by_name(self, invoice):
+        """Who held it in dispute (g116)."""
+        return invoice.disputed_by.get_username() if invoice.disputed_by_id else ""
 
     def get_lacks_where_it_went(self, invoice):
         """Why no e-way bill can be made for it yet (Invoice.lacks_where_it_went); on the record only."""
@@ -183,9 +188,10 @@ class InvoiceSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSer
             "amount_paid", "amount_credited", "amount_due", "settlement_status", "sent_at",
             "is_down_payment", "is_opening_balance", "corrects_old_supply", "old_invoice_value",
             "party_gstin", "not_sendable", "extra", "taxes_taken_under",
+            "disputed_at", "disputed_by_name", "dispute_reason", "terms_from", "terms_from_receipt",
         ]
         read_only_fields = [
-            "taxes_taken_under",
+            "taxes_taken_under", "disputed_at", "dispute_reason", "terms_from", "terms_from_receipt",
             "number", "due_date", "exchange_rate", "credits", "debits", "journal_entry",
             "posted", "posted_at", "sent_at", "is_down_payment", "is_opening_balance",
             "corrects_old_supply", "old_invoice_value", "party_gstin",
@@ -312,7 +318,8 @@ class CustomerProfileSerializer(ModelSerializer):
                   "release_covers_returns",
             "over_delivery_percent", "under_delivery_percent", "sales_rep", "sales_rep_name",
             "industry", "freight_terms", "incoterm", "port_of_discharge", "transporter", "transporter_name",
-            "credit_hold", "credit_hold_reason", "overdue_days_allowed", "invoice_policy", "our_vendor_code",
+            "credit_hold", "credit_hold_reason", "overdue_days_allowed", "due_from_receipt", "invoice_policy",
+            "our_vendor_code",
             "sacks_per_bale",
             "marking",
         ]

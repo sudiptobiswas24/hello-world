@@ -19,7 +19,8 @@ const columns: Column<Row>[] = [
 
 /**
  * Reminders raised for overdue invoices, and the two runs that write to
- * every customer: one reminder per level reached, and statements.
+ * every customer: one mail each listing all of theirs that is late, a row
+ * here for each invoice that reached a new level (g116), and statements.
  */
 export default function Reminders() {
   return (
@@ -35,7 +36,7 @@ export default function Reminders() {
           confirm: "Email every customer whose invoices have reached a reminder level?",
           done: (result) => {
             const run = result as { raised: unknown[]; refused: Refused };
-            return `${run.raised.length} reminders raised${andRefused(run.refused)}`;
+            return `${run.raised.length} invoices reminded${andRefused(run.refused)}`;
           } },
         { label: "Send statements", permission: "sales.post_invoice", path: "/api/sales/sales-reports/statements/",
           confirm: "Email every customer their statement?",
