@@ -1,0 +1,364 @@
+"""
+g119: a restore to a moment. The db service archives every WAL segment beside the backups (deploy/archive_wal.sh),
+each night takes a base backup and prunes the WAL no kept base backup needs (deploy/backup.sh), the off-site service
+ships both every five minutes (deploy/offsite.sh), and deploy/restore_to_time.sh replays them to a minute. Before
+this a disk lost at 18:00 lost everything since the 02:00 dump. The Health screen, the morning checks, check_health
+and go_live_check ask PostgreSQL itself whether it archives (pg_stat_archiver).
+
+The whole restore is proved by deploy/pitr_drill.sh on a scratch cluster (RUNBOOK.md, "Restoring to a moment"); the
+tests here hold each part's refusals and the checks' verdicts. The verdicts are the table in calc_g119/scenarios.py.
+"""
+
+import datetime
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from unittest import skipUnless
+
+from django.conf import settings
+from django.db import connection
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from apps.imports.management.commands.go_live_check import checks
+
+from .checks import _archive_failing
+from .health import _replay_problems, archive, archive_verdict, server
+
+DEPLOY = Path(settings.BASE_DIR) / "deploy"
+NOW = datetime.datetime(2026, 12, 15, 6, 30, tzinfo=datetime.timezone.utc)
+A, B = "00000001000000000000000A", "00000001000000000000000B"
+
+
+def ago(minutes):
+    return NOW - datetime.timedelta(minutes=minutes)
+
+
+def tool(name, body, folder):
+    path = folder / name
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+class WhatPgStatArchiverSaysTests(SimpleTestCase):
+    """Each row pg_stat_archiver can show, and whether it is a red line (now is 12:00 in the plant)."""
+
+    def problems(self, mode="on", last_wal=A, last=None, failed_wal=None, failed=None, current=B):
+        return archive_verdict(mode, last_wal, last, failed_wal, failed, current, NOW)[0]
+
+    def test_archive_mode_off_reads_not_archiving(self):
+        self.assertEqual(self.problems(mode="off", last_wal=None, current=A),
+                         ["PostgreSQL is not archiving its WAL: archive_mode is off"])
+
+    def test_nothing_ever_archived_reads_not_archiving(self):
+        self.assertEqual(self.problems(last_wal=None), ["PostgreSQL is not archiving its WAL: nothing has been archived"])
+
+    def test_a_failure_since_the_last_success_is_red(self):
+        said = self.problems(last=ago(10), failed_wal=B, failed=ago(2))
+        self.assertEqual(said, [f"WAL archiving fails: {B} could not be archived at "
+                                f"{timezone.localtime(ago(2)):%Y-%m-%d %H:%M} and nothing has been archived since "
+                                "(docker compose logs db says why)"])
+
+    def test_a_failure_archived_since_is_not(self):
+        self.assertEqual(self.problems(last=ago(5), failed_wal=A, failed=ago(20)), [])
+
+    def test_older_than_fifteen_minutes_while_the_database_wrote_since_is_red(self):
+        self.assertEqual(self.problems(last=ago(20)),
+                         ["the last WAL segment was archived 20 minutes ago and the database has written since: "
+                          "a disk lost now loses everything after it"])
+
+    def test_a_quiet_night_with_nothing_written_since_is_not(self):
+        self.assertEqual(self.problems(last=ago(9 * 60), current=A), [])
+
+    def test_ten_minutes_ago_is_not(self):
+        self.assertEqual(self.problems(last=ago(10)), [])
+
+    def test_a_history_file_archived_last_counts_as_written_since(self):
+        self.assertEqual(len(self.problems(last_wal="00000002.history", last=ago(20), current=A)), 1)
+
+
+class TheArchiveCheckAsksThisDatabaseTests(TestCase):
+    @skipUnless(connection.vendor == "sqlite", "SQLite only")
+    def test_on_sqlite_it_does_not_apply(self):
+        with override_settings(WAL_ARCHIVE_REQUIRED=True):
+            wal = archive()
+            self.assertFalse(wal["applies"])
+            self.assertEqual(wal["said"], "Does not apply: the database is SQLite, which keeps no WAL to archive.")
+            self.assertEqual(_archive_failing(None), 0)
+            self.assertEqual(server()["archive"]["problems"], [])
+            self.assertIn(("WARN", "Restore to a moment", wal["said"]), checks())
+
+    @skipUnless(connection.vendor == "postgresql", "PostgreSQL only")
+    def test_a_database_that_does_not_archive_reads_not_archiving_and_is_red_where_the_plant_archives(self):
+        # The real view on the test database's own server, whose archive_mode is off: nothing ever archived.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_setting('archive_mode'), last_archived_time FROM pg_stat_archiver")
+            mode, last = cursor.fetchone()
+        if mode != "off":
+            self.skipTest(f"this server archives (archive_mode {mode})")
+        self.assertIsNone(last)
+        red = "PostgreSQL is not archiving its WAL: archive_mode is off"
+        with override_settings(WAL_ARCHIVE_REQUIRED=True, BACKUP_DIR=None):
+            wal = archive()
+            self.assertEqual((wal["ok"], wal["problems"], wal["said"]), (False, [red], "Not archiving."))
+            self.assertIn(red, server()["problems"])
+            self.assertEqual(_archive_failing(None), 1)
+            self.assertIn(("FAIL", "Restore to a moment", red + "."), checks())
+        # A plant that says it does not archive is not asked, and go_live_check refuses it.
+        with override_settings(WAL_ARCHIVE_REQUIRED=False):
+            self.assertFalse(archive()["configured"])
+            self.assertNotIn(red, server()["problems"])
+            self.assertEqual(_archive_failing(None), 0)
+            refused = [found for found in checks() if found[1] == "Restore to a moment"]
+            self.assertEqual(refused[0][0], "FAIL")
+            self.assertIn("The database's WAL is not archived", refused[0][2])
+
+    @skipUnless(connection.vendor == "postgresql", "PostgreSQL only")
+    def test_the_application_role_may_ask(self):
+        # The application connects as erp_app, which owns nothing: everything the check calls is anyone's to call.
+        with connection.cursor() as cursor:
+            for function in ("pg_current_wal_lsn()", "pg_walfile_name(pg_lsn)", "pg_stat_get_archiver()"):
+                cursor.execute("SELECT has_function_privilege('public', %s, 'EXECUTE')", [function])
+                with self.subTest(function=function):
+                    self.assertTrue(cursor.fetchone()[0])
+
+
+class TheBaseBackupBesideTheArchiveTests(SimpleTestCase):
+    def setUp(self):
+        self.backups = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.backups, True)
+        (self.backups / "offsite").mkdir()
+
+    def base(self, name, hours_ago):
+        folder = self.backups / "base" / name
+        folder.mkdir(parents=True)
+        (folder / "finished").write_text("1 x 000000010000000000000002\n")
+        moment = time.time() - hours_ago * 3600
+        os.utime(folder / "finished", (moment, moment))
+
+    def test_without_a_base_backup_the_archive_replays_onto_nothing(self):
+        (self.backups / "base").mkdir()
+        (self.backups / "base" / "erp_2026-12-15_0200.partial").mkdir()
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now()),
+                         (["no base backup for the archived WAL to replay onto (docker compose run --rm backup base)"], ""))
+
+    def test_the_newest_base_backup_must_be_from_the_last_day(self):
+        self.base("erp_2026-12-14_0200", 30)
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now()),
+                         (["no base backup in the last day: the newest is erp_2026-12-14_0200"], "erp_2026-12-14_0200"))
+        self.base("erp_2026-12-15_0200", 4)
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now()), ([], "erp_2026-12-15_0200"))
+
+    def test_where_a_copy_leaves_the_plant_the_wal_must_have_left_in_the_last_half_hour(self):
+        self.base("erp_2026-12-15_0200", 4)
+        with override_settings(OFFSITE_REQUIRED=True):
+            self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0],
+                             ["the WAL archive has never left the plant (docker compose run --rm offsite wal)"])
+            copied = self.backups / "offsite" / "last_wal_copy"
+            copied.write_text(f"2026-12-15T11:20:00+0530 {A}\n")
+            moment = time.time() - 40 * 60
+            os.utime(copied, (moment, moment))
+            self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0],
+                             ["the WAL archive last left the plant 40 minutes ago"])
+            os.utime(copied)
+            self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0], [])
+        with override_settings(OFFSITE_REQUIRED=False):
+            os.remove(copied)
+            self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0], [])
+
+
+class TheArchiveCommandTests(SimpleTestCase):
+    """deploy/archive_wal.sh as PostgreSQL calls it: %p %f. Anything but 0 makes PostgreSQL keep and retry."""
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.wal, self.pg_wal = root / "wal", root / "pg_wal"
+        self.wal.mkdir()
+        self.pg_wal.mkdir()
+        (self.pg_wal / A).write_bytes(b"segment A" * 1000)
+        self.root = root
+
+    def archive(self, name=A, where=None):
+        return subprocess.run(["sh", str(DEPLOY / "archive_wal.sh"), str(self.pg_wal / name), name],
+                              env=os.environ | {"WAL_ARCHIVE": str(where or self.wal)}, capture_output=True, text=True,
+                              timeout=60)
+
+    def test_a_segment_is_archived_whole_under_its_name_and_nothing_else_is_left(self):
+        done = self.archive()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(os.listdir(self.wal)), [A])
+        self.assertEqual((self.wal / A).read_bytes(), b"segment A" * 1000)
+
+    def test_the_same_segment_asked_again_succeeds_and_other_bytes_never_overwrite_it(self):
+        self.assertEqual(self.archive().returncode, 0)
+        # PostgreSQL asks again after a crash between the copy and its own record of it: the same bytes are done.
+        self.assertEqual(self.archive().returncode, 0)
+        (self.pg_wal / A).write_bytes(b"another cluster's segment A")
+        done = self.archive()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"{self.wal / A} already exists with other contents; not overwritten", done.stderr)
+        self.assertEqual((self.wal / A).read_bytes(), b"segment A" * 1000)
+        self.assertEqual(sorted(os.listdir(self.wal)), [A])
+
+    def test_no_archive_directory_fails_so_postgresql_keeps_the_segment(self):
+        done = self.archive(where=self.root / "not-mounted")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no archive directory at", done.stderr)
+
+    def test_a_copy_that_fails_fails_and_leaves_no_half_written_file(self):
+        done = self.archive(name=B)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(os.listdir(self.wal), [])
+
+
+@skipUnless(shutil.which("pg_archivecleanup"), "no pg_archivecleanup on this machine")
+class TheNightlyBaseBackupTests(SimpleTestCase):
+    """deploy/backup.sh base, with pg_basebackup stubbed (a backup_label naming its first segment) and the real
+    pg_archivecleanup: the newest BASE_KEEP stay, and the WAL the oldest of them needs."""
+
+    STUB = ('for a; do case $a in --pgdata=*) d=${a#--pgdata=};; esac; done\n'
+            '[ -n "${FAIL_BASE:-}" ] && { mkdir -p "$d"; exit 1; }\n'
+            't=$(mktemp -d); mkdir -p -m 700 "$d"; mkdir "$t/w"\n'
+            "printf 'START WAL LOCATION: 0/2C000028 (file 00000001000000000000002C)\\n' > \"$t/backup_label\"\n"
+            'tar -czf "$d/base.tar.gz" -C "$t" backup_label && tar -czf "$d/pg_wal.tar.gz" -C "$t/w" .\n'
+            'chmod 600 "$d"/*.tar.gz\n')
+    WAL = ["000000010000000000000028", "000000010000000000000029", "00000001000000000000002A",
+           "00000001000000000000002B", "00000001000000000000002C", "00000002.history"]
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.backups, tools = root / "backups", root / "bin"
+        self.wal, self.bases = self.backups / "wal", self.backups / "base"
+        for folder in (self.wal, self.bases, tools):
+            folder.mkdir(parents=True)
+        tool("pg_basebackup", self.STUB, tools)
+        for name, start in (("erp_2026-12-12_0200", "28"), ("erp_2026-12-13_0200", "2A"), ("erp_2026-12-14_0200", "2B")):
+            (self.bases / name).mkdir()
+            (self.bases / name / "finished").write_text(f"1 x 0000000100000000000000{start}\n")
+        for name in self.WAL:
+            (self.wal / name).write_bytes(b"x")
+        self.env = os.environ | {"PATH": f"{tools}:{os.environ['PATH']}", "BACKUP_DIR": str(self.backups),
+                                 "DATABASE_URL": "x", "ERP_WAL_ARCHIVE": "yes", "BASE_KEEP": "3"}
+
+    def backup(self, **env):
+        return subprocess.run(["sh", str(DEPLOY / "backup.sh"), "base"], env=self.env | env, capture_output=True,
+                              text=True, timeout=60)
+
+    def test_the_oldest_base_backup_goes_with_the_wal_only_it_needed(self):
+        done = self.backup()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        kept = sorted(os.listdir(self.bases))
+        self.assertEqual(kept[:2], ["erp_2026-12-13_0200", "erp_2026-12-14_0200"])
+        self.assertEqual(len(kept), 3)
+        self.assertEqual((self.bases / kept[2] / "finished").read_text().split()[2], "00000001000000000000002C")
+        # The oldest kept starts at 2A: 28 and 29 go; 2A onward and the timeline's history stay.
+        self.assertEqual(sorted(os.listdir(self.wal)), self.WAL[2:])
+        # pg_basebackup keeps its folder to its own user (root in the backup container); the restore runs as postgres.
+        newest = self.bases / kept[2]
+        self.assertEqual(newest.stat().st_mode & 0o005, 0o005)
+        for name in ("base.tar.gz", "pg_wal.tar.gz", "finished"):
+            with self.subTest(name=name):
+                self.assertEqual((newest / name).stat().st_mode & 0o004, 0o004)
+
+    def test_a_base_backup_that_fails_keeps_every_older_one_and_all_the_wal(self):
+        done = self.backup(FAIL_BASE="yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("BASE BACKUP FAILED: pg_basebackup exited 1; older base backups and their WAL kept", done.stderr)
+        self.assertEqual(sorted(os.listdir(self.bases)),
+                         ["erp_2026-12-12_0200", "erp_2026-12-13_0200", "erp_2026-12-14_0200"])
+        self.assertEqual(sorted(os.listdir(self.wal)), self.WAL)
+
+
+class TheRestoreRefusesTests(SimpleTestCase):
+    """deploy/restore_to_time.sh's refusals, each asked before it touches anything (the drill proves the rest)."""
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.backups, self.pgdata = root / "backups", root / "pg"
+        (self.backups / "wal").mkdir(parents=True)
+        (self.backups / "base").mkdir()
+
+    def restore(self, moment):
+        return subprocess.run(["sh", str(DEPLOY / "restore_to_time.sh"), moment], capture_output=True, text=True,
+                              env=os.environ | {"BACKUP_DIR": str(self.backups), "PGDATA": str(self.pgdata),
+                                                "PLANT_TZ": "Asia/Kolkata"}, timeout=60)
+
+    def assertRefused(self, done, words):
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(words, done.stderr)
+        self.assertIn("nothing changed", done.stderr)
+        self.assertFalse(self.pgdata.exists())
+
+    def test_a_moment_not_written_as_the_plant_writes_it_is_refused(self):
+        self.assertRefused(self.restore("15/12/2026 17:30"),
+                           "say the moment as \"YYYY-MM-DD HH:MM\" in plant time (Asia/Kolkata), or latest")
+        self.assertRefused(self.restore("2026-02-30 10:00"), "2026-02-30 10:00 is not a day and a time on the clock")
+
+    def test_without_a_base_backup_it_is_refused(self):
+        self.assertRefused(self.restore("2026-12-15 17:30"), "there is no base backup in")
+
+    def test_a_moment_before_the_oldest_base_backup_is_refused_saying_when_that_finished(self):
+        # 02:01:00 on 14 December in the plant is 20:31:00 UTC on the 13th.
+        finished = int(datetime.datetime(2026, 12, 13, 20, 31, tzinfo=datetime.timezone.utc).timestamp())
+        (self.backups / "base" / "erp_2026-12-14_0200").mkdir()
+        (self.backups / "base" / "erp_2026-12-14_0200" / "finished").write_text(f"{finished} x 0000000100000000000000AA\n")
+        self.assertRefused(self.restore("2026-12-14 02:00"),
+                           "2026-12-14 02:00 is before the oldest base backup, which finished at 2026-12-14 02:01:00")
+        # After it, with no transaction archived, there is nothing to replay to.
+        self.assertRefused(self.restore("2026-12-14 02:05"), "holds no transaction to replay to 2026-12-14 02:05")
+
+
+class TheWalLeavesThePlantTests(SimpleTestCase):
+    """deploy/offsite.sh wal, over a plain directory standing for the far side."""
+
+    FAKE = ('case "$1" in\n'
+            '  copy) [ -n "${FAKE_RCLONE_DROPS:-}" ] && exit 0; mkdir -p "$3"\n'
+            '        for f in "$2"/*; do [ -e "$f" ] && cp -r "$f" "$3"/; done; exit 0 ;;\n'
+            '  lsf) ls "$2" | grep -Fx -- "$4" || true ;;\n'
+            'esac\n')
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.backups, self.far, tools = root / "backups", root / "far", root / "bin"
+        for place in (self.backups / "wal", self.backups / "base" / "erp_2026-12-15_0200", self.far, tools):
+            place.mkdir(parents=True)
+        tool("rclone", self.FAKE, tools)
+        for name in (A, B, f".{B}.123"):
+            (self.backups / "wal" / name).write_bytes(b"x")
+        (self.backups / "base" / "erp_2026-12-15_0200" / "finished").write_text("1 x A\n")
+        self.env = os.environ | {"PATH": f"{tools}:{os.environ['PATH']}", "BACKUP_DIR": str(self.backups),
+                                 "OFFSITE_REMOTE": str(self.far)}
+
+    def ship(self, **env):
+        return subprocess.run(["sh", str(DEPLOY / "offsite.sh"), "wal"], capture_output=True, text=True,
+                              env=self.env | env, timeout=60)
+
+    def test_the_archive_and_the_base_backups_are_copied_looked_for_and_recorded(self):
+        done = self.ship()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(os.listdir(self.far / "wal")), [A, B])
+        self.assertTrue((self.far / "base" / "erp_2026-12-15_0200" / "finished").exists())
+        said = (self.backups / "offsite" / "last_wal_copy").read_text().split()
+        self.assertEqual(said[1], B)
+        datetime.datetime.strptime(said[0], "%Y-%m-%dT%H:%M:%S%z")
+
+    def test_a_segment_that_did_not_arrive_is_said_and_not_recorded(self):
+        done = self.ship(FAKE_RCLONE_DROPS="yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"{B} is not on the far side after the copy", done.stderr)
+        self.assertFalse((self.backups / "offsite" / "last_wal_copy").exists())
+        self.assertIn("not on the far side", (self.backups / "offsite" / "last_wal_failure").read_text())
+
+    def test_a_plant_that_archives_nothing_ships_nothing(self):
+        shutil.rmtree(self.backups / "wal")
+        done = self.ship()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse((self.backups / "offsite").exists())

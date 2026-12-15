@@ -750,10 +750,16 @@ class GoLiveCheckTests(ImportTestCase):
 
         PurchaseApprovalPolicy.objects.create(code="STD", name="Standard", max_order_value=Decimal("500000"))
         # And the backups leave the plant (g102: none sent fails the check), and the timed jobs run (g112: nothing
-        # running them fails it; a job not yet run on its day only warns).
+        # running them fails it; a job not yet run on its day only warns), and the database archives its WAL (g119:
+        # PostgreSQL's answer is its own test, apps/web/tests_wal_archive.py; a test database archives nothing).
+        from unittest import mock
+
         from django.test import override_settings
 
-        with override_settings(OFFSITE_REQUIRED=True, SCHEDULER_RUNS=True):
+        archiving = {"applies": True, "configured": True, "ok": True, "problems": [],
+                     "said": "000000010000000000000003 archived at 2026-12-15 11:55."}
+        with override_settings(OFFSITE_REQUIRED=True, SCHEDULER_RUNS=True, WAL_ARCHIVE_REQUIRED=True), \
+                mock.patch("apps.web.health.archive", return_value=archiving):
             ready, said = self.check()
         self.assertTrue(ready, said)
         self.assertIn("ok    Trial balance", said)

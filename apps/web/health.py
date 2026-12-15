@@ -44,6 +44,8 @@ KEEP_FOR = 10 * 60  # seconds an answer serves the inbox
 BACKUP_STALE_AFTER = datetime.timedelta(hours=26)  # nightly, with a late night's grace
 OFFSITE_STALE_AFTER = datetime.timedelta(hours=30)  # an hour and a half after the backup, with a night's grace
 DRILL_STALE_AFTER = datetime.timedelta(days=35)  # monthly, with a few days' grace
+ARCHIVE_STALE_AFTER = datetime.timedelta(minutes=15)  # a segment is finished every five minutes while anything is written
+WAL_OFFSITE_STALE_AFTER = datetime.timedelta(minutes=30)  # shipped every five minutes (deploy/offsite.sh)
 DISK_LOW_MB = 1024
 
 
@@ -600,6 +602,99 @@ def drill(now=None):
                                            now or timezone.now(), DRILL_STALE_AFTER)}
 
 
+def _segment(name):
+    """The position part of a WAL file's name (timeline left off), or None for a .history file."""
+    return name[8:24] if name and re.fullmatch(r"[0-9A-F]{24}(\..*)?", name) else None
+
+
+def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, current_wal, now):
+    """
+    What pg_stat_archiver says, in words: ([problems], said). A failure since the last success is one; so is a last
+    archived segment older than ARCHIVE_STALE_AFTER while the database has written since (the segment being written
+    is past the last archived one). A quiet night archives nothing and is not one. Nothing ever archived, as on a
+    database whose archive_mode is off, is "not archiving".
+    """
+    if mode not in ("on", "always"):
+        return [f"PostgreSQL is not archiving its WAL: archive_mode is {mode}"], "Not archiving."
+    if failed_time is not None and (last_time is None or failed_time > last_time):
+        return [f"WAL archiving fails: {failed_wal} could not be archived at {timezone.localtime(failed_time):%Y-%m-%d %H:%M}"
+                " and nothing has been archived since (docker compose logs db says why)"], "Failing."
+    if last_time is None:
+        return ["PostgreSQL is not archiving its WAL: nothing has been archived"], "Not archiving."
+    said = f"{last_wal} archived at {timezone.localtime(last_time):%Y-%m-%d %H:%M}."
+    archived = _segment(last_wal)
+    written_since = archived is None or (current_wal or "")[8:24] > archived
+    if now - last_time > ARCHIVE_STALE_AFTER and written_since:
+        minutes = int((now - last_time).total_seconds() // 60)
+        return [f"the last WAL segment was archived {minutes} minutes ago and the database has written since: "
+                "a disk lost now loses everything after it"], said
+    return [], said
+
+
+def archive(now=None):
+    """
+    Whether a restore to a moment is possible (RUNBOOK.md, "Restoring to a moment"): PostgreSQL itself is asked
+    whether it archives its WAL (pg_stat_archiver), the newest base backup the WAL replays onto is looked for beside
+    the backups, and, where a copy leaves the plant, when the WAL last left. Asked only where ERP_WAL_ARCHIVE says
+    the plant archives (`configured`); on SQLite it does not apply (`applies` False).
+    """
+    now = now or timezone.now()
+    if connection.vendor != "postgresql":
+        return {"applies": False, "configured": settings.WAL_ARCHIVE_REQUIRED, "ok": None, "problems": [],
+                "said": "Does not apply: the database is SQLite, which keeps no WAL to archive."}
+    if not settings.WAL_ARCHIVE_REQUIRED:
+        return {"applies": True, "configured": False, "ok": None, "problems": [],
+                "said": "Not asked: ERP_WAL_ARCHIVE does not say this server archives its WAL."}
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_setting('archive_mode'), last_archived_wal, last_archived_time, "
+                           "last_failed_wal, last_failed_time, pg_walfile_name(pg_current_wal_lsn()) "
+                           "FROM pg_stat_archiver")
+            mode, last_wal, last_time, failed_wal, failed_time, current_wal = cursor.fetchone()
+    except Exception as error:  # noqa: BLE001 - whatever the driver raises is the answer
+        return {"applies": True, "configured": True, "ok": False, "said": "",
+                "problems": [f"PostgreSQL could not say whether it archives: {type(error).__name__}: {error}"[:200]]}
+    problems, said = archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, current_wal, now)
+    more, newest = _replay_problems(settings.BACKUP_DIR, now)
+    said += f" Newest base backup {newest}." if newest else ""
+    problems += more
+    return {"applies": True, "configured": True, "ok": not problems, "problems": problems, "said": said}
+
+
+def _replay_problems(directory, now):
+    """
+    ([problems], newest base backup's name) beside the backups: a base backup for the WAL to replay onto, taken in
+    the last day (deploy/backup.sh writes base/erp_*/finished last), and, where a copy leaves the plant, the WAL's
+    own copy in the last half hour (deploy/offsite.sh writes offsite/last_wal_copy).
+    """
+    problems, newest = [], ""
+    if directory:
+        bases = os.path.join(directory, "base")
+        try:
+            kept = sorted(name for name in os.listdir(bases)
+                          if name.startswith("erp_") and os.path.isfile(os.path.join(bases, name, "finished")))
+        except OSError:
+            kept = []
+        if not kept:
+            problems.append("no base backup for the archived WAL to replay onto (docker compose run --rm backup base)")
+        else:
+            written = datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(bases, kept[-1], "finished")),
+                                                      tz=datetime.timezone.utc)
+            if now - written > BACKUP_STALE_AFTER:
+                problems.append(f"no base backup in the last day: the newest is {kept[-1]}")
+            newest = kept[-1]
+        if settings.OFFSITE_REQUIRED:
+            copied = os.path.join("offsite", "last_wal_copy")
+            away = _written(directory, copied, now, WAL_OFFSITE_STALE_AFTER)
+            if away["stale"] and away["said"]:
+                # In minutes from the file itself: age_hours is kept to a tenth of an hour, six minutes at a time.
+                minutes = int((now.timestamp() - os.path.getmtime(os.path.join(directory, copied))) // 60)
+                problems.append(f"the WAL archive last left the plant {minutes} minutes ago")
+            elif away["stale"]:
+                problems.append("the WAL archive has never left the plant (docker compose run --rm offsite wal)")
+    return problems, newest
+
+
 def scheduled(now=None):
     """
     The timed jobs and how each went on its last due day (apps.core.schedule.standing), asked only where ERP_SCHEDULER
@@ -645,6 +740,11 @@ def server():
     away = offsite()
     if away["configured"] and away["stale"]:
         problems.append("no off-site copy in the last day" if away["said"] else "no off-site copy found")
+    # The WAL that a restore to a moment replays, asked of PostgreSQL itself.
+    wal = archive() if database == "ok" else {"applies": True, "configured": settings.WAL_ARCHIVE_REQUIRED,
+                                              "ok": None, "problems": [], "said": ""}
+    if wal["applies"] and wal["configured"]:
+        problems += wal["problems"]
     # A job that did not run, or died running, is the scheduler's: the server's problem. One that ran and failed is the
     # job's own, and the Health screen shows why beside it (apps.core.schedule.standing).
     timed = scheduled() if database == "ok" and not pending else {"configured": settings.SCHEDULER_RUNS, "jobs": []}
@@ -652,4 +752,4 @@ def server():
                  if job["problem"] and (job["run"] is None or job["run"]["succeeded"] is None)]
     return {"ok": not problems, "problems": problems, "database": database, "migrations_pending": pending,
             "disk_free_mb": free_mb, "disk_low": free_mb < DISK_LOW_MB, "backups": kept, "offsite": away,
-            "drill": drill(), "schedule": timed}
+            "drill": drill(), "schedule": timed, "archive": wal}
