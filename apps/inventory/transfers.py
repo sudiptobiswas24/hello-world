@@ -68,16 +68,20 @@ def _move_stock(item, source, destination, quantity, reference, occurred_at, not
     refuse_drawing_what_is_promised(lot, source, quantity, action="be moved")
     leaving = item.cost_of_removing(source, quantity, lot=lot)
     rate = (leaving / quantity).quantize(Decimal("0.00000001"))
+    # A move between the company's own shelves books nothing (the item's
+    # inventory account is the same at both ends), so it counts on the day
+    # it moved (O700).
+    moved_on = to_date(occurred_at)
     out = StockMovement.objects.create(
         item=item, warehouse=source, movement_type=MovementType.TRANSFER_OUT,
         uom=item.uom, lot=lot, bin=from_bin, quantity=-quantity, unit_cost=rate,
-        value=-leaving, reference=reference, occurred_at=occurred_at, notes=notes,
+        value=-leaving, reference=reference, occurred_at=occurred_at, booked_on=moved_on, notes=notes,
     )
     into = StockMovement.objects.create(
         item=item, warehouse=destination, movement_type=MovementType.TRANSFER_IN,
         uom=item.uom, lot=lot, bin=to_bin, quantity=quantity, unit_cost=rate,
         value=leaving, moved_from=out,
-        reference=reference, occurred_at=occurred_at, notes=notes,
+        reference=reference, occurred_at=occurred_at, booked_on=moved_on, notes=notes,
     )
     return out, into
 
@@ -619,13 +623,15 @@ class StockTransferStep(AuditModel):
             item=item, warehouse=self.destination, movement_type=MovementType.TRANSFER_OUT,
             uom=item.uom, lot=line.lot, bin=self.in_movement.bin,
             quantity=-self.quantity, unit_cost=unit_cost, value=-moved_value,
-            reference=line.transfer.number, occurred_at=occurred_at, notes=label,
+            reference=line.transfer.number, occurred_at=occurred_at, booked_on=to_date(occurred_at),
+            notes=label,
         )
         into = StockMovement.objects.create(
             item=item, warehouse=self.source, movement_type=MovementType.TRANSFER_IN,
             uom=item.uom, lot=line.lot, bin=self.out_movement.bin,
             quantity=self.quantity, unit_cost=unit_cost, value=moved_value, moved_from=out,
-            reference=line.transfer.number, occurred_at=occurred_at, notes=label,
+            reference=line.transfer.number, occurred_at=occurred_at, booked_on=to_date(occurred_at),
+            notes=label,
         )
         return StockTransferStep.objects.create(
             line=line, leg=self.leg,

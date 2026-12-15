@@ -2261,7 +2261,7 @@ def _post_entry(on_date, reference, memo, rows, balance_to=None):
     return entry, balancing
 
 
-def _take_back_off(item, warehouse, moved, occurred_at, reference, notes):
+def _take_back_off(item, warehouse, moved, occurred_at, booked_on, reference, notes):
     """
     Goods a posting put on the shelf, taken back off by its void at what
     removing them takes off the shelf now, which is returned: what the
@@ -2280,7 +2280,7 @@ def _take_back_off(item, warehouse, moved, occurred_at, reference, notes):
         item=item, warehouse=warehouse, movement_type=MovementType.ISSUE,
         uom=item.uom, quantity=-quantity,
         unit_cost=(going / quantity).quantize(RATE_PLACES) if quantity else Decimal("0"),
-        value=-going, lot=moved.lot, bin=moved.bin, occurred_at=occurred_at,
+        value=-going, lot=moved.lot, bin=moved.bin, occurred_at=occurred_at, booked_on=booked_on,
         reference=reference, notes=notes[:255],
     )
     return going
@@ -2404,7 +2404,7 @@ def _give_back_added_cost(issue, lines, on_date, occurred_at, label):
         StockMovement.objects.create(
             item=line.item, warehouse=issue.warehouse, movement_type=MovementType.ADJUSTMENT,
             uom=line.item.uom, lot=line.lot, bin=line.bin, quantity=Decimal("0"),
-            value=owed, reference=issue.number, occurred_at=occurred_at,
+            value=owed, reference=issue.number, occurred_at=occurred_at, booked_on=on_date,
             notes=f"{label}: landed cost back with the goods",
         )
         rows += [(inventory_account_for(line.item), owed), (account, -owed)]
@@ -2700,7 +2700,7 @@ class MaterialIssue(VoidedNotDeleted, AuditModel):
         lock_positions((line.item, self.warehouse) for line in lines)
         taken_back = []
         for line in lines:
-            going = line.reverse(self, occurred_at, label)
+            going = line.reverse(self, occurred_at, label, on_date)
             if going is not None:
                 taken_back.append((line.item, line.value_moved(), going))
         if self.journal_entry_id:
@@ -2923,7 +2923,7 @@ class MaterialIssueLine(AuditModel):
             movement_type=movement_type, uom=self.item.uom,
             quantity=movement_quantity, unit_cost=_rate_of(value, quantity),
             value=value if movement_quantity > 0 else -value,
-            lot=self.lot, bin=self.bin, occurred_at=occurred_at,
+            lot=self.lot, bin=self.bin, occurred_at=occurred_at, booked_on=issue.issue_date,
             reference=issue.number, notes=label[:255],
         )
         super().save(update_fields=["unit_cost", "posted_value", "stock_movement", "updated_at"])
@@ -2962,7 +2962,7 @@ class MaterialIssueLine(AuditModel):
         return to_paisa(value_left * quantity / left)
 
     @takes_back
-    def reverse(self, issue, occurred_at, label):
+    def reverse(self, issue, occurred_at, label, booked_on):
         """
         Put the movement back. What went out to the run comes back in at
         what it went out at. What came back to the store goes out again at
@@ -2973,7 +2973,7 @@ class MaterialIssueLine(AuditModel):
             return None
         if movement.quantity > 0:
             return _take_back_off(
-                self.item, issue.warehouse, movement, occurred_at, issue.number, label
+                self.item, issue.warehouse, movement, occurred_at, booked_on, issue.number, label
             )
         # Back on carrying exactly what went out, as the entry's reversal
         # does: at the six-place rate multiplied back up, 30,000 kg came
@@ -2984,7 +2984,7 @@ class MaterialIssueLine(AuditModel):
             uom=self.item.uom, quantity=-movement.quantity,
             unit_cost=_rate_of(-movement.value, -movement.quantity), value=-movement.value,
             lot=self.lot, bin=self.bin,
-            occurred_at=occurred_at, reference=issue.number, notes=label[:255],
+            occurred_at=occurred_at, booked_on=booked_on, reference=issue.number, notes=label[:255],
         )
         return None
 
@@ -3310,7 +3310,7 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
                 item=order.item, warehouse=self.warehouse,
                 movement_type=MovementType.RECEIPT, uom=order.item.uom,
                 quantity=made, unit_cost=self.unit_cost, value=value,
-                lot=self.lot, bin=self.bin, occurred_at=occurred_at,
+                lot=self.lot, bin=self.bin, occurred_at=occurred_at, booked_on=self.entry_date,
                 reference=self.number, notes=label[:255],
             )
             rows.append((inventory_account_for(order.item), value))
@@ -3393,11 +3393,11 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
             item = self.work_order.item
             taken_back.append((
                 item, self.stock_movement.value,
-                _take_back_off(item, self.warehouse, self.stock_movement, occurred_at,
+                _take_back_off(item, self.warehouse, self.stock_movement, occurred_at, on_date,
                                self.number, label),
             ))
         for row in byproducts:
-            going = row.reverse(self, occurred_at, label)
+            going = row.reverse(self, occurred_at, label, on_date)
             if going is not None:
                 taken_back.append(
                     (row.item, row.stock_movement.value, going)
@@ -3556,19 +3556,19 @@ class ProductionByproduct(AuditModel):
             item=self.item, warehouse=entry.warehouse,
             movement_type=MovementType.RECEIPT, uom=self.item.uom,
             quantity=quantity, unit_cost=_rate_of(value, quantity), value=value,
-            lot=self.lot, bin=self.bin, occurred_at=occurred_at,
+            lot=self.lot, bin=self.bin, occurred_at=occurred_at, booked_on=entry.entry_date,
             reference=entry.number, notes=label[:255],
         )
         super().save(update_fields=["unit_value", "stock_movement", "updated_at"])
         return value
 
     @takes_back
-    def reverse(self, entry, occurred_at, label):
+    def reverse(self, entry, occurred_at, label, booked_on):
         """Off the shelf again at what removing it takes off now; returns that."""
         if self.stock_movement_id is None:
             return None
         return _take_back_off(
-            self.item, entry.warehouse, self.stock_movement, occurred_at, entry.number, label
+            self.item, entry.warehouse, self.stock_movement, occurred_at, booked_on, entry.number, label
         )
 
     def locked_before_it(self):

@@ -160,11 +160,11 @@ class Rebatch(AuditModel):
                                                 name="Re-batches", prefix="RB-")
         occurred_at = timezone.now()
         notes = f"Re-batch {self.number}: {self.reason.strip()}"[:255]
-        value = self._take_out(taken, occurred_at, notes)
+        value = self._take_out(taken, occurred_at, self.rebatched_on, notes)
         rate = (value / total_in).quantize(RATE_PLACES)
         expiries = [line.lot.expires_on for line in taken if line.lot.expires_on]
         for line, movement in zip(made, self._bring_in(
-                [(line, rate) for line in made], value, occurred_at, notes)):
+                [(line, rate) for line in made], value, occurred_at, self.rebatched_on, notes)):
             line.stock_movement = movement
             line._write(["stock_movement"])
             if expiries and (line.lot.expires_on is None
@@ -200,16 +200,18 @@ class Rebatch(AuditModel):
         # they went out at, after the shelf's average had moved, the sacks
         # were worth 2,500 where they had been worth 3,000, and a re-batch
         # posts no journal to say where the 500 went.
-        removed = self._take_out(made, occurred_at, notes)
+        # It books nothing and is dated by nothing but the day it is withdrawn.
+        voided_on = timezone.localdate()
+        removed = self._take_out(made, occurred_at, voided_on, notes)
         sources = list(self.taken())
         list(self._bring_in(
             [(line, line.stock_movement.unit_cost) for line in sources],
-            removed, occurred_at, notes))
+            removed, occurred_at, voided_on, notes))
         self.voided_at, self.voided_reason = timezone.now(), reason.strip()
         self._write(["voided_at", "voided_reason"])
 
 
-    def _take_out(self, lines, occurred_at, notes):
+    def _take_out(self, lines, occurred_at, booked_on, notes):
         """Each line's sacks off the shelf at what removing them takes off it; the total."""
         from apps.inventory.models import MovementType, StockMovement
 
@@ -226,13 +228,14 @@ class Rebatch(AuditModel):
                 item=self.item, warehouse=self.warehouse, lot=line.lot,
                 movement_type=MovementType.TRANSFER_OUT, uom=self.item.uom,
                 quantity=-line.quantity, unit_cost=(cost / line.quantity).quantize(RATE_PLACES),
-                value=-cost, reference=self.number, occurred_at=occurred_at, notes=notes)
+                value=-cost, reference=self.number, occurred_at=occurred_at, booked_on=booked_on,
+                notes=notes)
             if line.stock_movement_id is None:
                 line.stock_movement = movement
                 line._write(["stock_movement"])
         return value
 
-    def _bring_in(self, rows, value, occurred_at, notes):
+    def _bring_in(self, rows, value, occurred_at, booked_on, notes):
         """
         [(line, rate)] onto the shelf carrying exactly `value` between them:
         each its share by quantity at its rate, to the paisa, and the last
@@ -258,7 +261,8 @@ class Rebatch(AuditModel):
                 item=self.item, warehouse=self.warehouse, lot=line.lot,
                 movement_type=MovementType.TRANSFER_IN, uom=self.item.uom,
                 quantity=line.quantity, unit_cost=(money / line.quantity).quantize(RATE_PLACES),
-                value=money, reference=self.number, occurred_at=occurred_at, notes=notes)
+                value=money, reference=self.number, occurred_at=occurred_at, booked_on=booked_on,
+                notes=notes)
 
 
 class RebatchSide(models.TextChoices):

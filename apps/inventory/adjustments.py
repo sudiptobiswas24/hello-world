@@ -615,7 +615,7 @@ class StockAdjustment(ApprovedAboveALimit, AuditModel):
             (line.item, self.warehouse) for line in self.lines.select_related("item")
         )
         for line in self.lines.select_related("item", "uom"):
-            line.reverse(self, occurred_at, label)
+            line.reverse(self, occurred_at, label, on_date)
         if self.journal_entry_id:
             self.voided_entry = self.journal_entry.create_reversal(
                 entry_date=on_date, memo=label
@@ -831,7 +831,8 @@ class StockAdjustmentLine(AuditModel):
                 movement_type=MovementType.ADJUSTMENT,
                 uom=item.uom, lot=self.lot, bin=self.bin,
                 quantity=Decimal("0"), value=to_paisa(self.revaluation),
-                reference=adjustment.number, occurred_at=occurred_at, notes=label,
+                reference=adjustment.number, occurred_at=occurred_at, booked_on=adjustment.adjustment_date,
+                notes=label,
             )
             self.posted_value = self.movement.value
             super().save(update_fields=["movement", "posted_value", "updated_at"])
@@ -866,13 +867,14 @@ class StockAdjustmentLine(AuditModel):
             value=self.posted_value,
             reference=adjustment.number,
             occurred_at=occurred_at,
+            booked_on=adjustment.adjustment_date,
             notes=label,
         )
         super().save(update_fields=["unit_cost", "posted_value", "movement", "updated_at"])
         return self.movement
 
     @takes_back
-    def reverse(self, adjustment, occurred_at, label):
+    def reverse(self, adjustment, occurred_at, label, booked_on):
         """
         Put back exactly what this line took, in quantity and in value.
 
@@ -905,6 +907,7 @@ class StockAdjustmentLine(AuditModel):
                 adjusts=original.adjusts,
                 reference=adjustment.number,
                 occurred_at=occurred_at,
+                booked_on=booked_on,
                 notes=label,
             )
             super().save(update_fields=["reversal_movement", "updated_at"])
@@ -943,6 +946,7 @@ class StockAdjustmentLine(AuditModel):
             value=-moved_value,
             reference=adjustment.number,
             occurred_at=occurred_at,
+            booked_on=booked_on,
             notes=label,
         )
         super().save(update_fields=["reversal_movement", "updated_at"])

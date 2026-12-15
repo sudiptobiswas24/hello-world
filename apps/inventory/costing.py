@@ -119,7 +119,7 @@ def preloaded(items, warehouses, as_of=None):
     if usable and len(boundaries) == len(usable):
         rows = rows.filter(occurred_at__gte=min(boundaries))
     if as_of is not None:
-        rows = rows.filter(occurred_at__date__lte=as_of)
+        rows = rows.filter(booked_on__lte=as_of)  # the day its entry is dated (O700): see _movements
     movements = defaultdict(list)
     for movement in rows.order_by("occurred_at", "id"):
         key = (movement.item_id, movement.warehouse_id)
@@ -168,8 +168,15 @@ def _movements(item, warehouse=None, before_id=None, as_of=None, after=None):
     if as_of is not None:
         # Valuation as at a date has to stop at that date. Reports ask
         # this; the posting paths never do, because they price a movement
-        # against everything that came before it.
-        movements = movements.filter(occurred_at__date__lte=as_of)
+        # against everything that came before it. The day is the one its
+        # document's entry is dated (StockMovement.booked_on), not the
+        # clock's: a write-off dated the 2nd and posted on the 3rd left the
+        # shelf 16.00 above the ledger as at the 2nd (O700). Every replay's
+        # value is the sum of its movements' money, so the walk still goes by
+        # occurred_at, the order each withdrawal was priced in; and a fold,
+        # which ends at a moment, holds nothing booked after that moment's
+        # day (StockMovement._settle_day), so it stays a starting point.
+        movements = movements.filter(booked_on__lte=as_of)
     if after is not None:
         # Everything since a fold, in the order the replay walks: by when
         # it happened, then by id where two share a moment.
