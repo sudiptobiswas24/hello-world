@@ -17,7 +17,7 @@ class TheComposeFileReadsTests(SimpleTestCase):
         self.compose = yaml.safe_load(COMPOSE.read_text())
 
     def test_it_reads_and_runs_the_plants_services(self):
-        self.assertEqual(sorted(self.compose["services"]), ["backup", "db", "offsite", "proxy", "web"])
+        self.assertEqual(sorted(self.compose["services"]), ["backup", "db", "offsite", "proxy", "scheduler", "web"])
         # The off-site copy starts only when asked for: a plant with no rclone remote set up runs without it.
         self.assertEqual(self.compose["services"]["offsite"]["profiles"], ["offsite"])
 
@@ -30,7 +30,7 @@ class TheComposeFileReadsTests(SimpleTestCase):
 
     def test_the_backups_follow_one_place_for_every_service_that_reads_them(self):
         # A second disk named once in .env (BACKUP_HOST_DIR) moves the backups for all three, or none.
-        for name in ("web", "backup", "offsite"):
+        for name in ("web", "backup", "offsite", "scheduler"):
             mounts = [volume for volume in self.compose["services"][name]["volumes"] if ":/backups" in volume]
             with self.subTest(service=name):
                 self.assertEqual([mount.split(":/backups")[0] for mount in mounts], ["${BACKUP_HOST_DIR:-./backups}"])
@@ -62,3 +62,22 @@ class UnderLoadTests(SimpleTestCase):
         # gunicorn reads WEB_CONCURRENCY only when no --workers is given; three when nothing sets it.
         self.assertNotIn("--workers", start)
         self.assertIn("ENV WEB_CONCURRENCY=3\n", dockerfile)
+
+
+class TheSchedulerTests(SimpleTestCase):
+    """The timed jobs run in a container of their own, with the application's settings (g112)."""
+
+    def setUp(self):
+        self.services = yaml.safe_load(COMPOSE.read_text())["services"]
+
+    def test_it_runs_the_schedule_with_the_web_processes_settings(self):
+        scheduler = self.services["scheduler"]
+        self.assertEqual(scheduler["command"], ["python", "manage.py", "run_schedule"])
+        self.assertEqual(scheduler["environment"], self.services["web"]["environment"])
+        self.assertEqual(scheduler["restart"], "unless-stopped")
+        # Not a profile: it starts with everything else.
+        self.assertNotIn("profiles", scheduler)
+
+    def test_the_health_checks_ask_after_it(self):
+        self.assertEqual(self.services["web"]["environment"]["ERP_SCHEDULER"], "yes")
+
