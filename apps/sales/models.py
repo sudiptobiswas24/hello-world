@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 from collections import defaultdict
 from decimal import Decimal
@@ -916,7 +917,15 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     def policy_figures(self):
         """What the policy weighs, as the order stands: each line's discount, the total, the margin, the uncosted."""
         return {"discounts": {line.pk: line.discount_percent for line in self.lines.all()},
-                "total": self.total_in_base(), "margin": self.margin_percent(), "uncosted": self.uncosted_lines()}
+                "total": self.total_in_base(), "margin": self.margin_percent(), "uncosted": self.uncosted_lines(),
+                "clauses": {clause.order_line_id: {clause.terms_key(): 1} for clause in self.price_clauses()}}
+
+    def price_clauses(self):
+        """The price clauses on its lines (apps.sales.price_variation), by line."""
+        from .price_variation import PriceVariationClause
+
+        return PriceVariationClause.objects.filter(order_line__order=self).select_related(
+            "index", "order_line__order").order_by("order_line_id")
 
     def total_in_base(self):
         """
@@ -952,8 +961,13 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         return total
 
     def costed_revenue(self):
-        """Net revenue of the lines that cost_total() could price."""
-        return sum((line.net_amount() for line in self._goods_lines() if line_unit_cost(line)), Decimal("0"))
+        """
+        Net revenue of the lines that cost_total() could price, each with what its price clause moves it by on the
+        first bill (g113): a clause based above the index credits every unit from the start, and the margin is what
+        the order earns after it.
+        """
+        return sum((line.net_amount() + line.first_bill_move() for line in self._goods_lines() if line_unit_cost(line)),
+                   Decimal("0"))
 
     def uncosted_lines(self):
         """Goods lines with no cost on file: the margin floor cannot be asked of them (O682)."""
@@ -1039,6 +1053,12 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                                  f"{uncosted} line(s) have no cost on file, neither stock to average nor a quoted "
                                  f"cost sheet, so the {policy.min_margin_percent}% margin floor cannot be asked of "
                                  "them."))
+        # A price clause is part of the price (g113): approved with it, by its terms. Keyed by them, so a clause added
+        # or changed on a confirmed order is terms no approval covered (ChangesWithinItsApproval refuses it), and the
+        # approver reads what its base does against the index on the order's own date.
+        for clause in self.price_clauses():
+            breaches.append((("clauses", clause.order_line_id, clause.terms_key()), 1, False,
+                             f"{clause.in_words()} A price clause is approved with the price."))
         return breaches
 
     def can_be_approved(self):
@@ -1800,6 +1820,47 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         lock_rows(*self.locked_before_it(), refresh=False)
         if self.pk is not None:
             lock_rows(self, refresh=False)
+
+    @contextlib.contextmanager
+    def changing_its_price_terms(self, removing=False):
+        """
+        A change to what this line is priced on beside its own fields, its price clause (g113), weighed as save()
+        weighs a re-price: on an approved draft the approval goes, and on a confirmed order the change is weighed
+        after it is made against the order as it stood and what its approval covered (ChangesWithinItsApproval).
+        A clause added or changed there is terms no approval covered (SalesOrder.policy_breaches), so with a policy
+        in force it is refused; one taken off is refused too, since a clause cuts both ways and the policy weighs
+        only what stands. Inside the caller's transaction; the clause's save() and delete() wrap their writes in it.
+        """
+        if not transaction.get_connection().in_atomic_block:
+            raise RuntimeError("changing_its_price_terms() outside a transaction holds nothing.")
+        answer_to_its_document(self, "order", self.ORDER_CLOSED)
+        before = self._policy_before()
+        if before is None:
+            self._hold_with_its_orders()
+        order = SalesOrder.objects.get(pk=self.order_id)
+        if before is not None and removing and ApprovalPolicy.active() is not None:
+            raise ValidationError(
+                f"{order} is confirmed with its price clause on '{self.label()}', as approved. A clause cuts both "
+                "ways, so taking it off changes the price; take the rest on a new order, which asks for approval.")
+        if before is None and order.approved_at:
+            order.withdraw_approval()
+        yield
+        if before is not None:
+            SalesOrder.objects.get(pk=self.order_id).refuse_going_past_the_policy(before)
+
+    def first_bill_move(self):
+        """
+        What its price clause moves it by on the first bill, the index on the order's date against the clause's base:
+        a credit where the base stands above it. Nothing with no clause, or an index with no value that day.
+        """
+        from .price_variation import PriceVariationClause, varied_amount
+
+        clause = PriceVariationClause.objects.filter(order_line_id=self.pk).select_related(
+            "index", "order_line__order").first() if self.pk else None
+        if clause is None:
+            return Decimal("0")
+        _value, per_unit = clause.on_the_order_date()
+        return Decimal("0") if per_unit is None else varied_amount(self.quantity, per_unit)
 
     def _policy_before(self):
         """
