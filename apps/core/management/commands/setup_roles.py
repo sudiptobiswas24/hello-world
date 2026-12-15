@@ -327,6 +327,8 @@ ROLES = {
         # ship it (g115). They read the load to let it go, and do not post it.
         *view("sales", "delivery", "deliveryline"),
         "sales.release_credit",
+        # An invoice the customer disputes is held out of the reminders until they settle it (g116).
+        "sales.dispute_invoice",
         # Accounts opens a customer's account as a rep does, terms and all, in one form.
         *crud("core", "party", actions=("add", "change", "view")),
         *crud("core", "address", actions=("add", "change", "view")),

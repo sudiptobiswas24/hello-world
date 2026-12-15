@@ -475,9 +475,31 @@ class BillPaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     queryset = BillPayment.objects.select_related("bill", "payment")
     serializer_class = BillPaymentSerializer
+    action_permission_map = {"oldest_first": "purchasing.add_billpayment"}
 
     def perform_create(self, serializer):
         _run(super().perform_create, serializer)
+
+    @action(detail=False, methods=["post"], url_path="oldest-first")
+    def oldest_first(self, request):
+        """
+        {payment}: what is left of a payment to a vendor applied to their open bills, oldest due first, each up to
+        what it still owes: the mirror of a customer's receipt, by the one rule (settlement.apply_oldest_first).
+        """
+        from apps.accounting.models import Payment
+        from apps.accounting.settlement import apply_oldest_first
+
+        from .models import not_paid_in_full
+
+        takes_only(request.data, "payment")
+        payment = record_or_404(Payment, request.data.get("payment"), "payment")
+        bills = (not_paid_in_full(Bill.objects.filter(
+            vendor_id=payment.party_id, posted=True, debits__isnull=True, is_prepayment=False,
+            currency_id=payment.currency_id, payable_account_id=payment.counterpart_account_id))
+            .exclude(payment_allocations__payment=payment).order_by("due_date", "bill_date", "pk"))
+        made = _run(apply_oldest_first, payment, list(bills), lambda bill, amount: BillPayment.objects.create(
+            bill=bill, payment=payment, amount=amount))
+        return Response(self.get_serializer(made, many=True).data, status=201)
 
 
 class BillLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):

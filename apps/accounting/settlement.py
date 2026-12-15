@@ -935,6 +935,40 @@ def allocated_on(payment, excluding=None):
     return total
 
 
+def apply_oldest_first(payment, documents, make):
+    """
+    What is left of `payment` applied to `documents` in the order given, each up to what it still owes
+    (amount_due), until nothing is left: a buyer pays many bills in one sum, net of the tax it deducted and the
+    claims it was credited, and Tally applies it bill by bill, oldest first (the review panel's sales seat, g116).
+
+    One rule for a customer's receipt and a payment to a vendor, as the trading sides' allocation models are one
+    shape (mistake 5). The caller chooses and orders the documents (the party's, open, in the payment's currency,
+    oldest due first; none it disputes and none this payment is applied to already), and `make(document, amount)`
+    makes each allocation through its own model, whose save() holds the payment and the document and asks every
+    check again. All or none: one refused, nothing is applied. Returns the allocations made.
+    """
+    made = []
+    documents = list(documents)
+    with transaction.atomic():
+        # Every document and the payment held first, in the lock order, as each allocation's save() takes its pair:
+        # taken pair by pair, an older bill with the higher key was held after the newer one and the payment, and
+        # the lock order refused it (a 500 on the first payment to two bills out of key order).
+        lock_rows(*documents, payment)
+        for document in documents:
+            left = payment.amount - allocated_on(payment)
+            if left <= 0:
+                break
+            owed = document.amount_due()
+            if owed <= 0:
+                continue
+            made.append(make(document, min(left, owed)))
+    if not made:
+        raise ValidationError(f"Nothing of {payment} could be applied: "
+                              + ("nothing of it is left to apply." if payment.amount - allocated_on(payment) <= 0
+                                 else "the party has nothing open in its currency to apply it to."))
+    return made
+
+
 def unapplied(payments):
     """
     The `payments` with money applied to nothing yet, each annotated with

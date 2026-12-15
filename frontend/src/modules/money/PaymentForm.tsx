@@ -268,6 +268,13 @@ function Apply({ config, payment, highlight }: { config: MoneyConfig; payment: P
       {canApply && positive(left) && (
         <>
           <h3>Open {kind}s of this {config.role}</h3>
+          {payment.posted && open.data?.length ? (
+            // What is left applied bill by bill, oldest due first, as Tally does; none the customer disputes (g116).
+            <p><button type="button" className="btn" disabled={act.pending}
+              onClick={() => void act.run("POST", `${config.allocations}oldest-first/`, { payment: payment.id }, {
+                done: (made) => `Applied to ${(made as unknown[]).length} ${kind}${(made as unknown[]).length === 1 ? "" : "s"}, oldest first`,
+              })}>Apply oldest first</button></p>
+          ) : null}
           {open.data?.length ? (
             <><table>
               <thead><tr><th scope="col">{kind === "invoice" ? "Invoice" : "Bill"}</th><th scope="col">Due</th><th scope="col" className="k-money">Owed</th><th scope="col" className="k-money">Apply</th><th /></tr></thead>

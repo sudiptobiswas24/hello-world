@@ -183,6 +183,36 @@ class SalesInTheBrowserTests(BrowserTestCase):
         self.assertEqual((delivery.posted, delivery.credit_release_reason), (True, "Cheque for 1,000 in hand"))
         self.assertEqual(self.problems, [])
 
+    def test_accounts_hold_a_disputed_invoice_and_apply_a_receipt_to_the_rest_oldest_first(self):
+        from apps.accounting.models import PaymentDirection
+        from apps.sales.models import InvoicePayment, InvoicePolicy
+
+        older = self.bill(self.make_order(quantity="10", price="10", policy=InvoicePolicy.ORDERED),
+                          on=datetime.date(2026, 3, 1))
+        newer = self.bill(self.make_order(quantity="10", price="10", policy=InvoicePolicy.ORDERED),
+                          on=datetime.date(2026, 3, 15))
+        receipt = Payment.objects.create(party=self.customer, direction=PaymentDirection.RECEIPT,
+                                         payment_date=datetime.date(2026, 4, 20), amount=Decimal("150.00"),
+                                         currency=self.usd, bank_account=self.bank, counterpart_account=self.ar)
+        receipt.post()
+        accounts = self.sign_in(self.person("AR Manager"), f"/app/sales/invoices/{older.pk}")
+        accounts.get_by_role("button", name="Hold in dispute").click()
+        dialog = accounts.get_by_role("dialog", name=f"Hold {older.number} in dispute")
+        dialog.get_by_label("What the customer disputes").fill("Short weight on the 1 March load")
+        dialog.get_by_role("button", name="Hold it").click()
+        self.toast(accounts, "Held in dispute")
+        expect(accounts.get_by_label("In dispute")).to_contain_text("Short weight on the 1 March load: held by ar_manager")
+        expect(accounts.get_by_role("button", name="Settle the dispute")).to_be_visible()
+
+        # The receipt goes to what is not disputed, oldest first: the newer invoice, all 100 of it.
+        accounts.goto(f"{self.live_server_url}/app/sales/receipts/{receipt.pk}")
+        accounts.get_by_role("button", name="Apply oldest first").click()
+        self.toast(accounts, "Applied to 1 invoice, oldest first")
+        self.assertEqual([(row.invoice_id, row.amount) for row in InvoicePayment.objects.filter(payment=receipt)],
+                         [(newer.pk, Decimal("100.00"))])
+        expect(accounts.locator(".pill", has_text="50.00 not yet applied")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
     def test_with_two_warehouses_the_store_is_asked_which(self):
         from apps.inventory.models import Warehouse
 
