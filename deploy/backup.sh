@@ -17,8 +17,10 @@
 # dump keeps the grants to the application's role; its next start (migrate) gives them again regardless.
 #
 # Not in the backup: ERP_FIELD_KEYS, which seals each login's second factor
-# in the database (O255). A restore needs it as well, or every enrolled
-# login sets up its phone again; keep it off the machine, apart from these.
+# in the database (O255) and each person's PAN, bank account, date of birth,
+# UAN and ESI number (O686). A restore needs it as well, or every enrolled
+# login sets up its phone again and nobody's particulars can be read; keep
+# it off the machine, apart from these.
 #
 # A backup on the same disk as the database survives a bad import or a
 # dropped table. It does not survive the disk. Copy /backups off the
