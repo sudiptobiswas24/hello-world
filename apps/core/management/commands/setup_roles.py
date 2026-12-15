@@ -902,6 +902,10 @@ def _reads_everything():
 
 
 ROLES["Auditor"] = ["core.view_recordevent", *_reads_everything()]
+# The managing director, or the owner: every record read, nothing written, and with that the plant's figures
+# (core.view_management, a right to read). Seeing pay, it signs in with a second factor (SECOND_FACTOR).
+ROLES["Director"] = ["core.view_recordevent", *_reads_everything()]
+ROLES["Controller"] = [*ROLES["Controller"], "core.view_management"]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever

@@ -14,7 +14,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Customers", ["customers", "leads", "opportunities", "pipeline", "board", "activities", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses"]],
     ["Team", ["reps", "teams", "targets", "commission-plans", "commission"]],
-    ["Reporting", ["aging", "revenue", "targets-report"]],
+    ["Reporting", ["aging", "revenue", "margins", "targets-report"]],
     ["Configuration", ["reminder-levels"]],
   ],
   purchasing: [
@@ -40,7 +40,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Configuration", ["manufacturing-settings", "scrap-reasons", "stoppage-reasons"]],
   ],
   plant: [
-    ["Production", ["daily", "losses", "hours-lost", "stoppages"]],
+    ["Production", ["morning", "daily", "losses", "hours-lost", "stoppages"]],
     ["Maintenance", ["due", "calendar", "jobs", "breakdowns", "schedules", "critical-spares"]],
     ["Energy", ["energy", "readings", "meters", "tariffs"]],
   ],
