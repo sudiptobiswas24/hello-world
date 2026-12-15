@@ -32,7 +32,10 @@ RUN useradd --system --home /app erp \
 USER erp
 
 EXPOSE 8000
+# How many requests are answered at once: gunicorn reads WEB_CONCURRENCY for its workers. Three unless the
+# compose file says otherwise; it says 9, twice the plant server's four cores and one (RUNBOOK.md, "Load").
+ENV WEB_CONCURRENCY=3
 ENTRYPOINT ["/app/deploy/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", \
-     "--workers", "3", "--timeout", "120", "--access-logfile", "-", \
+     "--timeout", "120", "--access-logfile", "-", \
      "--no-control-socket"]

@@ -22,7 +22,8 @@ db = s.DATABASES["default"]
 print(json.dumps({
     "debug": s.DEBUG, "engine": db["ENGINE"], "name": str(db["NAME"]),
     "user": db.get("USER"), "password": db.get("PASSWORD"), "host": db.get("HOST"),
-    "port": db.get("PORT"), "hosts": s.ALLOWED_HOSTS, "origins": s.CSRF_TRUSTED_ORIGINS,
+    "port": db.get("PORT"), "options": db.get("OPTIONS", {}).get("options", ""),
+    "hosts": s.ALLOWED_HOSTS, "origins": s.CSRF_TRUSTED_ORIGINS,
     "redirect": getattr(s, "SECURE_SSL_REDIRECT", False),
     "secure_cookie": getattr(s, "SESSION_COOKIE_SECURE", False),
     "whitenoise": "whitenoise.middleware.WhiteNoiseMiddleware" in s.MIDDLEWARE,
@@ -135,6 +136,39 @@ class TheDatabaseTests(SimpleTestCase):
     def test_nothing_else(self):
         self.assertIn("DATABASE_URL must be postgres://",
                       read(DATABASE_URL="mysql://erp:erp@db/plant"))
+
+
+class TheLockTimeoutTests(SimpleTestCase):
+    """How long the application waits for a row a long posting holds (g111): set, the plant's default, not for the owner."""
+
+    APP, OWNER = "postgres://erp_app:a@db/erp", "postgres://erp:o@db/erp"
+
+    def test_as_set(self):
+        for given in ("3s", "2500ms", "10000"):
+            with self.subTest(given=given):
+                self.assertEqual(read(DATABASE_URL=self.APP, DATABASE_LOCK_TIMEOUT=given)["options"],
+                                 f"-c jit=off -c lock_timeout={given}")
+
+    def test_none_on_a_developers_machine_unless_set(self):
+        self.assertEqual(read(DATABASE_URL=self.APP)["options"], "-c jit=off")
+        self.assertEqual(read(DATABASE_URL=self.APP, DATABASE_LOCK_TIMEOUT="0")["options"], "-c jit=off")
+
+    def test_ten_seconds_on_the_plants_server_unless_set(self):
+        production = dict(DJANGO_ENV="production", DJANGO_SECRET_KEY=SECRET, DJANGO_ALLOWED_HOSTS="erp.example.in",
+                          ERP_PLANT_NETWORKS="192.168.1.0/24", DATABASE_URL=self.APP, DATABASE_OWNER_URL=self.OWNER)
+        self.assertEqual(read(**production)["options"], "-c jit=off -c lock_timeout=10s")
+        self.assertEqual(read(**production, DATABASE_LOCK_TIMEOUT="4s")["options"], "-c jit=off -c lock_timeout=4s")
+
+    def test_migrations_backup_and_restore_wait_as_long_as_they_must(self):
+        found = read(DATABASE_URL=self.APP, DATABASE_OWNER_URL=self.OWNER, ERP_DATABASE_AS_OWNER="1",
+                     DATABASE_LOCK_TIMEOUT="3s")
+        self.assertEqual((found["user"], found["options"]), ("erp", "-c jit=off"))
+
+    def test_refuses_what_is_not_a_time(self):
+        for given in ("ten", "10 s", "-5s", "1.5s", "05s"):
+            with self.subTest(given=given):
+                self.assertIn("DATABASE_LOCK_TIMEOUT is a time",
+                              read(DATABASE_URL=self.APP, DATABASE_LOCK_TIMEOUT=given))
 
 
 class TheFieldKeysTests(SimpleTestCase):
