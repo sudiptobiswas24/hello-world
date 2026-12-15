@@ -322,6 +322,7 @@ everyone everything.
 | GST Officer | GSTR-1, GSTR-3B, ITC-04, e-invoice and e-way bill payloads | book or change an invoice or a bill |
 | Bookkeeper, Controller | the ledger; the Controller posts and closes | |
 | Sales Rep, AR Manager | orders and invoices; the AR Manager posts and collects | |
+| Director | the managing director or the owner: every record read, the morning figures (yesterday's dispatch, production, cash, collections, overdue and late orders) and margin by customer, product and month; mailed the figures at six | add, change or post anything |
 | Sales Manager | every customer; signs off the reps' discounts and the margin floor; teams, targets, price lists and campaigns | post an invoice, take a payment, or let a load past a customer's credit (the AR Manager's) |
 | Purchasing Clerk, AP Manager | orders and bills; the AP Manager posts and pays, and confirms a vendor's bank account somebody else entered | approve an order or decide a requisition |
 | Purchase Manager | approves purchase orders and decides requisitions; rate contracts and weight claims | pay, post a bill, or set the approval limits (the Controller's) |
