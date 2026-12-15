@@ -211,6 +211,9 @@ GUARDED = {
     # numbering row (DocumentSequence.next_value), one transaction numbers at a time.
     "core.documentsequence": "core.documentnumbering",
     "core.documentsequenceyear": "core.documentnumbering",
+    # A party's bank account made primary clears the party's other primary after the row it saves (take_primary),
+    # its party held first by both (locked_before_it): out of key order only behind the party (g102b).
+    "core.partybankaccount": "core.party",
 }
 
 # How a statement took its rows: a select_for_update() names them; the rest
