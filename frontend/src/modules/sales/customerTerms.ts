@@ -30,6 +30,7 @@ export const TERM_SECTIONS: { title: string; fields: FieldDef[] }[] = [
     { key: "credit_limit", label: "Credit limit", kind: "money", hint: "Blank: no limit. Asked again as each load leaves" },
     { key: "invoice_policy", label: "Their orders bill", kind: "choice", choices: [["", "—"], ...BILLS],
       initial: "delivered", hint: "A new order takes this; one invoice a lorry is the trade's practice" },
+    { key: "our_vendor_code", label: "Our vendor code with them", hint: "Printed on every invoice to them" },
     { key: "overdue_days_allowed", label: "Days overdue allowed", kind: "integer",
       hint: "Nothing more leaves while an invoice is overdue by more. Blank: not asked" },
     { key: "price_list", label: "Price list", kind: "ref", ref: PRICE_LIST, hint: "Instead of the usual one" },

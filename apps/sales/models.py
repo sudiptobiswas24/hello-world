@@ -292,6 +292,9 @@ class CustomerProfile(AuditModel):
         max_digits=18, decimal_places=2, null=True, blank=True,
         help_text="Maximum this customer may owe. Blank means no limit.",
     )
+    # Our code in the customer's books, printed on every invoice to them (g104).
+    our_vendor_code = models.CharField(max_length=32, blank=True,
+                                       help_text="The code the customer's books know us by, as their POs print it.")
     # What the customer's goods may be made of: a food or pharma packer
     # buying virgin-only sacks, a buyer capping filler for strength, an
     # export customer requiring UV-stabilised tape.
@@ -691,6 +694,9 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     reference = models.CharField(
         max_length=64, blank=True, help_text="The customer's own PO number, if any."
     )
+    # What a buyer's accounts match an invoice against beside its number (the review panel's sales seat, g104): an
+    # invoice whose PO date, line or material code does not match their order waits in their books.
+    customer_po_date = models.DateField(null=True, blank=True, help_text="The date on the customer's own PO.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     payment_terms = models.ForeignKey(
@@ -1534,6 +1540,10 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         help_text="Set instead of an item when this line bills freight, handling or similar.",
     )
     description = models.CharField(max_length=255, blank=True)
+    # The buyer's own words for the line, printed on its invoice (g104): their PO's line or item number and their
+    # material code, what their accounts match a line against.
+    customer_line = models.CharField(max_length=16, blank=True, help_text="The line or item number on their PO.")
+    customer_material = models.CharField(max_length=40, blank=True, help_text="Their material code for it.")
     uom = models.ForeignKey(
         UnitOfMeasure, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
