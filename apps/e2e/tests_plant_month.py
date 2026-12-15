@@ -639,9 +639,12 @@ class Month:
             self.post("Payroll Officer", "/api/hr/compensation/", {
                 "employee": person["id"], "component": self.components[code], "amount": amount,
                 "effective_from": "2026-04-01" if code not in pay else hired})
-        self.post("Payroll Officer", "/api/hr/pay-details/", {
+        details = self.post("Payroll Officer", "/api/hr/pay-details/", {
             "employee": person["id"], "account_holder": name, "account_number": f"3001{uan[-8:]}",
             "ifsc": "SBIN0001234", "pan": f"ABCPD{uan[-4:]}K", "date_of_birth": born})
+        # The officer entered it; the Controller checks it against the passbook and confirms it, or the salary file
+        # pays nobody (g101).
+        self.post("Controller", f"/api/hr/pay-details/{details['id']}/confirm/")
         self.staff[number] = person
         return person
 

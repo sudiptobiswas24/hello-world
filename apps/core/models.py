@@ -1608,7 +1608,8 @@ class ConfirmedBySomeoneElse(models.Model):
     whatever pays it refuses it without. One rule for a party's bank account (g98) and an employee's (g101), so the
     hole one of them had is closed in both, as the approval hole was not (mistake 5).
 
-    A model using it names WHERE_MONEY_GOES (its fields) and CONFIRM_RIGHT, and calls moved_elsewhere() from save().
+    A model using it names WHERE_MONEY_GOES (its fields) and CONFIRM_RIGHT, calls moved_elsewhere() from save(), and
+    names in locked_before_it() what its save() holds first: confirm() holds those before the row, as save() would.
     """
 
     confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
@@ -1637,8 +1638,15 @@ class ConfirmedBySomeoneElse(models.Model):
                 kwargs["update_fields"] = list({*kwargs["update_fields"], "confirmed_by", "confirmed_at"})
 
     def confirm(self, by):
-        """A second person's word that the money goes where it should: never the word of who entered or changed it."""
-        return serialised(*self.WHERE_MONEY_GOES, "confirmed_at")(ConfirmedBySomeoneElse._confirmed)(self, by)
+        """
+        A second person's word that the money goes where it should: never the word of who entered or changed it.
+
+        What save() holds first (locked_before_it: a vendor's account its party, made primary; pay details the
+        employee) is held before the row. Holding the row first, confirming a primary account then took its party
+        behind it, against the lock order, and the API answered 500.
+        """
+        return serialised(*self.WHERE_MONEY_GOES, "confirmed_at", held_first=True)(
+            ConfirmedBySomeoneElse._confirmed)(self, by)
 
     def _confirmed(self, by):
         from .approvals import authors, check_not_raised_by

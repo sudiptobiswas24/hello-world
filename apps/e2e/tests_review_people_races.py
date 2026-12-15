@@ -103,13 +103,19 @@ class PayrollOutputsUnderRace(RaceCase):
             row.save()
 
         outcomes = race((SalaryTransferFile, EmployeePayDetails), lambda: SalaryTransferFile.prepare(made.paid_run), edit)
-        written = SalaryTransferFile.objects.get()
-        row = written.rows.get(payslip__employee=made.people[1])
-        self.assertTrue(all(o == "done" for o in outcomes), outcomes)
-        self.assertIn(row.account_number, (f"3001{made.people[1].pk:08d}", "777700001111"))
-        self.assertIn(row.account_number, written.text)
-        self.assertEqual(((row.account_number, row.ifsc) in ((f"3001{made.people[1].pk:08d}", "SBIN0001234"),
-                                                             ("777700001111", "HDFC0000001"))), True)
+        self.assertEqual(outcomes[1], "done", outcomes)
+        written = SalaryTransferFile.objects.first()
+        if outcomes[0] == "done":
+            # The file went first: it pays the account as confirmed, number and IFSC together. The one the edit put
+            # in waits for a second person (g101) and no file pays it.
+            row = written.rows.get(payslip__employee=made.people[1])
+            self.assertEqual((row.account_number, row.ifsc), (f"3001{made.people[1].pk:08d}", "SBIN0001234"))
+            self.assertIn(row.account_number, written.text)
+        else:
+            # The edit went first: the new account is not confirmed, and the file is refused, naming whose.
+            self.assertIn("is not confirmed", outcomes[0])
+            self.assertIsNone(written)
+        self.assertIsNone(EmployeePayDetails.objects.get(pk=details.pk).confirmed_at)
 
     def test_R6_a_file_is_paid_as_its_run_is_voided(self):
         made = self.bank_file_fixture()

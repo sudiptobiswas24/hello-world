@@ -8,6 +8,8 @@ try:
 except ImportError:  # pragma: no cover
     expect = None
 
+from django.utils import timezone
+
 from .tests_browser import BrowserTestCase
 from . import tests_browser_people as people_tests
 
@@ -37,8 +39,11 @@ class ReviewPayrollScreens(BrowserTestCase):
         person = people_tests.PeopleInTheBrowserTests.employee(self, number, f"{number} Das", None)
         EmployeeCompensation.objects.create(employee=person, component=salary, amount=Decimal(amount),
                                             effective_from=datetime.date(2026, 1, 1))
-        EmployeePayDetails.objects.create(employee=person, account_holder=f"{number} Das",
-                                          account_number=f"3001{person.pk:08d}", ifsc="SBIN0001234")
+        details = EmployeePayDetails.objects.create(employee=person, account_holder=f"{number} Das",
+                                                    account_number=f"3001{person.pk:08d}", ifsc="SBIN0001234")
+        # Checked against the passbook by somebody other than whoever entered it, as the shared banked()
+        # stands in for (g101): the salary file pays no account that is not.
+        EmployeePayDetails.objects.filter(pk=details.pk).update(confirmed_at=timezone.now())
         return person
 
     def june(self):
