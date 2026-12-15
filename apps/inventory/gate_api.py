@@ -13,6 +13,9 @@ from rest_framework.generics import get_object_or_404
 from rest_framework import serializers, viewsets
 
 from apps.core.api import ModelSerializer, takes_only
+from apps.core.papers import PrintsItsPaper
+
+from .documents import render_gate_pass_pdf
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -115,8 +118,8 @@ class GatePassLineSerializer(ModelSerializer):
 
     class Meta:
         model = GatePassLine
-        fields = ["id", "gate_pass", "item", "asset", "description", "quantity", "movement", "label", "returned",
-                  "outstanding", "returns"]
+        fields = ["id", "gate_pass", "item", "asset", "description", "quantity", "value", "movement", "label",
+                  "returned", "outstanding", "returns"]
 
     def get_fields(self):
         fields = super().get_fields()
@@ -144,7 +147,8 @@ class GatePassSerializer(ModelSerializer):
 
     class Meta:
         model = GatePass
-        fields = ["id", "number", "kind", "pass_date", "party_name", "purpose", "expected_return_date", "visit",
+        fields = ["id", "number", "kind", "pass_date", "party_name", "party_address", "party_gstin", "purpose",
+                  "expected_return_date", "visit",
                   "visit_number", "vehicle_number", "status", "approved_by", "approved_by_name", "approved_at",
                   "out_at", "checked_out_by", "cancelled_at", "cancel_reason", "overdue", "lines"]
         read_only_fields = ["number", "status", "approved_by", "approved_at", "out_at", "checked_out_by", "cancelled_at",
@@ -232,7 +236,8 @@ class WeighingViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(following).data, status=201)
 
 
-class GatePassViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewSet):
+    paper = staticmethod(render_gate_pass_pdf)  # the challan of rule 55 a returnable pass is (g106)
     queryset = GatePass.objects.select_related("visit", "approved_by").prefetch_related(
         "lines__item", "lines__asset", "lines__returns")
     serializer_class = GatePassSerializer

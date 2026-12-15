@@ -12,6 +12,7 @@ export default function TransferForm() {
   return (
     <RecordScreen
       endpoint="/api/inventory/stock-transfers/"
+      links={[{ label: "PDF", href: (row) => `/api/inventory/stock-transfers/${String(row.id)}/pdf/` }]}
       back="/stores/transfers"
       backLabel="Transfers"
       newTitle="New transfer"
