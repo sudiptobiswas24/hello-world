@@ -69,3 +69,49 @@ def _vendor(vendor):
     if profile is not None and profile.gstin:
         parts.append(f"GSTIN {profile.gstin}")
     return lines(parts)
+
+
+def render_receipt_pdf(receipt):
+    """
+    The goods received note the store signs for what came in (g106): from whom, against which order and their
+    challan, each line's batch, where it went and how much, and what the weighbridge said. No price: the bill is the
+    accounts' paper. A receipt reversed prints as the goods going back.
+    """
+    from apps.core.documents import counted
+    from reportlab.lib.units import mm
+
+    returning = bool(receipt.reverses_id)
+    order = receipt.purchase_order
+    meta = [["Number", receipt.number or "(draft)"],
+            ["Date", receipt.receipt_date.strftime("%d %b %Y") if receipt.receipt_date else ""],
+            ["Our order", order.number or ""]]
+    if receipt.reference:
+        meta.append(["Their challan", receipt.reference])
+    if returning:
+        meta.append(["Returns", receipt.reverses.number])
+    if receipt.weighing_id:
+        meta.append(["Weighing", str(receipt.weighing)])
+    if receipt.documented_weight_kg is not None:
+        meta.append(["Their weight", f"{counted(receipt.documented_weight_kg)} kg"])
+    if receipt.objection:
+        meta.append(["Objection", receipt.objection])
+
+    header = ["Item", "Batch", "Into", "Quantity"]
+    rows, total = [], 0
+    for line in receipt.lines.select_related("order_line__item", "order_line__uom", "warehouse", "bin", "lot"):
+        ordered = line.order_line
+        what = ordered.description or (f"{ordered.item.sku} {ordered.item.name}" if ordered.item_id else "")
+        where = line.warehouse.code + (f" / {line.bin.code}" if line.bin_id else "")
+        unit = ordered.uom.code if ordered.uom_id else ""
+        rows.append([what, line.lot.code if line.lot_id else "", where,
+                     f"{counted(abs(line.quantity_received))} {unit}".strip()])
+        total += 1
+    if not rows:
+        rows.append(["No lines", "", "", ""])
+    note = ("Returned to the vendor as above." if returning
+            else "Received as above, subject to inspection. Store keeper, and checked by.")
+    return render_document(
+        heading="Return to Vendor" if returning else "Goods Received Note", document=receipt, party=order.vendor,
+        address=order.vendor.billing_address(), party_label="TO" if returning else "FROM", meta=meta,
+        totals=[["Lines", str(total)]], note=note, table=(header, rows, [80 * mm, 30 * mm, 34 * mm, 30 * mm]),
+    )

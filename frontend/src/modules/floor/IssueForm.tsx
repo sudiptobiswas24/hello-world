@@ -10,6 +10,7 @@ export default function IssueForm() {
   return (
     <RecordScreen
       endpoint="/api/manufacturing/material-issues/"
+      links={[{ label: "PDF", href: (row) => `/api/manufacturing/material-issues/${String(row.id)}/pdf/` }]}
       back="/production/issues"
       backLabel="Material issues"
       newTitle="New material issue"
