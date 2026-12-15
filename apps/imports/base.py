@@ -14,7 +14,7 @@ from django.db.models.signals import pre_save
 from apps.core.csvrows import RowError, date, decimal, read, required, yes_no
 
 __all__ = ["Report", "RowError", "by_code", "clean", "codes", "date", "decimal", "once_only", "read", "required",
-           "stamped_by", "whole_number", "yes_no"]
+           "saved", "stamped_by", "whole_number", "yes_no"]
 
 
 @contextlib.contextmanager
@@ -74,11 +74,24 @@ def clean(instance, columns=None):
     try:
         instance.full_clean()
     except ValidationError as error:
-        if hasattr(error, "error_dict"):
-            name, messages = next(iter(error.error_dict.items()))
-            column = (columns or {}).get(name, name if name != "__all__" else "")
-            raise RowError(column, " ".join(m for e in messages for m in e.messages)) from None
-        raise RowError("", " ".join(error.messages)) from None
+        raise _on_its_column(error, columns) from None
+
+
+def saved(instance, columns=None):
+    """save(), a refusal it makes put on its column as clean() puts one: a check only save() can make (a PAN on
+    another party, which needs the numbering row held) is said beside its cell, not as the row's."""
+    try:
+        instance.save()
+    except ValidationError as error:
+        raise _on_its_column(error, columns) from None
+
+
+def _on_its_column(error, columns):
+    if hasattr(error, "error_dict"):
+        name, messages = next(iter(error.error_dict.items()))
+        column = (columns or {}).get(name, name if name != "__all__" else "")
+        return RowError(column, " ".join(m for e in messages for m in e.messages))
+    return RowError("", " ".join(error.messages))
 
 
 def whole_number(row, column, required_=False):

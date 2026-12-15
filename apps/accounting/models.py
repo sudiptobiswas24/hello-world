@@ -1288,7 +1288,11 @@ class PartyTaxProfile(AuditModel):
         from .tds import validate_pan
 
         if self.pan:
-            self.pan = validate_pan(self.pan)
+            try:
+                self.pan = validate_pan(self.pan)
+            except ValidationError as error:
+                # Beside the PAN, on the screen and in an import's report, not as the profile's whole complaint.
+                raise ValidationError({"pan": error.messages}) from None
             if self.gstin and self.gstin[2:12] != self.pan:
                 raise ValidationError({"pan": f"The GSTIN {self.gstin} carries the PAN {self.gstin[2:12]}, "
                                               f"not {self.pan}."})
