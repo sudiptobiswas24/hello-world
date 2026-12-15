@@ -145,6 +145,16 @@ export default function InvoiceForm() {
       done: "Written off to bad debt",
     });
   };
+  // Written on paper from a downtime book while the server was down: posted with the number it carries (g117).
+  const enterBack = async () => {
+    const said = await ask({ title: "Enter back from paper", submit: "Post with this number", fields: [
+      { key: "number", label: "Number on the paper invoice", hint: "As written, from the downtime book: INV-D-..." },
+    ], note: "Its date is the day it was written; check it before posting." });
+    if (!said?.number?.trim()) return;
+    await act.run("POST", `${ENDPOINT}${invoice!.id}/enter_back/`, { number: said.number.trim() }, {
+      done: (result) => `${(result as Invoice).number} entered back`,
+    });
+  };
   // The customer disputes it: held out of the reminders and of money applied oldest first until settled (g116).
   const dispute = async () => {
     const said = await ask({ title: `Hold ${invoice!.number} in dispute`, submit: "Hold it", fields: [
@@ -171,6 +181,9 @@ export default function InvoiceForm() {
         )}
         {invoice && !invoice.posted && !draft.dirty && can("sales.post_invoice") && (
           <ActionButton primary pending={act.pending} disabled={invoice.lines.length === 0} onClick={() => void post()}>Post</ActionButton>
+        )}
+        {invoice && !invoice.posted && !draft.dirty && !invoice.credits && can("sales.post_invoice") && (
+          <ActionButton pending={act.pending} disabled={invoice.lines.length === 0} onClick={() => void enterBack()}>Enter back from paper</ActionButton>
         )}
         {invoice?.posted && !invoice.credits && can("sales.post_invoice") && positive(minus(invoice.total, invoice.amount_credited)) && (
           <ActionButton pending={act.pending} onClick={() => void credit()}>Credit note</ActionButton>

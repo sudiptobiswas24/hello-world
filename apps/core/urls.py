@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .attachments_api import AttachmentViewSet
 from .chatter_api import FollowUpViewSet, NoteViewSet
 from .customfields import CustomFieldViewSet
+from .downtime_api import DowntimeBookViewSet
 from .endpoints import EndpointsView
 from .errors_api import ServerErrorViewSet
 from .history_api import EditLogViewSet, HistoryView
@@ -49,6 +50,7 @@ router.register("integrations", IntegrationViewSet)
 router.register("api-keys", ApiKeyViewSet)
 router.register("role-proposals", RoleProposalViewSet)
 router.register("document-sequences", DocumentSequenceViewSet)
+router.register("downtime-books", DowntimeBookViewSet)
 router.register("licences", LicenceViewSet)
 router.register("errors", ServerErrorViewSet)
 router.register("edit-log", EditLogViewSet)
