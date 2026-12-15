@@ -74,6 +74,7 @@ class ModelPermissions(DjangoModelPermissions):
 PLANT_ONLY_RIGHTS = frozenset({
     "accounting.post_payment",          # posts and voids a payment
     "core.confirm_partybankaccount",    # says money may go to an account
+    "hr.confirm_employeepaydetails",    # says a person's pay may go to an account (g101)
     "hr.post_payrun",                   # posts a pay run and marks it paid
     "hr.pay_expenseclaim",              # pays an expense claim
 })

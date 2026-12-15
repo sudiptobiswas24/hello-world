@@ -55,8 +55,13 @@ class OutputsTestCase(PayrollTestCase):
         return client
 
     def banked(self, person):
-        return EmployeePayDetails.objects.create(employee=person, account_holder=f"{person.employee_number} Das",
-                                                 account_number=f"3001{person.pk:08d}", ifsc="SBIN0001234")
+        details = EmployeePayDetails.objects.create(employee=person, account_holder=f"{person.employee_number} Das",
+                                                    account_number=f"3001{person.pk:08d}", ifsc="SBIN0001234")
+        # Checked against the person's passbook by somebody other than whoever entered it (g101): the salary file
+        # pays no account that is not.
+        EmployeePayDetails.objects.filter(pk=details.pk).update(confirmed_at=timezone.now())
+        details.refresh_from_db()
+        return details
 
     def money(self, party, amount, counterpart=None, direction=PaymentDirection.DISBURSEMENT, day=JUNE[1], post=True):
         payment = Payment.objects.create(party=party, direction=direction, payment_date=day, amount=Decimal(amount),
@@ -182,7 +187,8 @@ class BankFileTests(OutputsTestCase):
         def paid_by_a_file(run):
             for person in run.payslips.values_list("employee", flat=True):
                 EmployeePayDetails.objects.get_or_create(employee_id=person, defaults={
-                    "account_holder": "Das", "account_number": f"3001{person:08d}", "ifsc": "SBIN0001234"})
+                    "account_holder": "Das", "account_number": f"3001{person:08d}", "ifsc": "SBIN0001234",
+                    "confirmed_at": timezone.now()})
             made = SalaryTransferFile.prepare(run)
             made.mark_paid(self.money(self.people[0].party, made.total, day=run.pay_date))
 

@@ -201,6 +201,8 @@ ROLES = {
         # The law's figures (statutory, minimum wages, professional tax and welfare fund schedules): the
         # Payroll Officer loads and types them, the Controller confirms them before anything posts at them.
         "hr.confirm_statutoryfigure", "hr.confirm_minimumwage", "hr.relink_paycomponent",
+        # Where a person's pay goes, entered by payroll (or a go-live file): confirmed by someone else (g101).
+        "hr.confirm_employeepaydetails",
         *crud("hr", "salaryadvance", actions=("add", "change", "view")),
         *crud("hr", "salarytransferfile", actions=("add", "delete", "view")),
         "hr.void_salaryadvance",
@@ -744,6 +746,8 @@ ROLES = {
         *crud("hr", "payrun", actions=("add", "change", "view")),
         # The bank and the returns' master data, the law's dated figures, advances and the bank file.
         *full("hr", "employeepaydetails", "statutoryfigure", "minimumwage"),
+        # Confirms an account the Controller brought in, never one of their own entering (g101).
+        "hr.confirm_employeepaydetails",
         # An advance's instalment, not the advance: giving one is picking the payment out, the ledger's side.
         *crud("hr", "salaryadvance", actions=("change", "view")),
         *crud("hr", "salarytransferfile", actions=("add", "view")), *view("hr", "salarytransfer"),
@@ -884,6 +888,7 @@ SECOND_FACTOR = [
     "purchasing.approve_purchaseorder",  # signs for what is spent (g98)
     "hr.add_employeepaydetails",  # where a person's pay goes
     "hr.change_employeepaydetails",
+    "hr.confirm_employeepaydetails",  # says a person's pay may go to an account (g101)
     "hr.add_salarytransferfile",  # the bank file that pays the run
     "hr.add_salaryadvance",  # pays an advance out
     "purchasing.hold_vendor_payments",  # holds or releases a vendor's payments
