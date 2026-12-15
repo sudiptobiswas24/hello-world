@@ -45,6 +45,7 @@ export default function CompanyForm() {
         { key: "settlement_discount_received_account", label: "Settlement discount received account", kind: "pick", pick: KEPT_ACCOUNT, hint: "Where early-settlement discounts taken from vendors are booked (income, or a…" },
         { key: "purchase_price_variance_account", label: "Purchase price variance account", kind: "pick", pick: KEPT_ACCOUNT, hint: "Where the difference lands when a vendor bills a different price than was agreed on…" },
         { key: "purchase_price_tolerance_percent", label: "Purchase price tolerance %", kind: "decimal", places: 2, initial: "0", hint: "How far above the agreed purchase price a bill may go before it is refused" },
+        { key: "weighbridge_tolerance_percent", label: "Weighbridge tolerance %", kind: "decimal", places: 2, hint: "How far a loaded truck's net weight may differ from the bales on it before the gate holds it. Empty: not asked" },
         { key: "net_pay_account", label: "Net pay account", kind: "pick", pick: KEPT_ACCOUNT, hint: "What payroll owes its staff between posting a pay run and paying it" },
         { key: "customer_deposit_account", label: "Customer deposit account", kind: "pick", pick: KEPT_ACCOUNT, hint: "Liability account holding money taken up front, before the goods are delivered and the…" },
       ]}

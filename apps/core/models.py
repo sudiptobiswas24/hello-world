@@ -2234,6 +2234,11 @@ class Company(AuditModel):
     )
     gate_visit_open_hours = models.PositiveIntegerField(
         default=12, db_default=12, help_text="A vehicle still in the gate register after this many hours shows on the health check.")
+    # Empty: a truck's weight is not asked against its load (the review panel's supply chain seat, g103).
+    weighbridge_tolerance_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="How far a loaded truck's net weight may differ from the bales on it before the gate holds it. "
+                  "Empty: not asked.")
     claims_recoverable_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Asset account holding what a transporter owes for goods short on the weighbridge, until "
