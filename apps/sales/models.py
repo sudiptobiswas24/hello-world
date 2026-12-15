@@ -5211,13 +5211,15 @@ class Delivery(AuditModel):
 
                     # Named by hand, past what allocate leaves out: a batch on a backflushed
                     # run's creels is that run's (O276).
-                    refuse_drawing_what_is_promised(line.lot, line.warehouse, shipped, action="be shipped")
+                    # The line draws its own: a bale loaded on it is held for it (O691).
+                    refuse_drawing_what_is_promised(line.lot, line.warehouse, shipped, holder=line,
+                                                    action="be shipped")
                 plan = [
                     (chosen_lot, chosen_bin, chosen_quantity, None)
                     for chosen_lot, chosen_bin, chosen_quantity in plan_issue(
                         item, line.warehouse, shipped,
                         lot=line.lot, storage_bin=line.bin,
-                        on_date=self.delivery_date,
+                        on_date=self.delivery_date, holder=line,
                     )
                 ]
 
@@ -5555,7 +5557,7 @@ def pick_list_for(deliveries, warehouse=None):
             if warehouse is not None and line.warehouse_id != warehouse.pk:
                 continue
             needs.append((line.order_line.item, line.warehouse, line.quantity_shipped, line.lot, line.bin,
-                          delivery.number or f"Draft {delivery.pk}"))
+                          delivery.number or f"Draft {delivery.pk}", line))
     return pick_list(needs, on_date=days.pop() if len(days) == 1 else None)
 
 

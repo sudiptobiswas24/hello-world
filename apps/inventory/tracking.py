@@ -170,15 +170,34 @@ def register_lot_commitment(ask):
         LOT_COMMITMENTS.append(ask)
 
 
-def promised_to(lot, warehouse, excluding=None):
-    """[(holder, quantity)]: who has taken `lot` on `warehouse` without drawing it, but `excluding`."""
-    return [(holder, quantity) for ask in LOT_COMMITMENTS for holder, quantity in (ask(lot, warehouse) or [])
+# What of a batch on a shelf is sealed away and goes only as itself (O691): bags pressed into a bale, asked of
+# manufacturing as the commitments are. A draw may not take them, but its own: a bale loaded on a delivery is held
+# for that delivery's line, which compares equal to its holder. Unlike tape on a run's creels they still cover a
+# plan's demand, since the bale ships whole: planning reads free_lots_at(..., sealed=False).
+LOT_SEALS = []
+
+
+def register_lot_seal(ask):
+    if ask not in LOT_SEALS:
+        LOT_SEALS.append(ask)
+
+
+def promised_to(lot, warehouse, excluding=None, sealed=True):
+    """[(holder, quantity)]: who has taken `lot` on `warehouse` without drawing it, but `excluding`; the seals too."""
+    asks = LOT_COMMITMENTS + (LOT_SEALS if sealed else [])
+    return [(holder, quantity) for ask in asks for holder, quantity in (ask(lot, warehouse) or [])
             if quantity > 0 and holder != excluding]
 
 
-def committed_elsewhere(lot, warehouse, excluding=None):
+def committed_elsewhere(lot, warehouse, excluding=None, sealed=True):
     """How much of `lot` on `warehouse` something (other than `excluding`) has taken without drawing it."""
-    return sum((quantity for _holder, quantity in promised_to(lot, warehouse, excluding)), Decimal("0"))
+    return sum((quantity for _holder, quantity in promised_to(lot, warehouse, excluding, sealed)), Decimal("0"))
+
+
+def held_as(holder):
+    """Where a holder keeps what it holds, in words: its own (hold_words), else a run's creels."""
+    words = getattr(holder, "hold_words", None)
+    return words() if words is not None else f"on {holder}'s creels"
 
 
 def refuse_drawing_what_is_promised(lot, warehouse, quantity, holder=None, action="be issued"):
@@ -195,13 +214,14 @@ def refuse_drawing_what_is_promised(lot, warehouse, quantity, holder=None, actio
     free = lot.on_hand_at(warehouse) - sum((held for _holder, held in promised), Decimal("0"))
     if Decimal(quantity) > free:
         shown = lambda value: format(value.normalize(), "f")  # noqa: E731
-        whose = ", ".join(f"{shown(held)} on {holder}'s creels" for holder, held in promised)
+        whose = ", ".join(f"{shown(held)} {held_as(holder)}" for holder, held in promised)
         raise ValidationError(
             f"{lot} has {shown(max(free, Decimal('0')))} in {warehouse} that nothing holds; {whose}, not yet drawn. "
-            f"{shown(Decimal(quantity))} cannot {action}: take another batch, or withdraw the load first.")
+            f"{shown(Decimal(quantity))} cannot {action}: take another batch, or withdraw the load or break the "
+            "bale first.")
 
 
-def free_lots_at(item, warehouse):
+def free_lots_at(item, warehouse, sealed=True):
     """
     [(lot, free, promised)]: `lots_at`, each batch less what is promised and
     not drawn (committed_elsewhere). The one reading of it for a pick that
@@ -211,7 +231,7 @@ def free_lots_at(item, warehouse):
     """
     rows = []
     for lot, available in lots_at(item, warehouse):
-        promised = min(committed_elsewhere(lot, warehouse), available) if available > 0 else Decimal("0")
+        promised = min(committed_elsewhere(lot, warehouse, sealed=sealed), available) if available > 0 else Decimal("0")
         rows.append((lot, available - promised, promised))
     return rows
 
