@@ -73,6 +73,25 @@ from .serializers import (
 from .tracking import expiring, traceability
 
 
+def _scanned_at(value):
+    """
+    When a device says it made a scan: milliseconds since 1970 as a browser's clock gives them (Date.now()), sent
+    with a scan made with no network (O683). None for a scan sent as it is made.
+    """
+    import datetime
+
+    if value in (None, ""):
+        return None
+    try:
+        milliseconds = int(value)
+    except (TypeError, ValueError):
+        raise DRFValidationError({"at": ["When the scan was made, in milliseconds since 1970."]}) from None
+    try:
+        return datetime.datetime.fromtimestamp(milliseconds / 1000, tz=datetime.timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        raise DRFValidationError({"at": [f"{value} is no moment a scan was made."]}) from None
+
+
 def _run(callable_, *args, **kwargs):
     """Let a model's refusal reach the caller as the sentence it wrote."""
     try:
@@ -388,13 +407,14 @@ class StockCountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         """
         from .scanning import scan_into_count
 
-        takes_only(request.data, "bin", "code", "key", "quantity")
+        takes_only(request.data, "at", "bin", "code", "key", "quantity")
         count = self.get_object()
         code = request.data.get("code")
         if not code:
             raise DRFValidationError("code is required.")
         line, again = _run(scan_into_count, count, request, code, request.data.get("quantity"),
-                           bin_code=request.data.get("bin"), key=request.data.get("key"))
+                           bin_code=request.data.get("bin"), key=request.data.get("key"),
+                           at=_scanned_at(request.data.get("at")))
         if line is not None:
             # As stored: the variance of the line in hand went out at every digit the unit conversion made
             # (-111172.257700000), the same line read back at its column's four.
