@@ -12,6 +12,12 @@
 #   docker compose run --rm backup now                 a backup this minute
 #   docker compose run --rm backup restore <file>      see restore.sh
 #   docker compose run --rm backup drill               the monthly proof: see restore_drill.sh
+#   docker compose run --rm backup base                a base backup alone (the first, after archiving starts)
+#
+# Where ERP_WAL_ARCHIVE=yes (the db service archives its WAL into wal/ beside the backups), each night also takes a
+# base backup with pg_basebackup into base/erp_YYYY-MM-DD_HHMM/: the database's files, which the archived WAL
+# replays onto, to any moment since (restore_to_time.sh). The newest BASE_KEEP are kept, and of the WAL, the
+# segment the oldest of them starts from and everything after it: nothing a kept base backup needs goes.
 #
 # Runs as the role that owns the tables (DATABASE_URL here is the owner's, docker-compose.yml): the
 # application's own role reads no more than it must and cannot drop the schema a restore replaces. The
@@ -32,6 +38,13 @@ BACKUP_AT="${BACKUP_AT:-02:00}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-30}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 MEDIA_DIR="${MEDIA_DIR:-/media}"
+BASE_KEEP="${BASE_KEEP:-7}"
+WAL_ARCHIVE="${WAL_ARCHIVE:-$BACKUP_DIR/wal}"
+BASES="$BACKUP_DIR/base"
+case "$BASE_KEEP" in
+    ''|*[!0-9]*|0) echo "BASE_KEEP must be a whole number of base backups, one or more, not '$BASE_KEEP'" >&2; exit 2 ;;
+esac
+archiving() { [ "${ERP_WAL_ARCHIVE:-}" = "yes" ]; }
 # Where the backups go is a whole path (O343): relative, it means whatever directory the service was
 # started from, and retention and the restore then look in another place than the night wrote to.
 case "$BACKUP_DIR" in
@@ -106,12 +119,77 @@ dump() {
     find "$BACKUP_DIR" -name '*.partial' -mmin +60 -delete
 }
 
+# A base backup: the cluster's files as pg_basebackup copies them (tar, gzip), with the WAL that makes them
+# consistent, so one base backup restores even without the archive. Like the dump, it is .partial until it reads
+# back whole, and only then does anything older go.
+base_failed() {
+    echo "$(date '+%F %T') BASE BACKUP FAILED: $*; older base backups and their WAL kept" >&2
+    [ -n "${base:-}" ] && rm -rf -- "${base}.partial"
+    return 1
+}
+
+basebackup() {
+    base="${BASES}/erp_$(date +%Y-%m-%d_%H%M)"
+    mkdir -p "$BASES" || { base_failed "cannot make $BASES"; return 1; }
+    [ -d "$WAL_ARCHIVE" ] || { base_failed "no WAL archive at $WAL_ARCHIVE: a base backup is nothing to replay onto"; return 1; }
+    [ ! -e "$base" ] || { base_failed "$base already exists"; return 1; }
+    rm -rf -- "${base}.partial"
+    pg_basebackup --dbname="$DATABASE_URL" --pgdata="${base}.partial" --format=tar --gzip --wal-method=stream \
+        --checkpoint=fast --label="$(basename "$base")" \
+        || { base_failed "pg_basebackup exited $?"; return 1; }
+    # Written by our clock once pg_basebackup has returned, which is after the backup's own end: a restore to a
+    # moment after this can start from it, never one before.
+    finished=$(date +%s)
+    tar -xzOf "${base}.partial/base.tar.gz" backup_label > "${base}.partial/backup_label" \
+        || { base_failed "its base.tar.gz does not read back"; return 1; }
+    tar -tzf "${base}.partial/pg_wal.tar.gz" > /dev/null || { base_failed "its pg_wal.tar.gz does not read back"; return 1; }
+    # pg_basebackup makes its folder for its own user alone, here root; the restore runs as postgres and must read
+    # it, as it reads the dumps beside it.
+    chmod -R go+rX "${base}.partial" || { base_failed "could not make it readable to the restore"; return 1; }
+    # The first segment it needs, as the backup itself says: pruning keeps that one and everything after it.
+    start=$(sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]\{24\}\))$/\1/p' "${base}.partial/backup_label")
+    [ -n "$start" ] || { base_failed "its backup_label names no starting WAL segment"; return 1; }
+    printf '%s %s %s\n' "$finished" "$(date -d "@$finished" '+%Y-%m-%dT%H:%M:%S%z')" "$start" > "${base}.partial/finished" \
+        && mv "${base}.partial" "$base" || { base_failed "putting $base in place"; return 1; }
+    echo "$(date '+%F %T') base backup written: $base ($(du -sh "$base" | cut -f1)), replays from WAL $start"
+    prune_bases
+}
+
+# The newest BASE_KEEP base backups stay; then every WAL segment before the one the oldest kept starts from goes
+# (pg_archivecleanup, on every timeline; .history files stay). A base backup with no `finished` line is not one.
+prune_bases() {
+    total=0
+    for kept in "$BASES"/erp_*; do
+        [ -f "$kept/finished" ] && total=$((total + 1))
+    done
+    over=$((total - BASE_KEEP))
+    oldest=""
+    for kept in "$BASES"/erp_*; do
+        [ -f "$kept/finished" ] || continue
+        if [ "$over" -gt 0 ]; then
+            rm -rf -- "$kept" || { echo "could not retire $kept" >&2; return 1; }
+            echo "$(date '+%F %T') base backup retired: $kept"
+            over=$((over - 1))
+            continue
+        fi
+        oldest="$kept"
+        break
+    done
+    [ -n "$oldest" ] || return 0
+    pg_archivecleanup "$WAL_ARCHIVE" "$(cut -d' ' -f3 "$oldest/finished")" \
+        || { echo "$(date '+%F %T') WAL PRUNING FAILED: pg_archivecleanup exited $?; all WAL kept" >&2; return 1; }
+    # A copy archive_wal.sh began and did not finish (its dot-name); PostgreSQL has since retried it.
+    find "$WAL_ARCHIVE" -maxdepth 1 -type f -name '.*' -mmin +60 -delete
+    find "$BASES" -maxdepth 1 -name '*.partial' -mmin +60 -exec rm -rf {} +
+}
+
 case "${1:-}" in
-    now) dump; exit 0 ;;
+    now) dump; if archiving; then basebackup; fi; exit 0 ;;
+    base) basebackup; exit 0 ;;
     restore) shift; exec /deploy/restore.sh "$@" ;;
     drill) exec /deploy/restore_drill.sh ;;
     "") ;;
-    *) echo "usage: backup.sh [now | restore /backups/<file>.dump | drill]" >&2; exit 2 ;;
+    *) echo "usage: backup.sh [now | base | restore /backups/<file>.dump | drill]" >&2; exit 2 ;;
 esac
 
 while true; do
@@ -122,4 +200,6 @@ while true; do
     sleep $((next - now))
     # dump() has said why on stderr; the loop goes on to tomorrow's attempt.
     dump || true
+    # The base backup is the night's second half, asked whether the dump went or not: each is a way back alone.
+    if archiving; then basebackup || true; fi
 done

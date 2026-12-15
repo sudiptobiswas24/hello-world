@@ -3,6 +3,7 @@ docker-compose.yml read as compose reads it (O690). g97 wrote a value whose mess
 whole file became unreadable: `docker compose up` would have refused to start anything, and no test read the file.
 """
 
+import os
 from pathlib import Path
 
 import yaml
@@ -30,7 +31,7 @@ class TheComposeFileReadsTests(SimpleTestCase):
 
     def test_the_backups_follow_one_place_for_every_service_that_reads_them(self):
         # A second disk named once in .env (BACKUP_HOST_DIR) moves the backups for all three, or none.
-        for name in ("web", "backup", "offsite", "scheduler"):
+        for name in ("web", "backup", "offsite", "scheduler", "db"):
             mounts = [volume for volume in self.compose["services"][name]["volumes"] if ":/backups" in volume]
             with self.subTest(service=name):
                 self.assertEqual([mount.split(":/backups")[0] for mount in mounts], ["${BACKUP_HOST_DIR:-./backups}"])
@@ -81,3 +82,40 @@ class TheSchedulerTests(SimpleTestCase):
     def test_the_health_checks_ask_after_it(self):
         self.assertEqual(self.services["web"]["environment"]["ERP_SCHEDULER"], "yes")
 
+
+
+class TheDatabaseArchivesItsWalTests(SimpleTestCase):
+    """Point-in-time recovery (g119, RUNBOOK.md "Restoring to a moment"): the db service archives every segment."""
+
+    def setUp(self):
+        self.services = yaml.safe_load(COMPOSE.read_text())["services"]
+
+    def test_every_segment_goes_to_the_backups_disk_at_least_every_five_minutes(self):
+        db = self.services["db"]
+        command = db["command"]
+        given = dict(command[at + 1].split("=", 1) for at, word in enumerate(command) if word == "-c")
+        self.assertEqual(given["archive_mode"], "on")
+        self.assertEqual(given["wal_level"], "replica")
+        self.assertEqual(given["archive_command"], "/deploy/archive_wal.sh %p %f")
+        self.assertLessEqual(int(given["archive_timeout"]), 300)
+        self.assertEqual(given["hba_file"], "/deploy/pg_hba.conf")
+        self.assertEqual(db["entrypoint"], ["/deploy/db_start.sh"])
+        self.assertEqual(db["environment"]["WAL_ARCHIVE"], "/backups/wal")
+        self.assertIn("./deploy:/deploy:ro", db["volumes"])
+        for script in ("archive_wal.sh", "db_start.sh", "restore_to_time.sh", "pitr_drill.sh"):
+            with self.subTest(script=script):
+                self.assertTrue(os.access(Path(settings.BASE_DIR) / "deploy" / script, os.X_OK))
+
+    def test_the_base_backup_may_connect_for_replication_and_the_rest_as_the_image_allows(self):
+        lines = [line.split() for line in (Path(settings.BASE_DIR) / "deploy" / "pg_hba.conf").read_text().splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        self.assertIn(["host", "replication", "erp", "all", "scram-sha-256"], lines)
+        # The image's own lines (docker-entrypoint.sh after initdb), kept as they were.
+        self.assertEqual(lines[-1], ["host", "all", "all", "all", "scram-sha-256"])
+        self.assertIn(["local", "all", "all", "trust"], lines)
+
+    def test_the_application_the_backup_and_the_copy_know_it(self):
+        self.assertEqual(self.services["web"]["environment"]["ERP_WAL_ARCHIVE"], "yes")
+        self.assertEqual(self.services["backup"]["environment"]["ERP_WAL_ARCHIVE"], "yes")
+        self.assertEqual(self.services["backup"]["environment"]["BASE_KEEP"], "${BASE_KEEP:-7}")
+        self.assertEqual(self.services["offsite"]["environment"]["OFFSITE_WAL_EVERY"], "${OFFSITE_WAL_EVERY:-300}")
