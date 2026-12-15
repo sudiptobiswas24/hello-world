@@ -291,6 +291,10 @@ ROLES = {
         *crud("accounting", "chargetype"),
         *crud("sales", "approvalpolicy"),
         *crud("sales", "customerprofile"),
+        # A load the customer's credit refuses goes only on their word: they post it, saying why (g100).
+        *view("sales", "delivery", "deliveryline"),
+        "sales.post_delivery",
+        "sales.release_credit",
         # Accounts opens a customer's account as a rep does, terms and all, in one form.
         *crud("core", "party", actions=("add", "change", "view")),
         *crud("core", "address", actions=("add", "change", "view")),
