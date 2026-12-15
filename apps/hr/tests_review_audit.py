@@ -78,10 +78,11 @@ class ReadingTheLog(RolesTestCase):
                                                            "id": self.row.pk}).status_code, 403)
 
     def test_p22_roles_without_the_right_are_refused_and_the_controller_filters(self):
-        from apps.core.management.commands.setup_roles import ROLES
-        let_in = {role: code for role in ROLES if role not in ("Controller", "Auditor")
+        from apps.core.management.commands.setup_roles import READS_EVERY_RECORD, ROLES
+        let_in = {role: code for role in ROLES if role not in ("Controller", *READS_EVERY_RECORD)
                   if (code := self.as_(role).get("/api/core/edit-log/").status_code) != 403}
-        self.assertEqual(let_in, {}, "every role but the Controller and the Auditor is refused the edit log")
+        self.assertEqual(let_in, {}, "every role but the Controller and those who read every record is refused the "
+                                     "edit log")
         controller = self.as_("Controller")
         response = controller.get("/api/core/edit-log/", {"model": "hr.employeecompensation", "kind": "updated",
                                                           "from": "2000-01-01", "to": "2099-12-31"})
