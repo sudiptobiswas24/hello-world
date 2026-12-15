@@ -39,6 +39,42 @@ def result(name):
     return int(ran.group(1)), int(ok.group(1) or 0)
 
 
+def ui_problems(out):
+    """What the ui lane's output (gate_<prefix>.out) says is not clean; the full gate and the hotfix lane ask alike."""
+    problems = []
+    if not re.search(r"Tests\s+(\d+) passed", out) or "UI FAILED" in out:
+        problems.append("UI lane not clean")
+    if "names: clean" not in out:
+        problems.append("names check not clean")
+    if not re.search(r"^gate tests: Ran (\d+) tests? in \S+ OK\s*$", out, re.M):
+        problems.append("the gate's own tests (tests_migneeded, tests_lane) did not pass")
+    if "No invariant findings" not in out or "No changes detected" not in out:
+        problems.append("audit_invariants or makemigrations --check not clean")
+    # Both printed a failure the gate line never read until g47: a commit naming a row still open passed.
+    if "REGISTER FAILED" in out or not re.search(r"^register: 0 row\(s\)", out, re.M):
+        problems.append("register check not clean: a commit names a row still open")
+    if "SCREENS FAILED" in out or not re.search(r"^screens: .* 0 refused, unread or stale$", out, re.M):
+        problems.append("screen check not clean: a screen sends a key its action does not take, or one is unread")
+    if "DEPS FAILED" in out or not re.search(r"^deps: .*; 0 refused$", out, re.M):
+        problems.append("dependency audit not clean: a pin carries a published vulnerability (scripts/gate/depsaudit.py)")
+    return problems
+
+
+if sys.argv[2:3] == ["hotfix"]:
+    # The hotfix lane (lane.sh hotfix): the ui lane and the apps the range changed with apps.e2e. Said so in its
+    # Gate line, which names what was left for the full gate.
+    out = open(os.path.join(LOGS, f"gate_{P}.out")).read()
+    problems = ui_problems(out)
+    if problems:
+        raise SystemExit("; ".join(problems))
+    ran, skipped = result(f"{P}_hotfix.log")
+    apps = re.search(r"^apps: (.*)$", open(os.path.join(LOGS, f"{P}_hotfix.log")).read(), re.M).group(1)
+    vitest = re.search(r"Tests\s+(\d+) passed", out).group(1)
+    print(f"Gate: hotfix lane, not the full gate: SQLite under Asia/Kolkata {ran} tests of {apps}, {skipped} "
+          f"skipped; vitest {vitest}; names, register, screens and dependencies clean; audit_invariants no findings; "
+          f"makemigrations --check no changes. The full gate runs on the next tip.")
+    raise SystemExit(0)
+
 pg_a, _ = result(f"{P}_pg_A.log")
 pg_b, _ = result(f"{P}_pg_B.log")
 pg_c, _ = result(f"{P}_pg_C.log")
@@ -92,20 +128,8 @@ vitest = re.search(r"Tests\s+(\d+) passed", out)
 problems = []
 if pg_a + pg_b + pg_c != ist:
     problems.append(f"PostgreSQL parts ran {pg_a}+{pg_b}+{pg_c}, Asia/Kolkata {ist}: an app is missing from a part")
-if not vitest or "UI FAILED" in out:
-    problems.append("UI lane not clean")
-if "names: clean" not in out:
-    problems.append("names check not clean")
 gate_tests = re.search(r"^gate tests: Ran (\d+) tests? in \S+ OK\s*$", out, re.M)
-if not gate_tests:
-    problems.append("the gate's own tests (tests_migneeded, tests_lane) did not pass")
-if "No invariant findings" not in out or "No changes detected" not in out:
-    problems.append("audit_invariants or makemigrations --check not clean")
-# Both printed a failure the gate line never read until g47: a commit naming a row still open passed.
-if "REGISTER FAILED" in out or not re.search(r"^register: 0 row\(s\)", out, re.M):
-    problems.append("register check not clean: a commit names a row still open")
-if "SCREENS FAILED" in out or not re.search(r"^screens: .* 0 refused, unread or stale$", out, re.M):
-    problems.append("screen check not clean: a screen sends a key its action does not take, or one is unread")
+problems += ui_problems(out)
 if problems:
     raise SystemExit("; ".join(problems))
 migration = f"{mig}, one app at a time, the {mig_pg} PostgreSQL-only on PostgreSQL"
@@ -113,5 +137,5 @@ if unchanged:
     migration = unchanged + (f", the {mig_pg} PostgreSQL-only on PostgreSQL" if mig_pg else "")
 print(f"Gate: SQLite under Asia/Kolkata {ist} tests, {ist_skip} skipped; PostgreSQL {pg_a + pg_b + pg_c}; "
       f"migration-tagged {migration}; vitest {vitest.group(1)}; gate tests {gate_tests.group(1)}; names clean; "
-      f"register clean; screens clean; "
+      f"register clean; screens clean; dependencies audited; "
       f"audit_invariants no findings; makemigrations --check no changes.")

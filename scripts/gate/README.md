@@ -25,8 +25,8 @@ Commit as `git -c user.name=Claude -c user.email=noreply@anthropic.com commit -F
    screen check) runs only from there.
 2. `scripts/gate/lane.sh <prefix> ui`. This runs tsc, the vite build, vitest, names, the register
    check, the screen check (`screenkeys.py`: what each screen sends against the keys its action
-   takes), `audit_invariants` and `makemigrations --check`. Run it first: the build is what the
-   browser tests open.
+   takes), the dependency audit (`depsaudit.py`), `audit_invariants` and `makemigrations --check`.
+   Run it first: the build is what the browser tests open.
 3. Run the lanes two at a time, each a background job (a job may run two
    hours at most): `ist` with `pg-c`, then `mig` (step 4) with `pg-a` and then `pg-b` beside it.
    No browser lane (`ist`, `pg-c`) beside `mig`. The full suite runs on SQLite under Asia/Kolkata and
@@ -43,6 +43,29 @@ Commit as `git -c user.name=Claude -c user.email=noreply@anthropic.com commit -F
    what is not green.
 6. Write the Gate lines with `python3 scripts/gate/finalize.py <pushed base> <gated tip> <prefix>`.
    Then fast-forward the branch to the new tip and push.
+
+## A hotfix, in under an hour
+
+For a defect that stops dispatch, pay or the books, when the full gate's four to nine hours would
+leave the plant on paper (the review panel's developer, CEO and project seats):
+
+1. The fix, with its test, as one commit on the pushed tip, `Gate: {GATE}` as usual.
+2. `lane.sh <prefix> ui`, then `GATE_BASE=<pushed tip> lane.sh <prefix> hotfix`: the apps the commit
+   changes and `apps.e2e`, on SQLite under Asia/Kolkata, in under an hour.
+3. `finalize.py <pushed tip> <fix> <prefix> hotfix` writes a Gate line that says it was the hotfix
+   lane, not the full gate. Push, and say so in the HANDOFF entry.
+4. The full gate runs on the next tip, the same day if it can; the HANDOFF entry names the hotfix
+   until a full gate has covered it.
+
+Not for a migration (the mig lane is not run) or a change to the gate itself.
+
+## Releases
+
+A tip the full gate passed and the plant installs is tagged `vYYYY.MM.DD` (a second the same day
+`vYYYY.MM.DD.2`), with its Gate line as the message:
+`git tag -a v2027.01.05 <tip> -m "$(git log -1 --format=%B <tip> | grep '^Gate:')"`, then
+`git push origin v2027.01.05`. The plant updates to a tag, never to a branch, and goes back to the
+previous one (RUNBOOK.md, "Updating to a new version").
 
 ## A mig lane in proportion
 
@@ -135,6 +158,10 @@ them all, and so does a base that cannot be read.
 - Integrate by cherry-picking, never by merging: `finalize.py` replays the
   range with `cherry-pick`, which cannot replay a merge commit (g19 was
   merged first and rebuilt).
+- `depsaudit.py` asks every pin in requirements.txt of PyPI's advisories (pip-audit) and the office
+  application's shipped packages of npm's (npm audit), and fails on any published vulnerability
+  not let through, until a day and for a reason, by `deps_allowed.txt` (O689). The ui lane runs it;
+  pip-audit comes from requirements-dev.txt, which the gate's venv installs.
 - `fastsettings.py` skips migrations in test databases. It is used for
   quick runs and for the Asia/Kolkata lane:
   `PYTHONPATH=scripts/gate manage.py test ... --settings=fastsettings`.

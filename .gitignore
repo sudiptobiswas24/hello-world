@@ -10,6 +10,8 @@ staticfiles/
 # importer's own code in apps/imports/.
 /backups/
 /imports/
+# The off-site copy's rclone.conf: the storage's login and the crypt passwords (RUNBOOK.md).
+/rclone/
 
 # The office application, built by `npm run build` in frontend/ or by the image.
 apps/web/static/web/

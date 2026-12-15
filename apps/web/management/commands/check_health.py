@@ -33,6 +33,14 @@ class Command(BaseCommand):
                               + f" ({kept['directory']})")
         else:
             self.stdout.write("??    Backups: BACKUP_DIR is not set, so their age is not checked")
+        away = state["offsite"]
+        if away["configured"]:
+            self.stdout.write(f"{MARK[not away['stale']]}  Off-site copy: {away['said'] or 'none recorded'}")
+        proved = state["drill"]
+        if proved["configured"]:
+            # A drill overdue is said, not counted: the server is not broken for want of one.
+            self.stdout.write(f"{MARK[None] if proved['stale'] else MARK[True]}  Restore drill: "
+                              f"{proved['said'] or 'none recorded: docker compose run --rm backup drill'}")
         wrong += len(state["problems"])
         if wrong:
             raise CommandError(f"{wrong} check(s) failed.")
