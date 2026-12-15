@@ -696,6 +696,146 @@ archive with none while records say "attached" is a backup that lost
 them. `apps/core/tests_backup.py` takes a backup, deletes an attachment
 and restores it, on PostgreSQL, with these same scripts.
 
+### Restoring to a moment
+
+The nightly dump alone loses the day: a disk lost at 18:00 loses every
+invoice, weighment and receipt since 02:00. So the database also keeps
+its write-ahead log (WAL), the record of every change, beside the
+backups, and any moment since the oldest kept base backup can be put
+back, to the minute.
+
+| where (beside the backups) | what | written by |
+|---|---|---|
+| `wal/` | every finished WAL segment, 16 MB each | the `db` service, `deploy/archive_wal.sh` |
+| `base/erp_YYYY-MM-DD_HHMM/` | a base backup: the database's files, which the WAL replays onto | `backup` each night (`deploy/backup.sh`) |
+
+PostgreSQL finishes a segment when it is full, and at least every five
+minutes while anything is written (`archive_timeout=300` on the `db`
+service), and copies it to `wal/` at once. A copy that fails (the disk
+unmounted, full, a file of that name already there with other contents)
+exits non-zero, so PostgreSQL keeps the segment and tries again every
+minute; nothing is dropped and nothing is overwritten. The nightly backup
+takes a base backup after the dump; the newest `BASE_KEEP` (7) are kept,
+and of the WAL, the segment the oldest of them starts from and everything
+after it. The off-site service sends `wal/` and `base/` every
+`OFFSITE_WAL_EVERY` seconds (300), not nightly.
+
+**What a loss costs, worked from those settings.** A change committed just
+after a segment was finished waits up to `archive_timeout` (5 minutes) for
+its segment to be finished and archived.
+
+- The database's disk lost: at most **5 minutes**, plus the seconds the
+  copy takes. Everything archived is on the second disk.
+- The whole server lost (fire, theft): the archived segment then waits up
+  to `OFFSITE_WAL_EVERY` (5 minutes) for the next copy to start, and is
+  safe when that copy ends: at most **10 minutes plus one copy's own
+  time**. That is inside the 15 minutes asked for only while the copies
+  succeed; the Health screen names a WAL copy older than half an hour.
+- The backups' disk lost: nothing; the database runs on. Replace the
+  disk, `docker compose restart db` (it makes `wal/` again), and
+  `docker compose run --rm backup base` at once: until a new base backup
+  exists, nothing can be replayed.
+
+**Room on the second disk.** A segment finished early is still 16 MB: a
+plant writing all day archives up to twelve an hour, about 190 MB an hour
+or 2.3 GB for a twelve-hour day, so `BASE_KEEP` days need up to 16 GB of
+WAL, plus seven base backups (compressed, each smaller than the database).
+
+**After updating to this version** the `db` service restarts with
+archiving on (`docker compose up -d`). Take the first base backup at once;
+until it exists only the dump can be restored:
+
+```sh
+docker compose run --rm backup base
+```
+
+The base backup is a replication connection, which the postgres image's
+own `pg_hba.conf` does not allow; the `db` service now reads
+`deploy/pg_hba.conf`, the image's lines with that one added (the owner,
+`erp`, with its password).
+
+**To restore to a moment** (plant time, to the minute; every change
+committed at or before it comes back, none after):
+
+```sh
+docker compose stop web scheduler db
+docker compose run --rm --no-deps db /deploy/restore_to_time.sh "2026-12-15 17:30"
+docker compose up -d
+```
+
+`latest` instead of a moment replays everything the archive holds: the
+disk under the database lost. It starts a fresh data directory from the
+newest base backup finished before the moment, replays the archive to it,
+promotes, and says what it restored to, as PostgreSQL said it:
+
+```
+restored to 2026-12-16 00:55: erp_2026-12-16_0054 (finished 2026-12-16T00:54:07+0530) and the archived WAL, the last transaction replayed committed at 2026-12-16 00:54:07.551889+05:30; recovery stopping before commit of transaction 733, time 2026-12-16 00:55:01.591133+05:30; now on timeline 2; took 2s
+```
+
+It refuses, in words and changing nothing, a moment before the oldest
+base backup finished or after the archive's last transaction (it names
+that transaction's time; restore to that minute, or `latest`), a moment
+not written `YYYY-MM-DD HH:MM`, and a data directory a server is running
+on. A data directory that is not empty is emptied only after `yes` (or
+`RESTORE_CONFIRM=yes`). The restored database goes on as a new timeline:
+the moments after the one restored to stay in the archive, and pruning
+removes them only with the base backups that needed them.
+
+**The attachments are not in the WAL.** A restore to a moment brings back
+the database; the files stay as they are on the `media` volume. Where that
+volume was lost with the disk, unpack the night's archive into it
+(`tar -C <media volume> -xzf backups/erp_<stamp>.media.tar.gz`): a file
+attached after that night's backup is then missing although its record
+says attached.
+
+**The drill.** `deploy/pitr_drill.sh` proves all of it on a scratch
+cluster of its own, never the plant's: it writes rows at t1, takes a base
+backup with `backup.sh`, writes rows at t2, notes the next minute, writes
+rows at t3, finishes the segment, stops the cluster and deletes its data
+directory, asks for a moment before the base backup and one after the
+archive (both refused), restores to the noted minute and counts. On the
+development machine (16 December 2026, PostgreSQL 16, a 3 MB cluster) the
+drill took 59 seconds, 54 of them waiting for the minute, and the restore
+itself 2 seconds: t1 100 rows and t2 100 rows back, t3 none, timeline 2,
+and the restored server archiving again. Run it on any machine with
+PostgreSQL 16's server binaries, as root:
+
+```sh
+sudo deploy/pitr_drill.sh /var/tmp/pitr-drill
+```
+
+The plant's own restore takes longer, by the size of its base backup and
+the WAL of the day replayed onto it: that time is measured on the cold
+spare, below, not here.
+
+**The cold spare.** A second machine, kept off and away from the server,
+with Docker, this repository at the same version, the images pulled
+(`docker compose pull && docker compose build`), and `.env` and
+`rclone/rclone.conf` from where they are kept (with `ERP_FIELD_KEYS`).
+Once a quarter, rehearse on it and write down how long it took:
+
+```sh
+rclone copy erpvault:base backups/base && rclone copy erpvault:wal backups/wal
+docker compose run --rm --no-deps db /deploy/restore_to_time.sh latest
+docker compose up -d && docker compose exec web python manage.py check_health
+```
+
+Then stop it again. The day the server is lost, the same three lines make
+the spare the server.
+
+**Is it working.** The Health screen's morning checks list "The
+database's changes are not reaching the WAL archive", `check_health`
+prints a `WAL archive` line, and `go_live_check` fails a plant without
+archiving. Each asks PostgreSQL itself (`pg_stat_archiver`): a failure
+since the last success, or a last segment older than 15 minutes while the
+database has written since, is red; so is no base backup in the last
+day, and, where a copy leaves the plant, no WAL copy in the last half
+hour. `docker compose logs db | grep archive_wal` says why a copy failed.
+`ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
+on SQLite the check says it does not apply. After a quiet spell of more
+than 15 minutes, the first change reads red until its segment is finished,
+at most five minutes later.
+
 ## Load
 
 Every posting takes one row first, the company's numbering row, and holds

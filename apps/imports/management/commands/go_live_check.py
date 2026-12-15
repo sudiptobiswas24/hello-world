@@ -95,6 +95,7 @@ def checks():
     _vendors(add)
     _stores(add)
     _copies(add)
+    _archive(add)
     _scheduler(add)
     _statutory(add)
     _making(add)
@@ -340,6 +341,23 @@ def _copies(add):
     if away["configured"] and away["stale"]:
         add(WARN, "Off-site copy", (f"The last arrived {away['age_hours']} hours ago: {away['said']}"
                                     if away["said"] else "None has arrived yet: docker compose run --rm offsite now"))
+
+
+def _archive(add):
+    """The WAL a restore to a moment replays (RUNBOOK.md, "Restoring to a moment"), asked of PostgreSQL (g119)."""
+    from apps.web.health import archive
+
+    wal = archive()
+    if not wal["applies"]:
+        add(WARN, "Restore to a moment", wal["said"])
+    elif not wal["configured"]:
+        add(FAIL, "Restore to a moment", "The database's WAL is not archived, so a disk lost at 18:00 loses every "
+            "invoice, weighment and receipt since last night's backup: run the db service as docker-compose.yml "
+            "has it, take a base backup (docker compose run --rm backup base) and set ERP_WAL_ARCHIVE=yes.")
+    elif not wal["ok"]:
+        add(FAIL, "Restore to a moment", "; ".join(wal["problems"]) + ".")
+    else:
+        add(OK, "Restore to a moment", wal["said"])
 
 
 def _reps(add, users):
