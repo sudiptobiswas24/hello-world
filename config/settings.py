@@ -98,6 +98,9 @@ BACKUP_DIR = os.environ.get("BACKUP_DIR") or None
 # Whether the plant sends a copy off the premises (the `offsite` service, deploy/offsite.sh): the checks then ask
 # that last night's arrived, and go_live_check refuses a plant that sends none.
 OFFSITE_REQUIRED = os.environ.get("ERP_OFFSITE", "").strip().lower() in ("1", "yes", "true")
+# Whether the scheduler runs the timed jobs here (the compose file's `scheduler`, apps/core/schedule.py): the health
+# checks then ask that each ran on its day, and go_live_check refuses a plant where nothing runs them.
+SCHEDULER_RUNS = os.environ.get("ERP_SCHEDULER", "").strip().lower() in ("1", "yes", "true")
 CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Signing in from the address bar lands on the office application; the
