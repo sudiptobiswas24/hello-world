@@ -1519,6 +1519,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/settings/DocumentSequenceForm"),
       },
       {
+        path: "downtime-books", label: "Downtime books", permission: "core.view_downtimebook",
+        create: "core.issue_downtimebook",
+        keywords: "server down outage paper book manual invoice numbers", load: () => import("../modules/settings/DowntimeBooks"),
+        detail: () => import("../modules/settings/DowntimeBookForm"),
+      },
+      {
         path: "payment-terms", label: "Payment terms", permission: "core.view_paymentterms",
         keep: "core.change_paymentterms",
         create: "core.add_paymentterms",

@@ -2300,6 +2300,10 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
     # as a bill's is by msme.keep_due_dates.
     terms_from_receipt = models.BooleanField(default=False, editable=False)
     terms_from = models.DateField(null=True, blank=True, editable=False)
+    # Written on paper while the server was down and entered back with the number it carries (g117): the book of
+    # the downtime series that number was set aside in.
+    entered_back_from = models.ForeignKey("core.DowntimeBook", null=True, blank=True, on_delete=models.PROTECT,
+                                          related_name="invoices", editable=False)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]
@@ -2505,6 +2509,35 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         if contact and contact.email:
             return contact.email
         return self.customer.email or ""
+
+    @transaction.atomic
+    def enter_back(self, number, by):
+        """
+        An invoice written on paper while the server was down, entered back with the number it carries and the day
+        it was written (its invoice_date), and posted (g117). The number must be one set aside in a downtime book
+        (core.DowntimeBook), of the invoice's year, and not entered back or spoiled already; the ordinary series is
+        not touched. Its IRN, made on the portal while the server was down, is recorded against it as any other's.
+        """
+        from apps.core.downtime import DowntimeBook
+        from apps.core.models import DocumentNumbering
+
+        if by is None or not by.has_perm("sales.post_invoice"):
+            raise ValidationError("Entering an invoice back is for someone who may post one.")
+        if self.posted:
+            raise ValidationError(f"{self.number} is posted already.")
+        if self.is_credit_note() or self.is_debit_note() or self.is_down_payment or self.is_opening_balance:
+            raise ValidationError("Only an invoice for goods is written from a downtime book: a note, an advance or an "
+                                  "opening balance waits for the server.")
+        number = (number or "").strip()
+        # Behind the numbering row, as a number drawn is: two desks entering one leaf at once are one after the other.
+        DocumentNumbering.hold()
+        book = DowntimeBook.holding("sales.invoice", number)
+        book.refuse_written_already(number)
+        if to_date(self.invoice_date).year != book.year:
+            raise ValidationError(f"{number} carries the year {book.year}; the invoice is dated "
+                                  f"{to_date(self.invoice_date):%d %b %Y}. Enter the day it was written.")
+        self.number, self.entered_back_from = number, book
+        return self.post()
 
     @transaction.atomic
     @serialised("posted", "disputed_at")
@@ -3555,6 +3588,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         super(Invoice, self).save(
             update_fields=[
                 "number", "invoice_date", "due_date", "terms_from", "terms_from_receipt", "exchange_rate", "journal_entry",
+                "entered_back_from",
                 "posted", "posted_at", "taxes_recorded", "party_gstin", "party_registration",
                 "place_of_supply", "issued_as", "tcs_amount", "b2cl_limit", "posted_total", "updated_at",
                 "delivery_state", "port",
