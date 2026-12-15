@@ -1471,10 +1471,12 @@ class Command(BaseCommand):
             for key, employee in sorted(people.items(), key=lambda pair: pair[1].pk):
                 # Born 25 years before joining, on the 15th (invented): the ECR asks, since the pension share
                 # stops the month after a member turns 58 (O537).
-                M("hr.EmployeePayDetails").objects.create(
+                details = M("hr.EmployeePayDetails").objects.create(
                     employee=employee, account_holder=employee.party.name,
                     date_of_birth=datetime.date(employee.hire_date.year - 25, employee.hire_date.month, 15),
                     account_number=f"5010020{int(employee.employee_number):04d}88", ifsc="HDFC0001234")
+                # Paid into once someone other than whoever entered it has confirmed it (g101): the accountant.
+                details.confirm(controller)
             # Under the ceiling, so insured: the security guard, 20,500 a month (16,000 basic and 4,500 HRA).
             insured = {"raju": "3110045672"}
             for key, number in insured.items():
