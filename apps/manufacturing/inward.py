@@ -57,7 +57,7 @@ def _check_store(warehouse, customer):
         )
 
 
-def _movement(line, warehouse, quantity, reference, notes):
+def _movement(line, warehouse, quantity, reference, notes, booked_on):
     from apps.inventory.models import MovementType, StockMovement
 
     return StockMovement.objects.create(
@@ -65,7 +65,7 @@ def _movement(line, warehouse, quantity, reference, notes):
         movement_type=MovementType.RECEIPT if quantity > 0 else MovementType.ISSUE,
         # A customer's material is off the company's books: no money moves.
         uom=line.item.uom, quantity=quantity, unit_cost=ZERO, value=ZERO, lot=line.lot,
-        occurred_at=timezone.now(), reference=reference, notes=notes[:255],
+        occurred_at=timezone.now(), booked_on=booked_on, reference=reference, notes=notes[:255],
     )
 
 
@@ -197,7 +197,7 @@ class CustomerMaterialReceipt(_Posted):
             name="Customer Material Receipts", prefix="CMR-")
         for line in lines:
             line.stock_movement = _movement(line, self.warehouse, line.quantity, self.number,
-                                            f"{self.customer}'s challan {self.their_challan}")
+                                            f"{self.customer}'s challan {self.their_challan}", self.received_on)
             super(_Line, line).save(update_fields=["stock_movement", "updated_at"])
         self.posted, self.posted_at = True, timezone.now()
         self.their_challan = self.their_challan.strip()
@@ -228,7 +228,8 @@ class CustomerMaterialReceipt(_Posted):
                     f"gone into runs. {self} cannot be withdrawn from under them."
                 )
         for line in lines:
-            _movement(line, self.warehouse, -line.quantity, self.number, f"Void of {self.number}")
+            _movement(line, self.warehouse, -line.quantity, self.number, f"Void of {self.number}",
+                      timezone.localdate())
         self.voided_at, self.voided_reason = timezone.now(), reason.strip()
         self._write(["voided_at", "voided_reason"])
 
@@ -322,7 +323,7 @@ class CustomerMaterialReturn(_Posted):
         for line in lines:
             line.stock_movement = _movement(line, self.warehouse, -line.quantity, self.number,
                                             f"Back to {self.customer} against "
-                                            f"{line.receipt_line.receipt.their_challan}")
+                                            f"{line.receipt_line.receipt.their_challan}", self.returned_on)
             super(_Line, line).save(update_fields=["stock_movement", "updated_at"])
         self.posted, self.posted_at = True, timezone.now()
         self._write(["number", "returned_on", "posted", "posted_at"])
@@ -335,7 +336,8 @@ class CustomerMaterialReturn(_Posted):
         if not (reason or "").strip():
             raise ValidationError("Say why the return is withdrawn.")
         for line in self.lines.select_related("item", "lot"):
-            _movement(line, self.warehouse, line.quantity, self.number, f"Void of {self.number}")
+            _movement(line, self.warehouse, line.quantity, self.number, f"Void of {self.number}",
+                      timezone.localdate())
         self.voided_at, self.voided_reason = timezone.now(), reason.strip()
         self._write(["voided_at", "voided_reason"])
 

@@ -312,9 +312,13 @@ class Month:
     def buy_polymer(self):
         self.pp_po = self.order(self.pp_vendor, OCT(1), self.pp, "10000", "100.00")
         self.pp_r1 = self.receive(self.pp_po, OCT(3), "6000", "GP/DC/7781")
-        self.pp_r2 = self.receive(self.pp_po, OCT(8), "3800", "GP/DC/7790")
-        for receipt in (self.pp_r1, self.pp_r2):
-            self.post("Quality Inspector", f"/api/purchasing/goods-receipts/{receipt['id']}/accept/",
+        self.post("Quality Inspector", f"/api/purchasing/goods-receipts/{self.pp_r1['id']}/accept/",
+                  {"warehouse": self.store.pk})
+        # The second lorry is received on the 8th, the day its receipt is dated: stock never moves on a day still
+        # to come (O701), and this step posted it on the 3rd until g123.
+        with on(OCT(8)):
+            self.pp_r2 = self.receive(self.pp_po, OCT(8), "3800", "GP/DC/7790")
+            self.post("Quality Inspector", f"/api/purchasing/goods-receipts/{self.pp_r2['id']}/accept/",
                       {"warehouse": self.store.pk})
         self.pp_bill = self.bill(self.pp_po, OCT(9), "GP/2627/1450")
 
@@ -381,11 +385,12 @@ class Month:
                 "issue": issue["id"], "item": item.pk, "quantity": quantity, "uom": self.kg.pk,
                 "line_number": number})
         self.post(sup, f"/api/manufacturing/material-issues/{issue['id']}/post/")
-        entry = self.post(sup, "/api/manufacturing/production-entries/", {
-            "work_order": run["id"], "entry_date": str(OCT(12)), "warehouse": self.store.pk,
-            "quantity_produced": "5000", "uom": self.kg.pk})
-        self.post(sup, f"/api/manufacturing/production-entries/{entry['id']}/post/")
-        self.tape_run = self.post(sup, base + "close/", {"on_date": str(OCT(12))})
+        with on(OCT(12)):  # the tape comes off on the 12th, the day its entry is dated (O701)
+            entry = self.post(sup, "/api/manufacturing/production-entries/", {
+                "work_order": run["id"], "entry_date": str(OCT(12)), "warehouse": self.store.pk,
+                "quantity_produced": "5000", "uom": self.kg.pk})
+            self.post(sup, f"/api/manufacturing/production-entries/{entry['id']}/post/")
+            self.tape_run = self.post(sup, base + "close/", {"on_date": str(OCT(12))})
 
     # -- 4. selling --------------------------------------------------------------
 

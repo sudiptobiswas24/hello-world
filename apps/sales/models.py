@@ -5533,6 +5533,7 @@ class Delivery(AuditModel):
                     value=entry_cost if is_return else -entry_cost,
                     reference=self.number,
                     occurred_at=occurred_at,
+                    booked_on=self.delivery_date,
                     notes=notes,
                 )
                 cost += entry_cost

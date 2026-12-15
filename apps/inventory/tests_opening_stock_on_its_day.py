@@ -124,13 +124,16 @@ class OnItsShelvesOnItsDay(OpeningStockTestCase):
         self.assertEqual(self.as_at(SECOND), (Decimal("200.60"), Decimal("200.60"), Decimal("0.00")))
         self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("46"))
 
-    def test_a_day_still_to_come_is_not_reached_early(self):
+    def test_a_day_still_to_come_is_refused(self):
+        # Kept on the clock before O701, it had its entry tomorrow and its shelf now; refused now, as every stock
+        # document dated on a day still to come is (StockMovement._settle_day).
         tomorrow = THIRD + datetime.timedelta(days=1)
         with self.on(THIRD):
             adjustment = StockAdjustment.objects.create(adjustment_date=tomorrow, warehouse=self.warehouse,
                                                         reason=AdjustmentReason.objects.get(code="OPENING"))
             StockAdjustmentLine.objects.create(adjustment=adjustment, item=self.item, uom=self.kg, bin=self.bins[0],
                                                quantity=Decimal("5"), unit_cost=Decimal("5.10"))
-            adjustment.post(opening_stock=True)
-        self.assertEqual(StockMovement.objects.get(item=self.item).occurred_at,
-                         datetime.datetime.combine(THIRD, datetime.time(6, 30), tzinfo=datetime.timezone.utc))
+            with self.assertRaises(ValidationError) as caught:
+                adjustment.post(opening_stock=True)
+        self.assertIn("is not dated 04-10-2026: stock moves on a day that has come", str(caught.exception))
+        self.assertFalse(StockMovement.objects.filter(item=self.item).exists())

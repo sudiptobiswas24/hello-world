@@ -293,3 +293,33 @@ class TheOpeningReasonFollowsTheBooksFromHereTests(MigrationCase):
         after = self.migrated().get_model("inventory", "AdjustmentReason")
         self.assertEqual(list(after.objects.values_list("code", "account_id", "follows_books_opening")),
                          [("OPENING", seeded.pk, False)])
+
+
+@tag("migration")
+class EachMovementCountsOnTheDayItCountedOnTests(MigrationCase):
+    """
+    O700: 0052 gives every movement written before it the day an as-at report counted it on until then, the
+    plant's day of its moment (occurred_at__date in the active time zone): 20:00 UTC on 1 October is the 2nd in
+    Kolkata and the 1st in UTC, and either way the row counts where it did.
+    """
+
+    before = [("inventory", "0051_gate_pass_challan_particulars")]
+    after = [("inventory", "0052_movement_booked_on")]
+
+    def test_each_row_keeps_the_day_the_reports_read_it_on(self):
+        store = self.shelf("STORE")
+        tape = self.goods("TAPE")
+        uom = self.apps.get_model("core", "UnitOfMeasure").objects.get(code="kg")
+        rows = self.apps.get_model("inventory", "StockMovement").objects
+        for hour, quantity in ((10, "2"), (20, "-1")):
+            rows.create(item_id=tape.pk, warehouse_id=store.pk, movement_type="adjustment", uom_id=uom.pk,
+                        quantity=Decimal(quantity), value=Decimal(quantity) * 5,
+                        occurred_at=datetime.datetime(2026, 10, 1, hour, tzinfo=datetime.timezone.utc))
+        read = {day: sorted(rows.filter(occurred_at__date__lte=day).values_list("pk", flat=True))
+                for day in (datetime.date(2026, 10, 1), datetime.date(2026, 10, 2))}
+
+        after = self.migrated().get_model("inventory", "StockMovement").objects
+        for day, pks in read.items():
+            self.assertEqual(sorted(after.filter(booked_on__lte=day).values_list("pk", flat=True)), pks)
+        for row in after.all():
+            self.assertEqual(row.booked_on, timezone.localtime(row.occurred_at).date())

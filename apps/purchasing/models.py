@@ -4817,6 +4817,7 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
                 value=sign * base,
                 reference=self.number,
                 occurred_at=timezone.now(),
+                booked_on=self.bill_date,
                 notes=f"Landed cost from {self.number}: {charge_line.label()}",
             )
 
@@ -5794,7 +5795,7 @@ class BillLine(PostedLineMixin, TaxedLineMixin, AuditModel):
             item=item, warehouse=place, movement_type=MovementType.ISSUE, uom=item.uom,
             lot=receipt_line.lot, bin=receipt_line.bin_at(place), quantity=-quantity,
             unit_cost=value / quantity, value=-value, reference=self.bill.number,
-            occurred_at=timezone.now(), notes=f"Capitalised as {asset}",
+            occurred_at=timezone.now(), booked_on=entry.date, notes=f"Capitalised as {asset}",
         )
         CapitalisedFromStock.objects.create(asset=asset, movement=movement, value=value)
         JournalLine.objects.create(entry=entry, account=inventory_account_for(item), credit=value,
@@ -6374,6 +6375,7 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
         value=Decimal("0"),
         reference=order.number,
         occurred_at=timezone.now(),
+        booked_on=on_date,
         notes=f"Drawn into ownership on {order.number}",
     )
 
@@ -7702,6 +7704,7 @@ class GoodsReceipt(AuditModel):
                 value=money,
                 reference=self.reference or self.number,
                 occurred_at=timezone.now(),
+                booked_on=self.receipt_date,
                 notes=(
                     f"{'Return for' if is_return else 'Receipt for'} "
                     f"{self.purchase_order} ({self.number})"
@@ -8209,6 +8212,7 @@ class GoodsReceipt(AuditModel):
             unit_cost=Decimal("0"), value=Decimal("0"),
             reference=self.reference or self.number,
             occurred_at=timezone.now(),
+            booked_on=self.receipt_date,
             notes=(
                 f"{'Consignment returned' if is_return else 'Consignment delivered'} "
                 f"for {self.purchase_order}"
@@ -8308,6 +8312,7 @@ class GoodsReceipt(AuditModel):
                     value=money,
                     reference=self.number,
                     occurred_at=timezone.now(),
+                    booked_on=self.receipt_date,
                     notes=_returned_note(self, line),
                 )
                 restored += money
@@ -8493,6 +8498,7 @@ class GoodsReceipt(AuditModel):
                     lot=lot, bin=storage_bin, quantity=-part, unit_cost=cost,
                     value=-taking, reference=self.number,
                     occurred_at=timezone.now(),
+                    booked_on=self.receipt_date,
                     notes=_consumed_note(self, line),
                 )
                 consumed += taking
@@ -9306,7 +9312,7 @@ def land_on_goods(receipt_line, amount, reference, memo, entry, on_date):
             adjusts=source,
             quantity=Decimal("0"),
             value=share, reference=reference,
-            occurred_at=timezone.now(), notes=memo,
+            occurred_at=timezone.now(), booked_on=on_date, notes=memo,
         ))
     found = []
     if gone > 0 and remaining and receipt_line.stock_movement_id:
@@ -9410,7 +9416,7 @@ def take_back_landed(item, landed, added, landed_amount, back, entry, on_date, m
             movement_type=MovementType.ADJUSTMENT, uom=item.uom,
             lot=row.lot, bin=row.bin, adjusts=row.adjusts if on_landing else row,
             quantity=Decimal("0"), value=-still,
-            reference=reference, occurred_at=timezone.now(), notes=memo,
+            reference=reference, occurred_at=timezone.now(), booked_on=on_date, notes=memo,
         )
         off_shelf += still
     elsewhere = []
@@ -9630,7 +9636,8 @@ def _put_back_on_the_shelf(asset, on_date):
     taken.put_back = StockMovement.objects.create(
         item=out.item, warehouse=out.warehouse, movement_type=MovementType.RECEIPT, uom=out.item.uom,
         lot=out.lot, bin=out.bin, quantity=-out.quantity, unit_cost=taken.value / -out.quantity,
-        value=taken.value, reference=out.reference, occurred_at=timezone.now(), notes=f"Un-capitalised {asset}",
+        value=taken.value, reference=out.reference, occurred_at=timezone.now(), booked_on=on_date,
+        notes=f"Un-capitalised {asset}",
     )
     taken.save(update_fields=["put_back", "updated_at"])
 

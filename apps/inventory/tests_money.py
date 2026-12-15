@@ -193,7 +193,9 @@ class EverySpellingIsSeenWhereItIsWritten(AdjustmentTestCase):
                                                "uom": self.item.uom, "quantity": D("-1"),
                                                "occurred_at": timezone.now()},
                  "kw": {"item": self.item, "warehouse": self.warehouse, "movement_type": "issue",
-                        "uom": self.item.uom, "occurred_at": timezone.now()}, "D": D}
+                        "uom": self.item.uom, "occurred_at": timezone.now(),
+                        # Its day said too (O700), so only its money is in question here.
+                        "booked_on": timezone.localdate()}, "D": D}
         exec(compile(call, APP_SOURCE, "exec"), names)
 
     def assertRefused(self, call):

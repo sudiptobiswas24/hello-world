@@ -579,7 +579,7 @@ def _revalue_shelves(item, change, on_date, reference):
             continue
         StockMovement.objects.create(
             item=item, warehouse=shelf, movement_type=MovementType.ADJUSTMENT, uom=item.uom,
-            quantity=ZERO, value=money, reference=reference, occurred_at=timezone.now(),
+            quantity=ZERO, value=money, reference=reference, occurred_at=timezone.now(), booked_on=on_date,
             notes=f"{held} on hand revalued by {change} each ({reference}, {on_date})"[:255])
         total += money
     return total
