@@ -4,7 +4,7 @@ import { useAct, useReference } from "../api/hooks";
 import { TaxPicker } from "./TaxPicker";
 import { aboveZero } from "../lib/decimal";
 import { money, quantity } from "../lib/format";
-import { CommitDecimal, DecimalInput } from "./fields";
+import { CommitDecimal, CommitText, DecimalInput } from "./fields";
 import { RecordPicker } from "./RecordPicker";
 import { defaultReceiving, receivableWarehouse } from "./WarehouseChoice";
 import { useAccess } from "../auth/me";
@@ -70,7 +70,7 @@ interface Centre { id: number; code: string; name: string }
  */
 interface Place { id: number; code: string; name: string; [field: string]: unknown }
 
-export function Lines({ lines, endpoint, parent, parentId, editable, extra = [], withUom, side = "sales", closable, centres, receiving, charges }: {
+export function Lines({ lines, endpoint, parent, parentId, editable, extra = [], withUom, side = "sales", closable, centres, theirs, receiving, charges }: {
   lines: TradeLine[];
   endpoint: string; // /api/sales/sales-order-lines/
   parent: string; // "order", "quotation", "invoice"
@@ -84,6 +84,8 @@ export function Lines({ lines, endpoint, parent, parentId, editable, extra = [],
   closable?: boolean;
   /** Purchase lines name the cost centre their expense is for (accounting/analytic.py). */
   centres?: boolean;
+  /** A sale's lines carry the customer's own line number and material code, printed on the invoice against each. */
+  theirs?: boolean;
   /**
    * A purchase line is asked where it is received, defaulted to the default receiving warehouse: one naming none
    * is planned there only, and a planner in another warehouse was told to cancel what the plant needed (O415).
@@ -125,6 +127,8 @@ export function Lines({ lines, endpoint, parent, parentId, editable, extra = [],
             <th scope="col">Taxes</th>
             {extra.map((column) => <th key={column.label} scope="col" className="k-quantity">{column.label}</th>)}
             {centres && <th scope="col">Cost centre</th>}
+            {theirs && <th scope="col">Their line</th>}
+            {theirs && <th scope="col">Their material</th>}
             <th scope="col" className="k-money">Amount</th>
             {editable && <th scope="col" aria-label="Remove" />}
             {closable && <th scope="col">Rest</th>}
@@ -168,6 +172,14 @@ export function Lines({ lines, endpoint, parent, parentId, editable, extra = [],
                   ) : String(line.cost_centre_name ?? "") || "—"}
                 </td>
               )}
+              {theirs && (["customer_line", "customer_material"] as const).map((key) => (
+                <td key={key}>
+                  {editable ? (
+                    <CommitText value={String(line[key] ?? "")} label={`${key === "customer_line" ? "Their line" : "Their material"} for ${line.label || line.description}`}
+                      onCommit={(v) => patch(line, { [key]: v.trim() })} />
+                  ) : String(line[key] ?? "") || "—"}
+                </td>
+              ))}
               <td className="k-money">{money(line.net_amount)}</td>
               {editable && (
                 <td>
@@ -192,7 +204,7 @@ export function Lines({ lines, endpoint, parent, parentId, editable, extra = [],
             </tr>
           ))}
           {lines.length === 0 && (
-            <tr><td colSpan={7 + extra.length + (closable ? 1 : 0) + (centres ? 1 : 0)} className="empty-line">No lines yet.</td></tr>
+            <tr><td colSpan={7 + extra.length + (closable ? 1 : 0) + (centres ? 1 : 0) + (theirs ? 2 : 0)} className="empty-line">No lines yet.</td></tr>
           )}
         </tbody>
       </table>

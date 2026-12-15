@@ -29,6 +29,7 @@ export interface Order {
   customer_name: string;
   order_date: string;
   reference: string;
+  customer_po_date?: string | null;
   status: "draft" | "confirmed" | "cancelled";
   lines: (TradeLine & { quantity_shipped: string; quantity_invoiced: string; quantity_open: string })[];
   subtotal: string;
@@ -96,6 +97,7 @@ export default function OrderForm() {
     if (isNew) {
       const outcome = await act.run("POST", ENDPOINT, {
         customer: value.customer, order_date: value.order_date, reference: value.reference,
+        customer_po_date: value.customer_po_date || null,
         new_lines: newLines.map(lineBody),
       }, { done: "Order created" });
       if (outcome.ok) {
@@ -194,6 +196,12 @@ export default function OrderForm() {
               ? <input id={fid} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} placeholder="Their PO number" />
               : <output id={fid}>{order?.reference || "—"}</output>}
           </Field>
+          <Field label="Their PO date" errors={draft.errors.customer_po_date}>
+            {(fid) => editable
+              ? <input id={fid} type="date" value={String(value.customer_po_date ?? "")}
+                  onChange={(e) => draft.set("customer_po_date", (e.target.value || null) as never)} />
+              : <output id={fid}>{order?.customer_po_date ? date(order.customer_po_date) : "—"}</output>}
+          </Field>
         </div>
         {/* The order's own, taken from the party's terms when it was made: a new order has them once it is saved. */}
         {!isNew && <FieldSection title="Terms" fields={TERM_FIELDS} value={value} set={(key, next) => draft.set(key, next as never)}
@@ -226,6 +234,7 @@ export default function OrderForm() {
               parentId={order.id}
               withUom
               charges
+              theirs
               editable={order.status === "draft" && can("sales.change_salesorder")}
               closable={order.status === "confirmed" && can("sales.change_salesorder")}
               extra={order.status === "confirmed" ? [
