@@ -11,6 +11,7 @@
 #
 #   docker compose run --rm backup now                 a backup this minute
 #   docker compose run --rm backup restore <file>      see restore.sh
+#   docker compose run --rm backup drill               the monthly proof: see restore_drill.sh
 #
 # Runs as the role that owns the tables (DATABASE_URL here is the owner's, docker-compose.yml): the
 # application's own role reads no more than it must and cannot drop the schema a restore replaces. The
@@ -108,8 +109,9 @@ dump() {
 case "${1:-}" in
     now) dump; exit 0 ;;
     restore) shift; exec /deploy/restore.sh "$@" ;;
+    drill) exec /deploy/restore_drill.sh ;;
     "") ;;
-    *) echo "usage: backup.sh [now | restore /backups/<file>.dump]" >&2; exit 2 ;;
+    *) echo "usage: backup.sh [now | restore /backups/<file>.dump | drill]" >&2; exit 2 ;;
 esac
 
 while true; do

@@ -22,6 +22,8 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 TREE = os.environ.get("GATE_TREE", str(HERE.parent.parent))
 base, tip, prefix = sys.argv[1:4]
+# "hotfix" after the prefix: the Gate line is the hotfix lane's (lane.sh hotfix), and says so.
+mode = sys.argv[4:5]
 DOCS_ONLY = "Gate: documentation only (docs/). No application code or test changed."
 
 
@@ -33,7 +35,7 @@ def git(*args):
     return done.stdout.strip()
 
 
-line = subprocess.run(["python3", str(HERE / "gateline.py"), prefix], capture_output=True, text=True)
+line = subprocess.run(["python3", str(HERE / "gateline.py"), prefix, *mode], capture_output=True, text=True)
 if line.returncode or not line.stdout.startswith("Gate: "):
     raise SystemExit(f"no Gate line: {line.stdout}{line.stderr}")
 full = line.stdout.strip()

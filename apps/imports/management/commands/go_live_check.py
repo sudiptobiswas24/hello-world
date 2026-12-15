@@ -92,6 +92,7 @@ def checks():
     _gst(add)
     _people(add)
     _money(add)
+    _copies(add)
     _statutory(add)
     _making(add)
     _old_todos(add)
@@ -271,6 +272,23 @@ def _money(add):
         add(WARN, "Salary accounts not confirmed", f"{unpaid} people's, and the salary bank file pays none of them "
             "until somebody other than whoever entered each confirms it (Payroll, Bank and PAN, Confirm), against "
             "the person's passbook or cancelled cheque (g101).")
+
+
+def _copies(add):
+    """The books' copy off the premises (deploy/offsite.sh), asked before the books hold anything real (g102)."""
+    from django.conf import settings
+
+    if not settings.OFFSITE_REQUIRED:
+        add(FAIL, "Off-site copy", "None is sent: a fire or a theft takes the server and every backup beside it. Set "
+            "up the rclone remote (RUNBOOK.md, \"The copy off the premises\"), start the offsite service and set "
+            "ERP_OFFSITE=yes in .env.")
+        return
+    from apps.web.health import offsite
+
+    away = offsite()
+    if away["configured"] and away["stale"]:
+        add(WARN, "Off-site copy", (f"The last arrived {away['age_hours']} hours ago: {away['said']}"
+                                    if away["said"] else "None has arrived yet: docker compose run --rm offsite now"))
 
 
 def _reps(add, users):

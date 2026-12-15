@@ -118,9 +118,11 @@ ui)
         echo "UI:"; (cd frontend && npx tsc -b && npx vite build > /dev/null && npx vitest run 2>&1 | grep -E "Tests |Test Files") || echo "UI FAILED"
         python3 "$HERE/names.py" apps/core/tests_roles.py apps/core/tests_settings.py
         # The gate's own tests ran only on GitHub until g60; the lane that sets the Gate line runs them too.
-        echo "gate tests: $(python3 -m unittest "$HERE/tests_migneeded.py" "$HERE/tests_lane.py" 2>&1 \
+        echo "gate tests: $(python3 -m unittest "$HERE/tests_migneeded.py" "$HERE/tests_lane.py" "$HERE/tests_depsaudit.py" 2>&1 \
             | grep -E '^Ran|^OK|^FAILED' | tr '\n' ' ')"
         python3 "$HERE/registercheck.py" origin/claude/erp-creation-guidance-ox5afo HEAD || echo "REGISTER FAILED"
+        # Every pin asked of the published advisories (O689): one found fails the gate until it is bumped or allowed.
+        python3 "$HERE/depsaudit.py" || echo "DEPS FAILED"
         .venv/bin/python "$HERE/screenkeys.py" || echo "SCREENS FAILED"
         echo "AUDIT:"; .venv/bin/python manage.py audit_invariants 2>&1 | tail -3
         .venv/bin/python manage.py makemigrations --check --dry-run 2>&1 | tail -2
@@ -133,6 +135,23 @@ ist)
     timeout 9000 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
         .venv/bin/python manage.py test apps --parallel 2 --exclude-tag migration --settings=fastsettings > "$LOGS/${P}_ist.log" 2>&1
     rc=$?; echo "ist exit=$rc"; [ $rc = 124 ] && echo "ist: TIMED OUT, no verdict"; grep -E "^Found|^Ran|^OK|^FAILED" "$LOGS/${P}_ist.log"
+    ;;
+hotfix)
+    # Under an hour, for a defect that stops dispatch, pay or the books (the review panel: "a busy-shift fix must
+    # ship the same day"): after the ui lane, the apps the range changes and apps.e2e, on SQLite under Asia/Kolkata.
+    # Its Gate line says hotfix; the full gate runs on the next tip, and the HANDOFF entry names it until it has.
+    [ -n "${GATE_BASE:-}" ] || { echo "hotfix: REFUSED, name the pushed base: GATE_BASE=<sha> lane.sh $P hotfix"; exit 3; }
+    built hotfix
+    git diff --name-only "$GATE_BASE" HEAD -- apps > "$LOGS/${P}_hotfix.files" \
+        || { echo "hotfix: REFUSED, $GATE_BASE is not a commit here"; exit 3; }
+    APPS=$(cut -d/ -f2 "$LOGS/${P}_hotfix.files" | sort -u | sed 's/^/apps./' | tr '\n' ' ')
+    keep "$LOGS/${P}_hotfix.log"
+    echo "apps: ${APPS}apps.e2e" > "$LOGS/${P}_hotfix.log"
+    timeout 3600 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
+        .venv/bin/python manage.py test $APPS apps.e2e --parallel 2 --exclude-tag migration --settings=fastsettings \
+        >> "$LOGS/${P}_hotfix.log" 2>&1
+    rc=$?; echo "hotfix exit=$rc"; [ $rc = 124 ] && echo "hotfix: TIMED OUT, no verdict"
+    grep -E "^apps:|^Found|^Ran|^OK|^FAILED" "$LOGS/${P}_hotfix.log"
     ;;
 pg-a)
     pg_half A erp apps.sales apps.purchasing apps.accounting apps.gst apps.core
