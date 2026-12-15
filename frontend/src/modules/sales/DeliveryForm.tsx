@@ -11,7 +11,7 @@ import { ActionButton, DocHeader, Sheet } from "../../forms/Document";
 import { ScanBox } from "../../views/ScanBox";
 import { CommitDecimal, DecimalInput, Field } from "../../forms/fields";
 import { aboveZero } from "../../lib/decimal";
-import { date, dateTime, quantity } from "../../lib/format";
+import { date, dateTime, money, quantity } from "../../lib/format";
 import { PartyPicker } from "../../forms/PartyPicker";
 import { RecordPicker } from "../../forms/RecordPicker";
 import { ErrorPanel } from "../../shell/ErrorPanel";
@@ -48,8 +48,12 @@ interface Delivery {
   received_on: string | null;
   received_by: string;
   receipt_reference: string;
-  /** Let past the customer's credit as it posted: why, kept (g100). */
-  credit_release_reason?: string;
+  /** Let past the customer's credit by accounts before it ships (g115): who, when, for how much, why. */
+  credit_released_by: number | null;
+  credit_released_by_name: string;
+  credit_released_at: string | null;
+  credit_released_for: string | null;
+  credit_release_reason: string;
 }
 
 /** Bales scanned onto a draft delivery, one label at a time: the bale's bundles become its lines. */
@@ -327,25 +331,32 @@ export default function DeliveryForm() {
   const warehouseName = (wid: number) => warehouses.data?.find((w) => w.id === wid)?.code ?? `#${wid}`;
   const state = delivery.reverses ? "Return" : delivery.posted ? "Shipped" : "Draft";
 
-  const post = async (credit_release_reason?: string) => {
+  const post = async () => {
     setShipping(true);
-    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`,
-      credit_release_reason ? { credit_release_reason } : {}, {
+    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`, {}, {
       done: (result) => `${(result as Delivery).number} shipped`,
     });
     if (!outcome.ok) setShipping(false);
   };
-  // A load the customer's credit refuses goes on the word of someone who may, saying why (g100).
-  // Asked in a labelled dialog, as every action's question is (O418), never a bare prompt.
-  const postPastCredit = async () => {
+  // A load the customer's credit refuses goes on accounts' word, given beforehand and saying why; the stores
+  // ship it after (g115). Asked in a labelled dialog, as every action's question is (O418), never a bare prompt.
+  const release = async () => {
     const said = await ask({
-      title: "Ship past their credit", submit: "Ship", danger: true,
-      note: "The customer is over their limit or overdue. The load goes on your word, and the reason is kept on it.",
+      title: "Let this load past their credit", submit: "Let it go", danger: true,
+      note: "The customer is over their limit or overdue. The stores ship it on your word, kept on the delivery " +
+        "with your reason. If the load grows, or the customer comes to owe more before it goes, it is let go again.",
       fields: [{ key: "reason", label: "Why does this load go past the customer's credit?" }],
     });
     const reason = said?.reason?.trim();
-    if (reason) void post(reason);
+    if (reason) {
+      await act.run("POST", `${ENDPOINT}${delivery.id}/release_credit/`, { reason }, {
+        done: "Let past their credit: the stores may ship it",
+      });
+    }
   };
+  const withdraw = () => void act.run("POST", `${ENDPOINT}${delivery.id}/withdraw_credit_release/`, {}, {
+    done: "Release withdrawn: it waits for their credit again",
+  });
   const backorder = async () => {
     const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/backorder/`, {}, { done: "Backorder drafted" });
     if (outcome.ok) navigate(`/sales/deliveries/${outcome.data.id}`);
@@ -370,7 +381,12 @@ export default function DeliveryForm() {
           <ActionButton primary pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void post()}>Ship</ActionButton>
         )}
         {!delivery.posted && !delivery.reverses && can("sales.release_credit") && (
-          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void postPastCredit()}>Ship past their credit</ActionButton>
+          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void release()}>
+            {delivery.credit_released_at ? "Let it go again" : "Let it past their credit"}
+          </ActionButton>
+        )}
+        {!delivery.posted && delivery.credit_released_at && can("sales.release_credit") && (
+          <ActionButton pending={act.pending} onClick={withdraw}>Withdraw the release</ActionButton>
         )}
         {delivery.posted && !delivery.reverses && can("sales.post_delivery") && (
           <ActionButton pending={act.pending} onClick={() => void backorder()}>Backorder the rest</ActionButton>
@@ -392,8 +408,13 @@ export default function DeliveryForm() {
           <Field label="Order">{(fid) => <output id={fid}><Link to={`/sales/orders/${delivery.sales_order}`}>{delivery.order_number || "Open the order"}</Link></output>}</Field>
           <Field label="Date">{(fid) => <output id={fid}>{date(delivery.delivery_date)}</output>}</Field>
           <Field label="Reference">{(fid) => <output id={fid}>{delivery.reference || "—"}</output>}</Field>
-          {delivery.credit_release_reason ? (
-            <Field label="Past their credit">{(fid) => <output id={fid}>{delivery.credit_release_reason}</output>}</Field>
+          {delivery.credit_released_at ? (
+            <Field label="Past their credit">{(fid) => (
+              <output id={fid}>
+                {delivery.credit_release_reason}: let go by {delivery.credit_released_by_name} on{" "}
+                {dateTime(delivery.credit_released_at)}, while they would owe up to {money(delivery.credit_released_for)}
+              </output>
+            )}</Field>
           ) : null}
           {delivery.reverses && <Field label="Returns">{(fid) => <output id={fid}><Link to={`/sales/deliveries/${delivery.reverses}`}>The original delivery</Link></output>}</Field>}
         </div>

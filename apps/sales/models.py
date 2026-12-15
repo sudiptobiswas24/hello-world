@@ -472,7 +472,7 @@ def refuse_dispatch_beyond_credit(delivery, delivery_lines):
     """
     What a load leaving asks of the customer's credit: no invoice overdue by more than the days they are allowed, and
     the account no further over its limit than it was. Returned in words, "" when it may go; Delivery.post refuses on
-    it unless someone who may (sales.release_credit) lets this load go with a reason, kept on the delivery.
+    it unless accounts (sales.release_credit) let this load go beforehand, saying why (Delivery.release_credit).
     """
     customer = delivery.sales_order.customer
     profile = CustomerProfile.objects.filter(party=customer).first()
@@ -4876,9 +4876,13 @@ class Delivery(AuditModel):
                                  help_text="The transporter's lorry receipt.")
     lr_date = models.DateField(null=True, blank=True, editable=False)
     vehicle_number = models.CharField(max_length=15, blank=True, editable=False)
-    # Let go past the customer's credit (refuse_dispatch_beyond_credit): who said so and why, written as it posted.
+    # Let go past the customer's credit (refuse_dispatch_beyond_credit) by accounts before stores ship it
+    # (release_credit): who said so, when and why, and what the customer would then owe with this load, which the
+    # release covers and no more.
     credit_released_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
                                            related_name="+", editable=False)
+    credit_released_at = models.DateTimeField(null=True, blank=True, editable=False)
+    credit_released_for = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True, editable=False)
     credit_release_reason = models.CharField(max_length=255, blank=True, editable=False)
     # The weighbridge slip of the truck it left on (L17): recorded like the transport, before or after posting.
     weighing = models.ForeignKey(
@@ -4906,7 +4910,15 @@ class Delivery(AuditModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["number"], condition=~Q(number=""), name="unique_delivery_number"
-            )
+            ),
+            # A release is whole or not there: who, when, for how much and why.
+            models.CheckConstraint(
+                condition=(Q(credit_released_by__isnull=True, credit_released_at__isnull=True,
+                             credit_released_for__isnull=True, credit_release_reason="")
+                           | (Q(credit_released_by__isnull=False, credit_released_at__isnull=False,
+                                credit_released_for__isnull=False) & ~Q(credit_release_reason=""))),
+                name="delivery_credit_release_whole",
+            ),
         ]
 
     def render_pdf(self):
@@ -5050,13 +5062,82 @@ class Delivery(AuditModel):
         """The route through the shelves for this draft shipment, before anything moves."""
         return pick_list_for([self])
 
+    @serialised("posted", "credit_released_at", held_first=True)
+    def release_credit(self, by, reason):
+        """
+        Accounts' word, beforehand, that this load may go past the customer's credit, saying why; stores ship it
+        after, and whoever let it go does not also ship it (the owner's decision, 15 December: g115).
+
+        The release is for this load with the account at what the customer would then owe (credit_released_for),
+        and no more: kept on a draft, the load could grow after it, or another load go first, and the release
+        would cover what nobody let go. A load that would then owe more is released again before it goes.
+        """
+        name = self.number or "This delivery"
+        if by is None or not by.has_perm("sales.release_credit"):
+            raise ValidationError("Letting a load go past a customer's credit is for someone who may.")
+        if self.posted:
+            raise ValidationError(f"{name} has gone already: there is nothing to let go.")
+        if self.is_return():
+            raise ValidationError("Goods coming back are taken whatever the customer's credit: nothing to let go.")
+        said = " ".join((reason or "").split())
+        if not said:
+            raise ValidationError("Say why this load goes past the customer's credit.")
+        # What the customer owes and has had is read and decided on, as post() reads it.
+        lock_rows(self.sales_order)
+        lines = list(self.lines.all())
+        if not lines:
+            raise ValidationError(f"{name} has no lines: there is nothing to let go.")
+        customer = self.sales_order.customer
+        refuse_credit_hold(customer, "no load is let past their credit")
+        if not refuse_dispatch_beyond_credit(self, lines):
+            raise ValidationError(f"{name} may go as it is: the customer's credit does not hold it back.")
+        owed = round_money(dispatch_exposure(customer, lines))
+        if self.credit_released_at is not None and owed <= self.credit_released_for:
+            raise ValidationError(f"{name} is let go already, by {self.credit_released_by.get_username()}, while "
+                                  f"{customer} would owe no more than {self.credit_released_for:,.2f}.")
+        self.credit_released_by, self.credit_released_at = by, timezone.now()
+        self.credit_released_for, self.credit_release_reason = owed, said[:255]
+        self.save(update_fields=["credit_released_by", "credit_released_at", "credit_released_for",
+                                 "credit_release_reason", "updated_at"])
+        return self
+
+    @serialised("posted", "credit_released_at", held_first=True)
+    def withdraw_credit_release(self, by):
+        """Accounts take back their word before the load goes: it waits for the customer's credit again."""
+        name = self.number or "This delivery"
+        if by is None or not by.has_perm("sales.release_credit"):
+            raise ValidationError("Withdrawing a load's release past a customer's credit is for someone who may.")
+        if self.posted:
+            raise ValidationError(f"{name} has gone: what let it go stands with it.")
+        if self.credit_released_at is None:
+            raise ValidationError(f"{name} is not let past the customer's credit: there is nothing to withdraw.")
+        self.credit_released_by = self.credit_released_at = self.credit_released_for = None
+        self.credit_release_reason = ""
+        self.save(update_fields=["credit_released_by", "credit_released_at", "credit_released_for",
+                                 "credit_release_reason", "updated_at"])
+        return self
+
+    def _refuse_unless_released(self, beyond, lines, by):
+        """A load the customer's credit refuses goes only as accounts let it go, and not by their hand."""
+        name = self.number or "This delivery"
+        if self.credit_released_at is None:
+            raise ValidationError(f"{name} cannot go: {beyond}. Accounts let it past their credit first, saying "
+                                  "why; then it is shipped.")
+        owed = round_money(dispatch_exposure(self.sales_order.customer, lines))
+        if owed > self.credit_released_for:
+            raise ValidationError(
+                f"{name} cannot go: it was let past their credit while they would owe {self.credit_released_for:,.2f}, "
+                f"and with it they would owe {owed:,.2f} now. Accounts let it go again first.")
+        if by is not None and not by.is_superuser and by.pk == self.credit_released_by_id:
+            raise ValidationError(f"{by.get_username()} let {name} past the customer's credit; somebody else "
+                                  "ships it.")
+
     @serialised("posted", held_first=True)
     @takes_back(when=lambda self: self.is_return())
-    def post(self, by=None, credit_release_reason=""):
+    def post(self, by=None):
         """
-        Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only with
-        `credit_release_reason`, from someone who may (sales.release_credit): given as it posts, never kept on a
-        draft whose lines could change after it.
+        Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only as accounts let it
+        go beforehand (release_credit), and is shipped by somebody else.
         """
         if self.posted:
             raise ValidationError("This delivery is already posted.")
@@ -5089,21 +5170,12 @@ class Delivery(AuditModel):
             raise ValidationError(
                 f"Only a confirmed order can be shipped; this one is {self.sales_order.status}."
             )
-        released = ""
         if not is_return:
             # Goods coming back are taken whatever the hold; goods going out wait for it to lift.
             refuse_credit_hold(self.sales_order.customer, "nothing is dispatched to them")
             beyond = refuse_dispatch_beyond_credit(self, lines)
-            released = " ".join((credit_release_reason or "").split())
-            if beyond and not released:
-                raise ValidationError(f"{self.number or 'This delivery'} cannot go: {beyond}. Someone who may let it "
-                                      "go past their credit can, saying why.")
-            if beyond and (by is None or not by.has_perm("sales.release_credit")):
-                raise ValidationError(f"{self.number or 'This delivery'} cannot go: {beyond}; letting it go past "
-                                      "their credit is for someone who may.")
             if beyond:
-                self.credit_released_by, self.credit_release_reason = by, released[:255]
-            released = beyond
+                self._refuse_unless_released(beyond, lines, by)
 
         # Held before anything reads the shelf, because the race is
         # between the read and the write and a lock taken after the
@@ -5400,8 +5472,7 @@ class Delivery(AuditModel):
         self.posted_at = timezone.now()
         super(Delivery, self).save(
             update_fields=["number", "delivery_date", "posted", "posted_at",
-                           "returned_under_release", "journal_entry", "updated_at",
-                           *(["credit_released_by", "credit_release_reason"] if released else [])]
+                           "returned_under_release", "journal_entry", "updated_at"]
         )
         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
         going_on = self._the_invoice_it_would_travel_on()
