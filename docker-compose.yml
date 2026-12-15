@@ -33,7 +33,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    # The scheduler below runs with the same settings.
+    environment: &app_environment
       DJANGO_ENV: production
       # Two roles (the audit trail cannot be disabled, Companies (Accounts) Rules 2014 rule 3(1)): the
       # application connects as erp_app, which owns nothing; migrations run as erp, which owns the tables,
@@ -68,6 +69,8 @@ services:
       BACKUP_DIR: /backups
       # yes once the offsite service below runs: the Health screen then asks that its copy arrived.
       ERP_OFFSITE: ${ERP_OFFSITE:-}
+      # The scheduler below runs the timed jobs: the Health screen asks that each ran on its day.
+      ERP_SCHEDULER: "yes"
     volumes:
       - ./imports:/app/imports
       - media:/app/media
@@ -81,6 +84,23 @@ services:
       timeout: 15s
       retries: 3
       start_period: 90s
+
+  # The timed jobs at the plant's time: the morning mail, the recurring invoices and entries, the pruning of what API
+  # keys did (apps/core/schedule.py). Each run is kept, and the Health screen names a job that did not run on its day.
+  # It waits for the web process to bring the schema up to the code before it runs anything.
+  scheduler:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+    command: ["python", "manage.py", "run_schedule"]
+    environment: *app_environment
+    volumes:
+      - media:/app/media
+      - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
 
   proxy:
     image: caddy:2
