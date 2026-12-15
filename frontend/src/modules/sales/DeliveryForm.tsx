@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, get, request } from "../../api/client";
 import { useAct, useGet, useRecord, useReference } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
+import { useAsk } from "../../forms/Ask";
 import { ActionButton, DocHeader, Sheet } from "../../forms/Document";
 import { ScanBox } from "../../views/ScanBox";
 import { CommitDecimal, DecimalInput, Field } from "../../forms/fields";
@@ -47,6 +48,8 @@ interface Delivery {
   received_on: string | null;
   received_by: string;
   receipt_reference: string;
+  /** Let past the customer's credit as it posted: why, kept (g100). */
+  credit_release_reason?: string;
 }
 
 /** Bales scanned onto a draft delivery, one label at a time: the bale's bundles become its lines. */
@@ -308,6 +311,7 @@ export default function DeliveryForm() {
   const record = useRecord<Delivery>(ENDPOINT, id);
   const warehouses = useReference<Warehouse>("/api/inventory/warehouses/");
   const act = useAct<Delivery>();
+  const { ask, dialog } = useAsk();
   const [returning, setReturning] = useState<Record<number, string> | null>(null);
   const [credit, setCredit] = useState(true);
   // Shipping takes the pick list away before the answer comes: the write
@@ -323,12 +327,24 @@ export default function DeliveryForm() {
   const warehouseName = (wid: number) => warehouses.data?.find((w) => w.id === wid)?.code ?? `#${wid}`;
   const state = delivery.reverses ? "Return" : delivery.posted ? "Shipped" : "Draft";
 
-  const post = async () => {
+  const post = async (credit_release_reason?: string) => {
     setShipping(true);
-    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`, {}, {
+    const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/post_delivery/`,
+      credit_release_reason ? { credit_release_reason } : {}, {
       done: (result) => `${(result as Delivery).number} shipped`,
     });
     if (!outcome.ok) setShipping(false);
+  };
+  // A load the customer's credit refuses goes on the word of someone who may, saying why (g100).
+  // Asked in a labelled dialog, as every action's question is (O418), never a bare prompt.
+  const postPastCredit = async () => {
+    const said = await ask({
+      title: "Ship past their credit", submit: "Ship", danger: true,
+      note: "The customer is over their limit or overdue. The load goes on your word, and the reason is kept on it.",
+      fields: [{ key: "reason", label: "Why does this load go past the customer's credit?" }],
+    });
+    const reason = said?.reason?.trim();
+    if (reason) void post(reason);
   };
   const backorder = async () => {
     const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/backorder/`, {}, { done: "Backorder drafted" });
@@ -353,6 +369,9 @@ export default function DeliveryForm() {
         {!delivery.posted && can("sales.post_delivery") && (
           <ActionButton primary pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void post()}>Ship</ActionButton>
         )}
+        {!delivery.posted && !delivery.reverses && can("sales.release_credit") && (
+          <ActionButton pending={act.pending} disabled={delivery.lines.length === 0} onClick={() => void postPastCredit()}>Ship past their credit</ActionButton>
+        )}
         {delivery.posted && !delivery.reverses && can("sales.post_delivery") && (
           <ActionButton pending={act.pending} onClick={() => void backorder()}>Backorder the rest</ActionButton>
         )}
@@ -373,6 +392,9 @@ export default function DeliveryForm() {
           <Field label="Order">{(fid) => <output id={fid}><Link to={`/sales/orders/${delivery.sales_order}`}>{delivery.order_number || "Open the order"}</Link></output>}</Field>
           <Field label="Date">{(fid) => <output id={fid}>{date(delivery.delivery_date)}</output>}</Field>
           <Field label="Reference">{(fid) => <output id={fid}>{delivery.reference || "—"}</output>}</Field>
+          {delivery.credit_release_reason ? (
+            <Field label="Past their credit">{(fid) => <output id={fid}>{delivery.credit_release_reason}</output>}</Field>
+          ) : null}
           {delivery.reverses && <Field label="Returns">{(fid) => <output id={fid}><Link to={`/sales/deliveries/${delivery.reverses}`}>The original delivery</Link></output>}</Field>}
         </div>
 
@@ -420,6 +442,7 @@ export default function DeliveryForm() {
           </div>
         )}
       </Sheet>
+      {dialog}
 
       {!delivery.posted && !shipping && !delivery.reverses && delivery.lines.length > 0 && <PickList key={`pick-${delivery.id}-${delivery.lines.length}`} delivery={delivery} />}
       {!delivery.reverses && <TravelsOn key={`on-${delivery.id}-${delivery.invoice}`} delivery={delivery} editable={can("sales.change_delivery") && can("sales.view_invoice")} mayOpen={can("sales.view_invoice")} />}

@@ -5,6 +5,11 @@ type Row = Record<string, unknown>;
 
 const none: [string, string] = ["", "—"];
 
+/** How an order bills: the server's InvoicePolicy. */
+export const BILLS: [string, string][] = [
+  ["delivered", "What was delivered: an invoice a lorry"], ["ordered", "What was ordered: the whole order up front"],
+];
+
 export const INCOTERMS: [string, string][] = [
   none, ["EXW", "EXW: ex works"], ["FCA", "FCA: free carrier"], ["FOB", "FOB: free on board"],
   ["CFR", "CFR: cost and freight"], ["CIF", "CIF: cost, insurance and freight"], ["DAP", "DAP: delivered at place"],
@@ -42,6 +47,9 @@ export function orderTermFields(side: "sell" | "buy"): FieldDef[] {
     side === "sell"
       ? { key: "port_of_discharge", label: "Port of discharge", hint: "For an export: Jebel Ali" }
       : { key: "port_of_loading", label: "Port of loading", hint: "For an import: Shanghai" },
+    // How it bills: one invoice a lorry, or the whole order up front (g100). Taken from the customer's terms.
+    ...(side === "sell" ? [{ key: "invoice_policy", label: "Bills", kind: "choice", choices: BILLS,
+      hint: "Fixed once anything is invoiced" } as FieldDef] : []),
     // Where in India an export leaves the plant for: its invoice does not post without it (O545).
     ...(side === "sell" ? [{ key: "port_address", label: "Leaves India from", kind: "pick", pick: PORT, hint: PORT_HINT,
       show: (row) => String(row.port_address_label || "—") } as FieldDef] : []),
