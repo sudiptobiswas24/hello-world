@@ -337,6 +337,23 @@ class StockAdjustmentLineSerializer(HidesStockMoney, ModelSerializer):
         extra_kwargs = {"uom": {"required": False}}
 
 
+def approval_of(serializer, document):
+    """
+    What holds a draft adjustment or count up past the company's limit (g105), and the figure to whoever reads
+    stock value: on the one record read, as a list of them would price every line of every draft.
+    """
+    from apps.core.approvals import ApprovalStatus, told
+
+    view = serializer.context.get("view")
+    if document.posted or getattr(view, "action", None) == "list":
+        return None
+    request = serializer.context.get("request")
+    reasons = [] if document.approved_at else document.approval_reasons()
+    status = (ApprovalStatus.APPROVED if document.approved_at
+              else ApprovalStatus.PENDING if reasons else ApprovalStatus.NOT_REQUIRED)
+    return {"status": status, "reasons": [told(reason, getattr(request, "user", None)) for reason in reasons]}
+
+
 class StockAdjustmentSerializer(HidesStockMoney, ModelSerializer):
     stock_money = ("total_value",)
     lines = StockAdjustmentLineSerializer(many=True, read_only=True)
@@ -344,6 +361,12 @@ class StockAdjustmentSerializer(HidesStockMoney, ModelSerializer):
     reason_name = serializers.CharField(source="reason.name", read_only=True, default="")
     total_value = serializers.SerializerMethodField()
     voided = serializers.SerializerMethodField()
+    # Who approved it past the company's limit, and what holds a draft up (g105).
+    approved_by_name = serializers.CharField(source="approved_by", read_only=True, default="")
+    approval = serializers.SerializerMethodField()
+
+    def get_approval(self, adjustment):
+        return approval_of(self, adjustment)
 
     class Meta:
         model = StockAdjustment
@@ -351,6 +374,7 @@ class StockAdjustmentSerializer(HidesStockMoney, ModelSerializer):
             "id", "number", "adjustment_date", "warehouse", "reason", "memo",
             "posted", "posted_at", "journal_entry", "voided_entry", "voided_at",
             "count", "lines", "total_value", "voided", "warehouse_name", "reason_name",
+            "approved_by", "approved_by_name", "approved_at", "approval_note", "approval",
         ]
         read_only_fields = [
             "number", "posted", "posted_at", "journal_entry", "voided_entry",
@@ -390,6 +414,11 @@ class StockCountSerializer(ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True, default="")
     reason_name = serializers.CharField(source="reason.name", read_only=True, default="")
     lines_count = serializers.SerializerMethodField()
+    approved_by_name = serializers.CharField(source="approved_by", read_only=True, default="")
+    approval = serializers.SerializerMethodField()
+
+    def get_approval(self, count):
+        return approval_of(self, count)
 
     def get_lines_count(self, count):
         return len(count.lines.all())
@@ -399,7 +428,7 @@ class StockCountSerializer(ModelSerializer):
         fields = [
             "id", "number", "count_date", "warehouse", "reason", "memo",
             "counted_by", "posted", "posted_at", "lines", "warehouse_name", "reason_name",
-            "lines_count",
+            "lines_count", "approved_by", "approved_by_name", "approved_at", "approval_note", "approval",
         ]
         read_only_fields = ["number", "posted", "posted_at"]
 
