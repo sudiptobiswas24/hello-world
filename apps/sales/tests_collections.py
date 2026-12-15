@@ -22,7 +22,9 @@ from rest_framework.test import APIClient
 
 from apps.accounting.models import Account, AccountType, Payment, PaymentDirection
 
-from .models import DunningLevel, DunningNotice, InvoicePayment, run_dunning
+from .models import (CustomerProfile, Delivery, DunningLevel, DunningNotice, Invoice, InvoicePayment, InvoicePolicy,
+                     run_dunning)
+from .tests_base import SalesTestCase
 from .tests_documents import SalesDocumentTestCase
 
 APRIL_22, MAY_10 = datetime.date(2026, 4, 22), datetime.date(2026, 5, 10)
@@ -179,6 +181,22 @@ class OneCustomersStatementTests(CollectionsTestCase):
             self.assertEqual((sent.data["sent_to"], sent.data["closing_balance"]), ("ap@acme.example", Decimal("300.00")))
             self.assertEqual([message.to for message in mail.outbox], [["ap@acme.example"]])
 
+    def test_a_customer_who_owes_nothing_is_sent_theirs_when_asked_by_name_though_the_run_passes_them(self):
+        from apps.core.models import Party, PartyRole, PartyRoleAssignment
+
+        from .models import send_statements
+
+        clear = Party.objects.create(code="C-2", name="Paid Up Ltd", default_currency=self.usd, email="ap@paidup.example")
+        PartyRoleAssignment.objects.create(party=clear, role=PartyRole.CUSTOMER)
+        accounts = self.login("accounts", "AR Manager")
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            self.assertEqual(send_statements(as_of=APRIL_22, customers=[clear]), ([], []))
+            self.assertEqual(len(mail.outbox), 0)
+            sent = accounts.post("/api/sales/sales-reports/send-statement/", {"customer": clear.pk}, format="json")
+            self.assertEqual(sent.status_code, 200, sent.content)
+            self.assertEqual((sent.data["sent_to"], sent.data["closing_balance"]), ("ap@paidup.example", Decimal("0")))
+            self.assertEqual([message.to for message in mail.outbox], [["ap@paidup.example"]])
+
     def test_a_customer_with_no_address_is_told_so_and_one_unknown_is_not_found(self):
         accounts = self.login("accounts", "AR Manager")
         type(self.customer).objects.filter(pk=self.customer.pk).update(email="")
@@ -256,3 +274,70 @@ class OldestFirstTests(CollectionsTestCase):
         self.assertEqual(self.apply(payment).status_code, 201)
         # 30 on C by hand; of the 220 left, A takes 100 and C is passed over as applied already: 120 left.
         self.assertEqual(self.applied(payment), [(self.a.pk, Decimal("100.00")), (self.c.pk, Decimal("30.00"))])
+
+
+class DueFromTheirReceiptTests(SalesTestCase):
+    """
+    A cement plant pays its terms from the day it received the goods, not from the invoice date (g116). Net 30: a
+    load shipped on 3 March, billed on 4 March and received on 10 March falls due on 9 April, not on 3 April.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.order = self.make_order(quantity="10", price="100", policy=InvoicePolicy.DELIVERED)
+        self.load = self.ship(self.order, "10")  # left on 3 March
+
+    def from_receipt(self, yes=True):
+        CustomerProfile.objects.update_or_create(party=self.customer, defaults={"due_from_receipt": yes})
+
+    def billed(self):
+        invoice = self.bill(self.order, on=datetime.date(2026, 3, 4))
+        Delivery.objects.filter(pk=self.load.pk).update(invoice=invoice)  # the truck travelled on it
+        return Invoice.objects.get(pk=invoice.pk)
+
+    def test_a_customer_who_pays_from_receipt_falls_due_from_the_day_the_goods_arrived(self):
+        self.from_receipt()
+        invoice = self.billed()
+        # Not yet received: from its own date, as anyone's.
+        self.assertEqual((invoice.terms_from_receipt, invoice.terms_from, invoice.due_date),
+                         (True, datetime.date(2026, 3, 4), datetime.date(2026, 4, 3)))
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 10), "Stores", "GRN-55")
+        invoice = Invoice.objects.get(pk=invoice.pk)
+        self.assertEqual((invoice.terms_from, invoice.due_date), (datetime.date(2026, 3, 10), datetime.date(2026, 4, 9)))
+        self.assertEqual(invoice.days_overdue(datetime.date(2026, 4, 9)), 0)
+        self.assertEqual(invoice.days_overdue(datetime.date(2026, 4, 12)), 3)
+        # Received again, on another day (the first was typed wrong): it moves again.
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 8), "Stores", "GRN-55")
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).due_date, datetime.date(2026, 4, 7))
+
+    def test_goods_received_before_the_invoice_count_from_the_invoice(self):
+        self.from_receipt()
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 3))
+        invoice = self.billed()
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 3))
+        invoice = Invoice.objects.get(pk=invoice.pk)
+        self.assertEqual((invoice.terms_from, invoice.due_date), (datetime.date(2026, 3, 4), datetime.date(2026, 4, 3)))
+
+    def test_anyone_else_counts_from_the_invoice_and_a_setting_changed_later_moves_nothing_already_sent(self):
+        invoice = self.billed()
+        self.from_receipt()  # set after it posted
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 10))
+        invoice = Invoice.objects.get(pk=invoice.pk)
+        self.assertEqual((invoice.terms_from_receipt, invoice.due_date), (False, datetime.date(2026, 4, 3)))
+
+    def test_a_truck_tied_to_another_invoice_takes_its_receipt_day_with_it(self):
+        self.from_receipt()
+        invoice = self.billed()
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 10))
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).due_date, datetime.date(2026, 4, 9))
+        Delivery.objects.get(pk=self.load.pk).travel_on(None)
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).due_date, datetime.date(2026, 4, 3))
+        Delivery.objects.get(pk=self.load.pk).travel_on(Invoice.objects.get(pk=invoice.pk))
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).due_date, datetime.date(2026, 4, 9))
+
+    def test_an_invoice_sent_while_they_paid_from_receipt_still_does_after_the_setting_is_turned_off(self):
+        self.from_receipt()
+        invoice = self.billed()
+        self.from_receipt(False)
+        Delivery.objects.get(pk=self.load.pk).record_receipt(datetime.date(2026, 3, 10))
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).due_date, datetime.date(2026, 4, 9))

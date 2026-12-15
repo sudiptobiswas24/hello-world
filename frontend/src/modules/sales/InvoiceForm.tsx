@@ -48,6 +48,9 @@ export interface Invoice {
   disputed_at: string | null;
   disputed_by_name: string;
   dispute_reason: string;
+  /** For a customer who pays from receipt: the day its terms count from (g116). */
+  terms_from_receipt: boolean;
+  terms_from: string | null;
   [key: string]: unknown;
 }
 
@@ -206,7 +209,9 @@ export default function InvoiceForm() {
               : <output id={fid}>{date(invoice?.invoice_date)}</output>}
           </Field>
           <Field label="Due" errors={[]}>
-            {(fid) => <output id={fid}>{invoice?.due_date ? date(invoice.due_date) : "Set when posted"}</output>}
+            {(fid) => <output id={fid}>{invoice?.due_date ? date(invoice.due_date) : "Set when posted"}
+              {invoice?.terms_from_receipt ? ` (counted from ${invoice.terms_from && invoice.terms_from !== invoice.invoice_date
+                ? `their receipt on ${date(String(invoice.terms_from))}` : "their receipt, not yet recorded"})` : ""}</output>}
           </Field>
           <Field label="Reference" errors={draft.errors.reference}>
             {(fid) => editable

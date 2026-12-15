@@ -33,6 +33,8 @@ export const TERM_SECTIONS: { title: string; fields: FieldDef[] }[] = [
     { key: "our_vendor_code", label: "Our vendor code with them", hint: "Printed on every invoice to them" },
     { key: "overdue_days_allowed", label: "Days overdue allowed", kind: "integer",
       hint: "Nothing more leaves while an invoice is overdue by more. Blank: not asked" },
+    { key: "due_from_receipt", label: "Pay from their receipt", kind: "bool",
+      hint: "Their terms count from the day they receive the goods, not the invoice date" },
     { key: "price_list", label: "Price list", kind: "ref", ref: PRICE_LIST, hint: "Instead of the usual one" },
     { key: "industry", label: "Trade", kind: "choice", choices: INDUSTRIES, hint: "What they fill the sacks with" },
     { key: "credit_hold", label: "On credit hold", kind: "bool",

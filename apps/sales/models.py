@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.conf import settings
 from django.db import models, transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from apps.accounting.models import (
@@ -359,6 +359,10 @@ class CustomerProfile(AuditModel):
         null=True, blank=True,
         help_text="Nothing more is dispatched to them while an invoice of theirs is overdue by more than this many "
                   "days. Blank: not asked.")
+    due_from_receipt = models.BooleanField(
+        default=False,
+        help_text="They pay their terms from the day they receive the goods (their goods-received note), as a cement "
+                  "plant does, not from the invoice date. Kept on each invoice as it posts.")
     # How they want the sacks packed and marked. A new order records them; its runs' cards print them.
     sacks_per_bale = models.PositiveIntegerField(null=True, blank=True, help_text="Bales of 500, say.")
     marking = models.TextField(blank=True, help_text="Marking and printing instructions: batch, date, brand.")
@@ -2290,6 +2294,12 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                                     related_name="+", editable=False)
     disputed_at = models.DateTimeField(null=True, blank=True, editable=False)
     dispute_reason = models.CharField(max_length=255, blank=True, editable=False)
+    # The day its payment terms count from (g116): its own date, or, where the customer paid from receipt as it
+    # posted (terms_from_receipt, their setting kept as a fact of the posting), the last day the goods it carried
+    # were received, if later. due_date is written again with it as a receipt is recorded (keep_due_from_receipt),
+    # as a bill's is by msme.keep_due_dates.
+    terms_from_receipt = models.BooleanField(default=False, editable=False)
+    terms_from = models.DateField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]
@@ -3159,10 +3169,35 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         """
         return installment_schedule(
             terms=self.payment_terms if self.payment_terms_id else None,
-            document_date=self.invoice_date,
+            document_date=self.terms_from or self.invoice_date,
             total=self.total(),
             settled=self.total() - self.amount_due(),
         )
+
+    def _terms_start(self):
+        """
+        The day its terms count from: its own date, or for a customer who pays from receipt the last day the goods
+        it carried were received, if that is later (g116). A load not yet received leaves the invoice's own date.
+        """
+        start = to_date(self.invoice_date)
+        if self.terms_from_receipt and self.pk:
+            received = self.consignments.filter(received_on__isnull=False).aggregate(last=Max("received_on"))["last"]
+            if received is not None and received > start:
+                start = received
+        return start
+
+    @transaction.atomic
+    def keep_due_from_receipt(self):
+        """Its terms counted again as a load it carried is received or tied to it: due_date moves with them (g116)."""
+        lock_rows(self)
+        if not self.posted or not self.terms_from_receipt:
+            return
+        start = self._terms_start()
+        if start == self.terms_from:
+            return
+        self.terms_from = start
+        self.due_date = self.payment_terms.due_date(start) if self.payment_terms_id else start
+        super(Invoice, self).save(update_fields=["terms_from", "due_date", "updated_at"])
 
     def clean(self):
         self._check_kind()
@@ -3475,10 +3510,11 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                 )
 
         self.exchange_rate = self._rate_for_posting()
-        self.due_date = (
-            self.payment_terms.due_date(self.invoice_date)
-            if self.payment_terms_id else self.invoice_date
-        )
+        # Their setting as it posts, kept: a customer changed later does not move invoices already sent (g116).
+        self.terms_from_receipt = (not self.is_credit_note() and not self.is_down_payment and CustomerProfile.objects.filter(
+            party_id=self.customer_id, due_from_receipt=True).exists())
+        self.terms_from = self._terms_start()
+        self.due_date = self.payment_terms.due_date(self.terms_from) if self.payment_terms_id else self.terms_from
 
         self.hold_lines_for_their_taxes()
         if self.is_credit_note():
@@ -3518,7 +3554,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         self.posted_total = self.total()
         super(Invoice, self).save(
             update_fields=[
-                "number", "invoice_date", "due_date", "exchange_rate", "journal_entry",
+                "number", "invoice_date", "due_date", "terms_from", "terms_from_receipt", "exchange_rate", "journal_entry",
                 "posted", "posted_at", "taxes_recorded", "party_gstin", "party_registration",
                 "place_of_supply", "issued_as", "tcs_amount", "b2cl_limit", "posted_total", "updated_at",
                 "delivery_state", "port",
@@ -5004,8 +5040,13 @@ class Delivery(AuditModel):
             raise ValidationError({"received_on": "Say when the customer received it."})
         if received_on < to_date(self.delivery_date):
             raise ValidationError({"received_on": "It arrived after it left."})
-        self.received_on, self.received_by, self.receipt_reference = received_on, received_by.strip(), reference.strip()
-        super().save(update_fields=["received_on", "received_by", "receipt_reference", "updated_at"])
+        with transaction.atomic():
+            self.received_on, self.received_by, self.receipt_reference = (received_on, received_by.strip(),
+                                                                           reference.strip())
+            super().save(update_fields=["received_on", "received_by", "receipt_reference", "updated_at"])
+            # A customer who pays from receipt: the invoice it travelled on falls due from this day (g116).
+            if self.invoice_id:
+                Invoice.objects.get(pk=self.invoice_id).keep_due_from_receipt()
 
     def record_transport(self, transporter=None, lr_number="", lr_date=None, vehicle_number=""):
         """
@@ -5057,8 +5098,13 @@ class Delivery(AuditModel):
             if not invoice.lines.filter(order_line__in=mine).exists():
                 raise ValidationError(f"{invoice.number or 'That invoice'} bills none of what "
                                       f"{self.number or 'this delivery'} carried.")
-        self.invoice = invoice
-        super().save(update_fields=["invoice", "updated_at"])
+        with transaction.atomic():
+            left = self.invoice_id
+            self.invoice = invoice
+            super().save(update_fields=["invoice", "updated_at"])
+            # What it was received on moves with it: the invoice it left and the one it joins count again (g116).
+            for pk in sorted({left, self.invoice_id} - {None}):
+                Invoice.objects.get(pk=pk).keep_due_from_receipt()
 
     @serialised("weighing")
     def record_weighing(self, weighing):
