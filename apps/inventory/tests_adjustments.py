@@ -472,16 +472,29 @@ class StockCountTests(AdjustmentTestCase):
         self.assertTrue(count.posted)
         self.assertEqual(self.balance(self.shrinkage), Decimal("0.00"))
 
-    def test_stock_moving_after_the_walk_stops_the_posting(self):
+    def issue(self, quantity, at):
+        return StockMovement.objects.create(
+            item=self.item, warehouse=self.warehouse, movement_type=MovementType.ISSUE,
+            uom=self.each, quantity=-Decimal(quantity),
+            unit_cost=self.item.average_cost_at(self.warehouse), occurred_at=at,
+        )
+
+    def test_stock_moving_after_the_walk_posts_what_the_walk_found(self):
+        # Until O683 this stopped the posting: a count could not post while anything on it moved. The walk found 96
+        # against 100; 20 issued after it leave 76 on the shelf, and the 4 short are 4 short still.
         self.stock("100", "5")
         count = self.sheet()
-        count.add(self.item, "96")
-        StockMovement.objects.create(
-            item=self.item, warehouse=self.warehouse, movement_type=MovementType.ISSUE,
-            uom=self.each, quantity=Decimal("-20"),
-            unit_cost=self.item.average_cost_at(self.warehouse),
-            occurred_at=timezone.now(),
-        )
+        line = count.add(self.item, "96")
+        self.issue("20", line.counted_at + datetime.timedelta(seconds=1))
+        count.post()
+        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("76"))
+        self.assertEqual(self.balance(self.shrinkage), Decimal("20.00"))
+
+    def test_stock_recorded_since_as_moving_before_the_walk_stops_the_posting(self):
+        self.stock("100", "5")
+        count = self.sheet()
+        line = count.add(self.item, "96")
+        self.issue("20", line.counted_at - datetime.timedelta(minutes=1))
         with self.assertRaises(ValidationError) as caught:
             count.post()
         self.assertIn("recount", str(caught.exception))

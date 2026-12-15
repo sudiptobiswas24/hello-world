@@ -12,6 +12,7 @@ import io
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from apps.accounting.models import Account, AccountType, JournalLine, Payment, PaymentDirection
 
@@ -173,6 +174,8 @@ class TheBankFile(base.OutputsTestCase):
         details = EmployeePayDetails.objects.get(employee=self.people[2])
         details.account_holder = '=HYPERLINK("http://x","pay")'
         details.save()
+        # A new holder is a new account (g101): confirmed again by a second person before the file pays it.
+        EmployeePayDetails.objects.filter(pk=details.pk).update(confirmed_at=timezone.now())
         written = SalaryTransferFile.prepare(self.posted)
         cells = [cell for row in csv.reader(io.StringIO(written.text)) for cell in row]
         self.assertFalse([cell for cell in cells if cell[:1] in "=+-@" and cell not in ("",)
