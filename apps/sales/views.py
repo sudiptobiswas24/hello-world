@@ -361,6 +361,8 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
         "debit_note": "sales.post_invoice",
         "credit_old_supply": "sales.post_invoice",
         "write_off": "sales.write_off_invoice",
+        # Written on paper while the server was down, entered back with its number (g117).
+        "enter_back": "sales.post_invoice",
         # A customer's dispute holds it out of the reminders and of money applied oldest first (g116).
         "hold_in_dispute": "sales.dispute_invoice",
         "settle_dispute": "sales.dispute_invoice",
@@ -371,6 +373,17 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
         # order's and the delivery's are.
         "send": "sales.change_invoice",
     }
+
+    @action(detail=True, methods=["post"])
+    def enter_back(self, request, pk=None):
+        """{number}: a draft written on paper while the server was down, posted with the number it carries (g117)."""
+        takes_only(request.data, "number")
+        invoice = self.get_object()
+        try:
+            invoice.enter_back(request.data.get("number") or "", request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(invoice).data)
 
     @action(detail=True, methods=["post"])
     def hold_in_dispute(self, request, pk=None):

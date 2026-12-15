@@ -136,6 +136,9 @@ ROLES = {
         *crud("core", "paymentterms"),
         *crud("core", "paymenttermsline"),
         *crud("core", "documentsequence"),
+        # The books of numbers set aside for when the server is down: issued by the Controller (g117).
+        *crud("core", "downtimebook", actions=("view",)), "core.issue_downtimebook",
+        *crud("core", "spoiledleaf", actions=("view",)),
         *crud("core", "licence"),
         *crud("core", "company", actions=("change", "view")),
         # Where a stock adjustment reason books is the accountant's to say (O324).
@@ -329,6 +332,10 @@ ROLES = {
         "sales.release_credit",
         # An invoice the customer disputes is held out of the reminders until they settle it (g116).
         "sales.dispute_invoice",
+        # The paper invoices written from a downtime book are entered back by accounts, a spoiled leaf with them
+        # (g117).
+        *crud("core", "downtimebook", actions=("view",)),
+        *crud("core", "spoiledleaf", actions=("view",)),
         # Accounts opens a customer's account as a rep does, terms and all, in one form.
         *crud("core", "party", actions=("add", "change", "view")),
         *crud("core", "address", actions=("add", "change", "view")),

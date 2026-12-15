@@ -473,6 +473,53 @@ current, the disk has room and there is a backup from the last day, and
 503 naming what does not, in words that give nothing away (it needs no
 sign-in). Point whatever monitoring the plant has at it.
 
+## When the server is down
+
+The server is the plant's one copy of the books; a truck does not wait for it. Most outages are a power cut the
+UPS rides through or a restart of a few minutes: wait, and enter what happened when it is back. For an outage
+longer than the dispatch desk can hold a truck, work on paper as below, and enter it back the same day the server
+returns.
+
+**Before it happens (once, then each year).**
+
+- The Controller sets aside a book of numbers: Settings → Downtime books → New, 50 numbers, saying where the
+  paper book is kept. Its numbers are of their own series, `INV-D-2026-00001` on, which no ordinary invoice ever
+  takes; the ordinary series goes on as it was. Print them on a pad of invoice stationery (the company's name,
+  GSTIN and address, the buyer's, HSN, quantity, value, tax, place of supply) and keep it at the dispatch desk.
+  Issue a new book in January: a book's numbers carry the year they are issued in.
+- Use one book at a time, in order, so the series' numbers run as GSTR-1 lists them. A second book is issued
+  when the first is used up.
+- Keep the logins to the e-invoice portal (IRP) and the e-way bill portal working, with someone who has used
+  each by hand, and a printed list of each regular customer's GSTIN, address and the HSN codes and rates of the
+  plant's products.
+
+**While it is down.**
+
+- **Dispatch:** each truck leaves on a paper invoice written from the book, in number order, dated the day it is
+  written. Generate its IRN and the e-way bill on the portals directly from the paper invoice, and write the IRN
+  and the e-way bill number on it. A leaf spoiled while it is written is crossed out and kept, not torn out.
+- **Gate:** the gate keeps its paper register (vehicle, time in and out, weighbridge ticket) as it did before the
+  system.
+- **Stores and the floor:** issue and production slips on paper, signed, with the date.
+- **Nothing else** is written from a book: no credit note, debit note, advance or receipt voucher waits on paper.
+  They wait for the server.
+
+**When it is back (the same day).**
+
+1. For each paper invoice, in number order: Sales → Invoices → New, the customer, lines and prices exactly as
+   written, the date it was written; then **Enter back from paper** with the number on the leaf. It posts with
+   that number and that date. Record its IRN as any other invoice's: the signed QR code is checked against what
+   was entered, so a typing slip shows up there.
+2. Each spoiled leaf: Settings → Downtime books → the book → **Record a spoiled leaf**, the day and why. GSTR-1's
+   documents issued (table 13) counts it cancelled in the series.
+3. The deliveries for the trucks that left, dated the day they left, tied to their invoices; the gate visits and
+   weighings; then the stores and floor slips.
+4. Settings → Health: the books agree with themselves, and no ordinary invoice number is missing.
+
+**Drill it before go-live and once a quarter:** on the training copy, stop `web` for an hour during a normal day,
+write two invoices and spoil a leaf on paper, bring it back, and enter them back as above. Time it, and write down
+what the desk did not know.
+
 ## Backups
 
 Every night at `BACKUP_AT` the `backup` container writes one backup as
