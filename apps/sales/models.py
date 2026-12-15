@@ -1,3 +1,4 @@
+import datetime
 from collections import defaultdict
 from decimal import Decimal
 
@@ -270,6 +271,11 @@ class Industry(models.TextChoices):
     OTHER = "other", "Other"
 
 
+class InvoicePolicy(models.TextChoices):
+    ORDERED = "ordered", "Bill what was ordered"
+    DELIVERED = "delivered", "Bill what was delivered"
+
+
 class CustomerProfile(AuditModel):
     """
     Sales-side settings for a Party. Held here rather than on core.Party for
@@ -341,6 +347,14 @@ class CustomerProfile(AuditModel):
     credit_hold = models.BooleanField(
         default=False, help_text="No order is confirmed and nothing is dispatched to them until it is lifted.")
     credit_hold_reason = models.CharField(max_length=255, blank=True)
+    invoice_policy = models.CharField(
+        max_length=16, choices=InvoicePolicy.choices, blank=True,
+        help_text="How their orders bill when an order names none: per truck, what was delivered, or the whole "
+                  "order up front. Blank: the whole order.")
+    overdue_days_allowed = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Nothing more is dispatched to them while an invoice of theirs is overdue by more than this many "
+                  "days. Blank: not asked.")
     # How they want the sacks packed and marked. A new order records them; its runs' cards print them.
     sacks_per_bale = models.PositiveIntegerField(null=True, blank=True, help_text="Bales of 500, say.")
     marking = models.TextField(blank=True, help_text="Marking and printing instructions: batch, date, brand.")
@@ -409,6 +423,72 @@ def register_invoice_stamp(provider):
 
 def invoice_stamps(invoice):
     return [stamp for stamp in (provider(invoice) for provider in INVOICE_STAMPS) if stamp]
+
+
+def line_unit_cost(line):
+    """
+    What one stock unit of an order line's goods costs: the weighted average of what is in stock, else, for a sack
+    made to order with nothing on hand to average, the per-sack cost the cost sheet that priced its quotation froze
+    (O682: the floor was silent on exactly those). None when neither is on file. The sheet is read through the
+    quotation line it priced, so sales imports nothing of manufacturing's.
+    """
+    cost = line.item.average_cost()
+    if cost:
+        return cost
+    quoted = line.quotation_line
+    sheet = getattr(quoted, "cost_sheet", None) if quoted is not None else None
+    return sheet.cost if sheet is not None else None
+
+
+def dispatch_exposure(customer, delivery_lines):
+    """
+    What letting a load go would put on the customer's account, in the base currency as the limit is: what they owe as
+    booked (outstanding_in_base), and the goods that have left, or are leaving on `delivery_lines`, and are not yet
+    billed, each at its order's rate on the order's date. Confirmation counts every confirmed order still to bill, so a
+    season order took the whole limit on its first day; at the gate what counts is what has gone (the review panel's
+    sales seat). Goods billed before they shipped (an order billed on order) are in what is owed already.
+    """
+    leaving = defaultdict(lambda: Decimal("0"))
+    for row in delivery_lines:
+        leaving[row.order_line_id] += row.quantity_shipped
+    unbilled = Decimal("0")
+    orders = with_what_is_left_to_bill(SalesOrder.objects.filter(customer=customer, status=OrderStatus.CONFIRMED))
+    for order in orders:
+        for line in order.lines.all():
+            if line.is_charge() or not line.quantity:
+                continue
+            gone = line.quantity_shipped() + leaving[line.pk] - line.quantity_invoiced()
+            if gone <= 0:
+                continue
+            unbilled += in_base(round_money(line.total() * gone / line.quantity), order.currency, order.order_date)
+    return outstanding_in_base(customer) + unbilled
+
+
+def refuse_dispatch_beyond_credit(delivery, delivery_lines):
+    """
+    What a load leaving asks of the customer's credit: no invoice overdue by more than the days they are allowed, and
+    the account no further over its limit than it was. Returned in words, "" when it may go; Delivery.post refuses on
+    it unless someone who may (sales.release_credit) lets this load go with a reason, kept on the delivery.
+    """
+    customer = delivery.sales_order.customer
+    profile = CustomerProfile.objects.filter(party=customer).first()
+    if profile is None:
+        return ""
+    day = to_date(delivery.delivery_date) or timezone.localdate()
+    if profile.overdue_days_allowed is not None:
+        cutoff = day - datetime.timedelta(days=profile.overdue_days_allowed)
+        for invoice in (Invoice.objects.filter(customer=customer, posted=True, credits__isnull=True,
+                                               due_date__lt=cutoff).order_by("due_date", "pk")):
+            if invoice.amount_due() > 0:
+                return (f"{invoice.number} was due on {invoice.due_date:%d %b %Y}, {(day - invoice.due_date).days} days "
+                        f"ago, and {customer} is allowed {profile.overdue_days_allowed}")
+    if profile.credit_limit is not None:
+        exposure = dispatch_exposure(customer, delivery_lines)
+        # Goods billed before they left add nothing: what is owed for them is owed already.
+        if exposure > profile.credit_limit and exposure > dispatch_exposure(customer, []):
+            return (f"with this load {customer} would owe {exposure:,.2f}, over their limit of "
+                    f"{profile.credit_limit:,.2f}")
+    return ""
 
 
 def refuse_credit_hold(customer, refused):
@@ -505,11 +585,6 @@ def refuse_material_problems(customer, rows):
         raise ValidationError(
             f"{customer}'s material rules are not met: " + " ".join(dict.fromkeys(problems))
         )
-
-
-class InvoicePolicy(models.TextChoices):
-    ORDERED = "ordered", "Bill what was ordered"
-    DELIVERED = "delivered", "Bill what was delivered"
 
 
 class FulfilmentStatus(models.TextChoices):
@@ -636,9 +711,11 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         Party, null=True, blank=True, on_delete=models.PROTECT, related_name="%(class)s_sales",
         help_text="The employee credited with this sale.",
     )
+    # Blank until saved: the customer's own (CustomerProfile.invoice_policy), else the whole order (g100). One
+    # invoice a lorry is the trade's practice, so a new customer's terms start at what was delivered.
     invoice_policy = models.CharField(
-        max_length=16, choices=InvoicePolicy.choices, default=InvoicePolicy.ORDERED,
-        help_text="Bill the whole order up front, or only what has shipped.",
+        max_length=16, choices=InvoicePolicy.choices, blank=True, default="",
+        help_text="Bill the whole order up front, or only what has shipped. Blank: the customer's.",
     )
     is_job_work = models.BooleanField(
         default=False,
@@ -717,11 +794,18 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         port_kept(self)
         if self._state.adding:
             self._apply_customer_defaults()
-        else:
+        if not self.invoice_policy:
+            profile = CustomerProfile.objects.filter(party_id=self.customer_id).first()
+            self.invoice_policy = (profile.invoice_policy if profile else "") or InvoicePolicy.ORDERED
+        if not self._state.adding:
             # Under its own lock: deliveries and invoices post under it.
             refuse_changing_what_moved(self, lambda: lock_rows(self, refresh=False))
             before = SalesOrder.objects.filter(pk=self.pk).values(
-                "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm").first()
+                "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm", "customer_id").first()
+            if before and before["customer_id"] != self.customer_id and before["status"] == OrderStatus.DRAFT:
+                # A draft given to another customer takes that customer's addresses, not the first one's sites.
+                self.billing_address = self.shipping_address = None
+                self._apply_customer_defaults()
             if before and before["status"] == OrderStatus.DRAFT:
                 self.check_place()
             if (before and before["status"] != OrderStatus.DRAFT
@@ -744,7 +828,21 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                     and Delivery.objects.filter(sales_order=self, posted=True).exists()):
                 # Goods have travelled, and been billed, on the terms the papers printed.
                 raise ValidationError(f"{self} has shipped; its freight terms and Incoterm cannot change now.")
+        self._check_ship_to()
         super().save(*args, **kwargs)
+
+    def _check_ship_to(self):
+        """
+        A ship-to is one of the customer's own addresses: a grinding unit, a depot, a consignee's site the customer
+        names, each added to the customer first. Chosen on the order's screen since g100 (the review panel's sales
+        seat: a group with several plants was split into made-up customers, splitting its limit, aging and
+        statement); the place of supply and the e-way bill read it.
+        """
+        ship_to = self.shipping_address
+        if ship_to is not None and self.customer_id and ship_to.party_id != self.customer_id:
+            raise ValidationError({"shipping_address": [
+                f"{ship_to.one_line()} is not one of {self.customer}'s addresses: add the site to the customer, "
+                "then choose it."]})
 
     def supplies(self, item):
         """Whether the customer sends this item for this order."""
@@ -810,9 +908,9 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                 "asks for approval.")
 
     def policy_figures(self):
-        """What the policy weighs, as the order stands: each line's discount, the total, the margin."""
+        """What the policy weighs, as the order stands: each line's discount, the total, the margin, the uncosted."""
         return {"discounts": {line.pk: line.discount_percent for line in self.lines.all()},
-                "total": self.total_in_base(), "margin": self.margin_percent()}
+                "total": self.total_in_base(), "margin": self.margin_percent(), "uncosted": self.uncosted_lines()}
 
     def total_in_base(self):
         """
@@ -827,35 +925,33 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             return no_rate(self.currency, self.order_date) + f": {self} is not weighed against the policy"
         return None
 
+    def _goods_lines(self):
+        """Lines of goods that are kept in stock and so cost something: not a charge, not a service (O682)."""
+        return [line for line in self.lines.all()
+                if not line.is_charge() and line.item_id and line.item.track_inventory]
+
     def cost_total(self):
         """
-        What this order's goods cost, at weighted average across warehouses.
+        What this order's goods cost (line_unit_cost), each line's quantity in the stock unit its cost is per.
 
-        Lines with no cost to speak of — charges, and items never received
-        — are left out of both sides, so an order of pure services doesn't
-        read as 100% margin and trip nothing, or as 0% margin and trip
-        everything.
+        Lines with no cost to speak of — charges, and goods neither in stock nor quoted from a cost sheet — are
+        left out of both sides, so an order of pure services doesn't read as 100% margin and trip nothing, or as
+        0% margin and trip everything. A policy with a margin floor names the goods left out (uncosted_lines).
         """
         total = Decimal("0")
-        for line in self.lines.all():
-            if line.is_charge() or not line.item_id:
-                continue
-            cost = line.item.average_cost()
-            if not cost:
-                continue
-            total += round_money(cost * line.quantity)
+        for line in self._goods_lines():
+            cost = line_unit_cost(line)
+            if cost:
+                total += round_money(cost * line.quantity_in_stock_units())
         return total
 
     def costed_revenue(self):
         """Net revenue of the lines that cost_total() could price."""
-        total = Decimal("0")
-        for line in self.lines.all():
-            if line.is_charge() or not line.item_id:
-                continue
-            if not line.item.average_cost():
-                continue
-            total += line.net_amount()
-        return total
+        return sum((line.net_amount() for line in self._goods_lines() if line_unit_cost(line)), Decimal("0"))
+
+    def uncosted_lines(self):
+        """Goods lines with no cost on file: the margin floor cannot be asked of them (O682)."""
+        return sum(1 for line in self._goods_lines() if not line_unit_cost(line))
 
     def margin_percent(self):
         """Gross margin over the costed lines, or None if nothing is costed."""
@@ -929,6 +1025,14 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                 breaches.append((("margin",), margin, True, CostWords(
                     f"Gross margin is {margin}%, below the {policy.min_margin_percent}% floor.",
                     f"The gross margin is below the {policy.min_margin_percent}% floor.", COST_SEEN_WITH)))
+            # Not costed is not passed (O682, shape 7): a sack made to order and quoted from no cost sheet read as
+            # no figure, and the floor tripped nothing whatever its price.
+            uncosted = self.uncosted_lines()
+            if uncosted:
+                breaches.append((("uncosted",), uncosted, False,
+                                 f"{uncosted} line(s) have no cost on file, neither stock to average nor a quoted "
+                                 f"cost sheet, so the {policy.min_margin_percent}% margin floor cannot be asked of "
+                                 "them."))
         return breaches
 
     def can_be_approved(self):
@@ -4701,6 +4805,10 @@ class Delivery(AuditModel):
                                  help_text="The transporter's lorry receipt.")
     lr_date = models.DateField(null=True, blank=True, editable=False)
     vehicle_number = models.CharField(max_length=15, blank=True, editable=False)
+    # Let go past the customer's credit (refuse_dispatch_beyond_credit): who said so and why, written as it posted.
+    credit_released_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                           related_name="+", editable=False)
+    credit_release_reason = models.CharField(max_length=255, blank=True, editable=False)
     # The weighbridge slip of the truck it left on (L17): recorded like the transport, before or after posting.
     weighing = models.ForeignKey(
         "inventory.Weighing", null=True, blank=True, on_delete=models.PROTECT, related_name="deliveries",
@@ -4722,7 +4830,8 @@ class Delivery(AuditModel):
         verbose_name_plural = "deliveries"
         ordering = ["-delivery_date", "-id"]
         indexes = [models.Index(fields=["delivery_date", "id"], name="delivery_by_date")]
-        permissions = [("post_delivery", "Can post deliveries and customer returns")]
+        permissions = [("post_delivery", "Can post deliveries and customer returns"),
+                       ("release_credit", "Can let a delivery go past a customer's credit, saying why")]
         constraints = [
             models.UniqueConstraint(
                 fields=["number"], condition=~Q(number=""), name="unique_delivery_number"
@@ -4872,7 +4981,12 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first=True)
     @takes_back(when=lambda self: self.is_return())
-    def post(self):
+    def post(self, by=None, credit_release_reason=""):
+        """
+        Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only with
+        `credit_release_reason`, from someone who may (sales.release_credit): given as it posts, never kept on a
+        draft whose lines could change after it.
+        """
         if self.posted:
             raise ValidationError("This delivery is already posted.")
         # What each line has already shipped is read and decided on; two
@@ -4904,9 +5018,21 @@ class Delivery(AuditModel):
             raise ValidationError(
                 f"Only a confirmed order can be shipped; this one is {self.sales_order.status}."
             )
+        released = ""
         if not is_return:
             # Goods coming back are taken whatever the hold; goods going out wait for it to lift.
             refuse_credit_hold(self.sales_order.customer, "nothing is dispatched to them")
+            beyond = refuse_dispatch_beyond_credit(self, lines)
+            released = " ".join((credit_release_reason or "").split())
+            if beyond and not released:
+                raise ValidationError(f"{self.number or 'This delivery'} cannot go: {beyond}. Someone who may let it "
+                                      "go past their credit can, saying why.")
+            if beyond and (by is None or not by.has_perm("sales.release_credit")):
+                raise ValidationError(f"{self.number or 'This delivery'} cannot go: {beyond}; letting it go past "
+                                      "their credit is for someone who may.")
+            if beyond:
+                self.credit_released_by, self.credit_release_reason = by, released[:255]
+            released = beyond
 
         # Held before anything reads the shelf, because the race is
         # between the read and the write and a lock taken after the
@@ -5201,7 +5327,8 @@ class Delivery(AuditModel):
         self.posted_at = timezone.now()
         super(Delivery, self).save(
             update_fields=["number", "delivery_date", "posted", "posted_at",
-                           "returned_under_release", "journal_entry", "updated_at"]
+                           "returned_under_release", "journal_entry", "updated_at",
+                           *(["credit_released_by", "credit_release_reason"] if released else [])]
         )
         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
         going_on = self._the_invoice_it_would_travel_on()
