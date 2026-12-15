@@ -28,6 +28,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.accounting.models import AccountType, JournalEntry, JournalLine, round_money
+from apps.core.approvals import ApprovableMixin, CostWords, PolicyRefusal, joined
 from apps.core.models import AuditModel, DocumentSequence, correction_date, serialised, to_date
 
 from .locking import lock_positions
@@ -264,8 +265,86 @@ def books_opening_saved(sender, instance, **kwargs):
         reason.account = instance.opening_account
         reason.save()
 
+# Who approves stock moved past the company's limit, and who is told what it is worth (g105).
+APPROVE_RIGHT = "inventory.approve_stockadjustment"
+STOCK_VALUE_RIGHT = "inventory.view_stock_value"
 
-class StockAdjustment(AuditModel):
+
+class ApprovedAboveALimit(ApprovableMixin):
+    """
+    Stock moved worth more than the company's limit (Company.stock_adjustment_approval_above) is approved by
+    somebody other than whoever wrote it, before it posts. The Stores Manager posted any count or write-off alone,
+    of any value (the review panel's supply chain seat, g105).
+
+    Worth is what posting would book, each line asked as post() prices it (StockAdjustmentLine.priced), write-ups
+    and write-downs alike: stock found that was never there covers stock taken. Asked again as it posts, under
+    the shelf's lock, so what is refused and what may be approved are one answer. An approval covers the lines
+    and the warehouse and reason it read: any change to them takes it away, and a cost moving under an approval
+    does not (the quantities were what was approved).
+    """
+
+    # The header fields an approval read: a change to any takes it away.
+    APPROVED_AS = ("warehouse_id", "reason_id")
+
+    class Meta:
+        abstract = True
+
+    def worth_now(self):
+        """What posting it now would move, unsigned, summed over its lines."""
+        raise NotImplementedError
+
+    def follows_its_source(self):
+        """Raised by a document whose own rules decide: asked nothing here."""
+        return False
+
+    def approval_reasons(self):
+        from apps.core.models import Company
+
+        limit = Company.get().stock_adjustment_approval_above
+        if limit is None or self.posted or self.follows_its_source():
+            return []
+        worth = self.worth_now()
+        if worth <= limit:
+            return []
+        return [CostWords(f"It moves stock worth {worth} at cost, more than the {limit} one person posts alone.",
+                          "It moves stock worth more than one person posts alone.", STOCK_VALUE_RIGHT)]
+
+    def can_be_approved(self):
+        return not self.posted
+
+    def approval_authors(self):
+        # An adjustment's raised_by is the document that raised it, a field: the logins are asked of the history.
+        from apps.core.approvals import authors
+
+        return authors(self, *self.approval_parts)
+
+    def check_approver(self, by):
+        if by is None or not by.has_perm(APPROVE_RIGHT):
+            raise ValidationError(
+                f"Approving {self._meta.verbose_name_plural} above the limit is for someone who may.")
+
+    def refuse_unapproved(self):
+        """Asked as it posts, its shelves held: past the limit and not approved, it does not post."""
+        reasons = [] if self.approved_at else self.approval_reasons()
+        if reasons:
+            raise PolicyRefusal(
+                f"{self} needs approval before it posts: ", *joined(reasons),
+                " Somebody who may approve it, other than whoever wrote it, approves it first.")
+
+    def withdraw_if_changed(self, previous):
+        """After a save: an approval of a warehouse or reason since changed is taken away."""
+        if previous is not None and previous.approved_at and any(
+                getattr(previous, name) != getattr(self, name) for name in self.APPROVED_AS):
+            self.withdraw_approval()
+
+
+def withdraw_from(model, ids):
+    """Each of these documents' approval taken away: a line it covered was added, changed or removed (g105)."""
+    for document in model._base_manager.filter(pk__in=ids):
+        document.withdraw_approval()
+
+
+class StockAdjustment(ApprovedAboveALimit, AuditModel):
     """
     A deliberate change to what the books say is on the shelf.
 
@@ -318,6 +397,8 @@ class StockAdjustment(AuditModel):
                 fields=["number"], condition=~Q(number=""), name="stock_adjustment_number_unique"
             ),
         ]
+        permissions = [("approve_stockadjustment",
+                        "Can approve a stock adjustment or count moving more than the company's limit")]
 
     def __str__(self):
         return self.number or f"Draft adjustment {self.pk}"
@@ -325,14 +406,27 @@ class StockAdjustment(AuditModel):
     def is_voided(self):
         return self.voided_at is not None
 
+    def worth_now(self):
+        return sum((line.would_book(self.warehouse) for line in self.lines.select_related("item", "uom", "lot")),
+                   Decimal("0"))
+
+    def follows_its_source(self):
+        # A count's sheet is approved, a job's issue and a bale's packing answer to their own documents, and a
+        # standard's change is the standard's consequence.
+        return bool(self.count_id or self.raised_by or self.from_standard_change)
+
     def total_value(self):
         """Signed: positive when the adjustment adds value to the shelf."""
         return sum(
             (line.value() for line in self.lines.all()), Decimal("0")
         ).quantize(Decimal("0.01"))
 
-    @serialised("posted")
-    def post(self, memo=""):
+    @serialised("posted", "approved_at")
+    def post(self, memo="", opening_stock=False):
+        """
+        `opening_stock`: the position brought in at cut-over (imports.importer.opening_stock), tied to the trial
+        balance it opens; asked no approval. Only code says so: the API's post takes a memo alone.
+        """
         if self.posted:
             raise ValidationError("This adjustment is already posted.")
         lines = list(self.lines.select_related("item", "uom"))
@@ -350,6 +444,9 @@ class StockAdjustment(AuditModel):
         fresh = Item.objects.in_bulk({line.item_id for line in lines})
         for line in lines:
             line.item = fresh[line.item_id]
+        # Worth asked as it would book, its shelves held (g105).
+        if not opening_stock:
+            self.refuse_unapproved()
 
         self.adjustment_date = to_date(self.adjustment_date)
         occurred_at = timezone.now()
@@ -484,6 +581,7 @@ class StockAdjustment(AuditModel):
         return self.voided_entry
 
     def save(self, *args, **kwargs):
+        previous = None
         if self.pk and not self._state.adding:
             previous = StockAdjustment.objects.filter(pk=self.pk).first()
             if previous is not None and previous.posted:
@@ -491,6 +589,7 @@ class StockAdjustment(AuditModel):
                     "Cannot modify a posted adjustment. Void it and raise another."
                 )
         super().save(*args, **kwargs)
+        self.withdraw_if_changed(previous)
 
     def delete(self, *args, **kwargs):
         # Posted, its movements and its entry stand; deleted, they stayed
@@ -591,6 +690,79 @@ class StockAdjustmentLine(AuditModel):
             return Decimal("0")
         return (self.stock_quantity() * self.unit_cost).quantize(Decimal("0.01"))
 
+    def priced(self, warehouse, quantity):
+        """
+        The rate this line moves `quantity` (in the stocking unit) at, and the money it books, as post() freezes
+        them; refused as post() refuses them. Asked on its own too, by the approval of what an adjustment or a
+        count is worth (g105), so the figure approved is the figure that would book, not a second sum of it.
+        """
+        item, unit_cost = self.item, self.unit_cost
+        if quantity < 0:
+            # An outbound movement is valued by the replay, so the ledger
+            # entry has to use the same number or the two records of what
+            # left the shelf disagree. Freezing it is what makes the entry
+            # explainable a year later. What the replay will actually take
+            # off, asked of the one place that knows: under FIFO the units
+            # leaving may span layers bought at different prices, and an
+            # average is then the wrong number in both directions.
+            #
+            # A total, kept as it is. A four-place rate multiplied back up
+            # wrote 1,000 of 3,000 worth 10,000 off the books at 3,333.30
+            # while the shelf gave up 3,333.33; the rate is for reading.
+            taking = item.cost_of_removing(warehouse, -quantity, lot=self.lot)
+            rate = (taking / -quantity).quantize(Decimal("0.0001"))
+            # Given a cost of its own, a write-down booked that while the
+            # shelf gave up what it held them at, and the two parted (O3).
+            # A different value is a revaluation, not a write-down.
+            if unit_cost is not None and unit_cost != rate:
+                raise ValidationError(
+                    f"{-quantity} {item.uom} of {item} leave {warehouse} at what the shelf "
+                    f"holds them at, {round_money(taking)} ({rate} each), not at {unit_cost}. Leave the "
+                    "cost blank, or revalue the stock with a line of no quantity.")
+            return rate, -taking
+        standard_item = item.costing_method == "standard"
+        if unit_cost is None and standard_item and quantity > 0:
+            # A standard item is found at its standard, an empty shelf too: one answer, not "give a cost"
+            # here and "leave it blank" there (the review of O323).
+            unit_cost = item.standard_cost or Decimal("0")
+            if not unit_cost:
+                raise ValidationError(f"{item} is costed at standard and has none; set its standard first.")
+            return unit_cost, to_paisa(quantity * unit_cost)
+        if unit_cost is None:
+            # At the shelf's average, as a total: what is held, shared over what is found, rounded once.
+            # The four-place 3.3333 multiplied back up booked 3,000 found at 9,999.90 where the shelf's
+            # 9,000 worth 30,000.00 says 10,000.00 (O328).
+            held, worth = item._replay_valuation(warehouse)
+            if quantity > 0 and (held <= 0 or worth <= 0):
+                raise NoCostToTake(
+                    f"There is no {item} at {warehouse} to take a cost from. "
+                    "Give the line an explicit unit cost (Cost each, on the adjustment's line).",
+                    item=item,
+                )
+            # The rate is for reading, at the places the line keeps.
+            return ((worth / held).quantize(Decimal("0.0001")) if held > 0 else Decimal("0"),
+                    to_paisa(worth * quantity / held) if held > 0 else Decimal("0"))
+        # A standard shelf reads quantity x standard: stock found at another cost would put that cost
+        # on it (O323). As a write-down leaves at what the shelf holds, a write-up comes at the standard.
+        standard = item.standard_cost or Decimal("0")
+        if quantity > 0 and item.costing_method == "standard" and unit_cost != standard:
+            raise ValidationError(
+                f"{item} is costed at standard, so {quantity} {item.uom} found are worth its standard, "
+                f"{standard} each, not {unit_cost}. Leave the cost blank, or give {standard}.")
+        return unit_cost, to_paisa(quantity * unit_cost)
+
+    def would_book(self, warehouse):
+        """
+        What posting this line at `warehouse` now would move, unsigned, for an approval to weigh (g105). A line
+        post() would refuse weighs nothing here: post() refuses it there, approved or not.
+        """
+        if self.revaluation is not None:
+            return abs(to_paisa(self.revaluation))
+        try:
+            return abs(self.priced(warehouse, self.stock_quantity())[1])
+        except ValidationError:
+            return Decimal("0")
+
     def post(self, adjustment, occurred_at, label):
         item = self.item
         if not item.track_inventory:
@@ -623,65 +795,11 @@ class StockAdjustmentLine(AuditModel):
 
         quantity = self.stock_quantity()
         if quantity < 0:
-            # An outbound movement is valued by the replay, so the ledger
-            # entry has to use the same number or the two records of what
-            # left the shelf disagree. Freezing it is what makes the entry
-            # explainable a year later. What the replay will actually take
-            # off, asked of the one place that knows: under FIFO the units
-            # leaving may span layers bought at different prices, and an
-            # average is then the wrong number in both directions.
-            #
-            # A total, kept as it is. A four-place rate multiplied back up
-            # wrote 1,000 of 3,000 worth 10,000 off the books at 3,333.30
-            # while the shelf gave up 3,333.33; the rate is for reading.
             from .tracking import refuse_drawing_what_is_promised
 
             # What a backflushed run's creels hold is not written off from under it (O276).
             refuse_drawing_what_is_promised(self.lot, adjustment.warehouse, -quantity, action="be written off")
-            taking = item.cost_of_removing(adjustment.warehouse, -quantity, lot=self.lot)
-            rate = (taking / -quantity).quantize(Decimal("0.0001"))
-            # Given a cost of its own, a write-down booked that while the
-            # shelf gave up what it held them at, and the two parted (O3).
-            # A different value is a revaluation, not a write-down.
-            if self.unit_cost is not None and self.unit_cost != rate:
-                raise ValidationError(
-                    f"{-quantity} {item.uom} of {item} leave {adjustment.warehouse} at what the shelf "
-                    f"holds them at, {round_money(taking)} ({rate} each), not at {self.unit_cost}. Leave the "
-                    "cost blank, or revalue the stock with a line of no quantity.")
-            self.unit_cost = rate
-            self.posted_value = -taking
-        else:
-            standard_item = item.costing_method == "standard"
-            if self.unit_cost is None and standard_item and quantity > 0:
-                # A standard item is found at its standard, an empty shelf too: one answer, not "give a cost"
-                # here and "leave it blank" there (the review of O323).
-                self.unit_cost = item.standard_cost or Decimal("0")
-                if not self.unit_cost:
-                    raise ValidationError(f"{item} is costed at standard and has none; set its standard first.")
-                self.posted_value = to_paisa(quantity * self.unit_cost)
-            elif self.unit_cost is None:
-                # At the shelf's average, as a total: what is held, shared over what is found, rounded once.
-                # The four-place 3.3333 multiplied back up booked 3,000 found at 9,999.90 where the shelf's
-                # 9,000 worth 30,000.00 says 10,000.00 (O328).
-                held, worth = item._replay_valuation(adjustment.warehouse)
-                if quantity > 0 and (held <= 0 or worth <= 0):
-                    raise NoCostToTake(
-                        f"There is no {item} at {adjustment.warehouse} to take a cost from. "
-                        "Give the line an explicit unit cost (Cost each, on the adjustment's line).",
-                        item=item,
-                    )
-                self.posted_value = to_paisa(worth * quantity / held) if held > 0 else Decimal("0")
-                # The rate is for reading, at the places the line keeps.
-                self.unit_cost = (worth / held).quantize(Decimal("0.0001")) if held > 0 else Decimal("0")
-            else:
-                # A standard shelf reads quantity x standard: stock found at another cost would put that cost
-                # on it (O323). As a write-down leaves at what the shelf holds, a write-up comes at the standard.
-                standard = item.standard_cost or Decimal("0")
-                if quantity > 0 and item.costing_method == "standard" and self.unit_cost != standard:
-                    raise ValidationError(
-                        f"{item} is costed at standard, so {quantity} {item.uom} found are worth its standard, "
-                        f"{standard} each, not {self.unit_cost}. Leave the cost blank, or give {standard}.")
-                self.posted_value = to_paisa(quantity * self.unit_cost)
+        self.unit_cost, self.posted_value = self.priced(adjustment.warehouse, quantity)
         on_hand = item.on_hand_at(adjustment.warehouse)
         if quantity < 0 and -quantity > on_hand and not adjustment.warehouse.allow_negative_stock:
             raise ValidationError(
@@ -803,7 +921,9 @@ class StockAdjustmentLine(AuditModel):
             self.uom = self.item.uom
         if self.item_id and self.uom_id:
             self.item.check_uom(self.uom)
+        held = [document.pk for document in self.locked_before_it()]
         super().save(*args, **kwargs)
+        withdraw_from(StockAdjustment, held)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
@@ -811,10 +931,12 @@ class StockAdjustmentLine(AuditModel):
 
         answer_to_its_document(
             self, "adjustment", "Cannot delete a line on a posted adjustment. Void it and raise another.")
+        held = [document.pk for document in self.locked_before_it()]
         super().delete(*args, **kwargs)
+        withdraw_from(StockAdjustment, held)
 
 
-class StockCount(AuditModel):
+class StockCount(ApprovedAboveALimit, AuditModel):
     """
     A sheet of what was actually found on the shelf.
 
@@ -855,6 +977,16 @@ class StockCount(AuditModel):
     def __str__(self):
         return self.number or f"Draft count {self.pk}"
 
+    def worth_now(self):
+        """Each difference as the adjustment posting would book it (post() raises exactly these lines)."""
+        worth = Decimal("0")
+        for line in self.lines.select_related("item__uom", "lot", "bin"):
+            variance = line.variance()
+            if variance:
+                worth += StockAdjustmentLine(item=line.item, uom=line.item.uom, lot=line.lot, bin=line.bin,
+                                             quantity=variance).would_book(self.warehouse)
+        return worth
+
     def adjustment(self):
         """The adjustment this count raised, if it raised one."""
         return self.adjustments.first()
@@ -885,7 +1017,7 @@ class StockCount(AuditModel):
             system_quantity=_system_quantity(item, self.warehouse, lot, storage_bin, at=moment),
         )
 
-    @serialised("posted")
+    @serialised("posted", "approved_at")
     def post(self, memo=""):
         """
         Turn the variances into one adjustment and post it.
@@ -928,6 +1060,8 @@ class StockCount(AuditModel):
                 f"Stock was recorded as moving before these lines were counted, after they were written ({names}). "
                 "The difference on them is no longer the difference in the system; recount those lines."
             )
+        # The sheet is approved, not the adjustment it raises (g105): asked as it posts, its shelves held.
+        self.refuse_unapproved()
 
         variances = [line for line in lines if line.variance()]
         adjustment = None
@@ -968,6 +1102,7 @@ class StockCount(AuditModel):
         return adjustment
 
     def save(self, *args, **kwargs):
+        previous = None
         if self.pk and not self._state.adding:
             previous = StockCount.objects.filter(pk=self.pk).first()
             if previous is not None and previous.posted:
@@ -976,6 +1111,7 @@ class StockCount(AuditModel):
                     "adjustment it raised if the numbers were wrong."
                 )
         super().save(*args, **kwargs)
+        self.withdraw_if_changed(previous)
 
     def delete(self, *args, **kwargs):
         # A posted sheet is the evidence of what was on the shelf, even with
@@ -1111,11 +1247,15 @@ class StockCountLine(AuditModel):
             self.uom = self.item.uom
         if self.item_id and self.uom_id:
             self.item.check_uom(self.uom)
+        held = [document.pk for document in self.locked_before_it()]
         super().save(*args, **kwargs)
+        withdraw_from(StockCount, held)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
         from apps.core.models import answer_to_its_document
 
         answer_to_its_document(self, "count", "Cannot delete a line on a posted count.")
+        held = [document.pk for document in self.locked_before_it()]
         super().delete(*args, **kwargs)
+        withdraw_from(StockCount, held)

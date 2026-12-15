@@ -1715,6 +1715,9 @@ class Command(BaseCommand):
     PROMISE_ASKED_ELSEWHERE = {
         "inventory/costing.py:unit_cost_for": "the costing helper itself; its callers ask",
         "inventory/models.py:Item.cost_of_removing": "the costing helper itself; its callers ask",
+        "inventory/adjustments.py:StockAdjustmentLine.priced": "prices a line, drawing nothing: post() asks the "
+                                                                "promise before it, and the approval's estimate "
+                                                                "(would_book, g105) moves nothing",
         "manufacturing/orders.py:MaterialIssueLine.post": "MaterialIssue.post asks it, its run the holder",
         "sales/models.py:Delivery.post": "its batches come from plan_issue, which asks the promise (O340)",
         "inventory/models.py:StockMovement._settle_money": "settles the money of a movement its door has already "

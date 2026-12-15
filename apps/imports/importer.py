@@ -421,7 +421,8 @@ def _opening_stock(rows, report, options):
         return
     for adjustment in by_warehouse.values():
         try:
-            adjustment.post()
+            # The cut-over's position, tied to the trial balance it opens: no approval above a limit asked (g105).
+            adjustment.post(opening_stock=True)
         except ValidationError as error:
             report.refuse(0, "", f"{adjustment.warehouse}: " + " ".join(error.messages))
 

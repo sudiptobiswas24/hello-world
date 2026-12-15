@@ -1,5 +1,6 @@
 import { money } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
+import { APPROVAL_FIELD, approveAction } from "./approval";
 import { ITEM, LOT, REASON, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
@@ -27,8 +28,10 @@ export default function AdjustmentForm() {
         { key: "reason", label: "Reason", kind: "ref", ref: REASON },
         { key: "memo", label: "Memo", kind: "text", wide: true },
         { key: "total_value", label: "Value", readOnly: true, show: (row) => money(row.total_value as string) },
+        APPROVAL_FIELD,
       ]}
       actions={[
+        approveAction(draft),
         { label: "Post", path: "post", permission: "inventory.change_stockadjustment", when: draft, primary: true, done: "Posted" },
         { label: "Void", path: "void", permission: "inventory.change_stockadjustment", danger: true,
           when: (row) => Boolean(row.posted) && !row.voided, done: "Voided",
