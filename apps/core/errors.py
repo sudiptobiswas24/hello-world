@@ -22,7 +22,7 @@ import traceback
 from django.conf import settings
 from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
 from django.db import models
-from django.http import Http404, HttpResponseServerError, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseServerError, JsonResponse
 from django.http.multipartparser import MultiPartParserError
 from django.utils import timezone
 
@@ -34,6 +34,10 @@ ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 ANSWERED_BY_DJANGO = (Http404, PermissionDenied, BadRequest, SuspiciousOperation, MultiPartParserError)
 TOLD = ("Something went wrong on the server. It has been logged as {ref}; tell whoever keeps the "
         "system that reference.")
+# A write that waited DATABASE_LOCK_TIMEOUT for a row a long posting held (config/settings.py, g111).
+BUSY = ("The books are busy with a long posting, such as a pay run or a plan, and this could not wait for it. "
+        "Nothing you sent was saved; try again in a minute.")
+BUSY_RETRY_SECONDS = 60
 
 
 class ServerError(models.Model):
@@ -128,6 +132,8 @@ class ErrorCapture:
     def process_exception(self, request, exception):
         if isinstance(exception, ANSWERED_BY_DJANGO):
             return None
+        if lock_wait_ran_out(exception):
+            return busy(request)
         # In DEBUG the exception goes on to Django, which logs it itself
         # and shows the developer's page; the row is still written.
         row = record(request, (type(exception), exception, exception.__traceback__), log=not settings.DEBUG)
@@ -145,3 +151,28 @@ class ErrorCapture:
         # one was logged with it above (the flag Django's own handler sets).
         response._has_been_logged = True
         return response
+
+
+def lock_wait_ran_out(exception):
+    """
+    Whether `exception` is a statement that gave up waiting for a row another transaction held: PostgreSQL's
+    lock_not_available (SQLSTATE 55P03), which DATABASE_LOCK_TIMEOUT raises. Not a fault to record: the
+    request did nothing, and asking again after the posting ends does what it asked.
+    """
+    from django.db import OperationalError
+
+    return isinstance(exception, OperationalError) and getattr(exception.__cause__, "sqlstate", None) == "55P03"
+
+
+def busy(request):
+    """A 503 in words, with when to ask again, in the API's shape or as a page; logged as a warning."""
+    logger.warning("Turned away behind a held row: %s %s", request.method, request.path)
+    if request.path.startswith("/api/"):
+        response = JsonResponse({"detail": BUSY}, status=503)
+    else:
+        response = HttpResponse(
+            f"<!doctype html><title>Busy</title><h1>The books are busy</h1><p>{BUSY}</p>",
+            content_type="text/html", status=503)
+    response["Retry-After"] = str(BUSY_RETRY_SECONDS)
+    return response
+
