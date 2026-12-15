@@ -1,5 +1,5 @@
 import type { FieldDef } from "../../views/RecordScreen";
-import { freightTerms, INCOTERMS } from "../parties/tradeTerms";
+import { BILLS, freightTerms, INCOTERMS } from "../parties/tradeTerms";
 
 type Row = Record<string, unknown>;
 
@@ -27,7 +27,11 @@ const VENDOR: FieldDef["pick"] = {
  */
 export const TERM_SECTIONS: { title: string; fields: FieldDef[] }[] = [
   { title: "Credit", fields: [
-    { key: "credit_limit", label: "Credit limit", kind: "money", hint: "Blank: no limit" },
+    { key: "credit_limit", label: "Credit limit", kind: "money", hint: "Blank: no limit. Asked again as each load leaves" },
+    { key: "invoice_policy", label: "Their orders bill", kind: "choice", choices: [["", "—"], ...BILLS],
+      initial: "delivered", hint: "A new order takes this; one invoice a lorry is the trade's practice" },
+    { key: "overdue_days_allowed", label: "Days overdue allowed", kind: "integer",
+      hint: "Nothing more leaves while an invoice is overdue by more. Blank: not asked" },
     { key: "price_list", label: "Price list", kind: "ref", ref: PRICE_LIST, hint: "Instead of the usual one" },
     { key: "industry", label: "Trade", kind: "choice", choices: INDUSTRIES, hint: "What they fill the sacks with" },
     { key: "credit_hold", label: "On credit hold", kind: "bool",
