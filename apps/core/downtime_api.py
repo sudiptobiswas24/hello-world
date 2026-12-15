@@ -30,6 +30,7 @@ class DowntimeBookSerializer(ModelSerializer):
         fields = ["id", "kind", "year", "first", "last", "first_number", "last_number", "note", "entered_back",
                   "spoiled", "issued_by", "created_at"]
         read_only_fields = fields
+        read_back_lists = ["entered_back"]
 
     def get_entered_back(self, book):
         """The numbers of it entered back so far (invoices only, for now)."""

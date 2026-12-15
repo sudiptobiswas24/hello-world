@@ -2510,7 +2510,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             return contact.email
         return self.customer.email or ""
 
-    @transaction.atomic
+    @serialised("posted", held_first=True)
     def enter_back(self, number, by):
         """
         An invoice written on paper while the server was down, entered back with the number it carries and the day

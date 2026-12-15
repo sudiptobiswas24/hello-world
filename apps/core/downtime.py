@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from .models import AuditModel, DocumentNumbering, DocumentSequence, to_date
+from .models import AuditModel, DocumentNumbering, DocumentSequence, serialised, to_date
 
 # The documents written from a book: (the series' name, its prefix, the right to enter one back).
 KINDS = {
@@ -112,7 +112,7 @@ class DowntimeBook(AuditModel):
         if self.spoiled.filter(number=number).exists():
             raise ValidationError(f"{number} was spoiled: it is not entered back.")
 
-    @transaction.atomic
+    @serialised()
     def spoil(self, number, by, on_date, reason):
         """A leaf spoiled while it was written: cancelled, so the series' count says so (GSTR-1 table 13)."""
         right = KINDS[self.kind][2]
