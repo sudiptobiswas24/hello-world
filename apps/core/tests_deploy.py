@@ -34,3 +34,31 @@ class TheComposeFileReadsTests(SimpleTestCase):
             mounts = [volume for volume in self.compose["services"][name]["volumes"] if ":/backups" in volume]
             with self.subTest(service=name):
                 self.assertEqual([mount.split(":/backups")[0] for mount in mounts], ["${BACKUP_HOST_DIR:-./backups}"])
+
+
+class UnderLoadTests(SimpleTestCase):
+    """What the server is given to stay answering under the plant's load (g111, RUNBOOK.md "Load")."""
+
+    def setUp(self):
+        self.compose = yaml.safe_load(COMPOSE.read_text())
+
+    def test_the_database_logs_its_lock_waits_and_slow_statements(self):
+        command = self.compose["services"]["db"]["command"]
+        settings_given = dict(command[i + 1].split("=", 1) for i, word in enumerate(command) if word == "-c")
+        self.assertEqual(settings_given["log_lock_waits"], "on")
+        self.assertEqual(settings_given["log_min_duration_statement"], "2000")
+        self.assertEqual(settings_given["shared_preload_libraries"], "pg_stat_statements")
+        # The restore's one transaction still has room for every table's lock.
+        self.assertEqual(settings_given["max_locks_per_transaction"], "1024")
+
+    def test_the_application_waits_ten_seconds_on_a_held_row_and_answers_nine_at_once(self):
+        environment = self.compose["services"]["web"]["environment"]
+        self.assertEqual(environment["DATABASE_LOCK_TIMEOUT"], "${DATABASE_LOCK_TIMEOUT:-10s}")
+        self.assertEqual(environment["WEB_CONCURRENCY"], "${WEB_CONCURRENCY:-9}")
+
+    def test_the_image_takes_its_workers_from_the_setting(self):
+        dockerfile = (Path(settings.BASE_DIR) / "Dockerfile").read_text()
+        start = dockerfile[dockerfile.index("CMD ["):]
+        # gunicorn reads WEB_CONCURRENCY only when no --workers is given; three when nothing sets it.
+        self.assertNotIn("--workers", start)
+        self.assertIn("ENV WEB_CONCURRENCY=3\n", dockerfile)

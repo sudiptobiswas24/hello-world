@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -177,12 +178,22 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-def _database(url):
+def _database(url, lock_timeout=""):
     """
     postgres://user:password@host:5432/name, or nothing for the local
     SQLite file. SQLite is for one person on one laptop: several
     stations writing at once queue behind its single lock.
+
+    `lock_timeout` ("10s", "2500ms"; "" or "0" for none): how long a
+    statement waits for a row another transaction holds before it gives
+    up. Every posting takes the company's numbering row first (O257), so
+    a long one (a pay run, a plan) holds every other write for its
+    length; with no limit, each write waiting on it held a worker too,
+    and three waiting writes left nothing to answer the stations.
     """
+    if lock_timeout not in ("", "0") and not re.fullmatch(r"[1-9][0-9]*(ms|s)?", lock_timeout):
+        raise ImproperlyConfigured(
+            f"DATABASE_LOCK_TIMEOUT is a time, such as 10s or 2500ms, not {lock_timeout!r}.")
     if not url:
         return {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
     parts = urlparse(url)
@@ -203,7 +214,8 @@ def _database(url):
         # half the time (AR aging: 53 ms of 107), and AP aging went from
         # 0.43 to 0.30 seconds without it. It pays off on analytical
         # queries that run for minutes, which this application has none of.
-        "OPTIONS": {"options": "-c jit=off"},
+        "OPTIONS": {"options": "-c jit=off" + (
+            f" -c lock_timeout={lock_timeout}" if lock_timeout not in ("", "0") else "")},
     }
 
 
@@ -229,7 +241,11 @@ if _OWNER_URL:
 AS_OWNER = os.environ.get("ERP_DATABASE_AS_OWNER", "") == "1"
 if AS_OWNER and not _OWNER_URL:
     raise ImproperlyConfigured("ERP_DATABASE_AS_OWNER=1 needs DATABASE_OWNER_URL: name the role that owns the tables.")
-DATABASES = {"default": _database(_OWNER_URL if AS_OWNER else _APP_URL)}
+# The application's own connections wait at most DATABASE_LOCK_TIMEOUT for a row another transaction holds (10s on
+# the plant's server unless set), and a request that ran out is answered "busy, try again" (apps/core/errors.py).
+# Migrations, backup and restore, as the owner, wait as long as they must.
+LOCK_TIMEOUT = os.environ.get("DATABASE_LOCK_TIMEOUT", "10s" if PRODUCTION else "").strip()
+DATABASES = {"default": _database(_OWNER_URL) if AS_OWNER else _database(_APP_URL, lock_timeout=LOCK_TIMEOUT)}
 
 
 # Password validation

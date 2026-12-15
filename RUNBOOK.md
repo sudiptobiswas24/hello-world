@@ -10,7 +10,7 @@ One server, four containers, started together by `docker compose`:
 | container | what it is | keeps its data in |
 |---|---|---|
 | `db` | PostgreSQL 16 | the `pgdata` volume |
-| `web` | the application (gunicorn, 3 workers) | nothing; it is rebuilt from the code |
+| `web` | the application (gunicorn, 9 workers: "Load") | nothing; it is rebuilt from the code |
 | `proxy` | Caddy: HTTPS, and the only thing listening on ports 80/443 | the `caddy_data` volume (certificates) |
 | `backup` | a nightly `pg_dump` and an archive of the attachments | `./backups` next to this file |
 
@@ -645,6 +645,82 @@ attachments the database lists (more, if old files were replaced). An
 archive with none while records say "attached" is a backup that lost
 them. `apps/core/tests_backup.py` takes a backup, deletes an attachment
 and restores it, on PostgreSQL, with these same scripts.
+
+## Load
+
+Every posting takes one row first, the company's numbering row, and holds
+it until it is saved (docs/HANDOFF.md, O257). Two postings at once take
+turns; a long one, such as a pay run or a plan, holds every other posting
+for its length. The floor keeps working through it: a station asking its
+scale, and every screen reading a list, takes no such row. What waits is
+the next posting: a roll weighed, a delivery, a scale's reading.
+
+Two settings in `.env` decide how that waiting looks:
+
+| setting | default | what it does |
+|---|---|---|
+| `DATABASE_LOCK_TIMEOUT` | `10s` | how long a posting waits behind another before the person is told "The books are busy... try again in a minute", with nothing saved. Without a limit each waiting request held one of the workers below for as long as the long posting ran, and three of them left nothing to answer the stations. |
+| `WEB_CONCURRENCY` | `9` | how many requests are answered at once (gunicorn's workers): twice the server's four cores and one. Each takes about {RSS} MB of memory. |
+
+### The load test, before the books go live
+
+On the plant's server, with the demo plant loaded or a restored copy
+(never the live books: it issues three API keys, revoked when it ends,
+gives one person a new station PIN and posts scale readings):
+
+```sh
+docker compose exec web python manage.py load_test --scratch
+```
+
+For three minutes six stations ask their scale once a second, twelve
+office screens read a list every three seconds and three scale bridges
+post a reading every five, and for a minute in the middle the numbering
+row is held as a pay run holds it. It prints, for each kind of request
+before, during and after the hold, the median, the slowest in twenty and
+the slowest, then a verdict, and exits 1 if any line of it fails:
+
+- the stations and screens kept answering while the row was held (19 in
+  20 within one second and two);
+- every posting behind the held row was answered, saved or "busy",
+  within the lock timeout and five seconds;
+- nothing failed on the server and nothing went unanswered.
+
+`--stations`, `--readers`, `--writers`, `--hold` and `--seconds` change the
+load: set them to the plant's own floor (how many stations, how many
+people at a screen at once) and to the longest posting it runs. On this
+code's build machine, with the demo plant and the defaults, it measured:
+
+{BASELINE}
+
+A failed line says what to change. Stations or screens slow while the
+row is held: more workers (`WEB_CONCURRENCY`), if memory allows. Postings
+left hanging: a lock timeout is not set. Every posting during a pay run
+told "busy": that is the trade, and the pay run is posted when the floor
+posts least (not at a change of shift: a station's PIN sign-in is a
+posting too, and waits the same way).
+
+### Is it keeping up
+
+The database writes to its log every wait on a lock longer than a
+second, and every statement longer than two:
+
+```sh
+docker compose logs db | grep -E "still waiting|duration:"
+```
+
+and the application logs each request it told "busy":
+
+```sh
+docker compose logs web | grep "Turned away behind a held row"
+```
+
+What took the database's time, once the counting is switched on (once,
+after the first start):
+
+```sh
+docker compose exec db psql -U erp -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+docker compose exec db psql -U erp -c "SELECT calls, round(total_exec_time) AS ms, left(query, 80) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15"
+```
 
 ## Updating to a new version
 
