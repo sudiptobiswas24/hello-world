@@ -21,7 +21,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 
 from apps.core.sealed import SealedCharField, SealedDateField
-from apps.core.models import AuditModel, documents_it_answers_to, to_date
+from apps.core.models import AuditModel, ConfirmedBySomeoneElse, documents_it_answers_to, to_date
 
 from .models import Employee, hold_the_employee
 from .statutory import Skill
@@ -31,7 +31,7 @@ PAN = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 ACCOUNT = re.compile(r"^[0-9]{9,18}$")
 
 
-class EmployeePayDetails(AuditModel):
+class EmployeePayDetails(ConfirmedBySomeoneElse, AuditModel):
     employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name="pay_details")
     account_holder = models.CharField(max_length=255, blank=True)
     # Sealed in the database (apps.core.sealed, O686): a copy of it, a backup included, holds none of these.
@@ -49,11 +49,21 @@ class EmployeePayDetails(AuditModel):
     skill = models.CharField(max_length=16, blank=True, default="", db_default="", choices=Skill.choices,
                              help_text="Their skill category under the notification.")
 
+    # Where the pay goes: whoever entered or changed it cannot confirm it, and the salary file pays no account that
+    # is not confirmed (g101). One person could otherwise send a month's pay to an account of their own.
+    WHERE_MONEY_GOES = ("employee", "account_holder", "account_number", "ifsc")
+    CONFIRM_RIGHT = "hr.confirm_employeepaydetails"
+
     class Meta:
         verbose_name_plural = "employee pay details"
+        permissions = [("confirm_employeepaydetails",
+                        "Can confirm an employee's bank account that somebody else entered or changed")]
 
     def __str__(self):
         return f"Pay details of {self.employee}"
+
+    def where_it_goes(self):
+        return f"The bank account of {self.employee}"
 
     def locked_before_it(self):
         """The person, as save() holds them first (hold_the_employee, O20)."""
@@ -85,4 +95,5 @@ class EmployeePayDetails(AuditModel):
             problems.append("Born on or after the day they were hired?")
         if problems:
             raise ValidationError(problems)
+        self.moved_elsewhere(kwargs)
         super().save(*args, **kwargs)

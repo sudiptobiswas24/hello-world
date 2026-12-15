@@ -264,6 +264,13 @@ def _money(add):
     if waiting:
         add(WARN, "Bank accounts not confirmed", f"{waiting} in use, and nothing is paid into them until somebody "
             "other than whoever entered each confirms it, on the party's page (Bank accounts, Confirm).")
+    from apps.hr.pay_details import EmployeePayDetails
+
+    unpaid = EmployeePayDetails.objects.filter(confirmed_at__isnull=True).exclude(account_number="").count()
+    if unpaid:
+        add(WARN, "Salary accounts not confirmed", f"{unpaid} people's, and the salary bank file pays none of them "
+            "until somebody other than whoever entered each confirms it (Payroll, Bank and PAN, Confirm), against "
+            "the person's passbook or cancelled cheque (g101).")
 
 
 def _reps(add, users):

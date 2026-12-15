@@ -1047,8 +1047,9 @@ class StockAndPlantRaceTests(RaceCase):
     def _count_and_adjustment(self, count_first):
         # O252: 100 on the shelf, a sheet counting 96, and an adjustment of -2 posted at once. The count asked
         # whether the books still read 100 before it held the shelf: the -2 landed between, and the count
-        # posted its -4 over it. Held first, either the count goes first or it is refused as stale. Each order
-        # run (race_in_order): with the numbering row taken first, thread start order decided the winner.
+        # posted its -4 over it. Held first, the count reads the books as they stood when it was walked (O683):
+        # the -2 posts after the walk, so the walk's 4 short are 4 short in either order, and 94 stands. Each
+        # order run (race_in_order): with the numbering row taken first, thread start order decided the winner.
         from apps.inventory.models import StockCount
 
         stock_fixture.AdjustmentTestCase.setUp(self)
@@ -1072,11 +1073,11 @@ class StockAndPlantRaceTests(RaceCase):
         self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("94"))
 
     def test_a_count_is_not_posted_over_a_movement_that_landed_after_its_check_the_adjustment_first(self):
-        # The -2 lands first (98): the sheet written against 100 is refused as stale, and 98 stands.
+        # The -2 lands first (98), after the walk: until O683 the sheet was refused as stale and the 4 the walk
+        # found short were never written off. The count posts its -4 against the books it was walked against: 94.
         count, other, counted_outcome, other_outcome = self._count_and_adjustment(count_first=False)
-        self.assertEqual(other_outcome, "done")
-        self.assertIn("Stock moved after this sheet was written", counted_outcome)
-        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("98"))
+        self.assertEqual((counted_outcome, other_outcome), ("done", "done"))
+        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("94"))
 
     def test_two_dispatch_commits_of_the_same_runs_in_opposite_orders_both_go_through(self):
         # O226 (dispatch commit's operations) and O254: each commit wrote its operations in the order it

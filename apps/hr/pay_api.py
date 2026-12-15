@@ -38,18 +38,33 @@ from .statutory import MinimumWage, StatutoryFigure
 
 class PayDetailsSerializer(ModelSerializer):
     employee_number = serializers.CharField(source="employee.employee_number", read_only=True)
+    confirmed_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = EmployeePayDetails
         fields = ["id", "employee", "employee_number", "account_holder", "account_number", "ifsc", "pan",
-                  "date_of_birth", "scheduled_employment", "wage_zone", "skill"]
+                  "date_of_birth", "scheduled_employment", "wage_zone", "skill", "confirmed_by", "confirmed_by_name",
+                  "confirmed_at"]
+        read_only_fields = ["confirmed_by", "confirmed_at"]
+
+    def get_confirmed_by_name(self, details):
+        return details.confirmed_by.get_username() if details.confirmed_by_id else ""
 
 
 class PayDetailsViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = EmployeePayDetails.objects.select_related("employee")
+    queryset = EmployeePayDetails.objects.select_related("employee", "confirmed_by")
     serializer_class = PayDetailsSerializer
     filter_fields = ["employee"]
     search_fields = ["employee__employee_number", "account_holder"]
+    action_permission_map = {"confirm": "hr.confirm_employeepaydetails"}
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        """A second person's word that the pay goes to the person's own account (ConfirmedBySomeoneElse)."""
+        takes_only(request.data)
+        details = self.get_object()
+        _run(details.confirm, request.user)
+        return Response(self.get_serializer(details).data)
 
     def perform_create(self, serializer):
         _run(super().perform_create, serializer)

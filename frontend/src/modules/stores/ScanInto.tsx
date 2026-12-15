@@ -295,10 +295,12 @@ export function ScanCount() {
 
   const scanned = async (code: string) => {
     const key = scanKey();
-    // The key travels in the body: the server records it once, so a resend counts once.
+    const at = Date.now();
+    // The key travels in the body: the server records it once, so a resend counts once. So does the moment it
+    // was made: a count sent when the network returns is read against the books as they stood then (O683).
     const scan: QueuedScan = {
-      key, path, at: Date.now(),
-      body: { code, quantity: amountTyped, key, ...(bin ? { bin } : {}) },
+      key, path, at,
+      body: { code, quantity: amountTyped, key, at, ...(bin ? { bin } : {}) },
       label: `${code} × ${amountTyped}${bin ? ` in ${bin}` : ""}`,
     };
     await enqueue(scan);
