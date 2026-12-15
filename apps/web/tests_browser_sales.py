@@ -146,6 +146,43 @@ class SalesInTheBrowserTests(BrowserTestCase):
         self.assertFalse(Delivery.objects.get(sales_order=order).posted)
         self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("500"))
 
+    def test_a_load_past_credit_is_let_go_by_accounts_and_shipped_by_the_store(self):
+        from apps.sales.models import CustomerProfile, DeliveryLine, InvoicePolicy
+
+        order = self.make_order(quantity="10", price="100", policy=InvoicePolicy.DELIVERED)
+        CustomerProfile.objects.update_or_create(party=self.customer, defaults={"credit_limit": Decimal("500")})
+        delivery = Delivery.objects.create(sales_order=order, delivery_date=datetime.date(2026, 3, 3))
+        DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("10"))
+        # The store is refused in words until accounts let it go, and is not offered the release.
+        store = self.sign_in(self.person("Warehouse Staff"), f"/app/sales/deliveries/{delivery.pk}")
+        store.get_by_role("button", name="Ship", exact=True).click()
+        expect(store.locator(".toast-bad", has_text="Accounts let it past their credit first")).to_be_visible()
+        expect(store.get_by_role("button", name="Let it past their credit")).to_have_count(0)
+        self.assertEqual([problem for problem in self.problems if "400" not in problem], [])
+        self.problems.clear()  # the refusal is the point here
+
+        # Accounts let it go, saying why, and are not offered Ship.
+        accounts = self.new_page()
+        self.sign_in(self.person("AR Manager"), f"/app/sales/deliveries/{delivery.pk}", page=accounts)
+        accounts.get_by_role("button", name="Let it past their credit").click()
+        dialog = accounts.get_by_role("dialog", name="Let this load past their credit")
+        dialog.get_by_label("Why does this load go past the customer's credit?").fill("Cheque for 1,000 in hand")
+        dialog.get_by_role("button", name="Let it go").click()
+        self.toast(accounts, "Let past their credit")
+        expect(accounts.get_by_label("Past their credit")).to_contain_text("Cheque for 1,000 in hand: let go by ar_manager")
+        expect(accounts.get_by_role("button", name="Withdraw the release")).to_be_visible()
+        expect(accounts.get_by_role("button", name="Ship", exact=True)).to_have_count(0)
+
+        # The store ships it.
+        store.reload()
+        expect(store.get_by_label("Past their credit")).to_contain_text("ar_manager")
+        store.get_by_role("button", name="Ship", exact=True).click()
+        expect(store.locator(".pill", has_text="Shipped")).to_be_visible()
+        delivery.refresh_from_db()
+        self.assertEqual((delivery.posted, delivery.credit_release_reason), (True, "Cheque for 1,000 in hand"))
+        self.assertEqual(self.problems, [])
+
     def test_with_two_warehouses_the_store_is_asked_which(self):
         from apps.inventory.models import Warehouse
 

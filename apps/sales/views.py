@@ -631,6 +631,9 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
     serializer_class = DeliverySerializer
     action_permission_map = {
         "post_delivery": "sales.post_delivery",
+        # Accounts' word before stores ship a load past the customer's credit (g115): not the shipper's.
+        "release_credit": "sales.release_credit",
+        "withdraw_credit_release": "sales.release_credit",
         "customer_return": "sales.post_delivery",
         # Whether what a short shipment left is still owed: the shipper's
         # decision, beside posting it.
@@ -782,11 +785,33 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
 
     @action(detail=True, methods=["post"])
     def post_delivery(self, request, pk=None):
-        """Ship it; {credit_release_reason} lets a load past the customer's credit, from someone who may."""
-        takes_only(request.data, "credit_release_reason")
+        """Ship it. A load past the customer's credit goes once accounts have let it go (release_credit)."""
+        takes_only(request.data)
         delivery = self.get_object()
         try:
-            delivery.post(by=request.user, credit_release_reason=request.data.get("credit_release_reason") or "")
+            delivery.post(by=request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(delivery).data)
+
+    @action(detail=True, methods=["post"])
+    def release_credit(self, request, pk=None):
+        """Accounts let this load past the customer's credit before it is shipped: {reason}."""
+        takes_only(request.data, "reason")
+        delivery = self.get_object()
+        try:
+            delivery.release_credit(request.user, request.data.get("reason") or "")
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(delivery).data)
+
+    @action(detail=True, methods=["post"])
+    def withdraw_credit_release(self, request, pk=None):
+        """Accounts take back the release before the load goes."""
+        takes_only(request.data)
+        delivery = self.get_object()
+        try:
+            delivery.withdraw_credit_release(request.user)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
         return Response(self.get_serializer(delivery).data)
