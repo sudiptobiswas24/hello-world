@@ -159,7 +159,7 @@ class RequiredPermission(BasePermission):
 
     def has_permission(self, request, view):
         needed = getattr(view, "required_permission", None)
-        if needed and request.method not in SAFE_METHODS and moves_money(needed) and not from_the_plant(request):
+        if needed and moves_money(needed) and request.method not in SAFE_METHODS and not from_the_plant(request):
             # A view with no model behind it that changes the books (the old system's records brought in) is held to
             # the plant as an action is (g118); reading it is not.
             self.message = MONEY_FROM_THE_PLANT
