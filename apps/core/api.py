@@ -673,6 +673,20 @@ class ModelSerializer(RefusesWhatItWouldDrop, serializers.ModelSerializer):
     back only (O565), sent, are refused.
     """
 
+    def get_unique_together_validators(self):
+        """
+        A flag the model's save() takes from the other rows (its TAKES_OVER, core.models.only_one: the address made
+        primary clears the old one) is not refused before save() runs. DRF 3.18.3 asks such a conditional
+        constraint up front, and a second address or contact made primary was refused, 400 (g102b, found on the
+        pins g102 brought in). The database's constraint stays the floor beneath save().
+        """
+        taken = set(getattr(self.Meta.model, "TAKES_OVER", ()))
+        validators = super().get_unique_together_validators()
+        if not taken:
+            return validators
+        return [validator for validator in validators
+                if not (validator.condition_fields and set(validator.condition_fields) <= taken)]
+
 
 class Serializer(RefusesWhatItWouldDrop, serializers.Serializer):
     """
