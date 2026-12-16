@@ -889,16 +889,26 @@ the spare the server.
 **Is it working.** The Health screen's morning checks list "The
 database's changes are not reaching the WAL archive", `check_health`
 prints a `WAL archive` line, and `go_live_check` fails a plant without
-archiving. Each asks PostgreSQL itself (`pg_stat_archiver`): a failure
-since the last success, or a last segment older than 15 minutes while the
-database has written since, is red; so is no base backup in the last
-day, no copy of the attachments beside the WAL in the last half hour
-(`docker compose logs backup | grep ATTACHMENTS` says why), and, where a
-copy leaves the plant, no WAL copy in the last half hour. `docker compose logs db | grep archive_wal` says why a copy failed.
+archiving. Each asks PostgreSQL itself, as the application's own role
+(no `pg_monitor`): `pg_stat_archiver` for failures, and the last
+checkpoint (`pg_control_checkpoint()`) to date the oldest change not yet
+archived, against where the archive's WAL ends (the newest segment in
+`wal/`, which the `db` service makes listable). A failure since the last
+success is red at once. A change written before a checkpoint is red once
+it has waited longer than archiving that works lets it: its segment
+finished within `archive_timeout` (5 minutes) and copied within a margin
+of 5 more, so 10 minutes after that checkpoint began, or 5 when the
+segment was already finished; with two whole segments waiting and
+nothing archived for 10 minutes, it is red whatever the newest checkpoint
+says. A quiet night is not red, and neither is the first posting after
+it while its segment waits its five minutes. Archiving that stops while
+the plant writes reads red within about 20 minutes. So is no base backup
+in the last day, no copy of the attachments beside the WAL in the last
+half hour (`docker compose logs backup | grep ATTACHMENTS` says why), and,
+where a copy leaves the plant, no WAL copy in the last half hour.
+`docker compose logs db | grep archive_wal` says why a copy failed.
 `ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
-on SQLite the check says it does not apply. After a quiet spell of more
-than 15 minutes, the first change reads red until its segment is finished,
-at most five minutes later.
+on SQLite the check says it does not apply.
 
 ## Load
 
