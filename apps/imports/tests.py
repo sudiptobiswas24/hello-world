@@ -286,6 +286,19 @@ class OpeningStockTests(ImportTestCase):
         self.assertEqual(sorted(StockAdjustmentLine.objects.values_list("unit_cost", flat=True)),
                          [Decimal("3.33333"), Decimal("3.33333333"), Decimal("4.34444444")])
 
+    def test_a_quantity_past_the_places_the_line_keeps_is_refused_beside_its_column(self):
+        # The line keeps four places of quantity; the import read six, and only the line's field (clean()) stood
+        # between 1.234567 kg and the shelf. Now the reading refuses it, naming the value, and four places come in.
+        AdjustmentReason.objects.create(code="OPENING", name="Opening stock", account=self.opening)
+        on_hand = self.item.on_hand_at(self.warehouse)
+        report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,1.234567,4\n",
+                     commit=True, date=GO_LIVE, reason="OPENING")
+        self.assertEqual(report.errors, [(2, "quantity", "'1.234567' has more than 4 decimal places.")])
+        report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,1.2345,4\n",
+                     commit=True, date=GO_LIVE, reason="OPENING")
+        self.assertTrue(report.committed, report.errors)
+        self.assertEqual(self.item.on_hand_at(self.warehouse) - on_hand, Decimal("1.2345"))
+
     def test_without_its_reason_nothing_moves(self):
         report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,10,4\n",
                      commit=True, date=GO_LIVE, reason="OPENING")
