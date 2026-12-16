@@ -781,6 +781,40 @@ on. A data directory that is not empty is emptied only after `yes` (or
 the moments after the one restored to stay in the archive, and pruning
 removes them only with the base backups that needed them.
 
+**Going back to the history a restore left.** Every restore starts a new
+timeline, and the one it left stays in the archive: after a restore to
+14:55 made timeline 2, the abandoned 15:00 to 18:00 is still timeline 1.
+To see them:
+
+```sh
+docker compose run --rm --no-deps db /deploy/restore_to_time.sh timelines
+```
+
+```
+timeline 1: the first; last transaction 2026-12-16 20:43:01
+timeline 2: from timeline 1 at 0/3008770 (before 2026-12-16 20:42:01.779023+05:30); last transaction 2026-12-16 20:43:04
+```
+
+A timeline's number is the name of its `.history` file in `wal/`
+(`00000002.history` is timeline 2; timeline 1 has none), and the file
+says which timeline it left, where, and the moment it was restored to.
+Name the timeline after the moment to restore along it instead of the
+newest (`latest`, the default):
+
+```sh
+docker compose run --rm --no-deps db /deploy/restore_to_time.sh "2026-12-15 17:30" 1
+```
+
+So a restore to the wrong moment can be redone forward as well as back:
+restored to 14:55 when 16:30 was meant, restore to 16:30 along the
+timeline the first restore left. Whatever was written on the newer
+timeline in between is not carried across; it stays on its own timeline,
+reached the same way. The base backup must lie on the history asked for
+(taken on that timeline, or on an older one before the history left it):
+the newest such one finished before the moment is used, and the restore
+refuses, changing nothing, when none is kept, or when the moment is after
+that timeline's last archived transaction.
+
 **The attachments are not in the WAL.** A restore to a moment brings back
 the database; the files stay as they are on the `media` volume. Where that
 volume was lost with the disk, unpack the night's archive into it
@@ -793,11 +827,15 @@ cluster of its own, never the plant's: it writes rows at t1, takes a base
 backup with `backup.sh`, writes rows at t2, notes the next minute, writes
 rows at t3, finishes the segment, stops the cluster and deletes its data
 directory, asks for a moment before the base backup and one after the
-archive (both refused), restores to the noted minute and counts. On the
+archive (both refused), restores to the noted minute and counts. It then
+writes a row on the new timeline and goes back along timeline 1 to a
+second minute, after rows written at t3 and before t4. On the
 development machine (16 December 2026, PostgreSQL 16, a 3 MB cluster) the
-drill took 59 seconds, 54 of them waiting for the minute, and the restore
-itself 2 seconds: t1 100 rows and t2 100 rows back, t3 none, timeline 2,
-and the restored server archiving again. Run it on any machine with
+drill took 1 minute 58 seconds, most of it waiting for the two minutes,
+and each restore 1 second: t1 100 rows and t2 100 rows back, t3 none,
+timeline 2, and the restored server archiving again; then along timeline
+1, t3 100 rows back and neither t4 nor timeline 2's row, timeline 3. Run
+it on any machine with
 PostgreSQL 16's server binaries, as root:
 
 ```sh
