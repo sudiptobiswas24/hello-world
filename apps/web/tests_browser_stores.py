@@ -103,8 +103,9 @@ class StoresInTheBrowserTests(BrowserMixin, AdjustmentTestCase, StaticLiveServer
         form.get_by_label("Quantity").fill("45")
         form.get_by_label("Cost each").fill("4.34444444")
         form.get_by_role("button", name="Add a line").click()
+        # The At column shows the cost at the places the line keeps it, not as money's 4.34.
         expect(page.locator("section.related", has_text="Lines").get_by_role(
-            "row", name=re.compile("Widget"))).to_be_visible()
+            "row", name=re.compile("Widget"))).to_contain_text("4.34444444")
         self.assertEqual(adjustment.lines.get().unit_cost, Decimal("4.34444444"))
         page.get_by_role("button", name="Post", exact=True).click()
         expect(page.get_by_role("button", name="Post", exact=True)).to_have_count(0)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { today } from "../forms/fields";
-import { count, date, dateTime, isNegative, money, plantTimeZone, quantity, setPlantTimeZone } from "./format";
+import { count, date, dateTime, isNegative, money, plantTimeZone, quantity, rate, setPlantTimeZone } from "./format";
 
 describe("money", () => {
   it("groups in lakhs and crores", () => {
@@ -87,5 +87,17 @@ describe("the plant's day", () => {
     } finally {
       setPlantTimeZone(before);
     }
+  });
+});
+
+describe("rate", () => {
+  it("shows a unit cost at every place it holds, two at least (O695)", () => {
+    // 45 kg worth 195.50 is 4.34444444 a kilo; as money it read 4.34.
+    expect(rate("4.34444444")).toBe("4.34444444");
+    expect(rate("30.00000000")).toBe("30.00");
+    expect(rate("3.33330000")).toBe("3.3333");
+    expect(rate("123456.5")).toBe("1,23,456.50");
+    expect(rate("-0.00000000")).toBe("0.00");
+    expect(rate(null)).toBe("");
   });
 });
