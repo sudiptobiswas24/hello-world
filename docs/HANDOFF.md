@@ -50,6 +50,95 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**The batch g98 to g124 is pushed (4158e559, 16 December 2026), all six lanes green on one tip (gated as 1b71c8a3).**
+Twenty-eight commits on fc8ce034, the items the 14-seat review panel of 15 December agreed before go-live, each
+written while g97 gated, snapshotted to claude/erp-wip-g98 .. g113 and built in order by calc_g97/build_stack.sh: g98
+money controls (an approver who cannot also pay, a vendor's bank account confirmed by a second person, the account a
+payment went to kept, one party per GSTIN and PAN, money moved only from the plant); g99 O686, a person's PAN, bank
+account, birth date, UAN and ESI number sealed; g100 O682 and the sales desk's basics (ship-to, a bill a lorry,
+credit at the gate, a margin floor for made-to-order); g101 O683 and the go-live files' missing columns; g101b an
+employee's bank account confirmed by someone else; g102 O689 and O690 (pins bumped and audited every gate, the
+compose file parses, the off-site copy and restore drill checked, a hotfix lane and tagged releases); g102b a second
+primary over the API, and the bank account's lock order; g103 the weighbridge against the bales, vendors without a
+PAN, a Sales Manager role; g104 the buyer's PO, line and material code on the invoice; g105 a write-off past the
+limit approved by somebody else; g106 the stores' papers; g107 O691, a sealed bale's bags go only as the bale; g108 a
+blind count sheet; g109 the drill's tests asking after their own scratch database; g110 the managing director's
+morning and margin by customer, product and month, with O692 found and fixed; g111 the lock timeout, nine workers and
+the load test (three workers and no timeout: the stations unanswered for up to 55.5s while a posting held the
+numbering row; now 0.05s), O693 registered; g112 one scheduler for the timed jobs; g113 a price clause approved with
+the price; g114 what the batch's first whole run found between its commits; g115 accounts release a load past credit
+and the stores ship it (the owner's decision of 15 December); g116 the collections basics (one reminder a customer, a
+dispute hold, one customer's statement, oldest first, due from receipt); g117 paper books for when the server is
+down; g118 journals, closing and imports only from the plant; g120 the way back to the old system (export_for_exit,
+the import's own files as at a day, footed to the ledger, proved by a round trip through the import), which
+registered O694 to O696; g119 restore to a moment (the WAL archived, a base backup a night, both off site, a drill
+restoring to the noted minute in 2 seconds), which registered O697 to O699; g121 O694, opening stock on its shelves
+on the day it is dated, which registered O700, the same shape for every other stock document dated back, major, and
+O701; and g123, O700 and O701 fixed: each stock movement keeps booked_on, the day its entry is dated, every as-at
+report counts by it, the replay still walks by the moment, and a stock document dated in days to come is refused; and
+g124, the four rights this batch added to the second-factor list on file from the first migrate (core 0055), as
+0038's are.
+
+That first run, all eighteen together, failed 11 tests and one end-to-end class: each two commits disagreeing, none
+a broken rule alone. g98's confirm() took a bank account before the party g102b's save() holds first (a 500 on
+Confirm); g101's salary file refused the plant month's and two browser fixtures' unconfirmed accounts; g110's
+Director reads everything as the Auditor does, which three role tests named alone; g100's AR Manager reads
+deliveries now. Each round had run its own modules only. A batch is run whole before it is gated, every time.
+
+The second run, with g114 to g118 on top, failed two more, both from the new rounds: g117's Downtime books screen sat
+in no settings group (it sits with Document numbering now), and g118's plant check read the request's method
+before asking whether the right moves money, which a role test's bare request has not got. Both fixed and re-run
+where they reach (apps.core, the money controls, apps.web with its three browser sweeps, the build) before the
+commits were made.
+
+While the batch waited, g119 to g121 were folded in rather than gated after it: g119 changes config/settings.py,
+which runs every app's migration tests (about five hours), and this batch's lane ran them anyway. A third whole run
+on the 26-commit tree came before the commits.
+
+The gate's first try stopped at the ui lane after five minutes: the screens check (screenkeys.py), which the
+whole run had not included, found the Downtime books screen declaring a save permission for a book nothing
+can change, so a save no view answers. The screen now names only add, as the certificate screen does; it
+offered no save before either, since editable is false. The fix went into g117 itself and the four commits
+after it were replayed; the pre-commit script runs the ui lane's own checks now.
+
+The second try lost its mig lane: stopping the first had left that lane's tests running in their own process
+group, the two together ran the machine out of memory at 22:50, and a worker of the new run was killed. mig ran
+again from 23:06 beside the pg-a it had not touched (O702 registered: lane.sh leaves its tests behind).
+
+The third try's mig lane found what no earlier run could, since the whole runs leave out the migration tests:
+accounting's AllocationsDatedAsTheyWere test winds sales and purchasing back and left accounting at its newest,
+whose payment table has, since g98's 0046, a required column the older models do not know. It names accounting
+0045 too now; the fix went into g98's commit. Then the machine restarted at 00:32 (ui, pg-a and pg-b had passed on
+that tip), and g123 (O700), whose agent had run its own modules, ran the rest of the apps on the idle machine and
+was folded in rather than gated after: the new tip needed every lane again either way. That run found the plant
+month posting two stock documents on days still to come (refused now, as O701 means); each is posted on its day.
+
+The fourth try's mig lane failed core's test of 0038, which asserted that 0038 seeds today's SECOND_FACTOR. 0038
+seeds the list of its day, but the test had found a defect all the same: setup_roles writes GuardedRight at every
+start, and a database migrated and not yet set up held only 0038's rows, which made the table non-empty, so
+second_factor.required() never fell back to the setup's list. A holder of the four rights this batch added (confirm
+a party's or an employee's bank account, approve an order past the spend policy or an adjustment past the limit)
+signed in on a password alone. g124 seeds them (core 0055); the test compares 0038 with its own list and the end
+with SECOND_FACTOR; a fast check outside the migration lane fails whenever a guarded right has no seeding migration.
+The fifth try ran from the g124 tree while the fourth try's mig lane finished purchasing, so ui, pg-a and pg-b
+passed on the new tip before the old lane was stopped (and its tests with it, by process group: O702).
+
+Built on the pushed tip, two register conflicts were resolved by hand: g100 and g101 each take their own row (O682,
+O683) off beside the O689, O690 and O691 rows g97's HANDOFF had added; both kept those three, which g102 and g107 then
+close. The built tip was proved byte for byte against the snapshots: g113's tree with g101b, g102b and g105's final
+audit line applied, and this HANDOFF entry's predecessor, equals it.
+
+The gate ran from 05:36 to 14:45 on 16 December UTC: ui 05:36 to 05:41; pg-a (4634 tests, 05:41 to 06:51) and pg-b
+(3864, 06:51 to 07:43) beside the migration lane, which ran every app from 06:14 to 12:54, 68 tests, sales the
+longest at 3952 seconds and core, with g124's test, at 3544; then ist (9762 tests, 285 skipped) and pg-c (1264)
+together, 12:54 to 14:45.
+
+Open and waiting on people: O693 (a station's PIN sign-in waits behind a long posting; RUNBOOK says not to post a pay
+run at a change of shift), O679, O346 and the decisions in the register. Everything else the panel
+asked before go-live that code can do is in, O700 with it. O702 (a lane stopped leaves its tests running) is the
+next code work, in the gate's own tooling. The rest needs the plant (its server, its files, a CA, a GSP account, a
+human maintainer), and docs/PILOT.md's Stage 0 starts when the old system's exports arrive.
+
 **g96 and g97 are pushed (4d9eb483, 15 December 2026), all six lanes green on one tip (gated as f867f061).** Five
 commits on ce2c9051. O681: an order already shipped, received or billed no longer offers Cancel
 (refused_cancelling, sales and purchasing alike, read by the screens through not_cancellable). O684 and O688: a
