@@ -381,7 +381,10 @@ def _opening_stock(rows, report, options):
             with transaction.atomic():
                 item = by_code(Item, row, "sku", field_name="sku")
                 warehouse = by_code(Warehouse, row, "warehouse")
-                quantity = decimal(row, "quantity", places=6, required_=True)
+                # At the places the line keeps, read off it: read at six into a four-place line, 1.234567 kg passed
+                # the reading and was refused later by the line's own field, in its words rather than the file's.
+                quantity = decimal(row, "quantity", required_=True,
+                                   places=StockAdjustmentLine._meta.get_field("quantity").decimal_places)
                 if quantity <= 0:
                     raise RowError("quantity", "must be above nothing.")
                 cost = decimal(row, "unit_cost", places=8, required_=True)
