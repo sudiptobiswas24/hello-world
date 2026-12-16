@@ -1,7 +1,11 @@
 #!/bin/sh
 # Restores the database to a moment: a fresh data directory from the newest base backup finished before it
 # (base/, deploy/backup.sh), the archived WAL (wal/, deploy/archive_wal.sh) replayed onto it up to that moment,
-# then promoted, and says what it restored to: the last transaction it replayed, by its commit time.
+# then promoted, and says what it restored to: the last transaction it replayed, by its commit time. Then the
+# attachments: every file the copy beside the backups holds (media/, copied every five minutes by the backup
+# service) that the media volume (MEDIA_DIR) lacks, or holds an older copy of, is put back; none is removed. It
+# refuses, before touching anything, when there is no such copy or no volume to put it into: RESTORE_MEDIA=no
+# restores the database alone.
 #
 #   docker compose stop web scheduler db
 #   docker compose run --rm --no-deps db /deploy/restore_to_time.sh "2026-12-15 17:30" [TIMELINE]
@@ -40,6 +44,9 @@ RESTORE_SOCKETS="${RESTORE_SOCKETS:-/var/run/postgresql}"
 RESTORE_USER="${RESTORE_USER:-${POSTGRES_USER:-postgres}}"
 RESTORE_WAIT="${RESTORE_WAIT:-3600}"
 ARCHIVE_COMMAND="${ARCHIVE_COMMAND:-/deploy/archive_wal.sh %p %f}"
+MEDIA_DIR="${MEDIA_DIR:-/media}"
+RESTORE_MEDIA="${RESTORE_MEDIA:-yes}"
+here=$(cd "$(dirname "$0")" && pwd)
 export TZ="$PLANT_TZ" WAL_ARCHIVE
 
 refuse() { echo "restore_to_time: $*; nothing changed" >&2; exit 2; }
@@ -130,6 +137,23 @@ case "$along" in
             || refuse "the archive holds no timeline $timeline: $(sh "$0" timelines | cut -d: -f1 | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
         ;;
 esac
+# The attachments come back with the database, or the operator says the database alone.
+case "$RESTORE_MEDIA" in
+    no) ;;
+    yes)
+        [ -d "$BACKUP_DIR/media" ] || refuse "there is no copy of the attachments beside the backups ($BACKUP_DIR/media, which the backup service writes every five minutes): RESTORE_MEDIA=no restores the database alone"
+        [ -d "$MEDIA_DIR" ] || refuse "there is no attachments volume at $MEDIA_DIR to put them back into (the db service mounts media there): RESTORE_MEDIA=no restores the database alone"
+        ;;
+    *) refuse "RESTORE_MEDIA is yes or no, not '$RESTORE_MEDIA'" ;;
+esac
+# Every file of the copy the volume lacks or holds an older copy of; nothing on the volume is removed.
+restore_media() {
+    [ "$RESTORE_MEDIA" = yes ] || return 0
+    copied=$(cut -d' ' -f2 "$BACKUP_DIR/media/.copied" 2> /dev/null) || copied="an unrecorded time"
+    put=$(sh "$here/media_copy.sh" "$BACKUP_DIR/media" "$MEDIA_DIR") \
+        || failed "the database is restored, the attachments are not: copying $BACKUP_DIR/media back into $MEDIA_DIR failed"
+    echo "attachments: $put files put back into $MEDIA_DIR from the copy beside the backups, last copied at ${copied:-an unrecorded time}; none removed"
+}
 
 # A base backup lies on the timeline's history when it was taken on that timeline, or on an ancestor before the
 # history left it (its checkpoint before the switch point): PostgreSQL refuses any other, but only after the data
@@ -168,13 +192,20 @@ if [ -n "$target_epoch" ]; then
 fi
 
 # The database's files belong to the postgres user: as root (docker compose run), make the directory theirs and
-# go on as them. Every refusal above has been asked first, as whoever ran it: a refused restore makes nothing.
+# restore the database as them; the attachments, which belong to the application's user, are put back as root
+# once that has succeeded. Every refusal above has been asked first, as whoever ran it: a refused restore makes
+# nothing.
 if [ "$(id -u)" = 0 ]; then
     mkdir -p "$PGDATA"
     chown postgres:postgres "$PGDATA"
     chmod 700 "$PGDATA"
-    if command -v gosu > /dev/null; then exec gosu postgres sh "$0" "$@"; fi
-    exec runuser -u postgres -- sh "$0" "$@"
+    if command -v gosu > /dev/null; then
+        gosu postgres env RESTORE_MEDIA=no sh "$0" "$@" || exit $?
+    else
+        runuser -u postgres -- env RESTORE_MEDIA=no sh "$0" "$@" || exit $?
+    fi
+    restore_media
+    exit 0
 fi
 
 if [ -f "$PGDATA/postmaster.pid" ] && pg_ctl -D "$PGDATA" status > /dev/null 2>&1; then
@@ -233,3 +264,4 @@ echo "restored to ${target}: $(basename "$chosen") (finished $(cut -d' ' -f2 "$c
      "the last transaction replayed committed at ${replayed:-unknown}; ${stopped:-replayed to the end of the archive};" \
      "now on timeline $now_on, branched from timeline $timeline, which stays in the archive" \
      "(restore_to_time.sh timelines; a moment on it: restore_to_time.sh \"YYYY-MM-DD HH:MM\" $timeline); took ${took}s"
+restore_media

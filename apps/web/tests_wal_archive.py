@@ -132,6 +132,22 @@ class TheBaseBackupBesideTheArchiveTests(SimpleTestCase):
         self.backups = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.backups, True)
         (self.backups / "offsite").mkdir()
+        (self.backups / "media").mkdir()
+        (self.backups / "media" / ".copied").write_text("1 2026-12-15T11:55:00+0530 0\n")
+
+    def test_the_attachments_must_have_been_copied_beside_the_wal_in_the_last_half_hour(self):
+        # O697: a restore to a moment puts the attachments back from that copy; one that stopped is red.
+        self.base("erp_2026-12-15_0200", 4)
+        copied = self.backups / "media" / ".copied"
+        moment = time.time() - 40 * 60
+        os.utime(copied, (moment, moment))
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0],
+                         ["the attachments were last copied beside the WAL 40 minutes ago"])
+        os.remove(copied)
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0],
+                         ["the attachments have never been copied beside the WAL (docker compose run --rm backup media)"])
+        (self.backups / "media" / ".copied").write_text("1 2026-12-15T11:55:00+0530 0\n")
+        self.assertEqual(_replay_problems(str(self.backups), timezone.now())[0], [])
 
     def base(self, name, hours_ago):
         folder = self.backups / "base" / name
@@ -281,14 +297,27 @@ class TheRestoreRefusesTests(SimpleTestCase):
     def setUp(self):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
-        self.backups, self.pgdata = root / "backups", root / "pg"
-        (self.backups / "wal").mkdir(parents=True)
-        (self.backups / "base").mkdir()
+        self.backups, self.pgdata, self.media = root / "backups", root / "pg", root / "media"
+        for folder in (self.backups / "wal", self.backups / "base", self.backups / "media", self.media):
+            folder.mkdir(parents=True)
 
-    def restore(self, moment, *timeline):
+    def restore(self, moment, *timeline, **env):
         return subprocess.run(["sh", str(DEPLOY / "restore_to_time.sh"), moment, *timeline], capture_output=True, text=True,
                               env=os.environ | {"BACKUP_DIR": str(self.backups), "PGDATA": str(self.pgdata),
-                                                "PLANT_TZ": "Asia/Kolkata"}, timeout=60)
+                                                "PLANT_TZ": "Asia/Kolkata", "MEDIA_DIR": str(self.media)} | env,
+                              timeout=60)
+
+    # O697: the attachments come back with the database, or the operator says the database alone.
+    def test_without_the_attachments_copy_or_a_volume_to_put_it_into_it_is_refused(self):
+        shutil.rmtree(self.backups / "media")
+        self.assertRefused(self.restore("2026-12-15 17:30"), "there is no copy of the attachments beside the backups")
+        (self.backups / "media").mkdir()
+        shutil.rmtree(self.media)
+        self.assertRefused(self.restore("2026-12-15 17:30"),
+                           f"there is no attachments volume at {self.media} to put them back into")
+        self.assertRefused(self.restore("2026-12-15 17:30", RESTORE_MEDIA="maybe"), "RESTORE_MEDIA is yes or no")
+        # The database alone: past the attachments to the next refusal.
+        self.assertRefused(self.restore("2026-12-15 17:30", RESTORE_MEDIA="no"), "there is no base backup in")
 
     def assertRefused(self, done, words):
         self.assertEqual(done.returncode, 2, done.stderr)
@@ -404,8 +433,106 @@ class TheWalLeavesThePlantTests(SimpleTestCase):
         self.assertFalse((self.backups / "offsite" / "last_wal_copy").exists())
         self.assertIn("not on the far side", (self.backups / "offsite" / "last_wal_failure").read_text())
 
+    def test_the_attachments_beside_the_wal_go_with_it(self):
+        (self.backups / "media" / "2026").mkdir(parents=True)
+        (self.backups / "media" / "2026" / "scan.pdf").write_bytes(b"scan")
+        (self.backups / "media" / ".copied").write_text("1 x 1\n")
+        done = self.ship()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.far / "media" / "2026" / "scan.pdf").read_bytes(), b"scan")
+
     def test_a_plant_that_archives_nothing_ships_nothing(self):
         shutil.rmtree(self.backups / "wal")
         done = self.ship()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse((self.backups / "offsite").exists())
+
+
+class TheAttachmentsBesideTheWalTests(SimpleTestCase):
+    """O697: deploy/backup.sh media (every MEDIA_EVERY seconds between nights) copies the media volume beside the WAL
+    with deploy/media_copy.sh, which restore_to_time.sh runs the other way. New and newer files only, never a
+    deletion, never a half-written file under a real name."""
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.backups, self.media = root / "backups", root / "media"
+        (self.media / "2026" / "12").mkdir(parents=True)
+        self.backups.mkdir()
+        self.copy_dir = self.backups / "media"
+        self.env = os.environ | {"BACKUP_DIR": str(self.backups), "MEDIA_DIR": str(self.media), "ERP_WAL_ARCHIVE": "yes"}
+
+    def attach(self, name, body, minutes_ago=0):
+        path = self.media / "2026" / "12" / name
+        path.write_bytes(body)
+        moment = time.time() - minutes_ago * 60
+        os.utime(path, (moment, moment))
+
+    def copy(self):
+        return subprocess.run(["sh", str(DEPLOY / "backup.sh"), "media"], env=self.env, capture_output=True,
+                              text=True, timeout=60)
+
+    def held(self):
+        return {str(path.relative_to(self.copy_dir)): path.read_bytes() for path in sorted(self.copy_dir.rglob("*"))
+                if path.is_file()}
+
+    def test_new_files_are_copied_once_and_the_copy_recorded(self):
+        self.attach("scan_1.pdf", b"one", minutes_ago=10)
+        self.attach("scan_2.pdf", b"two")
+        done = self.copy()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.held(), {".copied": (self.copy_dir / ".copied").read_bytes(),
+                                       "2026/12/scan_1.pdf": b"one", "2026/12/scan_2.pdf": b"two"})
+        recorded = (self.copy_dir / ".copied").read_text().split()
+        self.assertEqual(recorded[2], "2")
+        datetime.datetime.strptime(recorded[1], "%Y-%m-%dT%H:%M:%S%z")
+        self.assertIn("attachments copied beside the WAL: 2", done.stdout)
+        # Asked again, nothing is new.
+        self.assertEqual(self.copy().returncode, 0)
+        self.assertEqual((self.copy_dir / ".copied").read_text().split()[2], "0")
+
+    def test_a_newer_file_is_copied_again_and_one_gone_from_the_volume_stays_in_the_copy(self):
+        self.attach("scan_1.pdf", b"one", minutes_ago=10)
+        self.attach("scan_2.pdf", b"two", minutes_ago=10)
+        self.assertEqual(self.copy().returncode, 0)
+        self.attach("scan_1.pdf", b"one, rescanned")
+        (self.media / "2026" / "12" / "scan_2.pdf").unlink()
+        self.assertEqual(self.copy().returncode, 0)
+        held = self.held()
+        self.assertEqual((held["2026/12/scan_1.pdf"], held["2026/12/scan_2.pdf"]), (b"one, rescanned", b"two"))
+
+    def test_a_copy_cut_short_bears_no_files_name_and_is_never_copied_back(self):
+        self.attach("scan_1.pdf", b"one")
+        # What a power cut mid-copy leaves: the dot-name only. The real name is absent, so it is copied next time.
+        (self.copy_dir / "2026" / "12").mkdir(parents=True)
+        (self.copy_dir / "2026" / "12" / ".scan_1.pdf.part").write_bytes(b"o")
+        self.assertEqual(self.copy().returncode, 0)
+        self.assertEqual((self.copy_dir / "2026" / "12" / "scan_1.pdf").read_bytes(), b"one")
+        # The other way, as a restore runs it: the volume gets the file, not the dot-names.
+        volume = self.backups.parent / "restored"
+        done = subprocess.run(["sh", str(DEPLOY / "media_copy.sh"), str(self.copy_dir), str(volume)],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (0, "1\n"), done.stderr)
+        self.assertEqual(sorted(str(path.relative_to(volume)) for path in volume.rglob("*") if path.is_file()),
+                         ["2026/12/scan_1.pdf"])
+
+    def test_between_nights_the_service_copies_them_every_media_every_seconds(self):
+        # The service's loop, with sleep stubbed: it records each nap and stops the loop at the second.
+        tools, naps = self.backups.parent / "bin", self.backups.parent / "naps"
+        tools.mkdir()
+        tool("sleep", 'echo "$1" >> "$NAPS"; [ "$(wc -l < "$NAPS")" -ge 2 ] && kill -9 $PPID; exit 0\n', tools)
+        self.attach("scan_1.pdf", b"one")
+        subprocess.run(["sh", str(DEPLOY / "backup.sh")], capture_output=True, text=True, timeout=60,
+                       env=self.env | {"PATH": f"{tools}:{os.environ['PATH']}", "NAPS": str(naps), "MEDIA_EVERY": "300"})
+        taken = [int(nap) for nap in naps.read_text().split()]
+        self.assertEqual(len(taken), 2)
+        self.assertTrue(all(0 < nap <= 300 for nap in taken), taken)
+        self.assertEqual((self.copy_dir / "2026" / "12" / "scan_1.pdf").read_bytes(), b"one")
+
+    def test_no_media_volume_fails_and_says_so(self):
+        shutil.rmtree(self.media)
+        done = self.copy()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"media_copy: no directory at {self.media}", done.stderr)
+        self.assertIn("ATTACHMENTS COPY FAILED", done.stderr)
+        self.assertFalse((self.copy_dir / ".copied").exists())

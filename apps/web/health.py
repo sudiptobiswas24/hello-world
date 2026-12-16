@@ -46,6 +46,7 @@ OFFSITE_STALE_AFTER = datetime.timedelta(hours=30)  # an hour and a half after t
 DRILL_STALE_AFTER = datetime.timedelta(days=35)  # monthly, with a few days' grace
 ARCHIVE_STALE_AFTER = datetime.timedelta(minutes=15)  # a segment is finished every five minutes while anything is written
 WAL_OFFSITE_STALE_AFTER = datetime.timedelta(minutes=30)  # shipped every five minutes (deploy/offsite.sh)
+MEDIA_COPY_STALE_AFTER = datetime.timedelta(minutes=30)  # copied beside the WAL every five minutes (backup.sh media)
 DISK_LOW_MB = 1024
 
 
@@ -664,8 +665,10 @@ def archive(now=None):
 def _replay_problems(directory, now):
     """
     ([problems], newest base backup's name) beside the backups: a base backup for the WAL to replay onto, taken in
-    the last day (deploy/backup.sh writes base/erp_*/finished last), and, where a copy leaves the plant, the WAL's
-    own copy in the last half hour (deploy/offsite.sh writes offsite/last_wal_copy).
+    the last day (deploy/backup.sh writes base/erp_*/finished last), the attachments copied beside the WAL in the
+    last half hour (backup.sh media rewrites media/.copied every five minutes; a restore to a moment puts them back
+    from there), and, where a copy leaves the plant, the WAL's own copy in the last half hour (deploy/offsite.sh
+    writes offsite/last_wal_copy).
     """
     problems, newest = [], ""
     if directory:
@@ -683,6 +686,13 @@ def _replay_problems(directory, now):
             if now - written > BACKUP_STALE_AFTER:
                 problems.append(f"no base backup in the last day: the newest is {kept[-1]}")
             newest = kept[-1]
+        copied = os.path.join("media", ".copied")
+        attachments = _written(directory, copied, now, MEDIA_COPY_STALE_AFTER)
+        if attachments["stale"] and attachments["said"]:
+            minutes = int((now.timestamp() - os.path.getmtime(os.path.join(directory, copied))) // 60)
+            problems.append(f"the attachments were last copied beside the WAL {minutes} minutes ago")
+        elif attachments["stale"]:
+            problems.append("the attachments have never been copied beside the WAL (docker compose run --rm backup media)")
         if settings.OFFSITE_REQUIRED:
             copied = os.path.join("offsite", "last_wal_copy")
             away = _written(directory, copied, now, WAL_OFFSITE_STALE_AFTER)

@@ -36,8 +36,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./deploy:/deploy:ro
-      # The WAL archive (wal/) and the base backups (base/) a restore to a moment reads, on the second disk.
+      # The WAL archive (wal/), the base backups (base/) and the attachments' copy (media/) a restore to a moment
+      # reads, on the second disk.
       - ${BACKUP_HOST_DIR:-./backups}:/backups
+      # Only for deploy/restore_to_time.sh, which puts the attachments back into it after the database.
+      - media:/media
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "erp", "-d", "erp"]
       interval: 5s
@@ -150,6 +153,8 @@ services:
       # the WAL the oldest of them needs and everything after it.
       ERP_WAL_ARCHIVE: "yes"
       BASE_KEEP: ${BASE_KEEP:-7}
+      # Between nights the attachments are copied beside the WAL (media/) every MEDIA_EVERY seconds.
+      MEDIA_EVERY: ${MEDIA_EVERY:-300}
       TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
     volumes:
       - ./deploy:/deploy:ro
@@ -167,8 +172,9 @@ services:
     entrypoint: ["/deploy/offsite.sh"]
     environment:
       OFFSITE_AT: ${OFFSITE_AT:-03:30}
-      # The WAL archive and the base backups go every OFFSITE_WAL_EVERY seconds, not nightly: a fire loses at most
-      # the five minutes a segment waits to be finished plus this (RUNBOOK.md, "Restoring to a moment").
+      # The WAL archive, the base backups and the attachments' copy go every OFFSITE_WAL_EVERY seconds, not nightly:
+      # a fire loses at most the five minutes a segment waits to be finished plus this (RUNBOOK.md, "Restoring to a
+      # moment").
       OFFSITE_WAL_EVERY: ${OFFSITE_WAL_EVERY:-300}
       OFFSITE_REMOTE: ${OFFSITE_REMOTE:-erpvault:}
       TZ: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
