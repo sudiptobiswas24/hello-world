@@ -7238,6 +7238,11 @@ class GoodsReceipt(AuditModel):
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
         help_text="On a return at a price other than the shelf's: the difference, to price variance.",
     )
+    is_opening_balance = models.BooleanField(
+        default=False, editable=False,
+        help_text="Goods the old system had received and not been billed for when the books opened (O696): the "
+                  "goods came in as opening stock, so posting it moves none, and books the accrual against the "
+                  "opening-balance account for the bill to clear. Set by the open_receipts import, never after.")
 
     class Meta:
         ordering = ["-receipt_date", "-id"]
@@ -7548,6 +7553,9 @@ class GoodsReceipt(AuditModel):
         if not is_return and self.weighing_id:
             self.weight_comparison(lines, check=True)
 
+        if self.is_opening_balance:
+            return self._post_opening(lines)
+
         if self.purchase_order.is_drop_ship():
             posted = self._post_drop_ship(lines, is_return=is_return)
             keep_due_dates(billed_ahead)
@@ -7779,6 +7787,55 @@ class GoodsReceipt(AuditModel):
                       f"quality holds, from {self.purchase_order.vendor}",
                 link=f"/purchasing/goods-in/{self.pk}", barred=self.received_by(),
                 body="\n".join(row["why"] for row in held))
+
+    def _post_opening(self, lines):
+        """
+        Goods received not billed as the books opened (O696), after every check a receipt asks of its order: the
+        accrual each line puts in, frozen as any receipt freezes it, credited to GRNI against the opening-balance
+        account, so the bill that follows clears it as it clears any receipt (BillLine.accrual). No stock moves:
+        the goods are on the shelf as opening stock already, and a second movement would count them twice.
+        """
+        from apps.accounting.models import BooksOpening
+
+        books = BooksOpening.get()
+        grni = Company.get().grni_account
+        if books is None or grni is None:
+            raise ValidationError("An opening receipt stands against the opening-balance account and GRNI: set the "
+                                  "day the books opened and the company's GRNI account first.")
+        if self.receipt_date > books.opened_on:
+            raise ValidationError(f"{self.receipt_date} is after the day the books opened ({books.opened_on}): goods "
+                                  "received since are received in the new books, not brought in.")
+        if self.purchase_order.is_drop_ship():
+            raise ValidationError(f"{self.purchase_order} is a drop-ship: its goods never stood on a shelf here.")
+        total = Decimal("0")
+        for line in lines:
+            order_line, item = line.order_line, line.order_line.item
+            if (item is None or not item.track_inventory or order_line.work_order_operation_id
+                    or order_line.is_subcontract() or line.warehouse.consignment_vendor_id
+                    or line.warehouse.held_for_id):
+                raise ValidationError(f"{order_line.label()}: an opening receipt carries stocked goods bought "
+                                      "outright into the company's own stock, which opening stock put on the shelf.")
+            self._freeze_accrual(line)
+            line.landed_warehouse = line.warehouse
+            super(GoodsReceiptLine, line).save(update_fields=[
+                "accrued_unit_price", "accrued_unit_cost", "landed_warehouse", "updated_at"])
+            # Each line to the paisa, as a receipt books it.
+            total += round_money(line.quantity_received * line.accrued_unit_cost)
+        if total:
+            memo = f"Opening balance: goods received not billed for {self.purchase_order}"[:255]
+            # On the day the books opened, as the opening stock that holds the goods is: the receipt keeps the day
+            # they came (what the MSMED Act counts from), the entry the day the books took the accrual on.
+            entry = JournalEntry.objects.create(date=books.opened_on, reference=(self.reference or self.number)[:64],
+                                                memo=memo)
+            JournalLine.objects.create(entry=entry, account=books.opening_account, debit=total, description=memo)
+            JournalLine.objects.create(entry=entry, account=grni, credit=total, description=memo)
+            entry.post()
+            self.journal_entry = entry
+        self.posted = True
+        self.posted_at = timezone.now()
+        super(GoodsReceipt, self).save(update_fields=[
+            "number", "receipt_date", "exchange_rate", "posted", "posted_at", "posted_by", "journal_entry",
+            "updated_at"])
 
     def _freeze_accrual(self, line):
         """
