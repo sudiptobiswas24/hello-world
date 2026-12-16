@@ -18,7 +18,7 @@ import re
 import pyotp
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -85,8 +85,28 @@ class SecondFactorCase(TestCase):
         return pyotp.TOTP(factor.secret).at(timezone.now() + datetime.timedelta(seconds=later))
 
 
+def _seeded_by_migrations():
+    """The rights core's migrations put on file (each seeding migration's GUARDED), as app_label.codename."""
+    import importlib
+    import pkgutil
+
+    from . import migrations
+
+    seeded = {}
+    for module in pkgutil.iter_modules(migrations.__path__):
+        guarded = getattr(importlib.import_module(f"{migrations.__name__}.{module.name}"), "GUARDED", ())
+        seeded[module.name] = sorted(f"{app_label}.{codename}" for app_label, _model, codename, _name in guarded)
+    return seeded
+
+
+def _kept(model):
+    return sorted(f"{row.permission.content_type.app_label}.{row.permission.codename}"
+                  for row in model.objects.select_related("permission__content_type"))
+
+
 class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(TransactionTestCase):
-    """Review F3, F10: core 0038 puts every guarded right on file, permissions made if missing; reversed, it goes."""
+    """Review F3, F10: core 0038 puts the guarded rights of its day on file, permissions made if missing; reversed,
+    they go. Migrated to the end, every right the setup guards is on file before setup_roles has run (0055)."""
 
     tags = {"migration"}
 
@@ -94,6 +114,12 @@ class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(TransactionTestCase):
         from django.db import connection
         from django.db.migrations.executor import MigrationExecutor
 
+        def to_the_end():
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+        # A failure part-way leaves the database at 0037, and the flush after the test then fails on every
+        # column added since: put it back first, so the failure is the only thing reported.
+        self.addCleanup(to_the_end)
         before, after = [("core", "0037_apikey_apikeyuse_integration_apikey_integration")], [("core", "0038_guarded_rights_seeded")]
         executor = MigrationExecutor(connection)
         executor.migrate(before)
@@ -102,15 +128,28 @@ class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         executor.migrate(after)
         state = executor.loader.project_state(after[0]).apps
-        kept = sorted(f"{row.permission.content_type.app_label}.{row.permission.codename}"
-                      for row in state.get_model("core", "GuardedRight").objects.select_related("permission__content_type"))
-        from .management.commands.setup_roles import SECOND_FACTOR
-
-        self.assertEqual(kept, sorted(SECOND_FACTOR))
+        # 0038 seeds the list as it stood when written, not today's: SECOND_FACTOR has grown since (0055).
+        self.assertEqual(_kept(state.get_model("core", "GuardedRight")),
+                         _seeded_by_migrations()["0038_guarded_rights_seeded"])
         executor = MigrationExecutor(connection)
         executor.migrate(before)
         self.assertEqual(executor.loader.project_state(before[0]).apps.get_model("core", "GuardedRight").objects.count(), 0)
-        MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+        to_the_end()
+        from .management.commands.setup_roles import SECOND_FACTOR
+        from .second_factor import GuardedRight
+
+        self.assertEqual(_kept(GuardedRight), sorted(SECOND_FACTOR))
+
+
+class EveryGuardedRightIsSeededTests(SimpleTestCase):
+    def test_every_right_the_setup_guards_a_migration_puts_on_file(self):
+        # setup_roles writes GuardedRight on every start, but a database migrated and not yet set up (a restore,
+        # a runserver, a one-off command) had only 0038's rows, and those made the table non-empty, so the
+        # fallback to the setup's list never ran: the rights added since signed in on a password alone (g124).
+        from .management.commands.setup_roles import SECOND_FACTOR
+
+        seeded = {right for rights in _seeded_by_migrations().values() for right in rights}
+        self.assertEqual(sorted(set(SECOND_FACTOR) - seeded), [])
 
 
 class WhoNeedsItTests(SecondFactorCase):
