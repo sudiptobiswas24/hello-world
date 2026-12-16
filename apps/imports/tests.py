@@ -15,7 +15,7 @@ from django.test import SimpleTestCase, TestCase
 
 from apps.accounting.models import Account, AccountType, JournalLine
 from apps.core.models import Company, Party
-from apps.inventory.adjustments import AdjustmentReason
+from apps.inventory.adjustments import AdjustmentReason, StockAdjustmentLine
 from apps.inventory.models import Item
 from apps.sales.tests_base import SalesTestCase
 
@@ -262,16 +262,29 @@ class OpeningStockTests(ImportTestCase):
         super().setUp()
         self.open_books()
 
-    def test_a_cost_with_more_places_than_the_line_keeps_is_refused(self):
-        # O4: read at eight places into a four-place field. Refused already by the
-        # line's own field (clean()); kept so a reader that stops asking it is seen.
+    def test_opening_stock_comes_in_at_what_it_is_worth_to_the_paisa(self):
+        # O695 (calc_imp/o695.py): the line kept four places of a cost read at eight, so 45 kg worth 195.50 could
+        # not come in at 4.34444444 (nor the exit export's files come back), and 1,000 kg worth 3,333.33 typed at
+        # 3.3333 booked 3,333.30. At eight places each lands its value on the shelf and in the books alike.
+        # A cost past eight places is still the line's to refuse (O4).
         AdjustmentReason.objects.create(code="OPENING", name="Opening stock", account=self.opening)
-        on_hand = self.item.on_hand_at(self.warehouse)
-        report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,1000,3.33333333\n",
+        caps = Item.objects.create(sku="CAP-1", name="Caps", uom=self.item.uom)
+        tape = Item.objects.create(sku="TAPE-1", name="Tape", uom=self.item.uom)
+        before = self.item.stock_value_at(self.warehouse)
+        report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,45,4.344444444\n",
                      commit=True, date=GO_LIVE, reason="OPENING")
         self.assertEqual(self.errors(report), [(2, "unit_cost")])
-        self.assertIn("more than 4 decimal places", str(report.errors))
-        self.assertEqual(self.item.on_hand_at(self.warehouse), on_hand)
+        report = run("opening_stock", "sku,warehouse,quantity,unit_cost\n"
+                                      "WDG-1,WH1,45,4.34444444\n"
+                                      "CAP-1,WH1,3,3.33333333\n"
+                                      "TAPE-1,WH1,1000,3.33333\n", commit=True, date=GO_LIVE, reason="OPENING")
+        self.assertTrue(report.committed, report.errors)
+        self.assertEqual((self.item.stock_value_at(self.warehouse) - before, caps.stock_value_at(self.warehouse),
+                          tape.stock_value_at(self.warehouse)),
+                         (Decimal("195.50"), Decimal("10.00"), Decimal("3333.33")))
+        self.assertEqual(self.balance(self.opening), Decimal("-3538.83"))
+        self.assertEqual(sorted(StockAdjustmentLine.objects.values_list("unit_cost", flat=True)),
+                         [Decimal("3.33333"), Decimal("3.33333333"), Decimal("4.34444444")])
 
     def test_without_its_reason_nothing_moves(self):
         report = run("opening_stock", "sku,warehouse,quantity,unit_cost\nWDG-1,WH1,10,4\n",

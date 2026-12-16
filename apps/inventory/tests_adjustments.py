@@ -595,6 +595,16 @@ class AWriteDownAtACostOfItsOwnTests(AdjustmentTestCase):
         self.assertEqual((self.balance(self.inventory), self.item.stock_value_at(self.warehouse)),
                          (Decimal("-3333.33"), Decimal("6666.67")))
 
+    def test_the_shelfs_rate_at_eight_places_is_its_own_too_and_a_figure_past_it_is_not(self):
+        # O695: the line keeps eight places, so the rate the shelf gives up 3,333.33 at, 3.33333, is given as it is;
+        # a cost that differs at its own places is still another figure, refused as 5 is.
+        with self.assertRaisesMessage(ValidationError, "at what the shelf holds them at, 3333.33"):
+            self.adjust("-1000", reason=self.shrink, cost="3.33334")
+        adjustment = self.adjust("-1000", reason=self.shrink, cost="3.33333")
+        self.assertEqual((self.balance(self.inventory), self.item.stock_value_at(self.warehouse),
+                          adjustment.lines.get().unit_cost), (Decimal("-3333.33"), Decimal("6666.67"),
+                                                              Decimal("3.33333000")))
+
 
 class APostedStockDocumentIsNotDeletedTests(AdjustmentTestCase):
     """O205: a posted adjustment or count deleted left its movements and entry behind."""
@@ -701,7 +711,8 @@ class SomethingNeverStockedIsCountedInAtTheCostGivenTests(AdjustmentTestCase):
     def test_it_comes_on_the_books_at_the_cost_it_was_given(self):
         line, posted = self.counted_in(unit_cost="30.00")
         self.assertEqual(posted.status_code, 200, posted.content)
-        self.assertEqual((line["unit_cost"], posted.json()["total_value"]), ("30.0000", "15000.00"))
+        # The cost as the line keeps it, at eight places since O695 (four before): 30 each, 15,000.00.
+        self.assertEqual((line["unit_cost"], posted.json()["total_value"]), ("30.00000000", "15000.00"))
         self.assertEqual((self.balance(self.inventory), self.balance(self.gain)),
                          (Decimal("15000.00"), Decimal("-15000.00")))
         self.assertEqual(self.item.stock_value_at(self.warehouse), Decimal("15000.00"))

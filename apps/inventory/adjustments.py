@@ -39,6 +39,11 @@ from .valuation import inventory_account_for
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
 
+# The places a line's unit cost keeps, and the rate it freezes for reading: the stock movement's eight (O695).
+RATE_PLACES = 8
+RATE = Decimal(1).scaleb(-RATE_PLACES)
+
+
 def _system_quantity(item, warehouse, lot=None, storage_bin=None, at=None):
     """
     What the books say is in the place a count line looked at, as they stood at the moment `at` it was looked at
@@ -672,8 +677,11 @@ class StockAdjustmentLine(AuditModel):
         "StorageBin", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Which shelf the difference is on.",
     )
+    # Eight places, as the movement it writes keeps (O695). At four, opening stock of 45 kg worth 195.50 could
+    # not be brought in at what it is worth, 4.34444444 a kilo, and 1,000 kg worth 3,333.33 came in at 3.3333,
+    # 3,333.30 on the shelf and in the books: the import read eight places and the line refused all past four.
     unit_cost = models.DecimalField(
-        max_digits=18, decimal_places=4, null=True, blank=True,
+        max_digits=24, decimal_places=RATE_PLACES, null=True, blank=True,
         help_text="What a stocking unit is worth for this adjustment. Left blank "
                   "it is taken from the weighted average when the line posts, and "
                   "frozen there.",
@@ -754,11 +762,14 @@ class StockAdjustmentLine(AuditModel):
             # wrote 1,000 of 3,000 worth 10,000 off the books at 3,333.30
             # while the shelf gave up 3,333.33; the rate is for reading.
             taking = item.cost_of_removing(warehouse, -quantity, lot=self.lot)
-            rate = (taking / -quantity).quantize(Decimal("0.0001"))
+            rate = (taking / -quantity).quantize(RATE)
             # Given a cost of its own, a write-down booked that while the
             # shelf gave up what it held them at, and the two parted (O3).
-            # A different value is a revaluation, not a write-down.
-            if unit_cost is not None and unit_cost != rate:
+            # A different value is a revaluation, not a write-down. The rate
+            # as it was given, at four places at least: the screens show four
+            # (the stock valuation's Cost each), the line keeps eight (O695).
+            if unit_cost is not None and unit_cost != rate.quantize(
+                    Decimal(1).scaleb(min(-4, unit_cost.normalize().as_tuple().exponent))):
                 raise ValidationError(
                     f"{-quantity} {item.uom} of {item} leave {warehouse} at what the shelf "
                     f"holds them at, {round_money(taking)} ({rate} each), not at {unit_cost}. Leave the "
@@ -784,7 +795,7 @@ class StockAdjustmentLine(AuditModel):
                     item=item,
                 )
             # The rate is for reading, at the places the line keeps.
-            return ((worth / held).quantize(Decimal("0.0001")) if held > 0 else Decimal("0"),
+            return ((worth / held).quantize(RATE) if held > 0 else Decimal("0"),
                     to_paisa(worth * quantity / held) if held > 0 else Decimal("0"))
         # A standard shelf reads quantity x standard: stock found at another cost would put that cost
         # on it (O323). As a write-down leaves at what the shelf holds, a write-up comes at the standard.

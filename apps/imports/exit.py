@@ -42,9 +42,10 @@ FILES = {
     "open_purchase_orders": CUTOVER_COLUMNS["open_purchase_orders"],
 }
 
-# The places this system's opening-stock line keeps a unit cost at (StockAdjustmentLine.unit_cost, O4).
-LINE_COST_PLACES = 4
-EXACT = Decimal("0.00000001")  # StockMovement.unit_cost's eight places
+# StockMovement.unit_cost's eight places, which the opening-stock line keeps too (O695): a row's quantity times
+# its cost comes back to the paisa it left at while the quantity is below a million of the stocking unit, and
+# footing() says so where it does not.
+EXACT = Decimal("0.00000001")
 
 
 class ExitRefused(Exception):
@@ -459,12 +460,6 @@ def totals(export, lines, problems, directory):
     if taken:
         out.write("In opening_balances.csv but taken another way by this system's import, which refuses them as "
                   "balances: " + ", ".join(f"{code} ({export.taken_otherwise[code]})" for code in taken) + ".\n")
-    finer = [row for row in export.rows["opening_stock"]
-             if row["unit_cost"] != row["unit_cost"].quantize(Decimal(1).scaleb(-LINE_COST_PLACES))]
-    if finer:
-        out.write(f"{len(finer)} opening_stock rows carry a unit cost past the {LINE_COST_PLACES} places this "
-                  "system's stock line keeps (O4): coming back here they would be refused; the old system takes "
-                  "the eight places the stock ledger keeps.\n")
     out.write("\n" + ("The files foot to the ledger.\n" if not problems else
                       "THE FILES DO NOT FOOT TO THE LEDGER:\n" + "".join(f"- {line}\n" for line in problems)))
     with open(os.path.join(directory, "totals.txt"), "w", encoding="utf-8") as handle:
