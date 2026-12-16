@@ -8,8 +8,10 @@ the trial balance from the journal, what is due on each document by replaying wh
 the order book from what had shipped or come in by then.
 
 Receivables, payables and stock leave as documents, as they came in: the import refuses their control accounts
-in the balances file (importer._opening_balances). The opening-balance account in that file carries what the
-documents will credit and debit it with, so it is nothing again once everything is in, as at go-live.
+in the balances file (importer._opening_balances). The fixed assets leave as the register (fixed_assets.csv), each
+at its cost and what was depreciated through the day, for the same reason: each brings its own cost and
+depreciation in. The opening-balance account in the balances file carries what the documents and the register will
+credit and debit it with, so it is nothing again once everything is in, as at go-live.
 
 Nothing here writes. `figures()` reads, `write()` puts the rows on disk, `footing()` reads the files back and says
 where they disagree with the ledger. The command (export_for_exit) runs the reading in one read-only transaction.
@@ -40,6 +42,7 @@ FILES = {
     "opening_stock": COLUMNS["opening_stock"],
     "open_sales_orders": CUTOVER_COLUMNS["open_sales_orders"],
     "open_purchase_orders": CUTOVER_COLUMNS["open_purchase_orders"],
+    "fixed_assets": CUTOVER_COLUMNS["fixed_assets"],
 }
 
 # StockMovement.unit_cost's eight places, which the opening-stock line keeps too (O695): a row's quantity times
@@ -80,6 +83,7 @@ class Export:
     payable: Decimal = Decimal("0")  # the payable control accounts' (a credit: negative)
     stock_ledger: Decimal = Decimal("0")  # the stock ledger's value, item by warehouse, each to the paisa
     inventory: Decimal = Decimal("0")  # the inventory accounts' balance in the ledger
+    registered: dict = field(default_factory=dict)  # account code -> the register that brings it in (fixed assets)
     taken_otherwise: dict = field(default_factory=dict)  # account code -> what this system's import asks instead
     unplaced: list = field(default_factory=list)  # stock the files cannot carry, in words
 
@@ -97,6 +101,7 @@ def figures(as_of, opening_account):
     _stock(export, names)
     _orders(export, "sales", names)
     _orders(export, "purchasing", names)
+    _fixed_assets(export, names)
     _opening_balances(export)
     _parties(export, names["parties"])
     _items(export, names["items"])
@@ -124,14 +129,21 @@ def _balances(export):
     if company.default_inventory_account_id and company.default_inventory_account.code not in export.documented:
         export.documented[company.default_inventory_account.code] = "opening_stock.csv"
         export.inventory += export.ledger.get(company.default_inventory_account.code, Decimal("0"))
-    # Balances this system's balances file refuses (importer._opening_balances): the old system takes them as
-    # balances; coming back here they come in as what they are.
-    if company.grni_account_id:
-        export.taken_otherwise[company.grni_account.code] = "receipts and bills"
-    for asset, accumulated in AssetCategory.objects.values_list("asset_account__code", "accumulated_account__code"):
-        for code in (asset, accumulated):
+    # The accounts the register stands on, which the balances file refuses (importer._opening_balances): each
+    # category's, and each asset's own as it went into service (O696).
+    from apps.assets.models import FixedAsset
+
+    for pair in (*AssetCategory.objects.values_list("asset_account__code", "accumulated_account__code"),
+                 *FixedAsset.objects.values_list("asset_account__code", "accumulated_account__code")):
+        for code in pair:
             if code:
-                export.taken_otherwise[code] = "the fixed-asset register (fixed_assets.csv)"
+                export.registered[code] = "fixed_assets.csv"
+    # A balance this system's balances file refuses and no file of this export brings back: the old system takes
+    # it as a balance; coming back here it is refused, and nothing takes an open receipt (O696).
+    if company.grni_account_id and company.grni_account.code not in export.registered:
+        export.taken_otherwise[company.grni_account.code] = (
+            "goods received not billed: no import kind here takes an open receipt; bring the sum in on an accrual "
+            "account of its own and bill the goods against that account as the bills come")
 
 
 def _documents(export, name, names):
@@ -279,6 +291,48 @@ def _orders(export, side, names):
             export.rows[kind].append(row)
 
 
+def _fixed_assets(export, names):
+    """
+    Each asset on the register at the close of the day, in the fixed_assets kind's own columns: in service by then
+    and not disposed of by then, at its cost and what was depreciated through the day (its charges with a month end
+    on or before it, and what an old system took before this one), which the import puts on its accounts and
+    carries on from (O696).
+    """
+    from django.db.models import Q
+
+    from apps.assets.models import AssetStatus, FixedAsset
+
+    assets = (FixedAsset.objects.filter(in_service_date__lte=export.as_of)
+              .exclude(status__in=(AssetStatus.DRAFT, AssetStatus.CANCELLED))
+              .filter(Q(disposed_on__isnull=True) | Q(disposed_on__gt=export.as_of))
+              .select_related("category", "vendor").order_by("category__code", "name", "pk"))
+    seen = set()
+    for asset in assets:
+        if (asset.category_id, asset.name) in seen:
+            # The import takes one asset of a name in a category (cutover._fixed_asset): the second is refused.
+            export.unplaced.append(f"{asset.category.code} holds two assets named {asset.name!r}: the import brings "
+                                   "in one of a name; rename one and export again.")
+        seen.add((asset.category_id, asset.name))
+        if asset.status == AssetStatus.IN_SERVICE and asset.periods_due(export.as_of):
+            # Brought back, its depreciation is the old system's to the day: a month not charged would never be.
+            export.unplaced.append(f"{asset} has depreciation not charged for months to the day "
+                                   f"({', '.join(f'{day:%b %Y}' for day in asset.periods_due(export.as_of))}): run "
+                                   "depreciation through the day, and export again.")
+        if asset.vendor_id:
+            names["parties"].add(asset.vendor_id)
+        export.rows["fixed_assets"].append({
+            "name": asset.name, "category": asset.category.code, "vendor": asset.vendor.code if asset.vendor_id else "",
+            "acquisition_date": asset.acquisition_date, "in_service_date": asset.in_service_date, "cost": asset.cost,
+            "salvage_value": asset.salvage_value, "life_months": asset.life_months,
+            "depreciated_to_date": asset.accumulated(as_of=export.as_of),
+        })
+    for asset in (FixedAsset.objects.filter(status=AssetStatus.DRAFT, capitalisation_entry__isnull=False,
+                                            capitalisation_entry__date__lte=export.as_of)
+                  .order_by("pk")):
+        export.unplaced.append(f"{asset} is on the books at its cost and not yet in service, which fixed_assets.csv "
+                               "cannot say: put it into service, or take its capitalisation back, and export again.")
+
+
 def _opening_balances(export):
     """
     Every account's balance but those brought in as documents, and the opening-balance account carrying
@@ -288,9 +342,10 @@ def _opening_balances(export):
     from apps.accounting.models import Account
 
     names = dict(Account.objects.filter(code__in=export.ledger).values_list("code", "name"))
-    documented = sum((export.ledger.get(code, Decimal("0")) for code in export.documented), Decimal("0"))
+    elsewhere = {*export.documented, *export.registered}
+    documented = sum((export.ledger.get(code, Decimal("0")) for code in elsewhere), Decimal("0"))
     rows = dict(export.ledger)
-    for code in export.documented:
+    for code in elsewhere:
         rows.pop(code, None)
     opening = export.opening_account.code
     rows[opening] = rows.get(opening, Decimal("0")) + documented
@@ -300,7 +355,7 @@ def _opening_balances(export):
             continue
         export.rows["opening_balances"].append({
             "account": code, "debit": balance if balance > 0 else None, "credit": -balance if balance < 0 else None,
-            "description": ("Opening balances, with what the open documents and the stock put on it"
+            "description": ("Opening balances, with what the open documents, the stock and the register put on it"
                             if code == opening else names.get(code, "")),
         })
 
@@ -386,6 +441,16 @@ def footing(export, directory):
     stock_rows = _rows_of(directory, "opening_stock")
     files["opening_stock"] = sum((round_money(Decimal(row["quantity"]) * Decimal(row["unit_cost"]))
                                   for row in stock_rows), Decimal("0"))
+    # The register: each asset's cost on its category's asset account, what was depreciated on its accumulated
+    # account, as the fixed_assets import posts them (FixedAsset._bring_in_as_an_opening_balance).
+    from apps.assets.models import AssetCategory
+
+    categories = AssetCategory.objects.select_related("asset_account", "accumulated_account").in_bulk(field_name="code")
+    register = defaultdict(Decimal)
+    for row in _rows_of(directory, "fixed_assets"):
+        category = categories[row["category"]]
+        register[category.asset_account.code] += Decimal(row["cost"])
+        register[category.accumulated_account.code] -= Decimal(row["depreciated_to_date"] or "0")
     balances = {}
     for row in _rows_of(directory, "opening_balances"):
         balances[row["account"]] = (balances.get(row["account"], Decimal("0")) + Decimal(row["debit"] or "0")
@@ -395,7 +460,9 @@ def footing(export, directory):
     opening = export.opening_account.code
     made = dict(balances)
     made[opening] = made.get(opening, Decimal("0")) - files["open_invoices"] + files["open_bills"] - files[
-        "opening_stock"]
+        "opening_stock"] - sum(register.values(), Decimal("0"))
+    for code, amount in register.items():
+        made[code] = made.get(code, Decimal("0")) + amount
     from_files = {
         "debit": sum((value for value in made.values() if value > 0), Decimal("0"))
         + files["open_invoices"] + files["opening_stock"],
@@ -411,6 +478,9 @@ def footing(export, directory):
         ("Payables due", -export.payable, files["open_bills"]),
         ("Stock value (stock ledger)", export.stock_ledger, files["opening_stock"]),
         ("Stock value (inventory accounts)", export.inventory, files["opening_stock"]),
+        ("Fixed assets, cost less depreciation", sum((export.ledger.get(code, Decimal("0"))
+                                                      for code in export.registered), Decimal("0")),
+         sum(register.values(), Decimal("0"))),
     ]
     problems = []
     for what, ledger, made_up in lines:
@@ -456,10 +526,13 @@ def totals(export, lines, problems, directory):
         out.write(f"{kind}.csv: {len(export.rows[kind])} rows\n")
     out.write("\nBrought in as documents, not as balances: " + ", ".join(
         f"{code} ({what})" for code, what in sorted(export.documented.items())) + ".\n")
+    if export.registered:
+        out.write("Brought in as the fixed-asset register, not as balances: " + ", ".join(
+            f"{code} ({what})" for code, what in sorted(export.registered.items())) + ".\n")
     taken = [code for code in sorted(export.taken_otherwise) if export.ledger.get(code)]
     if taken:
-        out.write("In opening_balances.csv but taken another way by this system's import, which refuses them as "
-                  "balances: " + ", ".join(f"{code} ({export.taken_otherwise[code]})" for code in taken) + ".\n")
+        out.write("In opening_balances.csv for the old system, and refused as a balance by this system's import: "
+                  + ", ".join(f"{code} ({export.taken_otherwise[code]})" for code in taken) + ".\n")
     out.write("\n" + ("The files foot to the ledger.\n" if not problems else
                       "THE FILES DO NOT FOOT TO THE LEDGER:\n" + "".join(f"- {line}\n" for line in problems)))
     with open(os.path.join(directory, "totals.txt"), "w", encoding="utf-8") as handle:

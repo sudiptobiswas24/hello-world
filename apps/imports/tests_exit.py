@@ -69,10 +69,11 @@ class ExitTestCase(TestCase):
         moment = datetime.datetime.combine(day, datetime.time(6, 30), tzinfo=datetime.timezone.utc)
         return mock.patch("django.utils.timezone.now", return_value=moment)
 
-    def plant(self, applied_on=datetime.date(2026, 11, 20), bins=("A-01", "A-02"), more_stock=""):
+    def plant(self, applied_on=datetime.date(2026, 11, 20), bins=("A-01", "A-02"), more_stock="", extruder=False):
         """
         The plant that went live on 1 October and traded to the day (calc_g120/round_trip.py). `bins` are the
-        resin's two rows' places; `more_stock`, opening-stock rows of the other items, put against capital too.
+        resin's two rows' places; `more_stock`, opening-stock rows of the other items, put against capital too;
+        `extruder`, the register's one machine, brought in with what the old system took (calc_imp/o696.py).
         """
         from apps.purchasing.models import Bill, BillLine
         from apps.sales.models import Invoice, InvoiceLine, InvoicePayment, SalesOrder, SalesOrderLine
@@ -89,12 +90,18 @@ class ExitTestCase(TestCase):
             sku, _warehouse, quantity, cost = row.split(",")[:4]
             Item.objects.get_or_create(sku=sku, defaults={"name": sku, "uom": self.kg})
             more += round_money(Decimal(quantity) * Decimal(cost))
+        if extruder:
+            more += Decimal("60000.00")  # its cost, 1,20,000, less the 60,000 depreciated before go-live
         with self.on(GO_LIVE):
             BooksOpening.objects.create(opened_on=GO_LIVE, opening_account=self.accounts["3900"])
             self.kept("opening_stock", "sku,warehouse,quantity,unit_cost,lot,bin,expires_on,manufactured_on\n"
                                        f"RES-1,WH1,40,4.25,L-2,{bins[0]},2027-06-30,2026-09-01\n"
                                        f"RES-1,WH1,5,5.10,L-2,{bins[1]},2027-06-30,2026-09-01\n"
                                        + "".join(f"{row}\n" for row in more_stock.splitlines()), reason="OPENING")
+            if extruder:
+                self.kept("fixed_assets", "name,category,vendor,acquisition_date,in_service_date,cost,salvage_value,"
+                                          "life_months,depreciated_to_date\n"
+                                          "Extruder,PM,V-1,2024-04-01,2024-04-01,120000,0,60,60000\n")
             self.kept("opening_balances", "account,debit,credit\n1010,50000,\n"
                                           f"3900,{Decimal('195.50') + more},\n3000,,{Decimal('50195.50') + more}\n")
         with self.on(datetime.date(2026, 11, 5)):
@@ -131,6 +138,11 @@ class ExitTestCase(TestCase):
             line.given_taxes = []
             line.save()
             order.confirm()
+        if extruder:
+            from apps.assets.models import FixedAsset
+
+            with self.on(DAY):
+                FixedAsset.objects.get().depreciate(through=DAY)
         self.invoice, self.bill, self.order = invoice, bill, order
 
     def position(self):
@@ -246,7 +258,8 @@ class ExitRoundTripTests(ExitTestCase):
                 "RES-1,WH1,5,4.344,L-2,A-02,2027-06-30,2026-09-01"])
             self.assertEqual(files["opening_balances.csv"].splitlines()[1:], [
                 "1010,50500.00,,Bank", "3000,,50195.50,Capital",
-                "3900,,1484.50,\"Opening balances, with what the open documents and the stock put on it\"",
+                "3900,,1484.50,\"Opening balances, with what the open documents, the stock and the register put on "
+                "it\"",
                 "4000,,1180.00,Sales", "6000,2360.00,,Freight"])
             self.assertEqual(files["open_sales_orders.csv"].splitlines()[1:],
                              [f"C-1,{self.order.number},2026-11-25,INR,N30,RES-1,,30,kg,9.5,2026-12-10,WH1,none"])
@@ -309,3 +322,50 @@ class ExitStockAtEightPlacesTests(ExitTestCase):
         self.assertEqual(back["shelves"], self.source["shelves"])
         self.assertEqual((back["stock"], back["balances"]["1200"]), (Decimal("3538.83"), Decimal("3538.83")))
         self.assertEqual(back["balances"], self.source["balances"])
+
+
+class ExitFixedAssetsTests(ExitTestCase):
+    def test_the_register_goes_back_as_fixed_assets_and_comes_in_at_cost_and_depreciation_to_the_day(self):
+        # O696 (calc_imp/o696.py): the register left in opening_balances.csv as two balances, which this system's
+        # balances import refuses, and no file carried the asset. Now it leaves in the fixed_assets kind's columns,
+        # the extruder at 1,20,000 with 64,000 taken (60,000 before go-live, October and November here), and comes
+        # back on its accounts, depreciating from December.
+        from apps.assets.models import AssetCategory, FixedAsset
+
+        made = {code: Account.objects.create(code=code, name=name, account_type=kind) for code, name, kind in (
+            ("1500", "Plant and machinery", AccountType.ASSET), ("1590", "Depreciation to date", AccountType.ASSET),
+            ("6100", "Depreciation", AccountType.EXPENSE), ("6900", "Disposals", AccountType.EXPENSE))}
+        AssetCategory.objects.create(code="PM", name="Plant", asset_account=made["1500"],
+                                     accumulated_account=made["1590"], expense_account=made["6100"],
+                                     disposal_account=made["6900"], default_life_months=60)
+        with tempfile.TemporaryDirectory() as folder:
+            said = self.export(folder, extruder=True)
+            self.assertIn("The files foot to the ledger.", said)
+            files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+            self.assertEqual(files["fixed_assets.csv"].splitlines(), [
+                "name,category,vendor,acquisition_date,in_service_date,cost,salvage_value,life_months,"
+                "depreciated_to_date",
+                "Extruder,PM,V-1,2024-04-01,2024-04-01,120000,0,60,64000"])
+            self.assertEqual(files["opening_balances.csv"].splitlines()[1:], [
+                "1010,50500.00,,Bank", "3000,,110195.50,Capital",
+                "3900,54515.50,,\"Opening balances, with what the open documents, the stock and the register put on "
+                "it\"", "4000,,1180.00,Sales", "6000,2360.00,,Freight", "6100,4000.00,,Depreciation"])
+            self.assertIn("Brought in as the fixed-asset register, not as balances: 1500 (fixed_assets.csv), "
+                          "1590 (fixed_assets.csv).", files["totals.txt"])
+            self.assertFalse(FixedAsset.objects.exists())
+            with self.on(DAY):
+                BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
+                for kind in ("parties", "items", "opening_stock", "open_invoices", "open_bills", "opening_balances",
+                             "fixed_assets", "open_sales_orders", "open_purchase_orders"):
+                    self.kept(kind, files[f"{kind}.csv"], reason="OPENING", memo="Back from the exit export")
+        back = self.position()
+        self.assertEqual({code: self.source["balances"].get(code) for code in ("1500", "1590", "3000", "3900", "6100")},
+                         {"1500": Decimal("120000.00"), "1590": Decimal("-64000.00"), "3000": Decimal("-110195.50"),
+                          "3900": None, "6100": Decimal("4000.00")})
+        self.assertEqual(self.source["totals"], (Decimal("177735.50"), Decimal("177735.50")))
+        self.assertEqual((back["balances"], back["totals"]), (self.source["balances"], self.source["totals"]))
+        extruder = FixedAsset.objects.get()
+        self.assertEqual((extruder.cost, extruder.accumulated(), extruder.depreciated_before, extruder.vendor.code,
+                          extruder.monthly_charge(), extruder.periods_due(datetime.date(2026, 12, 31))),
+                         (Decimal("120000.00"), Decimal("64000.00"), DAY, "V-1", Decimal("2000.00"),
+                          [datetime.date(2026, 12, 31)]))
