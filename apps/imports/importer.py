@@ -531,6 +531,8 @@ POSTS_THE_OPENING_POSITION = {
                         "opening balances are dated it.",
     "fixed_assets": "set the day the books opened (Settings, Books opening) first: the "
                     "register stands at it, and each asset posts its opening balance on it.",
+    "open_receipts": "set the day the books opened (Settings, Books opening) first: goods received not billed "
+                     "stand against the account set there.",
 }
 
 
@@ -540,6 +542,8 @@ RAISED_SINCE = {
                      "Enter it as an invoice (Sales, Invoices), or correct the date.",
     "open_bills": "a bill raised since is a purchase in the new books, not part of the opening position. "
                   "Enter it as a bill (Purchasing, Bills), or correct the date.",
+    "open_receipts": "goods received since are received in the new books, not part of the opening position. "
+                     "Receive them against the order (Purchasing, Goods in), or correct the date.",
 }
 
 

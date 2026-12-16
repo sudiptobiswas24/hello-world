@@ -8,7 +8,8 @@ the trial balance from the journal, what is due on each document by replaying wh
 the order book from what had shipped or come in by then.
 
 Receivables, payables and stock leave as documents, as they came in: the import refuses their control accounts
-in the balances file (importer._opening_balances). The fixed assets leave as the register (fixed_assets.csv), each
+in the balances file (importer._opening_balances). Goods received not billed leave with their orders (open_receipts.csv), each line at what is still to come and
+what came in unbilled, which the import puts on GRNI. The fixed assets leave as the register (fixed_assets.csv), each
 at its cost and what was depreciated through the day, for the same reason: each brings its own cost and
 depreciation in. The opening-balance account in the balances file carries what the documents and the register will
 credit and debit it with, so it is nothing again once everything is in, as at go-live.
@@ -43,6 +44,7 @@ FILES = {
     "open_sales_orders": CUTOVER_COLUMNS["open_sales_orders"],
     "open_purchase_orders": CUTOVER_COLUMNS["open_purchase_orders"],
     "fixed_assets": CUTOVER_COLUMNS["fixed_assets"],
+    "open_receipts": CUTOVER_COLUMNS["open_receipts"],
 }
 
 # StockMovement.unit_cost's eight places, which the opening-stock line keeps too (O695): a row's quantity times
@@ -83,6 +85,7 @@ class Export:
     payable: Decimal = Decimal("0")  # the payable control accounts' (a credit: negative)
     stock_ledger: Decimal = Decimal("0")  # the stock ledger's value, item by warehouse, each to the paisa
     inventory: Decimal = Decimal("0")  # the inventory accounts' balance in the ledger
+    grni: Decimal = Decimal("0")  # the GRNI account's (a credit: negative)
     registered: dict = field(default_factory=dict)  # account code -> the register that brings it in (fixed assets)
     taken_otherwise: dict = field(default_factory=dict)  # account code -> what this system's import asks instead
     unplaced: list = field(default_factory=list)  # stock the files cannot carry, in words
@@ -138,12 +141,10 @@ def _balances(export):
         for code in pair:
             if code:
                 export.registered[code] = "fixed_assets.csv"
-    # A balance this system's balances file refuses and no file of this export brings back: the old system takes
-    # it as a balance; coming back here it is refused, and nothing takes an open receipt (O696).
-    if company.grni_account_id and company.grni_account.code not in export.registered:
-        export.taken_otherwise[company.grni_account.code] = (
-            "goods received not billed: no import kind here takes an open receipt; bring the sum in on an accrual "
-            "account of its own and bill the goods against that account as the bills come")
+    # Goods received not billed come in as the receipts that put them there (open_receipts.csv, O696).
+    if company.grni_account_id:
+        export.documented[company.grni_account.code] = "open_receipts.csv"
+        export.grni = export.ledger.get(company.grni_account.code, Decimal("0"))
 
 
 def _documents(export, name, names):
@@ -240,7 +241,12 @@ def _stock(export, names):
 
 
 def _orders(export, side, names):
-    """Each confirmed order's lines with something still to ship (or to come in) at the close of the day."""
+    """
+    Each confirmed order's lines with something still to ship (or to come in) at the close of the day. A purchase
+    order with goods on it received and not billed by then leaves whole in open_receipts.csv instead (O696): each
+    line at what is still to come and what came in unbilled, with how much of it that is, the day it last came in,
+    on which receipt and at which rate, so the import puts it on GRNI for the bills to clear.
+    """
     from apps.core.models import to_date
     from apps.purchasing.models import net_unit_price
 
@@ -258,9 +264,9 @@ def _orders(export, side, names):
     orders = (Order.objects.filter(status="confirmed", order_date__lte=export.as_of)
               .select_related(who, "currency").order_by("order_date", "number", "pk"))
     for order in orders:
+        rows = []
         for line in order.lines.filter(item__isnull=False).select_related("item", "uom", "warehouse").order_by("pk"):
-            if line.closed_short_at is not None and to_date(line.closed_short_at) <= export.as_of:
-                continue
+            closed = line.closed_short_at is not None and to_date(line.closed_short_at) <= export.as_of
             by_then = getattr(line, moved).filter(**{f"{done}__posted": True,
                                                     f"{done}__{day_field}__lte": export.as_of})
             out = sum((row[moved_field] for row in by_then.filter(**{f"{done}__reverses__isnull": True})
@@ -269,10 +275,9 @@ def _orders(export, side, names):
                         .values(moved_field)), Decimal("0"))
             gone = out - back
             least = line.least_accepted() if side == "sales" else line.quantity
-            if gone >= least:
-                continue
-            still = line.quantity - gone
-            if still <= 0:
+            still = Decimal("0") if closed or gone >= least else max(line.quantity - gone, Decimal("0"))
+            unbilled, last = (Decimal("0"), None) if side == "sales" else _received_unbilled(line, gone, export.as_of)
+            if still <= 0 and unbilled <= 0:
                 continue
             party = getattr(order, who)
             names["parties"].add(party.pk)
@@ -281,14 +286,33 @@ def _orders(export, side, names):
             row = {
                 who: party.code, "reference": order.number or order.reference, "date": order.order_date,
                 "currency": order.currency.code if order.currency_id else "",
-                "sku": line.item.sku, "description": line.description, "quantity": still,
+                "sku": line.item.sku, "description": line.description, "quantity": still + unbilled,
                 "uom": (line.uom or line.item.uom).code, "unit_price": net_unit_price(line),
                 when: getattr(line, when), "warehouse": line.warehouse.code if line.warehouse_id else "",
                 "taxes": ";".join(taxes) or "none",
             }
             if side == "sales":
                 row["payment_terms"] = order.payment_terms.code if order.payment_terms_id else ""
-            export.rows[kind].append(row)
+            elif unbilled > 0:
+                row.update({"received": unbilled, "received_on": last.receipt.receipt_date,
+                            "receipt": last.receipt.number, "exchange_rate": last.receipt.exchange_rate or Decimal("1"),
+                            "warehouse": last.warehouse.code})
+            rows.append(row)
+        export.rows["open_receipts" if any(row.get("received") for row in rows) else kind].extend(rows)
+
+
+def _received_unbilled(line, received, as_of):
+    """(quantity, the last receipt line) of an order line received by the day and not billed by it, net of notes."""
+    billed = Decimal("0")
+    for bill_line in line.bill_lines.filter(bill__posted=True, bill__bill_date__lte=as_of).select_related("bill"):
+        billed += -bill_line.quantity if bill_line.bill.debits_id else bill_line.quantity
+    unbilled = received - billed
+    if unbilled <= 0:
+        return Decimal("0"), None
+    last = (line.receipt_lines.filter(receipt__posted=True, receipt__reverses__isnull=True,
+                                      receipt__receipt_date__lte=as_of)
+            .select_related("receipt", "warehouse").order_by("-receipt__receipt_date", "-pk").first())
+    return unbilled, last
 
 
 def _fixed_assets(export, names):
@@ -441,6 +465,10 @@ def footing(export, directory):
     stock_rows = _rows_of(directory, "opening_stock")
     files["opening_stock"] = sum((round_money(Decimal(row["quantity"]) * Decimal(row["unit_cost"]))
                                   for row in stock_rows), Decimal("0"))
+    # Each received line at its price and rate, to the paisa, as the opening receipt books it (_post_opening).
+    files["open_receipts"] = sum((round_money(Decimal(row["received"]) * (
+        Decimal(row["unit_price"]) * Decimal(row.get("exchange_rate") or "1")).quantize(Decimal("0.000001")))
+        for row in _rows_of(directory, "open_receipts") if row.get("received")), Decimal("0"))
     # The register: each asset's cost on its category's asset account, what was depreciated on its accumulated
     # account, as the fixed_assets import posts them (FixedAsset._bring_in_as_an_opening_balance).
     from apps.assets.models import AssetCategory
@@ -460,13 +488,14 @@ def footing(export, directory):
     opening = export.opening_account.code
     made = dict(balances)
     made[opening] = made.get(opening, Decimal("0")) - files["open_invoices"] + files["open_bills"] - files[
-        "opening_stock"] - sum(register.values(), Decimal("0"))
+        "opening_stock"] - sum(register.values(), Decimal("0")) + files["open_receipts"]
     for code, amount in register.items():
         made[code] = made.get(code, Decimal("0")) + amount
     from_files = {
         "debit": sum((value for value in made.values() if value > 0), Decimal("0"))
         + files["open_invoices"] + files["opening_stock"],
-        "credit": sum((-value for value in made.values() if value < 0), Decimal("0")) + files["open_bills"],
+        "credit": sum((-value for value in made.values() if value < 0), Decimal("0")) + files["open_bills"]
+        + files["open_receipts"],
     }
     kept = {code: value for code, value in export.ledger.items() if code not in export.documented}
     lines = [
@@ -478,6 +507,7 @@ def footing(export, directory):
         ("Payables due", -export.payable, files["open_bills"]),
         ("Stock value (stock ledger)", export.stock_ledger, files["opening_stock"]),
         ("Stock value (inventory accounts)", export.inventory, files["opening_stock"]),
+        ("Goods received not billed", -export.grni, files["open_receipts"]),
         ("Fixed assets, cost less depreciation", sum((export.ledger.get(code, Decimal("0"))
                                                       for code in export.registered), Decimal("0")),
          sum(register.values(), Decimal("0"))),
@@ -503,6 +533,10 @@ def footing(export, directory):
     if -export.payable != files["open_bills"]:
         problems.append("What the payable holds beside the open bills is money paid ahead or a debit note not yet "
                         "set against a bill, which no file carries: apply it, and export again.")
+    if -export.grni != files["open_receipts"]:
+        problems.append("What GRNI holds beside the goods received and not billed is goods billed ahead of their "
+                        "receipt, or received at another price or rate than the order's on one line, which no file "
+                        "carries: receive them, or bill them, and export again.")
     if export.stock_ledger != export.inventory:
         problems.append("The shelf and the inventory accounts disagree as at the day: a stock document dated on or "
                         "before it and posted after it moved the books on its date and the shelf when it posted "

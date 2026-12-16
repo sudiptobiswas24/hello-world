@@ -37,6 +37,7 @@ WHAT = {
     "opening_balances": "Every other balance, as one posted journal entry",
     "open_sales_orders": "Sales orders still to deliver, confirmed as they come in; taxes blank takes the item's, none for no tax",
     "open_purchase_orders": "Purchase orders still to receive, confirmed as they come in; taxes blank takes the item's, none for no tax",
+    "open_receipts": "Purchase orders with goods received and not yet billed: each line's open quantity, what of it came in and on which day; the received goods are on the shelf as opening stock, so this moves none and puts them on GRNI for the bills to clear",
     "fixed_assets": "The asset register, with what was already depreciated",
     "compensation": "Each employee's pay components",
     "price_lists": "Customer price lists and their prices",

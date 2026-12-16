@@ -1035,6 +1035,8 @@ class TheOpeningPositionStandsOnOneDayTests(ImportTestCase):
             "open_bills": ("vendor,reference,date,amount\nV-9,GH-77,2026-09-02,5000\n", 2),
             "opening_balances": ("account,debit,credit\n1010,5,\n3900,,5\n", 0),
             "fixed_assets": ("category,name,cost,acquisition_date\nNONE,Loom,100,2020-04-01\n", 2),
+            "open_receipts": ("vendor,reference,date,sku,quantity,unit_price,warehouse,received,received_on\n"
+                              f"V-9,PO/9,2026-09-02,{self.item.sku},5,10,WH1,3,2026-09-20\n", 0),
         }
         self.assertEqual(set(files), set(POSTS_THE_OPENING_POSITION))
         for kind, (text, row) in files.items():

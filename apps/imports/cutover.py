@@ -107,8 +107,13 @@ def _spec(kind):
 # -- the order book ------------------------------------------------------
 
 
-def _open_orders(side):
-    """Open orders, one per party and reference across their rows, confirmed once all are in."""
+def _open_orders(side, receiving=False):
+    """
+    Open orders, one per party and reference across their rows, confirmed once all are in. `receiving` (the
+    open_receipts kind, O696): each row also says what of its line the old system had received and not been billed
+    for (`received`, on `received_on`), and once the orders are confirmed those quantities come in on an opening
+    receipt of each order and day, which books them to GRNI for the bills to clear and moves no stock.
+    """
 
     def handler(rows, report, options):
         from apps.core.models import Currency, Party, PaymentTerms, UnitOfMeasure
@@ -125,6 +130,7 @@ def _open_orders(side):
 
             who, when = "vendor", "expected_date"
         orders = {}  # (party, reference) -> (first row, order)
+        receiving_rows = []  # (row number, row, order, line, received, received on)
         for number, row in rows:
             try:
                 with transaction.atomic():
@@ -168,6 +174,10 @@ def _open_orders(side):
                     elif wanted:
                         line.given_taxes = taxes_named(row, "taxes")
                     line.save()
+                    if receiving:
+                        received = _received(row, line, options)
+                        if received:
+                            receiving_rows.append((number, row, order, line, *received))
                     report.created += 1
             except RowError as error:
                 report.refuse(number, error.column, error.message)
@@ -187,8 +197,63 @@ def _open_orders(side):
                     order.confirm()
             except ValidationError as error:
                 report.refuse(number, "", f"{order.reference}: " + " ".join(error.messages))
+        if receiving and not report.errors:
+            _receive_opening(receiving_rows, report, options)
 
     return handler
+
+
+def _received(row, line, options):
+    """(quantity, day) of a row of open_receipts the old system had received and not billed, or None (O696)."""
+    from .importer import opening_position
+
+    received = decimal(row, "received", places=4)
+    if not received:
+        return None
+    if received < 0:
+        raise RowError("received", "cannot be below nothing.")
+    if received > line.quantity:
+        raise RowError("received", f"{received} is more than the {line.quantity} the row leaves open on the order.")
+    if line.warehouse_id is None:
+        raise RowError("warehouse", "goods received stand in a warehouse: name the one they are in.")
+    on = date(row, "received_on")
+    # On or before the day the books opened, or the goods came in the new books: the one check, asked of the row
+    # and said beside the column that gave the day.
+    try:
+        opening_position("open_receipts", options, dated=on)
+    except RowError as error:
+        raise RowError("received_on", error.message) from None
+    return received, on
+
+
+def _receive_opening(receiving_rows, report, options):
+    """One opening receipt for each order, day and receipt reference, posted (GoodsReceipt._post_opening)."""
+    from apps.purchasing.models import GoodsReceipt, GoodsReceiptLine
+
+    receipts = {}
+    for number, row, order, line, received, on in receiving_rows:
+        key = (order.pk, on, row.get("receipt", ""))
+        if key not in receipts:
+            receipts[key] = (number, row, GoodsReceipt.objects.create(
+                purchase_order=order, receipt_date=on, reference=row.get("receipt", "")[:64],
+                is_opening_balance=True))
+        GoodsReceiptLine.objects.create(receipt=receipts[key][2], order_line=line, warehouse=line.warehouse,
+                                        quantity_received=received)
+    for number, row, receipt in receipts.values():
+        try:
+            with transaction.atomic():
+                receipt.post(by=options.get("by"))
+                # The rate the old books held it at, when the file says (an exit export always does), as an open
+                # bill's: refused, naming both, rather than read and dropped.
+                booked = decimal(row, "exchange_rate", places=8)
+                if booked is not None and booked != (receipt.exchange_rate or Decimal("1")):
+                    raise RowError("exchange_rate", f"the old books held it at {booked}; it posts at "
+                                                    f"{receipt.exchange_rate}, the rate on {receipt.receipt_date}. "
+                                                    "Enter that day's rate first, or correct the row.")
+        except RowError as error:
+            report.refuse(number, error.column, error.message)
+        except ValidationError as error:
+            report.refuse(number, "", f"{receipt.purchase_order.reference}: " + " ".join(error.messages))
 
 
 # -- the asset register ---------------------------------------------------
@@ -319,6 +384,11 @@ COLUMNS = {
                           "quantity", "uom", "unit_price", "delivery_date", "warehouse", "taxes"],
     "open_purchase_orders": ["vendor", "reference", "date", "currency", "sku", "description", "quantity", "uom",
                              "unit_price", "expected_date", "warehouse", "taxes"],
+    # An order with goods received and not billed (O696): each line's open quantity (still to come and received
+    # unbilled), and what of it was received, on which day, on which receipt, at which rate.
+    "open_receipts": ["vendor", "reference", "date", "currency", "sku", "description", "quantity", "uom",
+                      "unit_price", "expected_date", "warehouse", "taxes", "received", "received_on", "receipt",
+                      "exchange_rate"],
     "fixed_assets": ["name", "category", "vendor", "acquisition_date", "in_service_date", "cost", "salvage_value",
                      "life_months", "depreciated_to_date"],
     "compensation": ["employee_number", "component", "amount", "effective_from", "effective_to", "note"],
@@ -337,8 +407,10 @@ CUTOVER_PER_ROW = {
 CUTOVER_WHOLE_FILE = {
     "open_sales_orders": _open_orders("sales"),
     "open_purchase_orders": _open_orders("purchasing"),
+    "open_receipts": _open_orders("purchasing", receiving=True),
 }
 # The order book is part of the opening position: each asks once_only() (importer.OPENING).
-CUTOVER_OPENING = {kind: CUTOVER_WHOLE_FILE[kind] for kind in ("open_sales_orders", "open_purchase_orders")}
-CUTOVER = (*SPEC_MODELS, "open_sales_orders", "open_purchase_orders", "fixed_assets", "compensation",
+CUTOVER_OPENING = {kind: CUTOVER_WHOLE_FILE[kind] for kind in ("open_sales_orders", "open_purchase_orders",
+                                                                 "open_receipts")}
+CUTOVER = (*SPEC_MODELS, "open_sales_orders", "open_purchase_orders", "open_receipts", "fixed_assets", "compensation",
            "price_lists", "vendor_prices")

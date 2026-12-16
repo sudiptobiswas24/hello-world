@@ -69,11 +69,13 @@ class ExitTestCase(TestCase):
         moment = datetime.datetime.combine(day, datetime.time(6, 30), tzinfo=datetime.timezone.utc)
         return mock.patch("django.utils.timezone.now", return_value=moment)
 
-    def plant(self, applied_on=datetime.date(2026, 11, 20), bins=("A-01", "A-02"), more_stock="", extruder=False):
+    def plant(self, applied_on=datetime.date(2026, 11, 20), bins=("A-01", "A-02"), more_stock="", extruder=False,
+              receipts=False):
         """
         The plant that went live on 1 October and traded to the day (calc_g120/round_trip.py). `bins` are the
         resin's two rows' places; `more_stock`, opening-stock rows of the other items, put against capital too;
-        `extruder`, the register's one machine, brought in with what the old system took (calc_imp/o696.py).
+        `extruder`, the register's one machine, brought in with what the old system took (calc_imp/o696.py);
+        `receipts`, an order of 5 kg of tape at 33.33, 3 received and 1 billed by the day (calc_imp/o696_grni.py).
         """
         from apps.purchasing.models import Bill, BillLine
         from apps.sales.models import Invoice, InvoiceLine, InvoicePayment, SalesOrder, SalesOrderLine
@@ -118,6 +120,8 @@ class ExitTestCase(TestCase):
             BillLine.objects.create(bill=bill, description="Freight, November", quantity=Decimal("1"),
                                     unit_price=Decimal("2360.00"), expense_account=self.accounts["6000"])
             bill.post(apply_prepayments=False)
+        if receipts:
+            self.receive_tape(vendor)
         payments = []
         for on, amount in ((datetime.date(2026, 11, 20), "500.00"), (datetime.date(2026, 12, 5), "100.00")):
             with self.on(on):
@@ -144,6 +148,31 @@ class ExitTestCase(TestCase):
             with self.on(DAY):
                 FixedAsset.objects.get().depreciate(through=DAY)
         self.invoice, self.bill, self.order = invoice, bill, order
+
+    def receive_tape(self, vendor):
+        from apps.purchasing.models import Bill, BillLine, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
+
+        tape = Item.objects.create(sku="TAPE-1", name="Tape", uom=self.kg)
+        with self.on(datetime.date(2026, 11, 12)):
+            order = PurchaseOrder.objects.create(vendor=vendor, order_date=datetime.date(2026, 11, 12), currency=self.inr)
+            line = PurchaseOrderLine(order=order, item=tape, uom=self.kg, quantity=Decimal("5"),
+                                     unit_price=Decimal("33.33"), warehouse=self.warehouse)
+            line.given_taxes = []
+            line.save()
+            order.confirm()
+        with self.on(datetime.date(2026, 11, 14)):
+            receipt = GoodsReceipt.objects.create(purchase_order=order, receipt_date=datetime.date(2026, 11, 14))
+            GoodsReceiptLine.objects.create(receipt=receipt, order_line=line, warehouse=self.warehouse,
+                                            quantity_received=Decimal("3"))
+            receipt.post()
+        with self.on(datetime.date(2026, 11, 20)):
+            bill = Bill.objects.create(vendor=vendor, bill_date=datetime.date(2026, 11, 20), reference="GH-80",
+                                       payable_account=self.accounts["2000"], currency=self.inr,
+                                       payment_terms=self.terms)
+            BillLine.objects.create(bill=bill, order_line=line, item=tape, quantity=Decimal("1"),
+                                    unit_price=Decimal("33.33"))
+            bill.post(apply_prepayments=False)
+        self.tape_order, self.tape_receipt, self.tape_bill = order, receipt, bill
 
     def position(self):
         """The figures the round trip compares, read as the plant's own reports read them, as at the day."""
@@ -369,3 +398,176 @@ class ExitFixedAssetsTests(ExitTestCase):
                           extruder.monthly_charge(), extruder.periods_due(datetime.date(2026, 12, 31))),
                          (Decimal("120000.00"), Decimal("64000.00"), DAY, "V-1", Decimal("2000.00"),
                           [datetime.date(2026, 12, 31)]))
+
+
+RECEIPTS = ("vendor,reference,date,currency,sku,description,quantity,uom,unit_price,expected_date,warehouse,taxes,"
+            "received,received_on,receipt,exchange_rate\n"
+            "V-1,PO/OLD/7,2026-09-10,INR,TAPE-1,,5,kg,33.33,2026-10-20,WH1,none,3,2026-09-28,GRN/OLD/12,1\n")
+
+
+class OpenReceiptsTests(ExitTestCase):
+    """
+    O696, goods received not billed (calc_imp/o696_grni.py): PO/OLD/7 for 5 kg of tape at 33.33, 3 received on
+    28 September and not billed when the books opened on 1 October. The 3 kg come in as opening stock (99.99); the
+    open_receipts row brings the order in with its 5 kg open and the 3 received, on GRNI at 99.99, moving no stock.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.ppv = Account.objects.create(code="5100", name="Price variance", account_type=AccountType.EXPENSE)
+        company = Company.get()
+        company.purchase_price_variance_account = self.ppv
+        company.purchase_price_tolerance_percent = Decimal("5")  # the vendor's 34.00 is within it
+        # In one currency the paisa the bills' parts round to is exchange (GoodsReceipt._clear_what_was_billed_ahead).
+        company.fx_loss_account = company.fx_gain_account = Account.objects.create(
+            code="6900", name="Exchange", account_type=AccountType.EXPENSE)
+        company.save()
+        self.vendor = Party.objects.create(code="V-1", name="Granule House", default_currency=self.inr,
+                                           payment_terms=self.terms)
+        PartyRoleAssignment.objects.create(party=self.vendor, role=PartyRole.VENDOR)
+        self.tape = Item.objects.create(sku="TAPE-1", name="Tape", uom=self.kg)
+        with self.on(GO_LIVE):
+            BooksOpening.objects.create(opened_on=GO_LIVE, opening_account=self.accounts["3900"])
+            self.kept("opening_stock", "sku,warehouse,quantity,unit_cost\nTAPE-1,WH1,3,33.33\n", reason="OPENING")
+            self.report = run("open_receipts", RECEIPTS, commit=True)
+
+    def balance(self, code):
+        from apps.accounting.reports import trial_balance
+
+        return next((row["balance"] for row in trial_balance(as_of=DAY)["rows"] if row["account"].code == code),
+                    Decimal("0"))
+
+    def bill(self, day, quantity, price):
+        from apps.purchasing.models import Bill, BillLine, PurchaseOrderLine
+
+        with self.on(day):
+            bill = Bill.objects.create(vendor=self.vendor, bill_date=day, reference=f"GH/{day:%d}",
+                                       payable_account=self.accounts["2000"], currency=self.inr,
+                                       payment_terms=self.terms)
+            BillLine.objects.create(bill=bill, order_line=PurchaseOrderLine.objects.get(), item=self.tape,
+                                    quantity=Decimal(quantity), unit_price=Decimal(price))
+            bill.post(apply_prepayments=False)
+        return bill
+
+    def test_the_bills_clear_what_the_opening_receipt_put_on_grni_to_the_paisa(self):
+        from apps.inventory.models import StockMovement
+        from apps.purchasing.models import GoodsReceipt, PurchaseOrder
+
+        self.assertTrue(self.report.committed, self.report.errors)
+        order = PurchaseOrder.objects.get(reference="PO/OLD/7")
+        receipt = GoodsReceipt.objects.get()
+        line = order.lines.get()
+        self.assertEqual((order.status, line.quantity, line.quantity_received(), receipt.is_opening_balance,
+                          receipt.posted, receipt.reference, receipt.receipt_date),
+                         ("confirmed", Decimal("5"), Decimal("3"), True, True, "GRN/OLD/12", datetime.date(2026, 9, 28)))
+        # On GRNI at 99.99 against the opening account, which the opening stock's 99.99 leaves at nothing; the
+        # shelf holds the opening stock alone.
+        self.assertEqual((self.balance("2150"), self.balance("3900"), self.tape.stock_value_at(self.warehouse),
+                          StockMovement.objects.filter(item=self.tape).count()),
+                         (Decimal("-99.99"), Decimal("0"), Decimal("99.99"), 1))
+        # 1.5 kg at 33.33 clears 50.00 (49.995); the other 1.5 at 34.00 clears what is left, 49.99, total first, so
+        # GRNI ends at nothing: 1.00 is price, and the paisa the halves rounded to is exchange in one currency.
+        self.bill(datetime.date(2026, 10, 5), "1.5", "33.33")
+        self.assertEqual((self.balance("2150"), self.balance("5100"), self.balance("6900")),
+                         (Decimal("-49.99"), Decimal("0"), Decimal("0")))
+        second = self.bill(datetime.date(2026, 10, 6), "1.5", "34.00")
+        self.assertEqual((self.balance("2150"), self.balance("5100"), self.balance("6900"), self.balance("2000")),
+                         (Decimal("0.00"), Decimal("1.00"), Decimal("0.01"), Decimal("-101.00")))
+        # The bill's own way back, a debit note in full, puts its 49.99 on GRNI again and takes the rest back.
+        with self.on(datetime.date(2026, 10, 7)):
+            second.create_debit_note(on_date=datetime.date(2026, 10, 7))
+        self.assertEqual((self.balance("2150"), self.balance("5100"), self.balance("6900"), self.balance("2000")),
+                         (Decimal("-49.99"), Decimal("0.00"), Decimal("0.00"), Decimal("-50.00")))
+        self.assertEqual(self.tape.stock_value_at(self.warehouse), Decimal("99.99"))
+
+    def test_the_same_file_twice_is_refused_and_nothing_moves(self):
+        self.assertTrue(self.report.committed, self.report.errors)
+        with self.on(GO_LIVE):
+            again = run("open_receipts", RECEIPTS, commit=True)
+        self.assertEqual([(row, column) for row, column, _ in again.errors], [(2, "reference")])
+        self.assertEqual((self.balance("2150"), self.tape.stock_value_at(self.warehouse)),
+                         (Decimal("-99.99"), Decimal("99.99")))
+
+    def test_goods_received_after_the_books_opened_are_refused(self):
+        with self.on(GO_LIVE):
+            late = run("open_receipts", RECEIPTS.replace("PO/OLD/7", "PO/OLD/8").replace("2026-09-28", "2026-10-02"),
+                       commit=True)
+        self.assertEqual([(row, column) for row, column, _ in late.errors], [(2, "received_on")])
+        self.assertIn("goods received since are received in the new books", str(late.errors))
+
+    def test_sent_back_before_any_bill_the_shelf_and_grni_go_back_to_nothing(self):
+        from apps.purchasing.models import GoodsReceipt
+
+        with self.on(datetime.date(2026, 10, 3)):
+            GoodsReceipt.objects.get().create_return(on_date=datetime.date(2026, 10, 3))
+        self.assertEqual((self.balance("2150"), self.balance("5100"), self.tape.stock_value_at(self.warehouse),
+                          self.tape.on_hand_at(self.warehouse)), (Decimal("0.00"), Decimal("0"), Decimal("0.00"), 0))
+
+    def test_the_controller_brings_them_in_from_the_plant_and_not_from_outside_it(self):
+        # The rule every import kind answers to (core.import_records, PLANT_ONLY_RIGHTS, g118): not a second one.
+        from django.contrib.auth.models import Group, User
+        from django.test import override_settings
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        controller = User.objects.create_user("controller")
+        controller.groups.add(Group.objects.get(name="Controller"))
+        text = RECEIPTS.replace("PO/OLD/7", "PO/OLD/9").replace("GRN/OLD/12", "GRN/OLD/14")
+        with override_settings(PLANT_NETWORKS=["10.20.0.0/16"]):
+            answers = {}
+            for where, address in (("outside", "203.0.113.7"), ("plant", "10.20.0.14")):
+                api = APIClient(REMOTE_ADDR=address)
+                api.force_authenticate(controller)
+                answers[where] = api.post("/api/imports/records/run/",
+                                          {"kind": "open_receipts", "text": text, "commit": True}, format="json")
+        self.assertEqual(answers["outside"].status_code, 403, answers["outside"].content)
+        self.assertEqual((answers["plant"].status_code, answers["plant"].json()["committed"]), (200, True),
+                         answers["plant"].content)
+        self.assertEqual(self.balance("2150"), Decimal("-199.98"))
+
+
+class ExitOpenReceiptsTests(ExitTestCase):
+    def test_goods_received_not_billed_go_back_with_their_order_and_the_bill_clears_them(self):
+        # O696 (calc_imp/o696_grni.py): 5 kg of tape ordered at 33.33, 3 received on 14 November, 1 billed on the
+        # 20th: GRNI holds 66.66 at the close of the 30th. It left as a balance the import refuses; now the order
+        # leaves in open_receipts.csv with 4 kg open, 2 of them received, and comes back on GRNI at 66.66.
+        with tempfile.TemporaryDirectory() as folder:
+            said = self.export(folder, receipts=True)
+            self.assertIn("The files foot to the ledger.", said)
+            files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+            self.assertEqual(files["open_receipts.csv"].splitlines()[1:], [
+                f"V-1,{self.tape_order.number},2026-11-12,INR,TAPE-1,,4,kg,33.33,,WH1,none,2,2026-11-14,"
+                f"{self.tape_receipt.number},1"])
+            self.assertEqual(files["open_purchase_orders.csv"].splitlines()[1:], [])
+            self.assertEqual(files["opening_balances.csv"].splitlines()[1:], [
+                "1010,50500.00,,Bank", "3000,,50195.50,Capital",
+                "3900,,1484.50,\"Opening balances, with what the open documents, the stock and the register put on "
+                "it\"", "4000,,1180.00,Sales", "6000,2360.00,,Freight"])
+            self.assertIn("Goods received not billed", files["totals.txt"])
+            with self.on(DAY):
+                BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
+                for kind in ("parties", "items", "opening_stock", "open_invoices", "open_bills", "opening_balances",
+                             "open_sales_orders", "open_purchase_orders", "open_receipts"):
+                    self.kept(kind, files[f"{kind}.csv"], reason="OPENING", memo="Back from the exit export")
+        back = self.position()
+        self.assertEqual({code: self.source["balances"][code] for code in ("1200", "2000", "2150")},
+                         {"1200": Decimal("295.49"), "2000": Decimal("-2393.33"), "2150": Decimal("-66.66")})
+        self.assertEqual(self.source["totals"], (Decimal("53835.49"), Decimal("53835.49")))
+        self.assertEqual((back["balances"], back["totals"], back["shelves"]),
+                         (self.source["balances"], self.source["totals"], self.source["shelves"]))
+        # The bill for the 2 kg clears what came back, to the paisa, and the 2 still to come can come.
+        from apps.purchasing.models import Bill, BillLine, PurchaseOrder
+
+        line = PurchaseOrder.objects.get().lines.get()
+        self.assertEqual((line.quantity, line.quantity_received(), line.quantity_billable()),
+                         (Decimal("4"), Decimal("2"), Decimal("2")))
+        with self.on(datetime.date(2026, 12, 2)):
+            bill = Bill.objects.create(vendor=line.order.vendor, bill_date=datetime.date(2026, 12, 2), reference="GH-81",
+                                       payable_account=self.accounts["2000"], currency=self.inr)
+            BillLine.objects.create(bill=bill, order_line=line, item=line.item, quantity=Decimal("2"),
+                                    unit_price=Decimal("33.33"))
+            bill.post(apply_prepayments=False)
+        from apps.accounting.reports import trial_balance
+
+        after = {row["account"].code: row["balance"] for row in trial_balance(as_of=datetime.date(2026, 12, 2))["rows"]}
+        self.assertEqual((after.get("2150", Decimal("0")), after["2000"]), (Decimal("0"), Decimal("-2459.99")))
