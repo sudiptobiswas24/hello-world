@@ -16,7 +16,7 @@ in this order, because each needs the ones before:
 | 7 | `open_invoices` | Posted invoices still owed, one per old invoice |
 | 8 | `open_bills` | Posted bills still owing, one per old bill |
 | 9 | `opening_balances` | One posted journal entry for every other balance |
-| 10 | `open_sales_orders`, `open_purchase_orders` | The order book: what is still to deliver and to receive, confirmed |
+| 10 | `open_sales_orders`, `open_purchase_orders`, `open_receipts` | The order book: what is still to deliver and to receive, confirmed; `open_receipts` also brings goods received and not yet billed |
 | 11 | `fixed_assets` | The asset register, with what the old system had depreciated |
 | 12 | `compensation` | Each employee's pay components |
 | 13 | `price_lists`, `vendor_prices` | Customer price lists and what vendors charge |
@@ -286,6 +286,30 @@ its rows are in, under the same rules as one typed in — an approval the
 policy would ask for is reported as a problem, not skipped. Deliveries
 already made in the old system are not brought in: the quantity is what
 is left.
+
+### open_receipts — goods received and not yet billed
+
+A purchase order the old system had received goods on and not yet been
+billed for. The columns of `open_purchase_orders`, and four more:
+`received` (what of the row's `quantity` came in and is not billed;
+blank or 0 for a line with nothing received), `received_on` (the day it
+came in: on or before the books' opening day, or it is refused beside
+that column), `receipt` (the old receipt's number; rows of one order,
+day and receipt make one receipt) and `exchange_rate` (the rate the old
+books held a foreign-currency receipt at: it posts at the rate table's
+rate for its day, and a row whose rate differs is refused). The row's
+`quantity` is the line's whole open quantity: what is still to come and
+what came in unbilled. A line with goods received names its `warehouse`.
+
+The receipt is an opening one: it moves no stock (the goods are on the
+shelf already, from `opening_stock`) and puts their value on goods
+received not invoiced against the opening-balance account, so the
+vendor's bill, matched to it as to any receipt, clears that account to
+nothing. A debit note on that bill, and a return of the opening receipt,
+work as for any other. The same file kept twice is refused: an order
+reference a vendor already has is not brought in again. Bring it in
+after `opening_stock`, where the old system's goods-received balance
+would otherwise go: `opening_balances` refuses that account.
 
 ### fixed_assets — dated the day the books opened
 
