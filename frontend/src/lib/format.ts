@@ -63,6 +63,18 @@ export function money(value: Decimalish, places = 2): string {
 }
 
 /**
+ * A rate kept at more places than money (a unit cost, eight places on a stock line, O695): two decimals at least,
+ * as money shows, and every further one it holds up to `most`, without the trailing zeros its column's scale adds
+ * ("30.00000000" is 30.00, "4.34444444" stays). Grouped as money is.
+ */
+export function rate(value: Decimalish, most = 8): string {
+  const parts = split(value);
+  if (!parts) return "";
+  const rounded = round(parts.whole, parts.fraction, most);
+  return compose(parts.negative, rounded.whole, rounded.fraction.replace(/0+$/, "").padEnd(2, "0"));
+}
+
+/**
  * A quantity: as many decimals as it has, up to `places`, without the
  * trailing zeros a column's scale adds ("100.0000" is 100).
  */

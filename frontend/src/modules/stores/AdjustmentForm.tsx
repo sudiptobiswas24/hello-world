@@ -1,4 +1,4 @@
-import { money } from "../../lib/format";
+import { money, rate } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { APPROVAL_FIELD, approveAction } from "./approval";
 import { ITEM, LOT, REASON, WAREHOUSE } from "./refs";
@@ -44,7 +44,8 @@ export default function AdjustmentForm() {
           { key: "item_label", label: "Item" },
           { key: "lot_code", label: "Batch", width: "9rem" },
           { key: "quantity", label: "Quantity", kind: "quantity", width: "9rem" },
-          { key: "unit_cost", label: "At", kind: "money", width: "9rem" },
+          // At the places the line keeps it (eight, O695): as money, 4.34444444 a kilo read 4.34.
+          { key: "unit_cost", label: "At", kind: "money", width: "9rem", render: (row) => rate(row.unit_cost as string) },
           { key: "notes", label: "Notes" },
         ],
         adder: { label: "Add a line", permission: "inventory.add_stockadjustmentline", when: draft,
