@@ -9,9 +9,11 @@ and pg-a's DROP DATABASE and its run met "the database system is starting up" be
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import tempfile
 import textwrap
+import time
 import unittest
 
 LANE = pathlib.Path(__file__).resolve().parent / "lane.sh"
@@ -143,6 +145,92 @@ class AloneTests(unittest.TestCase):
         call = text.index('alone "$2" "$$"\ncase "$2" in')
         for later in ("DROP DATABASE", "keep \"$LOGS"):
             self.assertGreater(text.index(later, text.index("case \"$2\" in")), call)
+
+
+class AStoppedLaneStopsItsTestsTests(unittest.TestCase):
+    """
+    O702: a lane stopped leaves nothing running. Each test command ran under timeout, which puts itself and the
+    tests in a process group of their own, and lane.sh had no trap: killing lane.sh, or the chain above it with
+    its whole group, ended lane.sh and left the tests running. The g98 gate's first try was stopped at 21:59; its
+    mig tests ran on, orphaned, beside the restarted lane, and at 22:50 the machine ran out of memory and killed a
+    worker of the new run.
+
+    The real lane.sh runs its ist lane on a tree whose python is a stand-in: it starts a worker the way the test
+    runner starts its workers and its browsers, and writes the worker's pid down. The lane is stopped as a person
+    stops one (its pid) and as a chain is stopped (its whole group); the worker must be gone either way.
+    """
+
+    def run_and_stop(self, whole_group):
+        with tempfile.TemporaryDirectory() as tree, tempfile.TemporaryDirectory() as stubs:
+            tree, state = pathlib.Path(tree), pathlib.Path(stubs)
+            (tree / "apps/web/static/web").mkdir(parents=True)
+            (tree / "apps/web/static/web/index.html").write_text("built")
+            (tree / ".venv/bin").mkdir(parents=True)
+            (tree / ".venv/bin/python").write_text(textwrap.dedent("""\
+                #!/bin/bash
+                sleep 300 &
+                echo $! > "$STATE/worker"
+                wait
+                """))
+            # No other lane is running, whatever this machine runs: alone() and built() ask pgrep.
+            (state / "pgrep").write_text("#!/bin/bash\nexit 1\n")
+            for stub in (tree / ".venv/bin/python", state / "pgrep"):
+                os.chmod(stub, 0o755)
+            env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", STATE=stubs, GATE_TREE=str(tree),
+                       GATE_LOGS=str(state / "logs"))
+            lane = subprocess.Popen(["bash", str(LANE), "t702", "ist"], env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            worker = None
+            try:
+                for _ in range(200):
+                    if (state / "worker").exists() and (state / "worker").read_text().strip():
+                        worker = int((state / "worker").read_text())
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(worker, "the stand-in's worker never started")
+                if whole_group:
+                    os.killpg(lane.pid, signal.SIGTERM)
+                else:
+                    os.kill(lane.pid, signal.SIGTERM)
+                out, _ = lane.communicate(timeout=30)
+                for _ in range(200):
+                    if not alive(worker):
+                        break
+                    time.sleep(0.05)
+                return lane.returncode, out, alive(worker)
+            finally:
+                if lane.poll() is None:
+                    os.killpg(lane.pid, signal.SIGKILL)
+                    lane.wait()
+                if worker and alive(worker):
+                    os.kill(worker, signal.SIGKILL)
+
+    def test_a_lane_stopped_by_its_pid_stops_its_tests(self):
+        code, out, left = self.run_and_stop(whole_group=False)
+        self.assertFalse(left, f"the lane's worker is still running after the lane was stopped:\n{out}")
+        self.assertEqual(code, 143, out)
+        self.assertIn("ist: stopped, and the tests it started with it", out)
+
+    def test_a_lane_stopped_with_the_chain_above_it_stops_its_tests(self):
+        code, out, left = self.run_and_stop(whole_group=True)
+        self.assertFalse(left, f"the lane's worker is still running after its group was stopped:\n{out}")
+
+    def test_every_command_the_lane_times_runs_where_a_stop_reaches_it(self):
+        # One way to start a timed command, so the next one written cannot leave the trap behind.
+        text = LANE.read_text()
+        code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+        bare = [line for line in code if re.match(r"\s*timeout\s", line)]
+        self.assertEqual(bare, ['    timeout "$@" 3>&- &'], "a test command started under timeout outside timed()")
+        self.assertGreaterEqual(sum(1 for line in code if re.match(r"\s*timed\s\d+\s", line)), 5)
+
+
+def alive(pid):
+    """Running, not a zombie nobody has reaped yet (a container's first process may never reap)."""
+    try:
+        stat = pathlib.Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        return False
+    return stat.rsplit(")", 1)[1].split()[0] != "Z"
 
 
 if __name__ == "__main__":

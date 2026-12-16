@@ -44,6 +44,8 @@
 # reran a lane before reading a line its timed-out log had, and lost it.
 # A lane is refused while the same lane runs, from any tree (alone, O636):
 # pgrep it before believing a restart killed it.
+# Stop a lane with TERM, to its pid or to the chain's whole group: its tests stop with it (stopped,
+# O702). kill -9 runs no trap and leaves them running in timeout's own group.
 # Never edit this file while a lane is running from it: bash reads a
 # script as it runs, and the lane then executes shifted lines.
 set -u
@@ -53,6 +55,9 @@ LOGS="${GATE_LOGS:-/tmp/gate-logs}"
 mkdir -p "$LOGS"
 cd "$TREE" || exit 2
 P=$1
+LANE_NAME=$2
+# The lane's own output, kept: a stop arrives inside a command whose output goes to its log.
+exec 3>&1
 PW="PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium GATE_BROWSERS=1"
 echo "HEAD $(git rev-parse HEAD) dirty=$(git status --short | wc -l) lane=$2"
 built() {  # a test lane needs the office app built, and not being rebuilt under it
@@ -96,6 +101,28 @@ pg_up() {  # PostgreSQL started if it is down, and waited for until it takes con
     done
 }
 
+TIMED=""
+stopped() {  # the lane stopped (TERM or INT, to it or to its group): its tests are stopped with it (O702)
+    # timeout puts itself and the tests in a process group of their own, so a signal to the lane or to the chain
+    # above it never reached them: g98's first try was stopped at 21:59 and its mig tests ran on beside the restarted
+    # lane until the machine ran out of memory at 22:50. timeout passes a TERM on to its whole group. A lane killed
+    # with -9 runs no trap: stop a lane with TERM.
+    if [ -n "$TIMED" ]; then kill -TERM "$TIMED" 2> /dev/null; wait "$TIMED"; fi
+    echo "$LANE_NAME: stopped, and the tests it started with it" >&3
+    exit 143
+}
+timed() {  # timed <seconds> <command...>: the command under timeout, where a stop reaches it
+    # In the background and waited for: bash runs a trap only once its foreground command has ended, and wait
+    # returns at once for a signal.
+    timeout "$@" 3>&- &
+    TIMED=$!
+    wait "$TIMED"
+    local rc=$?
+    TIMED=""
+    return $rc
+}
+trap stopped TERM INT
+
 pg_half() {  # pg_half <A|B> <database name> <labels...>
     local half=$1 db=$2; shift 2
     built "pg-$half"
@@ -105,7 +132,7 @@ pg_half() {  # pg_half <A|B> <database name> <labels...>
         su postgres -c "psql -q -c 'DROP DATABASE IF EXISTS test_$db$n WITH (FORCE)'" 2>&1 | grep -v NOTICE
     done
     keep "$LOGS/${P}_pg_$half.log"
-    timeout 12000 env $PW DATABASE_URL="postgres://erp:erp@localhost:5432/$db" .venv/bin/python manage.py test "$@" \
+    timed 12000 env $PW DATABASE_URL="postgres://erp:erp@localhost:5432/$db" .venv/bin/python manage.py test "$@" \
         --parallel 2 --keepdb --noinput --exclude-tag migration > "$LOGS/${P}_pg_$half.log" 2>&1
     echo "pg $half exit=$?"; grep -E "^Found|^Ran|^OK|^FAILED" "$LOGS/${P}_pg_$half.log"
 }
@@ -132,7 +159,7 @@ ui)
 ist)
     built ist
     keep "$LOGS/${P}_ist.log"
-    timeout 9000 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
+    timed 9000 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
         .venv/bin/python manage.py test apps --parallel 2 --exclude-tag migration --settings=fastsettings > "$LOGS/${P}_ist.log" 2>&1
     rc=$?; echo "ist exit=$rc"; [ $rc = 124 ] && echo "ist: TIMED OUT, no verdict"; grep -E "^Found|^Ran|^OK|^FAILED" "$LOGS/${P}_ist.log"
     ;;
@@ -147,7 +174,7 @@ hotfix)
     APPS=$(cut -d/ -f2 "$LOGS/${P}_hotfix.files" | sort -u | sed 's/^/apps./' | tr '\n' ' ')
     keep "$LOGS/${P}_hotfix.log"
     echo "apps: ${APPS}apps.e2e" > "$LOGS/${P}_hotfix.log"
-    timeout 3600 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
+    timed 3600 env $PW DJANGO_TIME_ZONE=Asia/Kolkata PYTHONPATH="$HERE" DJANGO_SETTINGS_MODULE=fastsettings \
         .venv/bin/python manage.py test $APPS apps.e2e --parallel 2 --exclude-tag migration --settings=fastsettings \
         >> "$LOGS/${P}_hotfix.log" 2>&1
     rc=$?; echo "hotfix exit=$rc"; [ $rc = 124 ] && echo "hotfix: TIMED OUT, no verdict"
@@ -196,7 +223,7 @@ mig)
             echo "$app skipped: no migration change since $SINCE"; continue
         fi
         if [ "$(cat "$M/$app.done" 2>/dev/null)" = "$HEAD" ]; then echo "$app passed already on this HEAD"; continue; fi
-        timeout 7000 env $PW .venv/bin/python manage.py test "apps.$app" --tag migration --parallel 2 \
+        timed 7000 env $PW .venv/bin/python manage.py test "apps.$app" --tag migration --parallel 2 \
             > "$M/$app.log" 2>&1
         rc=$?; echo "$app exit=$rc $(grep -E '^Ran|^OK|^FAILED' "$M/$app.log" | tr '\n' ' ')"
         [ $rc = 0 ] && echo "$HEAD" > "$M/$app.done"
@@ -206,7 +233,7 @@ mig)
         if [ "$(cat "$PGDONE" 2>/dev/null)" != "$PGMARK" ]; then
             pg_up
             su postgres -c "psql -q -c 'DROP DATABASE IF EXISTS test_erp9 WITH (FORCE)'" 2>&1 | grep -v NOTICE
-            timeout 3000 env DATABASE_URL="postgres://erp:erp@localhost:5432/erp9" .venv/bin/python manage.py test \
+            timed 3000 env DATABASE_URL="postgres://erp:erp@localhost:5432/erp9" .venv/bin/python manage.py test \
                 $(cat "$M/skips.txt") --tag migration --noinput > "$M/pg.run.log" 2>&1
             rc=$?; [ $rc = 0 ] && echo "$PGMARK" > "$PGDONE"
             echo "PostgreSQL-only exit=$rc $(grep -E '^Ran|^OK|^FAILED' "$M/pg.run.log" | tr '\n' ' ')"
