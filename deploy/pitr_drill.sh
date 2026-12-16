@@ -6,10 +6,13 @@
 # Makes a cluster in <folder>/pg on DRILL_PORT (5499), listening on a socket in <folder>/run only, archiving with
 # deploy/archive_wal.sh into <folder>/backups/wal. Writes 100 rows at t1; takes a base backup with deploy/backup.sh;
 # writes 100 rows at t2; waits for the next minute, which is the moment to restore to; writes 100 rows at t3;
-# finishes the segment; stops the cluster and deletes its data directory, as a lost disk would. Then asks
-# deploy/restore_to_time.sh for a moment before the oldest base backup and one after the archive (both refused)
-# and for the noted minute, timed; starts what it restored, and counts: t1 and t2 back, t3 not. Stops and removes
-# the cluster, and exits non-zero on any count that is not so. Needs PostgreSQL 16's server binaries (PG_BIN).
+# waits for the minute after, a second moment, and writes 100 rows at t4; finishes the segment; stops the cluster
+# and deletes its data directory, as a lost disk would. Then asks deploy/restore_to_time.sh for a moment before the
+# oldest base backup and one after the archive (both refused) and for the first noted minute, timed; starts what it
+# restored, and counts: t1 and t2 back, t3 not. It writes a row on that new timeline, then goes back to the history
+# it left: the second minute along timeline 1, where t3 is back and neither t4 nor the new timeline's row is. Stops
+# and removes the cluster, and exits non-zero on any count that is not so. Needs PostgreSQL 16's server binaries
+# (PG_BIN).
 set -eu
 
 DRILL="${1:?usage: pitr_drill.sh <empty scratch folder>}"
@@ -63,6 +66,12 @@ target=$(date -d "@$(( $(date +%s) / 60 * 60 ))" '+%Y-%m-%d %H:%M')
 say "the moment noted: $target"
 sql "INSERT INTO drill (phase) SELECT 't3' FROM generate_series(1, 100)"
 say "t3: 100 rows, first at $(sql "SELECT min(at) FROM drill WHERE phase = 't3'")"
+# The second moment, for the way back to this history after a restore has left it: t3 before it, t4 after.
+sleep $((60 - $(date +%s) % 60 + 1))
+second=$(date -d "@$(( $(date +%s) / 60 * 60 ))" '+%Y-%m-%d %H:%M')
+say "the second moment noted: $second"
+sql "INSERT INTO drill (phase) SELECT 't4' FROM generate_series(1, 100)"
+say "t4: 100 rows, first at $(sql "SELECT min(at) FROM drill WHERE phase = 't4'")"
 segment=$(sql "SELECT pg_walfile_name(pg_switch_wal())")
 # Until the switched segment is in the archive: the stop would ship it anyway, but this is the proof that it went.
 for _ in $(seq 1 60); do
@@ -103,4 +112,14 @@ done
 say "after the restore it writes and archives: $(ls "$WAL_ARCHIVE" | grep -c '') files in the archive, $(ls "$WAL_ARCHIVE" | grep '\.history$' | tr '\n' ' ')"
 [ "$counts" = "t1=100 t2=100" ] || { echo "DRILL FAILED: expected t1=100 t2=100, found $counts" >&2; exit 1; }
 [ -f "$WAL_ARCHIVE/$history" ] || { echo "DRILL FAILED: the restored server's $history was not archived" >&2; exit 1; }
-say "DRILL PASSED: t1 and t2 restored, t3 not"
+
+# The way back: the restore was to the wrong moment, and the history it left (timeline 1, with t3 and t4) is wanted.
+as pg_ctl -D "$PGDATA" -m fast -w stop > /dev/null
+sh "$here/restore_to_time.sh" timelines | while IFS= read -r line; do say "$line"; done
+sh "$here/restore_to_time.sh" "$second" 1
+start
+again=$(sql "SELECT string_agg(phase || '=' || n, ' ' ORDER BY phase) FROM (SELECT phase, count(*) AS n FROM drill GROUP BY phase) c")
+say "restored along timeline 1 to $second: $again; now timeline $(sql "SELECT timeline_id FROM pg_control_checkpoint()")"
+[ "$again" = "t1=100 t2=100 t3=100" ] \
+    || { echo "DRILL FAILED: back along timeline 1, expected t1=100 t2=100 t3=100, found $again" >&2; exit 1; }
+say "DRILL PASSED: t1 and t2 restored, t3 not; then back along timeline 1, t3 restored and neither t4 nor timeline 2's row"

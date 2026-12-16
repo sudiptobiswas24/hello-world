@@ -285,8 +285,8 @@ class TheRestoreRefusesTests(SimpleTestCase):
         (self.backups / "wal").mkdir(parents=True)
         (self.backups / "base").mkdir()
 
-    def restore(self, moment):
-        return subprocess.run(["sh", str(DEPLOY / "restore_to_time.sh"), moment], capture_output=True, text=True,
+    def restore(self, moment, *timeline):
+        return subprocess.run(["sh", str(DEPLOY / "restore_to_time.sh"), moment, *timeline], capture_output=True, text=True,
                               env=os.environ | {"BACKUP_DIR": str(self.backups), "PGDATA": str(self.pgdata),
                                                 "PLANT_TZ": "Asia/Kolkata"}, timeout=60)
 
@@ -307,12 +307,59 @@ class TheRestoreRefusesTests(SimpleTestCase):
     def test_a_moment_before_the_oldest_base_backup_is_refused_saying_when_that_finished(self):
         # 02:01:00 on 14 December in the plant is 20:31:00 UTC on the 13th.
         finished = int(datetime.datetime(2026, 12, 13, 20, 31, tzinfo=datetime.timezone.utc).timestamp())
-        (self.backups / "base" / "erp_2026-12-14_0200").mkdir()
-        (self.backups / "base" / "erp_2026-12-14_0200" / "finished").write_text(f"{finished} x 0000000100000000000000AA\n")
+        self.base("erp_2026-12-14_0200", finished, 1, "0/AA000028")
         self.assertRefused(self.restore("2026-12-14 02:00"),
                            "2026-12-14 02:00 is before the oldest base backup, which finished at 2026-12-14 02:01:00")
         # After it, with no transaction archived, there is nothing to replay to.
-        self.assertRefused(self.restore("2026-12-14 02:05"), "holds no transaction to replay to 2026-12-14 02:05")
+        self.assertRefused(self.restore("2026-12-14 02:05"),
+                           "holds no transaction on timeline 1 to replay to 2026-12-14 02:05")
+
+    # O699: a restore can go back along the history another restore left, by its timeline's number.
+    def base(self, name, finished, timeline, checkpoint):
+        """A base backup as backup.sh leaves one: `finished`, and the backup_label it read back from base.tar.gz."""
+        folder = self.backups / "base" / name
+        folder.mkdir()
+        (folder / "finished").write_text(f"{finished} x {timeline:08X}00000000000000AA\n")
+        (folder / "backup_label").write_text(f"START WAL LOCATION: {checkpoint} (file {timeline:08X}00000000000000AA)\n"
+                                             f"CHECKPOINT LOCATION: {checkpoint}\nSTART TIMELINE: {timeline}\n")
+
+    def left(self):
+        """Timeline 2, made by a restore to 03:00 on the 14th: it left timeline 1 at 0/5000000."""
+        (self.backups / "wal" / "00000002.history").write_text("1\t0/5000000\tbefore 2026-12-14 03:00:00+05:30\n")
+
+    def test_a_timeline_the_archive_does_not_hold_or_not_a_number_is_refused(self):
+        self.assertRefused(self.restore("2026-12-14 02:05", "2"), "the archive holds no timeline 2: timeline 1")
+        for said in ("two", "02", "0"):
+            with self.subTest(said=said):
+                self.assertRefused(self.restore("2026-12-14 02:05", said),
+                                   f"say the timeline as its number (restore_to_time.sh timelines lists them), or "
+                                   f"latest; not '{said}'")
+
+    def test_timelines_lists_each_history_where_it_left_and_its_last_transaction(self):
+        self.left()
+        done = self.restore("timelines")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [
+            "timeline 1: the first; last transaction none archived",
+            "timeline 2: from timeline 1 at 0/5000000 (before 2026-12-14 03:00:00+05:30); last transaction none archived"])
+
+    def test_a_base_backup_off_the_timelines_history_is_refused_before_anything_is_emptied(self):
+        self.left()
+        # 04:00 on the 14th in the plant is 22:30 UTC on the 13th. Taken on timeline 2: not on timeline 1's history.
+        finished = int(datetime.datetime(2026, 12, 13, 22, 30, tzinfo=datetime.timezone.utc).timestamp())
+        self.base("erp_2026-12-14_0400", finished, 2, "0/5000100")
+        self.assertRefused(self.restore("2026-12-14 05:00", "1"),
+                           "no base backup finished before 2026-12-14 05:00 lies on timeline 1's history")
+        # Taken on timeline 1 after timeline 2 left it (0/6000028 is past 0/5000000): not on timeline 2's history.
+        shutil.rmtree(self.backups / "base" / "erp_2026-12-14_0400")
+        self.base("erp_2026-12-14_0400", finished, 1, "0/6000028")
+        self.assertRefused(self.restore("2026-12-14 05:00", "2"),
+                           "no base backup finished before 2026-12-14 05:00 lies on timeline 2's history")
+        self.assertRefused(self.restore("2026-12-14 05:00"),
+                           "no base backup finished before 2026-12-14 05:00 lies on timeline 2's history")
+        # Along timeline 1 it is on the history, and the refusal is the next one: nothing archived to replay.
+        self.assertRefused(self.restore("2026-12-14 05:00", "1"),
+                           "holds no transaction on timeline 1 to replay to 2026-12-14 05:00")
 
 
 class TheWalLeavesThePlantTests(SimpleTestCase):
