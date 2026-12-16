@@ -44,7 +44,7 @@ KEEP_FOR = 10 * 60  # seconds an answer serves the inbox
 BACKUP_STALE_AFTER = datetime.timedelta(hours=26)  # nightly, with a late night's grace
 OFFSITE_STALE_AFTER = datetime.timedelta(hours=30)  # an hour and a half after the backup, with a night's grace
 DRILL_STALE_AFTER = datetime.timedelta(days=35)  # monthly, with a few days' grace
-ARCHIVE_STALE_AFTER = datetime.timedelta(minutes=15)  # a segment is finished every five minutes while anything is written
+ARCHIVE_MARGIN = datetime.timedelta(minutes=5)  # past archive_timeout: the checkpointer's wake and one segment's copy
 WAL_OFFSITE_STALE_AFTER = datetime.timedelta(minutes=30)  # shipped every five minutes (deploy/offsite.sh)
 MEDIA_COPY_STALE_AFTER = datetime.timedelta(minutes=30)  # copied beside the WAL every five minutes (backup.sh media)
 DISK_LOW_MB = 1024
@@ -603,17 +603,59 @@ def drill(now=None):
                                            now or timezone.now(), DRILL_STALE_AFTER)}
 
 
-def _segment(name):
-    """The position part of a WAL file's name (timeline left off), or None for a .history file."""
-    return name[8:24] if name and re.fullmatch(r"[0-9A-F]{24}(\..*)?", name) else None
+def _segment_end(name, segment_size):
+    """Where a WAL segment file ends, as a position in the WAL (an LSN as a number); None for any other name."""
+    found = re.fullmatch(r"[0-9A-F]{8}([0-9A-F]{8})([0-9A-F]{8})", name or "")
+    if not found:
+        return None
+    return (int(found[1], 16) * (0x100000000 // segment_size) + int(found[2], 16) + 1) * segment_size
 
 
-def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, current_wal, now):
+def _lsn(text):
+    """PostgreSQL's "X/Y" as a number."""
+    high, low = text.split("/")
+    return (int(high, 16) << 32) + int(low, 16)
+
+
+def _archived_end(directory, last_wal, timeline, segment_size):
     """
-    What pg_stat_archiver says, in words: ([problems], said). A failure since the last success is one; so is a last
-    archived segment older than ARCHIVE_STALE_AFTER while the database has written since (the segment being written
-    is past the last archived one). A quiet night archives nothing and is not one. Nothing ever archived, as on a
-    database whose archive_mode is off, is "not archiving".
+    Where the archive's WAL on this timeline ends: the newest whole segment of the timeline the backups' disk holds
+    (wal/, read-only here), else the last file pg_stat_archiver names when that is a segment of this timeline. None
+    when neither says: a .backup or .history file archived last says nothing of the segments archived before it.
+    """
+    prefix = f"{timeline:08X}"
+    try:
+        held = sorted(name for name in os.listdir(os.path.join(directory, "wal"))
+                      if re.fullmatch(prefix + r"[0-9A-F]{16}", name)) if directory else []
+    except OSError:
+        held = []
+    if held:
+        return _segment_end(held[-1], segment_size)
+    return _segment_end(last_wal, segment_size) if (last_wal or "").startswith(prefix) else None
+
+
+def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, checkpoint=None, timeline=None,
+                    archived_end=None, archive_timeout=300, checkpoint_timeout=300, segment_size=16 * 2**20):
+    """
+    What PostgreSQL says of its archiving, in words: ([problems], said). Each case is a test in
+    apps/web/tests_wal_archive.py (WhatPgStatArchiverSaysTests).
+
+    A failure since the last success is a problem at once. Otherwise the question is whether a write is waiting
+    longer than it can when archiving works, and only the last checkpoint dates a write: its redo pointer
+    (pg_control_checkpoint(), anyone's to call) is where the WAL stood when it began, so everything before it was
+    written before then. Archiving that works finishes a segment within archive_timeout of a write in it and copies
+    it within seconds, so with `archived_end` (where the archive's WAL ends, _archived_end):
+      - redo inside the segment after the archive's end: red after the checkpoint began + archive_timeout + margin;
+      - redo past that segment (it was finished before the checkpoint began): red after began + margin;
+      - redo past two segments: also red once nothing has been archived for archive_timeout + margin. While writes
+        go on, a checkpoint begins every checkpoint_timeout and would otherwise reset the clock each time.
+    Where the archive's end is unknown, a checkpoint with nothing archived since it began is red after began +
+    checkpoint_timeout + archive_timeout + margin: the checkpoint's own record is a write archived within that.
+    A checkpoint from an older timeline (before a promotion) dates nothing on this one.
+
+    Before O698 a last archive older than 15 minutes while the database had written since was red, and after a
+    quiet night the first posting read red until its segment was finished, five minutes later. The write is now
+    waited for by its own age: a quiet night, and the first posting's five minutes, are not problems.
     """
     if mode not in ("on", "always"):
         return [f"PostgreSQL is not archiving its WAL: archive_mode is {mode}"], "Not archiving."
@@ -623,13 +665,30 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, current_
     if last_time is None:
         return ["PostgreSQL is not archiving its WAL: nothing has been archived"], "Not archiving."
     said = f"{last_wal} archived at {timezone.localtime(last_time):%Y-%m-%d %H:%M}."
-    archived = _segment(last_wal)
-    written_since = archived is None or (current_wal or "")[8:24] > archived
-    if now - last_time > ARCHIVE_STALE_AFTER and written_since:
-        minutes = int((now - last_time).total_seconds() // 60)
-        return [f"the last WAL segment was archived {minutes} minutes ago and the database has written since: "
-                "a disk lost now loses everything after it"], said
-    return [], said
+    if checkpoint is None:
+        return [], said
+    redo, began, on = checkpoint
+    if on != timeline:
+        return [], said
+    if archived_end is not None:
+        if redo <= archived_end:
+            return [], said
+        due = began + ARCHIVE_MARGIN
+        if redo < archived_end + segment_size:
+            due += datetime.timedelta(seconds=archive_timeout)
+        elif redo >= archived_end + 2 * segment_size:
+            # Two whole segments finished and waiting, and the archiver has copied nothing since last_time: working,
+            # it copies each within seconds. Dated by the last archive, which a newer checkpoint does not move.
+            due = min(due, last_time + datetime.timedelta(seconds=archive_timeout) + ARCHIVE_MARGIN)
+    else:
+        if last_time >= began:
+            return [], said
+        due = began + datetime.timedelta(seconds=checkpoint_timeout + archive_timeout) + ARCHIVE_MARGIN
+    if now <= due:
+        return [], said
+    return [f"the WAL written before {timezone.localtime(began):%Y-%m-%d %H:%M} has not reached the archive, which "
+            f"ends at {last_wal}, archived at {timezone.localtime(last_time):%Y-%m-%d %H:%M}: a disk lost now loses "
+            "everything after it"], said
 
 
 def archive(now=None):
@@ -648,14 +707,24 @@ def archive(now=None):
                 "said": "Not asked: ERP_WAL_ARCHIVE does not say this server archives its WAL."}
     try:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT current_setting('archive_mode'), last_archived_wal, last_archived_time, "
-                           "last_failed_wal, last_failed_time, pg_walfile_name(pg_current_wal_lsn()) "
-                           "FROM pg_stat_archiver")
-            mode, last_wal, last_time, failed_wal, failed_time, current_wal = cursor.fetchone()
+            # Everything here is anyone's to read: no pg_monitor (test_the_application_role_may_ask).
+            cursor.execute("SELECT current_setting('archive_mode'), a.last_archived_wal, a.last_archived_time, "
+                           "a.last_failed_wal, a.last_failed_time, pg_walfile_name(pg_current_wal_lsn()), "
+                           "c.redo_lsn::text, c.checkpoint_time, c.timeline_id, "
+                           "(SELECT setting::int FROM pg_settings WHERE name = 'archive_timeout'), "
+                           "(SELECT setting::int FROM pg_settings WHERE name = 'checkpoint_timeout'), "
+                           "(SELECT setting::int FROM pg_settings WHERE name = 'wal_segment_size') "
+                           "FROM pg_stat_archiver a, pg_control_checkpoint() c")
+            (mode, last_wal, last_time, failed_wal, failed_time, current_wal, redo, began, on,
+             archive_timeout, checkpoint_timeout, segment_size) = cursor.fetchone()
     except Exception as error:  # noqa: BLE001 - whatever the driver raises is the answer
         return {"applies": True, "configured": True, "ok": False, "said": "",
                 "problems": [f"PostgreSQL could not say whether it archives: {type(error).__name__}: {error}"[:200]]}
-    problems, said = archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, current_wal, now)
+    timeline = int(current_wal[:8], 16)
+    problems, said = archive_verdict(
+        mode, last_wal, last_time, failed_wal, failed_time, now, checkpoint=(_lsn(redo), began, on),
+        timeline=timeline, archived_end=_archived_end(settings.BACKUP_DIR, last_wal, timeline, segment_size),
+        archive_timeout=archive_timeout, checkpoint_timeout=checkpoint_timeout, segment_size=segment_size)
     more, newest = _replay_problems(settings.BACKUP_DIR, now)
     said += f" Newest base backup {newest}." if newest else ""
     problems += more

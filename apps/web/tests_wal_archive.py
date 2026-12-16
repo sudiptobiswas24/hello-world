@@ -27,7 +27,7 @@ from django.utils import timezone
 from apps.imports.management.commands.go_live_check import checks
 
 from .checks import _archive_failing
-from .health import _replay_problems, archive, archive_verdict, server
+from .health import _archived_end, _replay_problems, archive, archive_verdict, server
 
 DEPLOY = Path(settings.BASE_DIR) / "deploy"
 NOW = datetime.datetime(2026, 12, 15, 6, 30, tzinfo=datetime.timezone.utc)
@@ -45,40 +45,100 @@ def tool(name, body, folder):
 
 
 class WhatPgStatArchiverSaysTests(SimpleTestCase):
-    """Each row pg_stat_archiver can show, and whether it is a red line (now is 12:00 in the plant)."""
+    """
+    Each row pg_stat_archiver and pg_control_checkpoint() can show, and whether it is a red line (now is 12:00 in the
+    plant). O698: the write waited on is dated by the last checkpoint, whose redo pointer is where the WAL stood
+    when it began; red only once that write has waited longer than archiving that works lets it. The table is
+    worked by hand in calc_dep/o698_scenarios.py. Segment A (0A) ends at 0/B000000.
+    """
 
-    def problems(self, mode="on", last_wal=A, last=None, failed_wal=None, failed=None, current=B):
-        return archive_verdict(mode, last_wal, last, failed_wal, failed, current, NOW)[0]
+    END = 0x0B000000
+
+    def problems(self, mode="on", last_wal=A, last=None, failed_wal=None, failed=None, redo=None, began=None,
+                 on=1, timeline=1, end=END):
+        checkpoint = None if redo is None else (redo, began, on)
+        return archive_verdict(mode, last_wal, last, failed_wal, failed, NOW, checkpoint=checkpoint, timeline=timeline,
+                               archived_end=end)[0]
 
     def test_archive_mode_off_reads_not_archiving(self):
-        self.assertEqual(self.problems(mode="off", last_wal=None, current=A),
+        self.assertEqual(self.problems(mode="off", last_wal=None),
                          ["PostgreSQL is not archiving its WAL: archive_mode is off"])
 
     def test_nothing_ever_archived_reads_not_archiving(self):
         self.assertEqual(self.problems(last_wal=None), ["PostgreSQL is not archiving its WAL: nothing has been archived"])
 
-    def test_a_failure_since_the_last_success_is_red(self):
-        said = self.problems(last=ago(10), failed_wal=B, failed=ago(2))
+    def test_a_failure_since_the_last_success_is_red_however_fresh_the_writes(self):
+        # Archiving failing for 20 minutes: red at once, whatever the checkpoint says.
+        said = self.problems(last=ago(20), failed_wal=B, failed=ago(1), redo=0x0B000100, began=ago(1))
         self.assertEqual(said, [f"WAL archiving fails: {B} could not be archived at "
-                                f"{timezone.localtime(ago(2)):%Y-%m-%d %H:%M} and nothing has been archived since "
+                                f"{timezone.localtime(ago(1)):%Y-%m-%d %H:%M} and nothing has been archived since "
                                 "(docker compose logs db says why)"])
 
     def test_a_failure_archived_since_is_not(self):
         self.assertEqual(self.problems(last=ago(5), failed_wal=A, failed=ago(20)), [])
 
-    def test_older_than_fifteen_minutes_while_the_database_wrote_since_is_red(self):
-        self.assertEqual(self.problems(last=ago(20)),
-                         ["the last WAL segment was archived 20 minutes ago and the database has written since: "
+    def test_the_first_posting_after_a_quiet_night_is_not_red_while_its_segment_has_time(self):
+        # Last archived at 22:10, the first posting at 11:58, a checkpoint at 11:59 with its redo inside 0B: due 12:09.
+        self.assertEqual(self.problems(last=ago(13 * 60 + 50), redo=0x0B000100, began=ago(1)), [])
+        # A checkpoint at 11:50:01 is due at 12:00:01, still not red at 12:00.
+        self.assertEqual(self.problems(last=ago(13 * 60 + 50), redo=0x0B000100,
+                                       began=ago(10) + datetime.timedelta(seconds=1)), [])
+
+    def test_a_quiet_night_with_nothing_written_past_the_archive_is_not(self):
+        self.assertEqual(self.problems(last=ago(9 * 60), redo=self.END, began=ago(9 * 60 - 3)), [])
+        self.assertEqual(self.problems(last=ago(9 * 60)), [])
+
+    def test_a_write_unarchived_ten_minutes_after_its_checkpoint_is_red(self):
+        # Stopped quietly: written before a checkpoint at 11:49, still not archived at 12:00 (due 11:59).
+        self.assertEqual(self.problems(last=ago(20), redo=0x0B000100, began=ago(11)),
+                         [f"the WAL written before {timezone.localtime(ago(11)):%Y-%m-%d %H:%M} has not reached the "
+                          f"archive, which ends at {A}, archived at {timezone.localtime(ago(20)):%Y-%m-%d %H:%M}: "
                           "a disk lost now loses everything after it"])
 
-    def test_a_quiet_night_with_nothing_written_since_is_not(self):
-        self.assertEqual(self.problems(last=ago(9 * 60), current=A), [])
+    def test_stopped_while_writes_go_on_is_red_five_minutes_after_a_checkpoint_past_a_finished_segment(self):
+        # Archiving stopped 20 minutes ago (hung, no failure recorded); the redo two segments past the archive's end.
+        self.assertEqual(len(self.problems(last=ago(20), redo=0x0D000040, began=ago(6))), 1)
+        # A checkpoint that has just begun does not take it back: two segments wait and nothing was archived for 20.
+        self.assertEqual(len(self.problems(last=ago(20), redo=0x0D000040, began=ago(1))), 1)
+        # One segment waiting, its checkpoint 4 minutes old: not yet (due 12:01).
+        self.assertEqual(self.problems(last=ago(20), redo=0x0C000040, began=ago(4)), [])
+        # Two waiting in a burst the archiver is working through (it archived a minute ago): not red.
+        self.assertEqual(self.problems(last=ago(1), redo=0x0D000040, began=ago(0.5)), [])
+        self.assertEqual(self.problems(last=ago(9), redo=0x0D000040, began=ago(1)), [])
 
-    def test_ten_minutes_ago_is_not(self):
-        self.assertEqual(self.problems(last=ago(10)), [])
+    def test_a_checkpoint_from_before_a_promotion_dates_nothing_on_the_new_timeline(self):
+        self.assertEqual(self.problems(last=ago(60), redo=0x0D000040, began=ago(120), on=1, timeline=2), [])
 
-    def test_a_history_file_archived_last_counts_as_written_since(self):
-        self.assertEqual(len(self.problems(last_wal="00000002.history", last=ago(20), current=A)), 1)
+    def test_where_the_archives_end_is_unknown_a_checkpoint_with_nothing_archived_since_is_red_after_fifteen_minutes(self):
+        backup = "00000001000000000000000A.00000028.backup"
+        self.assertEqual(len(self.problems(last_wal=backup, last=ago(30), redo=0x0D000040, began=ago(20), end=None)), 1)
+        self.assertEqual(self.problems(last_wal=backup, last=ago(30), redo=0x0D000040, began=ago(14), end=None), [])
+        self.assertEqual(self.problems(last_wal=backup, last=ago(10), redo=0x0D000040, began=ago(20), end=None), [])
+
+
+class WhereTheArchiveEndsTests(SimpleTestCase):
+    """_archived_end: the newest whole segment of this timeline beside the backups, else pg_stat_archiver's name."""
+
+    def setUp(self):
+        self.backups = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.backups, True)
+        (self.backups / "wal").mkdir()
+
+    def test_the_newest_segment_of_this_timeline_on_the_disk_and_nothing_else(self):
+        for name in (A, B, "00000002000000000000000F", f".{B}.part", "00000001000000000000000C.00000028.backup",
+                     "00000002.history"):
+            (self.backups / "wal" / name).write_bytes(b"x")
+        # A .backup file archived last says nothing; the disk says 0B, which ends at 0/C000000.
+        self.assertEqual(_archived_end(str(self.backups), "00000001000000000000000C.00000028.backup", 1, 16 * 2**20),
+                         0x0C000000)
+        self.assertEqual(_archived_end(str(self.backups), "00000002.history", 2, 16 * 2**20), 0x10000000)
+
+    def test_without_the_disk_the_name_pg_stat_archiver_gives_when_it_is_a_segment_of_this_timeline(self):
+        self.assertEqual(_archived_end(None, A, 1, 16 * 2**20), 0x0B000000)
+        self.assertEqual(_archived_end(None, "0000000100000001000000FF", 1, 16 * 2**20), 2 << 32)
+        self.assertIsNone(_archived_end(None, "00000001000000000000000A.00000028.backup", 1, 16 * 2**20))
+        self.assertIsNone(_archived_end(str(self.backups), "00000002.history", 2, 16 * 2**20))
+        self.assertIsNone(_archived_end(None, A, 2, 16 * 2**20))
 
 
 class TheArchiveCheckAsksThisDatabaseTests(TestCase):
@@ -121,7 +181,8 @@ class TheArchiveCheckAsksThisDatabaseTests(TestCase):
     def test_the_application_role_may_ask(self):
         # The application connects as erp_app, which owns nothing: everything the check calls is anyone's to call.
         with connection.cursor() as cursor:
-            for function in ("pg_current_wal_lsn()", "pg_walfile_name(pg_lsn)", "pg_stat_get_archiver()"):
+            for function in ("pg_current_wal_lsn()", "pg_walfile_name(pg_lsn)", "pg_stat_get_archiver()",
+                             "pg_control_checkpoint()"):
                 cursor.execute("SELECT has_function_privilege('public', %s, 'EXECUTE')", [function])
                 with self.subTest(function=function):
                     self.assertTrue(cursor.fetchone()[0])

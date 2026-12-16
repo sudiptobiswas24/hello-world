@@ -11,7 +11,9 @@
 set -u
 
 WAL_ARCHIVE="${WAL_ARCHIVE:-/backups/wal}"
-if ! { mkdir -p "$WAL_ARCHIVE" && chown postgres:postgres "$WAL_ARCHIVE" && chmod 750 "$WAL_ARCHIVE"; }; then
+# 755: the web container lists the segments' names to see where the archive ends (apps/web/health.py,
+# _archived_end); each segment stays readable by the postgres user alone.
+if ! { mkdir -p "$WAL_ARCHIVE" && chown postgres:postgres "$WAL_ARCHIVE" && chmod 755 "$WAL_ARCHIVE"; }; then
     echo "db_start: could not prepare $WAL_ARCHIVE; the database starts and archiving is retried until it can" >&2
 fi
 exec docker-entrypoint.sh "$@"
