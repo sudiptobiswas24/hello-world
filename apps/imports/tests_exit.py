@@ -14,7 +14,7 @@ from django.core.management import CommandError, call_command
 from django.db import transaction
 from django.test import TestCase
 
-from apps.accounting.models import Account, AccountType, BooksOpening, Payment, PaymentDirection
+from apps.accounting.models import Account, AccountType, BooksOpening, Payment, PaymentDirection, round_money
 from apps.core.models import Company, Currency, Party, PartyRole, PartyRoleAssignment, PaymentTerms, UnitOfMeasure
 from apps.inventory.adjustments import AdjustmentReason
 from apps.inventory.bins import StorageBin
@@ -69,8 +69,11 @@ class ExitTestCase(TestCase):
         moment = datetime.datetime.combine(day, datetime.time(6, 30), tzinfo=datetime.timezone.utc)
         return mock.patch("django.utils.timezone.now", return_value=moment)
 
-    def plant(self, applied_on=datetime.date(2026, 11, 20)):
-        """The plant that went live on 1 October and traded to the day (calc_g120/round_trip.py)."""
+    def plant(self, applied_on=datetime.date(2026, 11, 20), bins=("A-01", "A-02"), more_stock=""):
+        """
+        The plant that went live on 1 October and traded to the day (calc_g120/round_trip.py). `bins` are the
+        resin's two rows' places; `more_stock`, opening-stock rows of the other items, put against capital too.
+        """
         from apps.purchasing.models import Bill, BillLine
         from apps.sales.models import Invoice, InvoiceLine, InvoicePayment, SalesOrder, SalesOrderLine
 
@@ -81,12 +84,19 @@ class ExitTestCase(TestCase):
                                       payment_terms=self.terms)
         PartyRoleAssignment.objects.create(party=vendor, role=PartyRole.VENDOR)
         item = Item.objects.create(sku="RES-1", name="Resin", uom=self.kg, tracking="lot")
+        more = Decimal("0")
+        for row in more_stock.splitlines():
+            sku, _warehouse, quantity, cost = row.split(",")[:4]
+            Item.objects.get_or_create(sku=sku, defaults={"name": sku, "uom": self.kg})
+            more += round_money(Decimal(quantity) * Decimal(cost))
         with self.on(GO_LIVE):
             BooksOpening.objects.create(opened_on=GO_LIVE, opening_account=self.accounts["3900"])
             self.kept("opening_stock", "sku,warehouse,quantity,unit_cost,lot,bin,expires_on,manufactured_on\n"
-                                       "RES-1,WH1,40,4.25,L-2,A-01,2027-06-30,2026-09-01\n"
-                                       "RES-1,WH1,5,5.10,L-2,A-02,2027-06-30,2026-09-01\n", reason="OPENING")
-            self.kept("opening_balances", "account,debit,credit\n1010,50000,\n3900,195.50,\n3000,,50195.50\n")
+                                       f"RES-1,WH1,40,4.25,L-2,{bins[0]},2027-06-30,2026-09-01\n"
+                                       f"RES-1,WH1,5,5.10,L-2,{bins[1]},2027-06-30,2026-09-01\n"
+                                       + "".join(f"{row}\n" for row in more_stock.splitlines()), reason="OPENING")
+            self.kept("opening_balances", "account,debit,credit\n1010,50000,\n"
+                                          f"3900,{Decimal('195.50') + more},\n3000,,{Decimal('50195.50') + more}\n")
         with self.on(datetime.date(2026, 11, 5)):
             invoice = Invoice.objects.create(customer=self.customer, invoice_date=datetime.date(2026, 11, 5),
                                              receivable_account=self.accounts["1100"], currency=self.inr,
@@ -143,6 +153,10 @@ class ExitTestCase(TestCase):
             "bills": sorted((doc.vendor.code, doc.bill_date, doc.amount_due())
                             for doc in Bill.objects.filter(posted=True)),
             "stock": stock_valuation(as_of=DAY)["total_value"],
+            # Each item on each shelf, to the paisa (O695).
+            "shelves": {(each.sku, shelf.code): round_money(each.valuation_at(shelf, as_of=DAY)[1])
+                        for each in Item.objects.order_by("sku") for shelf in Warehouse.objects.order_by("code")
+                        if each.valuation_at(shelf, as_of=DAY)[0]},
             "bins": [place.on_hand(item) for place in self.bins],
             "lot": (lot.expires_on, lot.manufactured_on),
         }
@@ -261,8 +275,37 @@ class ExitRoundTripTests(ExitTestCase):
                          (Decimal("195.50"), [Decimal("40"), Decimal("5")],
                           (datetime.date(2027, 6, 30), datetime.date(2026, 9, 1))))
         self.assertEqual((self.source["stock"], self.source["bins"]), (back["stock"], back["bins"]))
+        self.assertEqual(back["shelves"], self.source["shelves"])
         from apps.sales.models import SalesOrder
 
         order = SalesOrder.objects.get()
         self.assertEqual((order.status, order.customer.code, [line.quantity_open() for line in order.lines.all()]),
                          ("confirmed", "C-1", [Decimal("30")]))
+
+
+class ExitStockAtEightPlacesTests(ExitTestCase):
+    def test_stock_whose_cost_runs_past_four_places_comes_back_at_what_it_is_worth(self):
+        # O695 (calc_imp/o695.py): the resin's two receipts in one bin leave as one row, 45 kg worth 195.50 at
+        # 4.34444444; caps, 3 worth 10.00 at 3.33333333; tape, 1,000 kg worth 3,333.33 at 3.33333. The line kept
+        # four places, so the import refused the first two and the third came back 3,333.30.
+        with tempfile.TemporaryDirectory() as folder:
+            said = self.export(folder, bins=("A-01", "A-01"),
+                               more_stock="CAP-1,WH1,1,3.00,,,,\nCAP-1,WH1,2,3.50,,,,\nTAPE-1,WH1,1000,3.33333,,A-02,,")
+            self.assertIn("The files foot to the ledger.", said)
+            files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+            self.assertEqual(files["opening_stock.csv"].splitlines()[1:], [
+                "CAP-1,WH1,3,3.33333333,,,,",
+                "RES-1,WH1,45,4.34444444,L-2,A-01,2027-06-30,2026-09-01", "TAPE-1,WH1,1000,3.33333,,A-02,,"])
+            self.assertNotIn("past the", files["totals.txt"])
+            with self.on(DAY):
+                BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
+                for kind in ("parties", "items", "opening_stock", "open_invoices", "open_bills", "opening_balances",
+                             "open_sales_orders", "open_purchase_orders"):
+                    self.kept(kind, files[f"{kind}.csv"], reason="OPENING", memo="Back from the exit export")
+        back = self.position()
+        self.assertEqual(self.source["shelves"], {("CAP-1", "WH1"): Decimal("10.00"),
+                                                  ("RES-1", "WH1"): Decimal("195.50"),
+                                                  ("TAPE-1", "WH1"): Decimal("3333.33")})
+        self.assertEqual(back["shelves"], self.source["shelves"])
+        self.assertEqual((back["stock"], back["balances"]["1200"]), (Decimal("3538.83"), Decimal("3538.83")))
+        self.assertEqual(back["balances"], self.source["balances"])

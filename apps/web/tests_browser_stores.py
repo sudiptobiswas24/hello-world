@@ -86,6 +86,32 @@ class StoresInTheBrowserTests(BrowserMixin, AdjustmentTestCase, StaticLiveServer
         self.assertEqual(self.balance(self.gain), Decimal("-15000.00"))
         self.assertEqual(self.problems, [])
 
+    def test_the_manager_counts_in_at_a_cost_of_eight_places_and_the_shelf_takes_what_it_is_worth(self):
+        # O695 (calc_imp/o695.py): 45 found worth 195.50 is 4.34444444 each. The screen took two places and the
+        # line four, so it came in at 4.34, 195.30; at eight it is 195.50 on the shelf and in the books.
+        page = self.sign_in(self.person("Stores Manager"), "/app/stores/adjustments/new")
+        page.get_by_label("Date").fill("2026-03-01")
+        page.get_by_label("Warehouse").select_option(label="Main")
+        page.get_by_label("Reason").select_option(label="Found on shelf")
+        page.get_by_role("button", name="Create").click()
+        page.wait_for_url(re.compile(r"/stores/adjustments/\d+$"))
+        adjustment = StockAdjustment.objects.get()
+        page.get_by_role("button", name="Add a line").click()
+        form = page.get_by_role("form", name="Add a line")
+        form.get_by_role("combobox", name="Item").fill("Widget")
+        page.get_by_role("option", name=re.compile("Widget")).click()
+        form.get_by_label("Quantity").fill("45")
+        form.get_by_label("Cost each").fill("4.34444444")
+        form.get_by_role("button", name="Add a line").click()
+        expect(page.locator("section.related", has_text="Lines").get_by_role(
+            "row", name=re.compile("Widget"))).to_be_visible()
+        self.assertEqual(adjustment.lines.get().unit_cost, Decimal("4.34444444"))
+        page.get_by_role("button", name="Post", exact=True).click()
+        expect(page.get_by_role("button", name="Post", exact=True)).to_have_count(0)
+        self.assertEqual((self.item.stock_value_at(self.warehouse), self.balance(self.gain)),
+                         (Decimal("195.50"), Decimal("-195.50")))
+        self.assertEqual(self.problems, [])
+
 
 from apps.manufacturing.tests_recall import RecallTestCase  # noqa: E402
 

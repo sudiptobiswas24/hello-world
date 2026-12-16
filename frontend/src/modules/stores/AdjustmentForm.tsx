@@ -52,7 +52,7 @@ export default function AdjustmentForm() {
           fields: [
             { key: "item", label: "Item", kind: "pick", pick: ITEM },
             { key: "quantity", label: "Quantity", kind: "decimal", negative: true, hint: "Less than nothing to write off" },
-            { key: "unit_cost", label: "Cost each", kind: "money",
+            { key: "unit_cost", label: "Cost each", kind: "money", places: 8,
               hint: "Blank takes the average; give it for something with no cost on the books yet" },
             { key: "lot", label: "Batch", kind: "pick", pick: LOT },
             { key: "notes", label: "Notes", kind: "text" },
