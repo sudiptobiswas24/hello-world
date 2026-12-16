@@ -708,6 +708,7 @@ back, to the minute.
 |---|---|---|
 | `wal/` | every finished WAL segment, 16 MB each | the `db` service, `deploy/archive_wal.sh` |
 | `base/erp_YYYY-MM-DD_HHMM/` | a base backup: the database's files, which the WAL replays onto | `backup` each night (`deploy/backup.sh`) |
+| `media/` | every attached file, new and changed ones copied every five minutes, none ever deleted there | `backup` between nights (`deploy/media_copy.sh`) |
 
 PostgreSQL finishes a segment when it is full, and at least every five
 minutes while anything is written (`archive_timeout=300` on the `db`
@@ -717,15 +718,21 @@ exits non-zero, so PostgreSQL keeps the segment and tries again every
 minute; nothing is dropped and nothing is overwritten. The nightly backup
 takes a base backup after the dump; the newest `BASE_KEEP` (7) are kept,
 and of the WAL, the segment the oldest of them starts from and everything
-after it. The off-site service sends `wal/` and `base/` every
-`OFFSITE_WAL_EVERY` seconds (300), not nightly.
+after it. The attachments are not in the WAL: between nights the `backup`
+service copies every new or changed file on the `media` volume into
+`media/` every `MEDIA_EVERY` seconds (300), each under a dot-name renamed
+into place, and deletes nothing there (`docker compose run --rm backup
+media` does it at once). The off-site service sends `wal/`, `base/` and
+`media/` every `OFFSITE_WAL_EVERY` seconds (300), not nightly.
 
 **What a loss costs, worked from those settings.** A change committed just
 after a segment was finished waits up to `archive_timeout` (5 minutes) for
 its segment to be finished and archived.
 
 - The database's disk lost: at most **5 minutes**, plus the seconds the
-  copy takes. Everything archived is on the second disk.
+  copy takes. Everything archived is on the second disk. The attachments
+  likewise: a file attached in the five minutes before the loss may not
+  have been copied yet.
 - The whole server lost (fire, theft): the archived segment then waits up
   to `OFFSITE_WAL_EVERY` (5 minutes) for the next copy to start, and is
   safe when that copy ends: at most **10 minutes plus one copy's own
@@ -815,12 +822,25 @@ the newest such one finished before the moment is used, and the restore
 refuses, changing nothing, when none is kept, or when the moment is after
 that timeline's last archived transaction.
 
-**The attachments are not in the WAL.** A restore to a moment brings back
-the database; the files stay as they are on the `media` volume. Where that
-volume was lost with the disk, unpack the night's archive into it
-(`tar -C <media volume> -xzf backups/erp_<stamp>.media.tar.gz`): a file
-attached after that night's backup is then missing although its record
-says attached.
+**The attachments come back with it.** After the database, the restore
+puts back into the `media` volume every file in `media/` that the volume
+lacks or holds an older copy of, and removes nothing:
+
+```
+attachments: 40 files put back into /media from the copy beside the backups, last copied at 2026-12-15T17:58:02+0530; none removed
+```
+
+So a restore to 17:55 after the disk was lost at 18:00 brings back the
+books as at 17:55 and every scan attached up to the last five-minute copy
+before the loss, 17:58 here. What it can still miss is a file attached in
+the at most five minutes between that copy and the loss: its record is
+back if it was attached before 17:55, and the file is not (on the server
+lost whole, also the five minutes until the next off-site copy). A file
+attached between 17:55 and the copy comes back too; no restored record
+names it, and it does no harm. The `db` service mounts the `media` volume
+for this alone. The restore refuses, changing nothing, when there is no
+`media/` beside the backups or no volume to put it into;
+`RESTORE_MEDIA=no` restores the database alone.
 
 **The drill.** `deploy/pitr_drill.sh` proves all of it on a scratch
 cluster of its own, never the plant's: it writes rows at t1, takes a base
@@ -829,11 +849,15 @@ rows at t3, finishes the segment, stops the cluster and deletes its data
 directory, asks for a moment before the base backup and one after the
 archive (both refused), restores to the noted minute and counts. It then
 writes a row on the new timeline and goes back along timeline 1 to a
-second minute, after rows written at t3 and before t4. On the
+second minute, after rows written at t3 and before t4. A file is attached
+after the base backup and copied beside the WAL (`backup.sh media`), and
+the attachments are deleted with the data directory: the first restore
+must bring them back. On the
 development machine (16 December 2026, PostgreSQL 16, a 3 MB cluster) the
-drill took 1 minute 58 seconds, most of it waiting for the two minutes,
-and each restore 1 second: t1 100 rows and t2 100 rows back, t3 none,
-timeline 2, and the restored server archiving again; then along timeline
+drill took 2 minutes 5 seconds, most of it waiting for the two minutes,
+and each restore 1 second or less: t1 100 rows and t2 100 rows back, t3
+none, both attached files back (2 put back), timeline 2, and the restored
+server archiving again; then along timeline
 1, t3 100 rows back and neither t4 nor timeline 2's row, timeline 3. Run
 it on any machine with
 PostgreSQL 16's server binaries, as root:
@@ -854,6 +878,7 @@ Once a quarter, rehearse on it and write down how long it took:
 
 ```sh
 rclone copy erpvault:base backups/base && rclone copy erpvault:wal backups/wal
+rclone copy erpvault:media backups/media
 docker compose run --rm --no-deps db /deploy/restore_to_time.sh latest
 docker compose up -d && docker compose exec web python manage.py check_health
 ```
@@ -867,8 +892,9 @@ prints a `WAL archive` line, and `go_live_check` fails a plant without
 archiving. Each asks PostgreSQL itself (`pg_stat_archiver`): a failure
 since the last success, or a last segment older than 15 minutes while the
 database has written since, is red; so is no base backup in the last
-day, and, where a copy leaves the plant, no WAL copy in the last half
-hour. `docker compose logs db | grep archive_wal` says why a copy failed.
+day, no copy of the attachments beside the WAL in the last half hour
+(`docker compose logs backup | grep ATTACHMENTS` says why), and, where a
+copy leaves the plant, no WAL copy in the last half hour. `docker compose logs db | grep archive_wal` says why a copy failed.
 `ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
 on SQLite the check says it does not apply. After a quiet spell of more
 than 15 minutes, the first change reads red until its segment is finished,

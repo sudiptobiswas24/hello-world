@@ -13,11 +13,16 @@
 #   docker compose run --rm backup restore <file>      see restore.sh
 #   docker compose run --rm backup drill               the monthly proof: see restore_drill.sh
 #   docker compose run --rm backup base                a base backup alone (the first, after archiving starts)
+#   docker compose run --rm backup media               the attachments copied beside the WAL, now
 #
 # Where ERP_WAL_ARCHIVE=yes (the db service archives its WAL into wal/ beside the backups), each night also takes a
 # base backup with pg_basebackup into base/erp_YYYY-MM-DD_HHMM/: the database's files, which the archived WAL
 # replays onto, to any moment since (restore_to_time.sh). The newest BASE_KEEP are kept, and of the WAL, the
 # segment the oldest of them starts from and everything after it: nothing a kept base backup needs goes.
+# The attachments are not in the WAL, so between nights the service also copies them beside it, into media/, every
+# MEDIA_EVERY seconds (300, as often as archive_timeout finishes a segment): new and changed files only, nothing
+# ever deleted there (deploy/media_copy.sh). restore_to_time.sh puts them back with the database, and offsite.sh
+# ships media/ with wal/.
 #
 # Runs as the role that owns the tables (DATABASE_URL here is the owner's, docker-compose.yml): the
 # application's own role reads no more than it must and cannot drop the schema a restore replaces. The
@@ -39,10 +44,15 @@ BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-30}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 MEDIA_DIR="${MEDIA_DIR:-/media}"
 BASE_KEEP="${BASE_KEEP:-7}"
+MEDIA_EVERY="${MEDIA_EVERY:-300}"
+here=$(cd "$(dirname "$0")" && pwd)
 WAL_ARCHIVE="${WAL_ARCHIVE:-$BACKUP_DIR/wal}"
 BASES="$BACKUP_DIR/base"
 case "$BASE_KEEP" in
     ''|*[!0-9]*|0) echo "BASE_KEEP must be a whole number of base backups, one or more, not '$BASE_KEEP'" >&2; exit 2 ;;
+esac
+case "$MEDIA_EVERY" in
+    ''|*[!0-9]*|0) echo "MEDIA_EVERY must be a whole number of seconds, not '$MEDIA_EVERY'" >&2; exit 2 ;;
 esac
 archiving() { [ "${ERP_WAL_ARCHIVE:-}" = "yes" ]; }
 # Where the backups go is a whole path (O343): relative, it means whatever directory the service was
@@ -183,13 +193,24 @@ prune_bases() {
     find "$BASES" -maxdepth 1 -name '*.partial' -mmin +60 -exec rm -rf {} +
 }
 
+# The attachments beside the WAL (media/), and when they were last copied (media/.copied: epoch, time, files copied).
+copy_media() {
+    copied=$(sh "$here/media_copy.sh" "$MEDIA_DIR" "$BACKUP_DIR/media") \
+        || { echo "$(date '+%F %T') ATTACHMENTS COPY FAILED: the copy beside the WAL is as it was; tried again in ${MEDIA_EVERY}s" >&2; return 1; }
+    printf '%s %s %s\n' "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$copied" > "$BACKUP_DIR/media/.copied.part" \
+        && mv "$BACKUP_DIR/media/.copied.part" "$BACKUP_DIR/media/.copied" \
+        || { echo "$(date '+%F %T') ATTACHMENTS COPY FAILED: could not record it" >&2; return 1; }
+    [ "$copied" = 0 ] || echo "$(date '+%F %T') attachments copied beside the WAL: $copied"
+}
+
 case "${1:-}" in
     now) dump; if archiving; then basebackup; fi; exit 0 ;;
     base) basebackup; exit 0 ;;
+    media) copy_media; exit $? ;;
     restore) shift; exec /deploy/restore.sh "$@" ;;
     drill) exec /deploy/restore_drill.sh ;;
     "") ;;
-    *) echo "usage: backup.sh [now | base | restore /backups/<file>.dump | drill]" >&2; exit 2 ;;
+    *) echo "usage: backup.sh [now | base | media | restore /backups/<file>.dump | drill]" >&2; exit 2 ;;
 esac
 
 while true; do
@@ -197,7 +218,16 @@ while true; do
     next=$(date -d "today $BACKUP_AT" +%s)
     [ "$next" -le "$now" ] && next=$(date -d "tomorrow $BACKUP_AT" +%s)
     echo "$(date '+%F %T') next backup at $(date -d "@$next" '+%F %T')"
-    sleep $((next - now))
+    # Until then, where the WAL is archived, the attachments are copied beside it every MEDIA_EVERY seconds, by the
+    # clock; without the archive one sleep reaches the night.
+    while true; do
+        if archiving; then copy_media || true; fi
+        nap=$((next - $(date +%s)))
+        [ "$nap" -gt 0 ] || break
+        if archiving && [ "$nap" -gt "$MEDIA_EVERY" ]; then nap=$MEDIA_EVERY; fi
+        sleep "$nap"
+        archiving || break
+    done
     # dump() has said why on stderr; the loop goes on to tomorrow's attempt.
     dump || true
     # The base backup is the night's second half, asked whether the dump went or not: each is a way back alone.

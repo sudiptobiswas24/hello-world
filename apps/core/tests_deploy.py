@@ -102,7 +102,9 @@ class TheDatabaseArchivesItsWalTests(SimpleTestCase):
         self.assertEqual(db["entrypoint"], ["/deploy/db_start.sh"])
         self.assertEqual(db["environment"]["WAL_ARCHIVE"], "/backups/wal")
         self.assertIn("./deploy:/deploy:ro", db["volumes"])
-        for script in ("archive_wal.sh", "db_start.sh", "restore_to_time.sh", "pitr_drill.sh"):
+        # O697: restore_to_time.sh puts the attachments back into the media volume after the database.
+        self.assertIn("media:/media", db["volumes"])
+        for script in ("archive_wal.sh", "db_start.sh", "restore_to_time.sh", "pitr_drill.sh", "media_copy.sh"):
             with self.subTest(script=script):
                 self.assertTrue(os.access(Path(settings.BASE_DIR) / "deploy" / script, os.X_OK))
 

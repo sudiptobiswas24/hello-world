@@ -14,6 +14,7 @@
 # backups (base/) go too, every OFFSITE_WAL_EVERY seconds rather than nightly: what a fire loses is then at most the
 # five minutes a segment waits to be finished (archive_timeout) plus this interval and one copy's own time
 # (RUNBOOK.md, "Restoring to a moment"). Each copy is asked of the far side and written to offsite/last_wal_copy.
+# The attachments the backup service copies beside the WAL (media/, every MEDIA_EVERY seconds) go with it.
 #
 #   docker compose run --rm offsite now     a copy this minute (the night's, then the WAL's)
 #   docker compose run --rm offsite wal     the WAL archive and base backups alone
@@ -73,8 +74,9 @@ wal_failed() {
     return 1
 }
 
-# The WAL archive, then the base backups (copy, not sync: what pruning removes here stays there). The newest
-# segment by name is the latest (timeline, then position); it is looked for on the far side after the copy.
+# The WAL archive, then the base backups and the attachments beside them (copy, not sync: what pruning removes here
+# stays there). The newest segment by name is the latest (timeline, then position); it is looked for on the far
+# side after the copy.
 ship_wal() {
     [ -d "$BACKUP_DIR/wal" ] || return 0
     mkdir -p "$STAMPS" || { echo "cannot write $STAMPS" >&2; return 1; }
@@ -87,6 +89,11 @@ ship_wal() {
     if [ -d "$BACKUP_DIR/base" ]; then
         rclone copy "$BACKUP_DIR/base" "$(far base)" --exclude '*.partial/**' \
             || { wal_failed "rclone copy of base exited $?"; return 1; }
+    fi
+    # A dot-name is a file media_copy.sh has not finished, or the copy's own record.
+    if [ -d "$BACKUP_DIR/media" ]; then
+        rclone copy "$BACKUP_DIR/media" "$(far media)" --exclude '.*' \
+            || { wal_failed "rclone copy of media exited $?"; return 1; }
     fi
     if [ -n "$newest" ]; then
         rclone lsf "$(far wal)" --include "$newest" > "$STAMPS/.wal_listed" || { wal_failed "rclone lsf exited $?"; return 1; }
