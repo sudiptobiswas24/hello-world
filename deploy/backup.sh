@@ -21,9 +21,10 @@
 # segment the oldest of them starts from and everything after it: nothing a kept base backup needs goes.
 # The attachments are not in the WAL, so between nights the service also copies them beside it, into media/, every
 # MEDIA_EVERY seconds (300, as often as archive_timeout finishes a segment): new and changed files only, the bytes a
-# changed file replaces kept in media_versions/ under the copy's own time, nothing ever deleted there
-# (deploy/media_copy.sh keep). restore_to_time.sh puts back the version that stood at its moment, and offsite.sh ships
-# media/ and media_versions/ with wal/.
+# changed file replaces kept in media_versions/ under the copy's own time, and a file gone from the volume kept with
+# when it was first seen gone (deploy/media_copy.sh keep). restore_to_time.sh puts back the version that stood at its
+# moment, and offsite.sh ships media/ and media_versions/ with wal/. Pruning the base backups prunes them too, by the
+# same window: a version replaced, or a file gone, before the oldest kept base backup finished (media_copy.sh prune).
 #
 # Runs as the role that owns the tables (DATABASE_URL here is the owner's, docker-compose.yml): the
 # application's own role reads no more than it must and cannot drop the schema a restore replaces. The
@@ -192,6 +193,12 @@ prune_bases() {
     # A copy archive_wal.sh began and did not finish (its dot-name); PostgreSQL has since retried it.
     find "$WAL_ARCHIVE" -maxdepth 1 -type f -name '.*' -mmin +60 -delete
     find "$BASES" -maxdepth 1 -name '*.partial' -mmin +60 -exec rm -rf {} +
+    # The attachments by the same window: no restore can be to a moment before the oldest kept base backup finished.
+    [ -d "$BACKUP_DIR/media" ] || return 0
+    pruned=$(sh "$here/media_copy.sh" prune "$MEDIA_DIR" "$BACKUP_DIR/media" "$BACKUP_DIR/media_versions" \
+        "$(cut -d' ' -f1 "$oldest/finished")") \
+        || { echo "$(date '+%F %T') ATTACHMENTS PRUNING FAILED: every version and gone file kept" >&2; return 1; }
+    [ "$pruned" = 0 ] || echo "$(date '+%F %T') attachments pruned beside the WAL: $pruned files from before $(basename "$oldest")"
 }
 
 # The attachments beside the WAL (media/), and when they were last copied (media/.copied: epoch, time, files copied).

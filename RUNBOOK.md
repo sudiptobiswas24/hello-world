@@ -708,7 +708,7 @@ back, to the minute.
 |---|---|---|
 | `wal/` | every finished WAL segment, 16 MB each | the `db` service, `deploy/archive_wal.sh` |
 | `base/erp_YYYY-MM-DD_HHMM/` | a base backup: the database's files, which the WAL replays onto | `backup` each night (`deploy/backup.sh`) |
-| `media/` | every attached file, new and changed ones copied every five minutes, none ever deleted there | `backup` between nights (`deploy/media_copy.sh keep`) |
+| `media/` | every attached file, new and changed ones copied every five minutes; one gone from the volume stays until the window passes | `backup` between nights (`deploy/media_copy.sh keep`) |
 | `media_versions/<epoch>_<UTC time>/` | the bytes each copy replaced, in a folder named by that copy's time | the same copy |
 
 PostgreSQL finishes a segment when it is full, and at least every five
@@ -725,8 +725,15 @@ service copies every new or changed file on the `media` volume into
 into place (`docker compose run --rm backup media` does it at once). A
 file changed in place under the same name has its old bytes moved first
 into `media_versions/`, in a folder named by that copy's time, so a
-restore to an earlier moment gets the bytes that stood then. Nothing is
-deleted there. The off-site service
+restore to an earlier moment gets the bytes that stood then. A file gone
+from the volume stays in `media/`, and `media/.gone` records when a copy
+first saw it gone (its own date says when it was written, not when it
+went). The night's pruning of the base backups prunes these by the same
+window: a version replaced, or a file first seen gone, before the oldest
+kept base backup finished goes, since no restore can be to a moment
+before that; everything a restore since then can want stays. A volume
+with no file at all while the copy holds some is refused, not taken for
+every attachment deleted (an unmounted volume). The off-site service
 sends `wal/`, `base/`, `media/` and `media_versions/` every
 `OFFSITE_WAL_EVERY` seconds (300), not nightly.
 
@@ -752,6 +759,12 @@ its segment to be finished and archived.
 plant writing all day archives up to twelve an hour, about 190 MB an hour
 or 2.3 GB for a twelve-hour day, so `BASE_KEEP` days need up to 16 GB of
 WAL, plus seven base backups (compressed, each smaller than the database).
+The attachments' copy is the `media` volume's size (`docker compose exec
+web du -sh /app/media`), plus whatever was deleted or rewritten on it in
+those `BASE_KEEP` days, which stays until the window passes. Django gives
+every upload a new name and rewrites none, so on a plant that deletes no
+attachment that is the volume's size again. Check it with `du -sh
+backups/media backups/media_versions` beside the volume's own figure.
 
 **After updating to this version** the `db` service restarts with
 archiving on (`docker compose up -d`). Take the first base backup at once;
@@ -891,6 +904,24 @@ sudo deploy/pitr_drill.sh /var/tmp/pitr-drill
 The plant's own restore takes longer, by the size of its base backup and
 the WAL of the day replayed onto it: that time is measured on the cold
 spare, below, not here.
+
+**The plant's first run of the versions and the pruning** (O704, O705,
+O706: proved by the drill and the shell tests, never yet run in Docker).
+After `docker compose up -d`:
+
+- `docker compose run --rm --entrypoint sh backup -c 'command -v comm
+  awk cmp find sort'` and the same with `--no-deps db` print five paths
+  each: the copy, the pruning and the restore use them.
+- Ten minutes later, `docker compose logs backup | grep ATTACHMENTS`
+  prints nothing, and `backups/media/.gone` and `backups/media_versions/`
+  exist (both may be empty).
+- After the next night, `docker compose logs backup | grep -i prun`
+  shows no `ATTACHMENTS PRUNING FAILED`.
+- Once a version exists, `rclone lsd erpvault:` lists `media_versions`.
+- `docker compose exec web python manage.py check_health` prints its
+  `WAL archive` line with no "cannot tell" (it reads
+  `pg_postmaster_start_time()` as the application's role, which anyone
+  may call).
 
 **The cold spare.** A second machine, kept off and away from the server,
 with Docker, this repository at the same version, the images pulled
