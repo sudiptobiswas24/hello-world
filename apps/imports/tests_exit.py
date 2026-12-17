@@ -373,8 +373,8 @@ class ExitFixedAssetsTests(ExitTestCase):
             files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
             self.assertEqual(files["fixed_assets.csv"].splitlines(), [
                 "name,category,vendor,acquisition_date,in_service_date,cost,salvage_value,life_months,"
-                "depreciated_to_date",
-                "Extruder,PM,V-1,2024-04-01,2024-04-01,120000,0,60,64000"])
+                "depreciated_to_date,method,asset_account,accumulated_account,tax_block",
+                "Extruder,PM,V-1,2024-04-01,2024-04-01,120000,0,60,64000,straight_line,1500,1590,"])
             self.assertEqual(files["opening_balances.csv"].splitlines()[1:], [
                 "1010,50500.00,,Bank", "3000,,110195.50,Capital",
                 "3900,54515.50,,\"Opening balances, with what the open documents, the stock and the register put on "
@@ -398,6 +398,84 @@ class ExitFixedAssetsTests(ExitTestCase):
                           extruder.monthly_charge(), extruder.periods_due(datetime.date(2026, 12, 31))),
                          (Decimal("120000.00"), Decimal("64000.00"), DAY, "V-1", Decimal("2000.00"),
                           [datetime.date(2026, 12, 31)]))
+
+
+class ExitAssetKeepsWhatItStandsOnTests(ExitTestCase):
+    def test_an_asset_whose_category_moved_comes_back_on_its_own_method_accounts_and_block(self):
+        # O703 (calc_o703/scenario.py): a straight-line lathe, 1,20,000 over 60 months from 1 April 2026, whose
+        # category went on 1 October to not depreciated (the plant has no written-down-value book method), new
+        # accounts and another tax block. The lathe kept its own; the way out wrote the category's columns only,
+        # and the way in put it on the category as it stood: 1505 and 1595, charging nothing from January.
+        from apps.assets.models import AssetCategory, FixedAsset, TaxBlock
+
+        made = {code: Account.objects.create(code=code, name=name, account_type=kind) for code, name, kind in (
+            ("1500", "Plant", AccountType.ASSET), ("1590", "Plant depreciated", AccountType.ASSET),
+            ("1505", "Plant (new)", AccountType.ASSET), ("1595", "Plant depreciated (new)", AccountType.ASSET),
+            ("6100", "Depreciation", AccountType.EXPENSE))}
+        p15, p40 = (TaxBlock.objects.create(code=code, name=code) for code in ("P15", "P40"))
+        april, last = datetime.date(2026, 4, 1), datetime.date(2026, 12, 31)
+        with tempfile.TemporaryDirectory() as folder:
+            said = StringIO()
+            try:
+                with transaction.atomic():
+                    category = AssetCategory.objects.create(
+                        code="PM", name="Plant", asset_account=made["1500"], accumulated_account=made["1590"],
+                        expense_account=made["6100"], default_life_months=60, tax_block=p15)
+                    with self.on(april):
+                        BooksOpening.objects.create(opened_on=april, opening_account=self.accounts["3900"])
+                        self.kept("fixed_assets", "name,category,acquisition_date,in_service_date,cost,salvage_value,"
+                                                  "life_months,depreciated_to_date\n"
+                                                  "Lathe,PM,2026-04-01,2026-04-01,120000,0,60,0\n")
+                        self.kept("opening_balances", "account,debit,credit\n3900,120000,\n3000,,120000\n")
+                    with self.on(datetime.date(2026, 10, 1)):
+                        category.method, category.tax_block = "none", p40
+                        category.asset_account, category.accumulated_account = made["1505"], made["1595"]
+                        category.save()
+                    with self.on(datetime.date(2027, 1, 4)):
+                        lathe = FixedAsset.objects.get()
+                        self.assertEqual(len(lathe.depreciate(through=last)), 9)
+                        self.source = self.position_on(last)
+                        call_command("export_for_exit", folder, "--as-of", last.isoformat(), stdout=said)
+                    raise RolledBack
+            except RolledBack:
+                pass
+            self.assertIn("The files foot to the ledger.", said.getvalue())
+            files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+            self.assertEqual(files["fixed_assets.csv"].splitlines(), [
+                "name,category,vendor,acquisition_date,in_service_date,cost,salvage_value,life_months,"
+                "depreciated_to_date,method,asset_account,accumulated_account,tax_block",
+                "Lathe,PM,,2026-04-01,2026-04-01,120000,0,60,18000,straight_line,1500,1590,P15"])
+            self.assertEqual(self.source, {"balances": {"1500": Decimal("120000.00"), "1590": Decimal("-18000.00"),
+                                                        "3000": Decimal("-120000.00"), "6100": Decimal("18000.00")},
+                                           "totals": (Decimal("138000.00"), Decimal("138000.00"))})
+            # A fresh company whose category stands as it does now: not depreciated, 1505 and 1595, P40.
+            AssetCategory.objects.create(code="PM", name="Plant", asset_account=made["1505"],
+                                         accumulated_account=made["1595"], expense_account=made["6100"],
+                                         default_life_months=60, method="none", tax_block=p40)
+            self.assertFalse(FixedAsset.objects.exists())
+            with self.on(datetime.date(2027, 1, 4)):
+                BooksOpening.objects.create(opened_on=last, opening_account=self.accounts["3900"])
+                for kind in ("opening_balances", "fixed_assets"):
+                    self.kept(kind, files[f"{kind}.csv"], memo="Back from the exit export")
+        self.assertEqual(self.position_on(last), self.source)
+        lathe = FixedAsset.objects.select_related("asset_account", "accumulated_account", "tax_block").get()
+        self.assertEqual((lathe.method, lathe.asset_account.code, lathe.accumulated_account.code, lathe.tax_block.code,
+                          lathe.accumulated(), lathe.monthly_charge()),
+                         ("straight_line", "1500", "1590", "P15", Decimal("18000.00"), Decimal("2000.00")))
+        # January 2027 is charged on the straight line it stood on, to its own accumulated account.
+        with self.on(datetime.date(2027, 2, 1)):
+            made_in_january = lathe.depreciate(through=datetime.date(2027, 1, 31))
+        self.assertEqual([(entry.period_end, entry.amount) for entry in made_in_january],
+                         [(datetime.date(2027, 1, 31), Decimal("2000.00"))])
+        self.assertEqual(self.position_on(datetime.date(2027, 1, 31))["balances"]["1590"], Decimal("-20000.00"))
+
+    @staticmethod
+    def position_on(day):
+        from apps.accounting.reports import trial_balance
+
+        tb = trial_balance(as_of=day)
+        return {"balances": {row["account"].code: row["balance"] for row in tb["rows"] if row["balance"]},
+                "totals": (tb["closing_debit"], tb["closing_credit"])}
 
 
 RECEIPTS = ("vendor,reference,date,currency,sku,description,quantity,uom,unit_price,expected_date,warehouse,taxes,"
