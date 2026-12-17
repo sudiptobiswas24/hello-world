@@ -188,6 +188,35 @@ class LetterOfUndertakingTests(TaxInvoiceTestCase):
         self.assertIn("WITHOUT PAYMENT OF INTEGRATED TAX LUT ARN AD2703260012345 dated 20 Mar 2026, for 2026-27", text)
         self.assertIn("LUT ARN AD2703250099999 dated 25 Mar 2025, for 2025-26", self.text(march))
 
+    def test_an_opening_balance_for_an_export_customer_needs_no_lut(self):
+        """
+        O710: an export customer's unpaid old invoice, brought in at go-live, is what the old books still had owed,
+        not a supply made here. It was refused at the import for want of an LUT in force on its old date, as no
+        e-invoice, e-way bill or GSTR-1 row asks of it. A real export on the same day is still refused.
+        """
+        import datetime
+
+        from django.core.exceptions import ValidationError
+
+        from apps.accounting.models import Account, AccountType
+        from apps.sales.models import Invoice, InvoiceLine
+
+        export = self.export_on(datetime.date(2026, 3, 31), post=False)
+        abroad = export.customer
+        opening = Account.objects.get_or_create(code="3900", defaults={
+            "name": "Opening balances", "account_type": AccountType.EQUITY})[0]
+        old = Invoice.objects.create(customer=abroad, invoice_date=datetime.date(2026, 3, 31), reference="EXP/OLD/41",
+                                     receivable_account=export.receivable_account, currency=self.usd,
+                                     is_opening_balance=True)
+        InvoiceLine.objects.create(invoice=old, description="Opening balance: EXP/OLD/41", quantity=D("1"),
+                                   unit_price=D("1140.00"), revenue_account=opening)
+        old.post(memo="Opening balance: EXP/OLD/41")
+        old.refresh_from_db()
+        self.assertTrue(old.posted)
+        self.assertIsNone((old.issued_as or {}).get("lut"))
+        with self.assertRaisesMessage(ValidationError, "no Letter of Undertaking is in force on that day"):
+            export.post()
+
     def test_refused_at_posting_with_no_lut_in_force(self):
         import datetime
 
