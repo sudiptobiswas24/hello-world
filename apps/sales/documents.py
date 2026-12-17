@@ -51,7 +51,10 @@ def _undertaking(invoice, posting):
 
     if invoice.is_credit_note():
         return (invoice.credits.issued_as or {}).get("lut") if invoice.credits_id else None
-    if not _without_igst_abroad(invoice):
+    # An opening balance is what the old books still had owed, not a supply made under this system: no LUT was
+    # needed for it here, as no e-invoice, e-way bill or GSTR-1 row is (O710). An export customer's unpaid old
+    # invoice was refused at the import for want of an LUT in force on its old date.
+    if invoice.is_opening_balance or not _without_igst_abroad(invoice):
         return None
     day = to_date(invoice.invoice_date)
     found = LetterOfUndertaking.in_force(day)
