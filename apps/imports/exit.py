@@ -147,6 +147,17 @@ def _balances(export):
         export.grni = export.ledger.get(company.grni_account.code, Decimal("0"))
 
 
+def filed_as(document):
+    """
+    The number a document is known by outside: its own, or for one brought in as the opening position (an open
+    invoice or bill, an opening receipt) the old system's, kept as its reference. Written back as its number, an
+    old invoice left under a number the old system never issued (O712).
+    """
+    if document.is_opening_balance and document.reference:
+        return document.reference
+    return document.number or document.reference
+
+
 def _documents(export, name, names):
     """Each invoice (or bill) with anything due at the close of the day, at what was due, as it was booked."""
     from apps.accounting.balances import side
@@ -169,8 +180,9 @@ def _documents(export, name, names):
         names["parties"].add(party.pk)
         export.rows[kind].append({
             which.party_field: party.code,
-            # The number it was filed under, which a note raised on it later names (docs/IMPORT.md).
-            "reference": document.number or document.reference,
+            # The number it was filed under, which a note raised on it later names (docs/IMPORT.md): an opening
+            # balance's is the old system's, kept as its reference, as the GST return reports it (O712).
+            "reference": filed_as(document),
             "date": getattr(document, which.date_field),
             "amount": round_money(due),
             "payment_terms": document.payment_terms.code if document.payment_terms_id else "",
@@ -295,7 +307,7 @@ def _orders(export, side, names):
                 row["payment_terms"] = order.payment_terms.code if order.payment_terms_id else ""
             elif unbilled > 0:
                 row.update({"received": unbilled, "received_on": last.receipt.receipt_date,
-                            "receipt": last.receipt.number, "exchange_rate": last.receipt.exchange_rate or Decimal("1"),
+                            "receipt": filed_as(last.receipt), "exchange_rate": last.receipt.exchange_rate or Decimal("1"),
                             "warehouse": last.warehouse.code})
             rows.append(row)
         export.rows["open_receipts" if any(row.get("received") for row in rows) else kind].extend(rows)
