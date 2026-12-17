@@ -224,7 +224,10 @@ has one with it), `date*` (the old document's date), `amount*` (what is
 still owed, tax included), `payment_terms` (code; default the party's),
 `currency` (code; default the party's), `exchange_rate` (the rate the old
 books held it at: it posts at the rate table's rate for its date, and a row
-whose rate differs is refused rather than brought in at another base). The
+whose rate differs is refused rather than brought in at another base). A
+row in a foreign currency needs its day's rate in the rate table (Settings,
+Exchange rates) before it comes in; without one it is refused beside
+`exchange_rate`, and the file's rate is never used in its place. The
 reference must be the old
 invoice's number exactly as it was filed: a credit note with GST raised
 on it later is reported against that number.
@@ -283,9 +286,11 @@ One row per line; rows with the same `customer*` (or `vendor*`) and
 item's), `unit_price*`, `delivery_date` / `expected_date`, `warehouse`
 (code), `taxes` (codes separated by `;`, a tax or a tax group; blank takes the item's, `none` says none). An order is confirmed once all
 its rows are in, under the same rules as one typed in — an approval the
-policy would ask for is reported as a problem, not skipped. Deliveries
-already made in the old system are not brought in: the quantity is what
-is left.
+policy would ask for is reported as a problem, not skipped. An order in a
+foreign currency is weighed at its date's rate when it is confirmed, so that
+rate is entered first (Settings, Exchange rates), or the row is refused
+beside `currency`. Deliveries already made in the old system are not
+brought in: the quantity is what is left.
 
 ### open_receipts — goods received and not yet billed
 
@@ -297,7 +302,8 @@ came in: on or before the books' opening day, or it is refused beside
 that column), `receipt` (the old receipt's number; rows of one order,
 day and receipt make one receipt) and `exchange_rate` (the rate the old
 books held a foreign-currency receipt at: it posts at the rate table's
-rate for its day, and a row whose rate differs is refused). The row's
+rate for its day, which must be entered first, and a row whose rate differs
+is refused). The row's
 `quantity` is the line's whole open quantity: what is still to come and
 what came in unbilled. A line with goods received names its `warehouse`.
 

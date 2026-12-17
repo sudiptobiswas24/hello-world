@@ -21,8 +21,8 @@ from django.db import models, transaction
 
 from apps.core.models import lock_rows
 
-from .base import (RowError, by_code, clean, codes, date, decimal, once_only, required, taxes_named, whole_number,
-                   yes_no)
+from .base import (RowError, by_code, clean, codes, date, decimal, once_only, rated_on, required, taxes_named,
+                   whole_number, yes_no)
 
 SPEC_MODELS = {
     "tape_specs": ("manufacturing", "TapeSpecification"),
@@ -149,6 +149,7 @@ def _open_orders(side, receiving=False):
                             order.payment_terms = (by_code(PaymentTerms, row, "payment_terms", required_=False)
                                                    or party.payment_terms)
                         clean(order, {"order_date": "date"})
+                        rated_on(order.currency, order.order_date, column="currency")
                         order.save()
                         orders[key] = (number, order)
                     order = orders[key][1]
@@ -223,6 +224,9 @@ def _received(row, line, options):
         opening_position("open_receipts", options, dated=on)
     except RowError as error:
         raise RowError("received_on", error.message) from None
+    # Asked here, with every other row's refusal, not when the receipts post after the orders are confirmed: the
+    # goods may have come before the order was raised, on a day before any rate its own day had (O714).
+    rated_on(line.order.currency, on)
     return received, on
 
 

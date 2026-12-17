@@ -263,6 +263,28 @@ class ExitRefusalsTests(ExitTestCase):
         self.assertEqual([(row, column) for row, column, _ in report.errors], [(2, "exchange_rate")])
         self.assertIn("the old books held it at 83.25; it posts at 1", report.errors[0][2])
 
+    def test_an_open_invoice_or_bill_on_a_day_with_no_rate_is_refused_naming_where_the_rate_goes(self):
+        # O714: the model's "No exchange rate for USD effective on 2026-09-01." named no column and no screen.
+        from apps.purchasing.models import Bill
+        from apps.sales.models import Invoice
+
+        BooksOpening.objects.create(opened_on=GO_LIVE, opening_account=self.accounts["3900"])
+        Currency.objects.create(code="USD", name="Dollar")
+        for code, role, kind in (("C-9", PartyRole.CUSTOMER, "open_invoices"),
+                                 ("V-9", PartyRole.VENDOR, "open_bills")):
+            party = Party.objects.create(code=code, name=code, default_currency=self.inr)
+            PartyRoleAssignment.objects.create(party=party, role=role)
+            column = "customer" if kind == "open_invoices" else "vendor"
+            report = run(kind, f"{column},reference,date,amount,currency\n{code},OLD/1,2026-09-01,100,USD\n",
+                         commit=True)
+            with self.subTest(kind):
+                self.assertEqual(report.errors, [(2, "exchange_rate", (
+                    "the rate table has no rate for USD on or before 01-09-2026. Enter it first (Settings, Exchange "
+                    "rates): the row is valued in the base currency at its day's rate, and an exchange_rate in the "
+                    "file is only checked against it."))])
+        self.assertFalse(Invoice.objects.exists())
+        self.assertFalse(Bill.objects.exists())
+
 
 class ExitRoundTripTests(ExitTestCase):
     def test_the_export_comes_back_in_figure_for_figure(self):
@@ -573,6 +595,32 @@ class OpenReceiptsTests(ExitTestCase):
                        commit=True)
         self.assertEqual([(row, column) for row, column, _ in late.errors], [(2, "received_on")])
         self.assertIn("goods received since are received in the new books", str(late.errors))
+
+    def test_an_order_or_its_goods_on_a_day_with_no_rate_are_refused_naming_where_the_rate_goes(self):
+        # O714, the orders' half. The order is weighed at its own day's rate when it is confirmed; the goods post at
+        # theirs, and may have come before the order was raised (the 12th here, ordered on the 20th, rate from the
+        # 15th): asked with the rows, so nothing is confirmed or posted.
+        from apps.core.models import ExchangeRate
+        from apps.purchasing.models import GoodsReceipt, PurchaseOrder
+
+        usd = Currency.objects.create(code="USD", name="Dollar")
+        in_dollars = RECEIPTS.replace("PO/OLD/7", "PO/OLD/8").replace(",INR,", ",USD,").replace(",GRN/OLD/12,1\n",
+                                                                                                ",GRN/OLD/12,\n")
+        with self.on(GO_LIVE):
+            report = run("open_receipts", in_dollars, commit=True)
+        self.assertEqual(report.errors, [(2, "currency", (
+            "the rate table has no rate for USD on or before 10-09-2026. Enter it first (Settings, Exchange rates): "
+            "the row is valued in the base currency at its day's rate."))])
+        ExchangeRate.objects.create(currency=usd, valid_from=datetime.date(2026, 9, 15), rate=Decimal("83.50"))
+        with self.on(GO_LIVE):
+            report = run("open_receipts", in_dollars.replace("2026-09-10", "2026-09-20")
+                         .replace("2026-09-28", "2026-09-12"), commit=True)
+        self.assertEqual(report.errors, [(2, "exchange_rate", (
+            "the rate table has no rate for USD on or before 12-09-2026. Enter it first (Settings, Exchange rates): "
+            "the row is valued in the base currency at its day's rate, and an exchange_rate in the file is only "
+            "checked against it."))])
+        self.assertEqual((PurchaseOrder.objects.count(), GoodsReceipt.objects.count(), self.balance("2150")),
+                         (1, 1, Decimal("-99.99")))
 
     def test_sent_back_before_any_bill_the_shelf_and_grni_go_back_to_nothing(self):
         from apps.purchasing.models import GoodsReceipt
