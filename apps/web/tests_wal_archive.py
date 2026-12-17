@@ -55,10 +55,10 @@ class WhatPgStatArchiverSaysTests(SimpleTestCase):
     END = 0x0B000000
 
     def problems(self, mode="on", last_wal=A, last=None, failed_wal=None, failed=None, redo=None, began=None,
-                 on=1, timeline=1, end=END):
+                 on=1, timeline=1, end=END, started=None, now=NOW):
         checkpoint = None if redo is None else (redo, began, on)
-        return archive_verdict(mode, last_wal, last, failed_wal, failed, NOW, checkpoint=checkpoint, timeline=timeline,
-                               archived_end=end)[0]
+        return archive_verdict(mode, last_wal, last, failed_wal, failed, now, checkpoint=checkpoint, timeline=timeline,
+                               archived_end=end, started=started)[0]
 
     def test_archive_mode_off_reads_not_archiving(self):
         self.assertEqual(self.problems(mode="off", last_wal=None),
@@ -109,11 +109,63 @@ class WhatPgStatArchiverSaysTests(SimpleTestCase):
     def test_a_checkpoint_from_before_a_promotion_dates_nothing_on_the_new_timeline(self):
         self.assertEqual(self.problems(last=ago(60), redo=0x0D000040, began=ago(120), on=1, timeline=2), [])
 
-    def test_where_the_archives_end_is_unknown_a_checkpoint_with_nothing_archived_since_is_red_after_fifteen_minutes(self):
-        backup = "00000001000000000000000A.00000028.backup"
-        self.assertEqual(len(self.problems(last_wal=backup, last=ago(30), redo=0x0D000040, began=ago(20), end=None)), 1)
-        self.assertEqual(self.problems(last_wal=backup, last=ago(30), redo=0x0D000040, began=ago(14), end=None), [])
-        self.assertEqual(self.problems(last_wal=backup, last=ago(10), redo=0x0D000040, began=ago(20), end=None), [])
+
+
+class WhereTheArchivesEndIsUnknownTests(SimpleTestCase):
+    """
+    O704: wal/ cannot be listed and the last file archived is not a segment of this timeline (a base backup's .backup
+    file, here). Each checkpoint used to reset the wait, so a hung archiver read green while the plant wrote. Worked
+    in calc_dep2/o704_scenarios.py: the server up since before the .backup, nothing of the timeline archived 20
+    minutes after it (the checkpoint its own records force, spread, archive_timeout, margin) is red.
+    """
+
+    BACKUP = "00000001000000000000000A.00000028.backup"
+    UP = ago(3 * 24 * 60)
+    problems = WhatPgStatArchiverSaysTests.problems
+
+    def unknown(self, **given):
+        return self.problems(**{"last_wal": self.BACKUP, "end": None, "redo": 0x0D000040, "started": self.UP} | given)
+
+    def test_the_rows_case_hung_after_the_base_backup_with_postings_from_eight_is_red_by_twenty_past(self):
+        # The plant's 12:00 is NOW: the .backup archived at 02:00:30, the archiver hung after it, postings from 08:00
+        # and a checkpoint at each five-minute mark. Red from 02:20:30, and so at every minute of the morning.
+        archived, eight = ago(9 * 60 + 59.5), ago(4 * 60)
+        self.assertEqual(self.unknown(last=archived, began=archived + datetime.timedelta(minutes=4.5),
+                                      now=archived + datetime.timedelta(minutes=19.5)), [])
+        for minute in range(0, 121):
+            now = eight + datetime.timedelta(minutes=minute)
+            began = eight + datetime.timedelta(minutes=minute - minute % 5)
+            with self.subTest(minute=minute):
+                said = self.unknown(last=archived, began=began, now=now)
+                self.assertEqual(said, [f"nothing of timeline 1 has reached the archive since {self.BACKUP}, archived at "
+                                        f"{timezone.localtime(archived):%Y-%m-%d %H:%M}, though the checkpoint that "
+                                        "follows it is archived within 20 minutes when archiving works: a disk lost now "
+                                        "loses everything after it"])
+
+    def test_nothing_archived_twenty_minutes_after_it_is_red_whatever_the_newest_checkpoint_says(self):
+        self.assertEqual(len(self.unknown(last=ago(30), began=ago(20))), 1)
+        # A checkpoint 14 minutes ago took this back before O704; the one the .backup forced was due by 11:50.
+        self.assertEqual(len(self.unknown(last=ago(30), began=ago(14))), 1)
+        self.assertEqual(len(self.unknown(last=ago(20.1), began=ago(1))), 1)
+
+    def test_a_quiet_night_after_a_base_backup_is_not_red_while_the_checkpoint_after_it_has_time(self):
+        self.assertEqual(self.unknown(last=ago(10), began=ago(20)), [])
+        self.assertEqual(self.unknown(last=ago(20), began=ago(10.5)), [])
+        # Restarted since (02:03, after the 02:00:30 .backup), quiet: the shutdown checkpoint waits for a write.
+        self.assertEqual(self.unknown(last=ago(9 * 60 + 59.5), started=ago(9 * 60 + 56.6), began=ago(9 * 60 + 57)), [])
+
+    def test_restarted_since_a_checkpoint_after_the_start_cannot_tell_until_it_has_waited_then_red(self):
+        started, archived = ago(9 * 60 + 56.6), ago(9 * 60 + 59.5)
+        said = self.unknown(last=archived, started=started, began=ago(3))
+        self.assertEqual(said, [f"cannot tell whether the WAL reaches the archive: the database has written since it "
+                                f"started at {timezone.localtime(started):%Y-%m-%d %H:%M} (a checkpoint at "
+                                f"{timezone.localtime(ago(3)):%H:%M}), nothing of timeline 1 has been archived since "
+                                f"{self.BACKUP} at {timezone.localtime(archived):%Y-%m-%d %H:%M}, and the archive's "
+                                "wal/ folder cannot be listed here (RUNBOOK.md, \"Is it working\")"])
+        self.assertIn("has not reached the archive", self.unknown(last=archived, started=started, began=ago(16))[0])
+
+    def test_archiving_failing_for_twenty_minutes_is_red_at_once(self):
+        self.assertIn("WAL archiving fails", self.unknown(last=ago(20), failed_wal=B, failed=ago(1), began=ago(1))[0])
 
 
 class WhereTheArchiveEndsTests(SimpleTestCase):
@@ -182,7 +234,7 @@ class TheArchiveCheckAsksThisDatabaseTests(TestCase):
         # The application connects as erp_app, which owns nothing: everything the check calls is anyone's to call.
         with connection.cursor() as cursor:
             for function in ("pg_current_wal_lsn()", "pg_walfile_name(pg_lsn)", "pg_stat_get_archiver()",
-                             "pg_control_checkpoint()"):
+                             "pg_control_checkpoint()", "pg_postmaster_start_time()"):
                 cursor.execute("SELECT has_function_privilege('public', %s, 'EXECUTE')", [function])
                 with self.subTest(function=function):
                     self.assertTrue(cursor.fetchone()[0])
