@@ -281,7 +281,13 @@ weight unit (kg); a bag item in a count.
 One row per line; rows with the same `customer*` (or `vendor*`) and
 `reference*` (the old order's number) make one order, dated `date*`, in
 `currency` (default the party's) and, for sales, on `payment_terms`
-(default the customer's). Each line: `sku*`, `description`, `quantity*`
+(default the customer's). The old order's number is kept as the order's
+own *old system's number*: shown on the order, found by the order list's
+search, and written back by the exit export. It is not the customer's PO.
+That comes from `customer_po` and `customer_po_date`, which every invoice
+raised against the order prints as the buyer's order; a purchase order's
+vendor reference comes from `vendor_reference`. Both are read off the
+order's first row. Each line: `sku*`, `description`, `quantity*`
 (what is still to deliver or receive, above nothing), `uom` (default the
 item's), `unit_price*`, `delivery_date` / `expected_date`, `warehouse`
 (code), `taxes` (codes separated by `;`, a tax or a tax group; blank takes the item's, `none` says none). An order is confirmed once all

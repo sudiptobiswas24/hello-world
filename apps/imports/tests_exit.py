@@ -136,7 +136,8 @@ class ExitTestCase(TestCase):
                 InvoicePayment.objects.create(invoice=invoice, payment=payment, amount=payment.amount, date=applied)
         with self.on(datetime.date(2026, 11, 25)):
             order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 11, 25),
-                                              currency=self.inr, payment_terms=self.terms)
+                                              currency=self.inr, payment_terms=self.terms, reference="SS/PO/551",
+                                              customer_po_date=datetime.date(2026, 11, 22))
             line = SalesOrderLine(order=order, item=item, uom=self.kg, quantity=Decimal("30"),
                                   unit_price=Decimal("9.50"), delivery_date=datetime.date(2026, 12, 10),
                                   warehouse=self.warehouse, revenue_account=self.accounts["4000"])
@@ -155,7 +156,8 @@ class ExitTestCase(TestCase):
 
         tape = Item.objects.create(sku="TAPE-1", name="Tape", uom=self.kg)
         with self.on(datetime.date(2026, 11, 12)):
-            order = PurchaseOrder.objects.create(vendor=vendor, order_date=datetime.date(2026, 11, 12), currency=self.inr)
+            order = PurchaseOrder.objects.create(vendor=vendor, order_date=datetime.date(2026, 11, 12),
+                                                 currency=self.inr, reference="GH/Q/12")
             line = PurchaseOrderLine(order=order, item=tape, uom=self.kg, quantity=Decimal("5"),
                                      unit_price=Decimal("33.33"), warehouse=self.warehouse)
             line.given_taxes = []
@@ -314,7 +316,8 @@ class ExitRoundTripTests(ExitTestCase):
                 "it\"",
                 "4000,,1180.00,Sales", "6000,2360.00,,Freight"])
             self.assertEqual(files["open_sales_orders.csv"].splitlines()[1:],
-                             [f"C-1,{self.order.number},2026-11-25,INR,N30,RES-1,,30,kg,9.5,2026-12-10,WH1,none"])
+                             [f"C-1,{self.order.number},2026-11-25,INR,N30,RES-1,,30,kg,9.5,2026-12-10,WH1,none,"
+                              "SS/PO/551,2026-11-22"])
             self.assertNotIn("pan", files["parties.csv"].splitlines()[0].split(","))
             self.assertIn("Receivables due", files["totals.txt"])
 
@@ -555,7 +558,7 @@ class OpenReceiptsTests(ExitTestCase):
         from apps.purchasing.models import GoodsReceipt, PurchaseOrder
 
         self.assertTrue(self.report.committed, self.report.errors)
-        order = PurchaseOrder.objects.get(reference="PO/OLD/7")
+        order = PurchaseOrder.objects.get(old_number="PO/OLD/7")
         receipt = GoodsReceipt.objects.get()
         line = order.lines.get()
         self.assertEqual((order.status, line.quantity, line.quantity_received(), receipt.is_opening_balance,
@@ -681,7 +684,8 @@ class ExitOpenReceiptsTests(ExitTestCase):
             return out.getvalue()
 
         for name, field in (("open_invoices.csv", "reference"), ("open_bills.csv", "reference"),
-                            ("open_receipts.csv", "receipt")):
+                            ("open_receipts.csv", "receipt"), ("open_receipts.csv", "reference"),
+                            ("open_sales_orders.csv", "reference")):
             first[name] = renumbered(first[name], field)
         with self.on(DAY):
             BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
@@ -700,6 +704,15 @@ class ExitOpenReceiptsTests(ExitTestCase):
         self.assertEqual(column(again["open_invoices.csv"], "reference"), column(first["open_invoices.csv"], "reference"))
         self.assertEqual(column(again["open_bills.csv"], "reference"), column(first["open_bills.csv"], "reference"))
         self.assertEqual(column(again["open_receipts.csv"], "receipt"), column(first["open_receipts.csv"], "receipt"))
+        # O713: an order too, and the buyer's PO and the vendor's reference in their own columns, not in its place.
+        for name, field in (("open_sales_orders.csv", "reference"), ("open_sales_orders.csv", "customer_po"),
+                            ("open_sales_orders.csv", "customer_po_date"), ("open_receipts.csv", "reference"),
+                            ("open_receipts.csv", "vendor_reference")):
+            with self.subTest(name=name, field=field):
+                self.assertEqual(column(again[name], field), column(first[name], field))
+        self.assertEqual([column(first["open_sales_orders.csv"], name)[0]
+                          for name in ("customer_po", "customer_po_date")], ["SS/PO/551", "2026-11-22"])
+        self.assertTrue(column(first["open_receipts.csv"], "reference")[0].startswith("OLD/PO-"))
 
     def test_goods_received_not_billed_go_back_with_their_order_and_the_bill_clears_them(self):
         # O696 (calc_imp/o696_grni.py): 5 kg of tape ordered at 33.33, 3 received on 14 November, 1 billed on the
@@ -711,7 +724,7 @@ class ExitOpenReceiptsTests(ExitTestCase):
             files = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
             self.assertEqual(files["open_receipts.csv"].splitlines()[1:], [
                 f"V-1,{self.tape_order.number},2026-11-12,INR,TAPE-1,,4,kg,33.33,,WH1,none,2,2026-11-14,"
-                f"{self.tape_receipt.number},1"])
+                f"{self.tape_receipt.number},1,GH/Q/12"])
             self.assertEqual(files["open_purchase_orders.csv"].splitlines()[1:], [])
             self.assertEqual(files["opening_balances.csv"].splitlines()[1:], [
                 "1010,50500.00,,Bank", "3000,,50195.50,Capital",

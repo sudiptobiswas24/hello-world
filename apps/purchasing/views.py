@@ -66,7 +66,7 @@ def _order_lines():
 
 class PurchaseOrderViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     extra_params = ('to_receive',)
-    search_fields = ["number", "reference", "vendor__code", "vendor__name"]
+    search_fields = ["number", "reference", "old_number", "vendor__code", "vendor__name"]
     filter_fields = ["vendor", "status"]
     date_field = "order_date"
     ordering_fields = ["order_date", "number"]

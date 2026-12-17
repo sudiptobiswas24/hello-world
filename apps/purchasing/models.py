@@ -1973,6 +1973,10 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
     reference = models.CharField(
         max_length=64, blank=True, help_text="The vendor's own quote or reference, if any."
     )
+    # The order's number in the books it came from, when it came in with the order book at go-live (O713), kept
+    # apart from `reference`, the vendor's own. Blank for an order raised here; written by the import alone.
+    old_number = models.CharField(max_length=64, blank=True, default="",
+                                  help_text="The order's number in the old books, when it came in at go-live.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     shipping_note = models.CharField(

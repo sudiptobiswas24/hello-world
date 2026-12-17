@@ -702,6 +702,11 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     # What a buyer's accounts match an invoice against beside its number (the review panel's sales seat, g104): an
     # invoice whose PO date, line or material code does not match their order waits in their books.
     customer_po_date = models.DateField(null=True, blank=True, help_text="The date on the customer's own PO.")
+    # The order's number in the books it came from, when it came in with the order book at go-live (O713): the
+    # cutover's reference column, kept apart from `reference`, which is the customer's own PO and is printed on every
+    # invoice as theirs. Blank for an order raised here; written by the import alone.
+    old_number = models.CharField(max_length=64, blank=True, default="",
+                                  help_text="The order's number in the old books, when it came in at go-live.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     payment_terms = models.ForeignKey(

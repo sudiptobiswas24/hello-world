@@ -295,8 +295,10 @@ def _orders(export, side, names):
             names["parties"].add(party.pk)
             names["items"].add(line.item_id)
             taxes = [tax.code for tax in line.taxes.all().order_by("code")]
+            # Under the old system's number where it came in with one at go-live (O713), as filed_as() does for an
+            # invoice; the customer's PO or the vendor's reference in its own column, not in place of the number.
             row = {
-                who: party.code, "reference": order.number or order.reference, "date": order.order_date,
+                who: party.code, "reference": order.old_number or order.number, "date": order.order_date,
                 "currency": order.currency.code if order.currency_id else "",
                 "sku": line.item.sku, "description": line.description, "quantity": still + unbilled,
                 "uom": (line.uom or line.item.uom).code, "unit_price": net_unit_price(line),
@@ -304,8 +306,11 @@ def _orders(export, side, names):
                 "taxes": ";".join(taxes) or "none",
             }
             if side == "sales":
-                row["payment_terms"] = order.payment_terms.code if order.payment_terms_id else ""
-            elif unbilled > 0:
+                row.update({"payment_terms": order.payment_terms.code if order.payment_terms_id else "",
+                            "customer_po": order.reference, "customer_po_date": order.customer_po_date})
+            else:
+                row["vendor_reference"] = order.reference
+            if unbilled > 0:
                 row.update({"received": unbilled, "received_on": last.receipt.receipt_date,
                             "receipt": filed_as(last.receipt), "exchange_rate": last.receipt.exchange_rate or Decimal("1"),
                             "warehouse": last.warehouse.code})

@@ -111,7 +111,7 @@ def _order_lines():
 
 class SalesOrderViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
     extra_params = ('to_ship',)
-    search_fields = ["number", "reference", "customer__code", "customer__name"]
+    search_fields = ["number", "reference", "old_number", "customer__code", "customer__name"]
     filter_fields = ["customer", "status", "sales_rep", "is_job_work"]
     date_field = "order_date"
     ordering_fields = ["order_date", "number"]

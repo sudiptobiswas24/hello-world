@@ -135,20 +135,29 @@ def _open_orders(side, receiving=False):
             try:
                 with transaction.atomic():
                     party = by_code(Party, row, who, role_assignments__role=who)
-                    reference = required(row, "reference")
-                    key = (party.pk, reference)
+                    # The old order's number is kept as the order's old_number, not its reference (O713): on a
+                    # sales order the reference is the customer's own PO, printed on every invoice as theirs, and on
+                    # a purchase order the vendor's. Those come in from their own columns, read off the first row.
+                    old_number = required(row, "reference")
+                    key = (party.pk, old_number)
                     if key not in orders:
-                        once_only(f"{party.code}'s order {reference!r}",
-                                  Order.objects.filter(**{who: party, "reference": reference}).order_by("pk"),
+                        once_only(f"{party.code}'s order {old_number!r}",
+                                  Order.objects.filter(**{who: party, "old_number": old_number}).order_by("pk"),
                                   "Cancel it to bring a corrected order in under another reference.",
                                   column="reference")
-                        order = Order(**{who: party}, order_date=date(row, "date"), reference=reference,
+                        order = Order(**{who: party}, order_date=date(row, "date"), old_number=old_number,
                                       currency=by_code(Currency, row, "currency", required_=False)
                                       or party.default_currency)
                         if side == "sales":
                             order.payment_terms = (by_code(PaymentTerms, row, "payment_terms", required_=False)
                                                    or party.payment_terms)
-                        clean(order, {"order_date": "date"})
+                            order.reference = row.get("customer_po", "")
+                            order.customer_po_date = date(row, "customer_po_date", required_=False)
+                            theirs = {"reference": "customer_po", "customer_po_date": "customer_po_date"}
+                        else:
+                            order.reference = row.get("vendor_reference", "")
+                            theirs = {"reference": "vendor_reference"}
+                        clean(order, {"order_date": "date", "old_number": "reference", **theirs})
                         rated_on(order.currency, order.order_date, column="currency")
                         order.save()
                         orders[key] = (number, order)
@@ -406,15 +415,18 @@ def _vendor_price(row, options):
 
 
 COLUMNS = {
+    # reference is the old order's number; the customer's own PO and the vendor's reference have columns of their
+    # own (O713), last, so a file made before them still reads.
     "open_sales_orders": ["customer", "reference", "date", "currency", "payment_terms", "sku", "description",
-                          "quantity", "uom", "unit_price", "delivery_date", "warehouse", "taxes"],
+                          "quantity", "uom", "unit_price", "delivery_date", "warehouse", "taxes", "customer_po",
+                          "customer_po_date"],
     "open_purchase_orders": ["vendor", "reference", "date", "currency", "sku", "description", "quantity", "uom",
-                             "unit_price", "expected_date", "warehouse", "taxes"],
+                             "unit_price", "expected_date", "warehouse", "taxes", "vendor_reference"],
     # An order with goods received and not billed (O696): each line's open quantity (still to come and received
     # unbilled), and what of it was received, on which day, on which receipt, at which rate.
     "open_receipts": ["vendor", "reference", "date", "currency", "sku", "description", "quantity", "uom",
                       "unit_price", "expected_date", "warehouse", "taxes", "received", "received_on", "receipt",
-                      "exchange_rate"],
+                      "exchange_rate", "vendor_reference"],
     # The last four are what the asset stands on (O703), each blank for its category's.
     "fixed_assets": ["name", "category", "vendor", "acquisition_date", "in_service_date", "cost", "salvage_value",
                      "life_months", "depreciated_to_date", "method", "asset_account", "accumulated_account",
