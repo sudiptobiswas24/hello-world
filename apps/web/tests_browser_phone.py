@@ -55,8 +55,15 @@ class OfficeScreensOnAPhoneTests(BrowserTestCase):
         # On a desk it is a table again: the amount sits in its column, on the item's line.
         page.set_viewport_size({"width": 1366, "height": 860})
         expect(page.locator(".lines thead th", has_text="Amount")).to_be_visible()
-        item = page.locator(".lines td.line-what").first.bounding_box()
-        self.assertAlmostEqual(amount.bounding_box()["y"], item["y"], delta=2)
+        # Both read in one frame and waited for. Read in two calls, the layout still settling after the resize moved
+        # between them, and on a loaded machine the amount read 62 pixels below the item (g131's ist lane): the
+        # machine's speed decided the test. This fails only if the amount never comes to sit on the item's line.
+        page.wait_for_function("""() => {
+            const amount = document.querySelector(".lines td[data-label='Amount']");
+            const item = document.querySelector(".lines td.line-what");
+            return Boolean(amount && item)
+                && Math.abs(amount.getBoundingClientRect().top - item.getBoundingClientRect().top) <= 2;
+        }""", timeout=10000)
 
     def test_the_books_read_a_ledger_on_a_phone(self):
         order = self.make_order(quantity="10", price="100")
