@@ -650,7 +650,11 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, che
       - redo past that segment (it was finished before the checkpoint began): red after began + margin;
       - redo past two segments: also red once nothing has been archived for archive_timeout + margin. While writes
         go on, a checkpoint begins every checkpoint_timeout and would otherwise reset the clock each time.
-    A checkpoint from an older timeline (before a promotion) dates nothing on this one.
+    A checkpoint from an older timeline (before a promotion) dates nothing on this one. Nor does one that began before
+    the server started (`started`, pg_postmaster_start_time()) with its redo inside the segment after the archive's
+    end (O708): that is the shutdown checkpoint, written after the shutdown finished its segment and archived only
+    with the next write, so a quiet night after a restart is not red. A shutdown checkpoint a whole segment or more
+    past the end still is: segments finished before the shutdown are waiting. Worked in calc_dep2/o708_scenarios.py.
 
     Where the archive's end is unknown (wal/ cannot be listed, and the last file archived is not a segment of this
     timeline: a .backup, a .history, an older timeline's), the newest checkpoint cannot date the wait: one begins every
@@ -692,6 +696,9 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, che
         return [], said
     if archived_end is not None:
         if redo <= archived_end:
+            return [], said
+        if started is not None and began < started and redo < archived_end + segment_size:
+            # The shutdown checkpoint (O708): its record follows the shutdown's own switch and waits for the next write.
             return [], said
         due = began + ARCHIVE_MARGIN
         if redo < archived_end + segment_size:
