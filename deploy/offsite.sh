@@ -14,7 +14,8 @@
 # backups (base/) go too, every OFFSITE_WAL_EVERY seconds rather than nightly: what a fire loses is then at most the
 # five minutes a segment waits to be finished (archive_timeout) plus this interval and one copy's own time
 # (RUNBOOK.md, "Restoring to a moment"). Each copy is asked of the far side and written to offsite/last_wal_copy.
-# The attachments the backup service copies beside the WAL (media/, every MEDIA_EVERY seconds) go with it.
+# The attachments the backup service copies beside the WAL (media/, every MEDIA_EVERY seconds) go with it, and the
+# versions it kept of files changed since (media_versions/), which a restore to an earlier moment puts back.
 #
 #   docker compose run --rm offsite now     a copy this minute (the night's, then the WAL's)
 #   docker compose run --rm offsite wal     the WAL archive and base backups alone
@@ -94,6 +95,10 @@ ship_wal() {
     if [ -d "$BACKUP_DIR/media" ]; then
         rclone copy "$BACKUP_DIR/media" "$(far media)" --exclude '.*' \
             || { wal_failed "rclone copy of media exited $?"; return 1; }
+    fi
+    if [ -d "$BACKUP_DIR/media_versions" ]; then
+        rclone copy "$BACKUP_DIR/media_versions" "$(far media_versions)" --exclude '.*' \
+            || { wal_failed "rclone copy of media_versions exited $?"; return 1; }
     fi
     if [ -n "$newest" ]; then
         rclone lsf "$(far wal)" --include "$newest" > "$STAMPS/.wal_listed" || { wal_failed "rclone lsf exited $?"; return 1; }

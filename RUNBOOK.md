@@ -708,7 +708,8 @@ back, to the minute.
 |---|---|---|
 | `wal/` | every finished WAL segment, 16 MB each | the `db` service, `deploy/archive_wal.sh` |
 | `base/erp_YYYY-MM-DD_HHMM/` | a base backup: the database's files, which the WAL replays onto | `backup` each night (`deploy/backup.sh`) |
-| `media/` | every attached file, new and changed ones copied every five minutes, none ever deleted there | `backup` between nights (`deploy/media_copy.sh`) |
+| `media/` | every attached file, new and changed ones copied every five minutes, none ever deleted there | `backup` between nights (`deploy/media_copy.sh keep`) |
+| `media_versions/<epoch>_<UTC time>/` | the bytes each copy replaced, in a folder named by that copy's time | the same copy |
 
 PostgreSQL finishes a segment when it is full, and at least every five
 minutes while anything is written (`archive_timeout=300` on the `db`
@@ -721,9 +722,13 @@ and of the WAL, the segment the oldest of them starts from and everything
 after it. The attachments are not in the WAL: between nights the `backup`
 service copies every new or changed file on the `media` volume into
 `media/` every `MEDIA_EVERY` seconds (300), each under a dot-name renamed
-into place, and deletes nothing there (`docker compose run --rm backup
-media` does it at once). The off-site service sends `wal/`, `base/` and
-`media/` every `OFFSITE_WAL_EVERY` seconds (300), not nightly.
+into place (`docker compose run --rm backup media` does it at once). A
+file changed in place under the same name has its old bytes moved first
+into `media_versions/`, in a folder named by that copy's time, so a
+restore to an earlier moment gets the bytes that stood then. Nothing is
+deleted there. The off-site service
+sends `wal/`, `base/`, `media/` and `media_versions/` every
+`OFFSITE_WAL_EVERY` seconds (300), not nightly.
 
 **What a loss costs, worked from those settings.** A change committed just
 after a segment was finished waits up to `archive_timeout` (5 minutes) for
@@ -765,10 +770,14 @@ own `pg_hba.conf` does not allow; the `db` service now reads
 committed at or before it comes back, none after):
 
 ```sh
-docker compose stop web scheduler db
+docker compose stop web scheduler backup db
 docker compose run --rm --no-deps db /deploy/restore_to_time.sh "2026-12-15 17:30"
 docker compose up -d
 ```
+
+(`backup` too: the restore copies the volume into `media/` before and
+after putting the attachments back, and the five-minute copy must not
+run beside it.)
 
 `latest` instead of a moment replays everything the archive holds: the
 disk under the database lost. It starts a fresh data directory from the
@@ -823,12 +832,22 @@ refuses, changing nothing, when none is kept, or when the moment is after
 that timeline's last archived transaction.
 
 **The attachments come back with it.** After the database, the restore
-puts back into the `media` volume every file in `media/` that the volume
-lacks or holds an older copy of, and removes nothing:
+puts back into the `media` volume each file as it stood at the moment:
+the oldest version in `media_versions/` replaced after the moment, else
+the one in `media/`, wherever the volume lacks it or holds other bytes.
+It removes nothing. It first copies the volume into `media/` (so bytes
+the volume held and the copy did not yet are kept, as the version the
+restore replaced), and copies it again after (so the copy records what
+was put back, and a second restore finds the right bytes either side of
+the first):
 
 ```
-attachments: 40 files put back into /media from the copy beside the backups, last copied at 2026-12-15T17:58:02+0530; none removed
+attachments: 40 files put back into /media as they stood at 2026-12-15 17:30, from the copy beside the backups, last copied at 2026-12-15T17:58:02+0530; none removed
 ```
+
+A file rewritten between two copies is known to have changed only at the
+second: a restore to a moment between the rewrite and that copy gets the
+older bytes. That is the same five minutes as above.
 
 So a restore to 17:55 after the disk was lost at 18:00 brings back the
 books as at 17:55 and every scan attached up to the last five-minute copy
@@ -852,7 +871,10 @@ writes a row on the new timeline and goes back along timeline 1 to a
 second minute, after rows written at t3 and before t4. A file is attached
 after the base backup and copied beside the WAL (`backup.sh media`), and
 the attachments are deleted with the data directory: the first restore
-must bring them back. On the
+must bring them back. The second file is rewritten in place under its
+name after the first moment and copied again: the first restore must
+bring back its bytes before the rewrite, and the way back along
+timeline 1 to the second moment the rewrite's. On the
 development machine (16 December 2026, PostgreSQL 16, a 3 MB cluster) the
 drill took 2 minutes 5 seconds, most of it waiting for the two minutes,
 and each restore 1 second or less: t1 100 rows and t2 100 rows back, t3
@@ -878,7 +900,7 @@ Once a quarter, rehearse on it and write down how long it took:
 
 ```sh
 rclone copy erpvault:base backups/base && rclone copy erpvault:wal backups/wal
-rclone copy erpvault:media backups/media
+rclone copy erpvault:media backups/media && rclone copy erpvault:media_versions backups/media_versions
 docker compose run --rm --no-deps db /deploy/restore_to_time.sh latest
 docker compose up -d && docker compose exec web python manage.py check_health
 ```
@@ -922,8 +944,6 @@ until it has waited 15 minutes, then red. On "cannot tell", look at the
 archive itself: `docker compose exec db ls -lt /backups/wal | head`
 names the newest segment and when it was written, and `docker compose
 logs db | grep archive` says whether copies are failing or hanging.
-`ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
-on SQLite the check says it does not apply.
 `ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
 on SQLite the check says it does not apply.
 
