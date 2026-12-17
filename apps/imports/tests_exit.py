@@ -5,6 +5,7 @@ Numbers worked by hand in calc_g120/round_trip.py. Refusals first.
 """
 
 import datetime
+import io
 import os
 import tempfile
 from decimal import Decimal
@@ -605,6 +606,53 @@ class OpenReceiptsTests(ExitTestCase):
 
 
 class ExitOpenReceiptsTests(ExitTestCase):
+    def test_what_came_in_as_the_opening_position_goes_back_under_the_old_numbers(self):
+        """
+        O712: an open invoice, bill or opening receipt keeps the old system's number as its reference, and the GST
+        return reports it under that; exported again it left under this system's own number, which the old system
+        never issued. Taken in from the first export and exported again, the files read as the first ones did.
+        """
+        import csv
+
+        kinds = ("parties", "items", "opening_stock", "open_invoices", "open_bills", "opening_balances",
+                 "open_sales_orders", "open_purchase_orders", "open_receipts")
+        with tempfile.TemporaryDirectory() as folder:
+            self.export(folder, receipts=True)
+            first = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+
+        def renumbered(text, name):
+            # As the old system numbered them: this company numbers from 1 again once the plant is rolled back, so
+            # its own numbers would coincide with the files' and prove nothing.
+            rows = list(csv.DictReader(io.StringIO(text)))
+            for row in rows:
+                row[name] = f"OLD/{row[name]}"
+            out = io.StringIO()
+            writer = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+            return out.getvalue()
+
+        for name, field in (("open_invoices.csv", "reference"), ("open_bills.csv", "reference"),
+                            ("open_receipts.csv", "receipt")):
+            first[name] = renumbered(first[name], field)
+        with self.on(DAY):
+            BooksOpening.objects.create(opened_on=DAY, opening_account=self.accounts["3900"])
+            for kind in kinds:
+                self.kept(kind, first[f"{kind}.csv"], reason="OPENING", memo="Back from the exit export")
+        with tempfile.TemporaryDirectory() as folder:
+            said = StringIO()
+            call_command("export_for_exit", folder, "--as-of", DAY.isoformat(), stdout=said)
+            self.assertIn("The files foot to the ledger.", said.getvalue())
+            again = {name: open(os.path.join(folder, name), encoding="utf-8").read() for name in os.listdir(folder)}
+
+        def column(text, name):
+            return [row[name] for row in csv.DictReader(io.StringIO(text))]
+
+        self.assertTrue(all(ref.startswith("OLD/") for ref in column(first["open_invoices.csv"], "reference")))
+        self.assertEqual(column(again["open_invoices.csv"], "reference"), column(first["open_invoices.csv"], "reference"))
+        self.assertEqual(column(again["open_bills.csv"], "reference"), column(first["open_bills.csv"], "reference"))
+        self.assertEqual(column(again["open_receipts.csv"], "receipt"), column(first["open_receipts.csv"], "receipt"))
+
     def test_goods_received_not_billed_go_back_with_their_order_and_the_bill_clears_them(self):
         # O696 (calc_imp/o696_grni.py): 5 kg of tape ordered at 33.33, 3 received on 14 November, 1 billed on the
         # 20th: GRNI holds 66.66 at the close of the 30th. It left as a balance the import refuses; now the order
