@@ -170,6 +170,50 @@ class WhereTheArchivesEndIsUnknownTests(SimpleTestCase):
         self.assertIn("WAL archiving fails", self.unknown(last=ago(20), failed_wal=B, failed=ago(1), began=ago(1))[0])
 
 
+class AfterACleanRestartTests(SimpleTestCase):
+    """
+    O708: a clean shutdown with archive_mode on finishes the segment it was writing, then writes the shutdown
+    checkpoint at the start of the next one (redo END + 0x28, past the archive's end), archived only with the next
+    write. After the restart that is the newest checkpoint, and it began before the server started: it dates nothing.
+    Worked in calc_dep2/o708_scenarios.py. Restart at 23:00 (NOW is 12:00 the next day), started 23:00:10.
+    """
+
+    END = WhatPgStatArchiverSaysTests.END
+    SEG = 16 * 2**20
+    DOWN = ago(13 * 60)
+    UP = DOWN + datetime.timedelta(seconds=10)
+    problems = WhatPgStatArchiverSaysTests.problems
+
+    def test_a_quiet_night_after_a_clean_restart_is_not_red(self):
+        for minutes in (5, 11, 4 * 60, 8 * 60 + 59):
+            with self.subTest(after=minutes):
+                self.assertEqual(self.problems(last=self.DOWN, redo=self.END + 0x28, began=self.DOWN, started=self.UP,
+                                               now=self.DOWN + datetime.timedelta(minutes=minutes)), [])
+
+    def test_the_archiver_hung_after_the_restart_with_postings_from_eight_is_red_from_a_quarter_past(self):
+        # A checkpoint at each five-minute mark from 08:05, its redo in the segment then being written; archive_timeout
+        # finishes one segment each five minutes and nothing is archived after 23:00.
+        eight = ago(4 * 60)
+        for minute in range(0, 61):
+            k = minute // 5
+            redo, began = ((self.END + 0x28, self.DOWN) if k == 0 else
+                           (self.END + (k - 1) * self.SEG + 0x40, eight + datetime.timedelta(minutes=5 * k)))
+            with self.subTest(minute=minute):
+                said = self.problems(last=self.DOWN, redo=redo, began=began, started=self.UP,
+                                     now=eight + datetime.timedelta(minutes=minute))
+                self.assertEqual(len(said), 0 if minute < 15 else 1)
+
+    def test_stopped_twenty_minutes_ago_while_writing_is_still_red_with_the_server_up_since_before(self):
+        up = ago(3 * 24 * 60)
+        self.assertEqual(len(self.problems(last=ago(20), redo=0x0D000040, began=ago(6), started=up)), 1)
+        self.assertEqual(len(self.problems(last=ago(20), redo=0x0D000040, began=ago(1), started=up)), 1)
+
+    def test_segments_finished_before_the_shutdown_and_not_archived_are_still_red(self):
+        for redo in (self.END + 2 * self.SEG + 0x28, self.END + self.SEG + 0x28):
+            with self.subTest(redo=hex(redo)):
+                self.assertEqual(len(self.problems(last=ago(60), redo=redo, began=ago(31), started=ago(30))), 1)
+
+
 class WhereTheArchiveEndsTests(SimpleTestCase):
     """_archived_end: the newest whole segment of this timeline beside the backups, else pg_stat_archiver's name."""
 
