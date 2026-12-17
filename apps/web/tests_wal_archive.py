@@ -601,7 +601,7 @@ class TheAttachmentsBesideTheWalTests(SimpleTestCase):
         self.attach("scan_2.pdf", b"two")
         done = self.copy()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.held(), {".copied": (self.copy_dir / ".copied").read_bytes(),
+        self.assertEqual(self.held(), {".copied": (self.copy_dir / ".copied").read_bytes(), ".gone": b"",
                                        "2026/12/scan_1.pdf": b"one", "2026/12/scan_2.pdf": b"two"})
         recorded = (self.copy_dir / ".copied").read_text().split()
         self.assertEqual(recorded[2], "2")
@@ -621,10 +621,18 @@ class TheAttachmentsBesideTheWalTests(SimpleTestCase):
         self.assertEqual(self.copy().returncode, 0)
         held = self.held()
         self.assertEqual((held["2026/12/scan_1.pdf"], held["2026/12/scan_2.pdf"]), (b"one, rescanned", b"two"))
-        # O706: the bytes the rescan replaced are kept under the copy's own time.
+        # O706: the bytes the rescan replaced are kept under the copy's own time; O705: when scan_2 was seen gone.
         (folder,) = os.listdir(self.backups / "media_versions")
         self.assertGreaterEqual(int(folder.split("_")[0]), before)
         self.assertEqual((self.backups / "media_versions" / folder / "2026" / "12" / "scan_1.pdf").read_bytes(), b"one")
+        seen, gone = held[".gone"].decode().split()
+        self.assertEqual((int(seen) >= before, gone), (True, "2026/12/scan_2.pdf"))
+        # Seen again later, it keeps the first time; back on the volume, it leaves the record.
+        self.assertEqual(self.copy().returncode, 0)
+        self.assertEqual(self.held()[".gone"], held[".gone"])
+        self.attach("scan_2.pdf", b"two")
+        self.assertEqual(self.copy().returncode, 0)
+        self.assertEqual(self.held()[".gone"], b"")
 
     def test_a_copy_cut_short_bears_no_files_name_and_is_never_copied_back(self):
         self.attach("scan_1.pdf", b"one")
@@ -668,7 +676,9 @@ class TheVersionsAndTheWindowTests(SimpleTestCase):
     """
     O706: a file rewritten in place under the same name comes back from a restore as it stood at the moment: the copy
     keeps the bytes it replaces under its own time, and the restore takes the oldest version replaced after the
-    moment, else the current copy. Worked in calc_dep2/o706_o705_rules.py; the copy's clock is stubbed (FAKE_NOW) to put each copy at its minute.
+    moment, else the current copy. O705: the night's pruning drops a version replaced, or a file first seen gone,
+    before the oldest kept base backup finished, and nothing a restore since then can want. Worked in
+    calc_dep2/o706_o705_rules.py; the copy's clock is stubbed (FAKE_NOW) to put each copy at its minute.
     """
 
     def setUp(self):
@@ -737,3 +747,48 @@ class TheVersionsAndTheWindowTests(SimpleTestCase):
         self.media("restore", self.copy_dir, self.versions, volume, self.at(17, "12:00") + 30)
         self.assertEqual((volume / "2026" / "12" / "note.pdf").read_bytes(), b"v3")
         self.assertEqual([self.restored(17, "11:00"), self.restored(None, "latest")], [b"v2", b"v1"])
+
+    def test_the_night_prunes_what_no_restore_in_the_window_wants_and_keeps_what_one_does(self):
+        # Base backups finished 12, 13 and 14 December at 02:00; tonight's makes four and BASE_KEEP=3 retires the
+        # 12th, so the window opens at 13 December 02:00.
+        bases = self.backups / "base"
+        for day in (12, 13, 14):
+            (bases / f"erp_2026-12-{day}_0200").mkdir(parents=True)
+            (bases / f"erp_2026-12-{day}_0200" / "finished").write_text(f"{self.at(day, '02:00')} x 000000010000000000000001\n")
+        (self.backups / "wal").mkdir()
+        tool("pg_basebackup", TheNightlyBaseBackupTests.STUB, self.live.parent / "bin")
+        tool("pg_archivecleanup", "exit 0\n", self.live.parent / "bin")
+        for name in ("old.pdf", "recent.pdf", "gone_long_ago.pdf", "gone_yesterday.pdf", "back.pdf"):
+            self.write(name, name.encode(), 11, "09:00")
+        self.keep(11, "09:02")
+        self.write("old.pdf", b"old, rewritten", 12, "10:00")
+        (self.live / "2026" / "12" / "gone_long_ago.pdf").unlink()
+        (self.live / "2026" / "12" / "back.pdf").unlink()
+        self.keep(12, "10:02")
+        self.write("back.pdf", b"back.pdf", 11, "09:00")
+        self.write("recent.pdf", b"recent, rewritten", 16, "10:00")
+        (self.live / "2026" / "12" / "gone_yesterday.pdf").unlink()
+        self.keep(16, "15:02")
+        done = subprocess.run(["sh", str(DEPLOY / "backup.sh"), "base"], capture_output=True, text=True, timeout=60,
+                              env=self.env | {"BACKUP_DIR": str(self.backups), "DATABASE_URL": "x", "BASE_KEEP": "3",
+                                              "ERP_WAL_ARCHIVE": "yes", "MEDIA_DIR": str(self.live)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("attachments pruned beside the WAL: 2 files from before erp_2026-12-13_0200", done.stdout)
+        # The 12th's folder (old.pdf's first bytes) and gone_long_ago.pdf went; back.pdf came back, so it stays.
+        self.assertEqual(os.listdir(self.versions), [f"{self.at(16, '15:02')}_2026-12-16T093200Z"])
+        self.assertEqual(sorted(os.listdir(self.copy_dir / "2026" / "12")),
+                         ["back.pdf", "gone_yesterday.pdf", "old.pdf", "recent.pdf"])
+        self.assertEqual((self.copy_dir / ".gone").read_text(), f"{self.at(16, '15:02')} 2026/12/gone_yesterday.pdf\n")
+        # The file deleted yesterday comes back from a restore to the day before yesterday, with recent.pdf's bytes then.
+        self.assertEqual(self.restored(15, "12:00", "gone_yesterday.pdf"), b"gone_yesterday.pdf")
+        self.assertEqual(self.restored(15, "12:01", "recent.pdf"), b"recent.pdf")
+
+    def test_a_volume_with_no_file_while_the_copy_holds_some_is_refused_and_nothing_recorded_gone(self):
+        self.write("note.pdf", b"v1", 17, "09:00")
+        self.keep(17, "09:02")
+        (self.live / "2026" / "12" / "note.pdf").unlink()
+        done = subprocess.run(["sh", str(DEPLOY / "media_copy.sh"), "keep", str(self.live), str(self.copy_dir),
+                               str(self.versions)], capture_output=True, text=True, timeout=60, env=self.env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("is the volume mounted? nothing copied or recorded as gone", done.stderr)
+        self.assertEqual((self.copy_dir / ".gone").read_text(), "")
