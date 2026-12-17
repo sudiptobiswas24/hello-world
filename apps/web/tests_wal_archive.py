@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from unittest import skipUnless
 
 from django.conf import settings
@@ -32,6 +33,7 @@ from .health import _archived_end, _replay_problems, archive, archive_verdict, s
 DEPLOY = Path(settings.BASE_DIR) / "deploy"
 NOW = datetime.datetime(2026, 12, 15, 6, 30, tzinfo=datetime.timezone.utc)
 A, B = "00000001000000000000000A", "00000001000000000000000B"
+PLANT = ZoneInfo("Asia/Kolkata")
 
 
 def ago(minutes):
@@ -550,9 +552,14 @@ class TheWalLeavesThePlantTests(SimpleTestCase):
         (self.backups / "media" / "2026").mkdir(parents=True)
         (self.backups / "media" / "2026" / "scan.pdf").write_bytes(b"scan")
         (self.backups / "media" / ".copied").write_text("1 x 1\n")
+        # O706: the versions a restore to an earlier moment puts back go too.
+        (self.backups / "media_versions" / "1765950000_2026-12-17T054000Z" / "2026").mkdir(parents=True)
+        (self.backups / "media_versions" / "1765950000_2026-12-17T054000Z" / "2026" / "scan.pdf").write_bytes(b"old")
         done = self.ship()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual((self.far / "media" / "2026" / "scan.pdf").read_bytes(), b"scan")
+        self.assertEqual((self.far / "media_versions" / "1765950000_2026-12-17T054000Z" / "2026" / "scan.pdf").read_bytes(),
+                         b"old")
 
     def test_a_plant_that_archives_nothing_ships_nothing(self):
         shutil.rmtree(self.backups / "wal")
@@ -610,9 +617,14 @@ class TheAttachmentsBesideTheWalTests(SimpleTestCase):
         self.assertEqual(self.copy().returncode, 0)
         self.attach("scan_1.pdf", b"one, rescanned")
         (self.media / "2026" / "12" / "scan_2.pdf").unlink()
+        before = int(time.time())
         self.assertEqual(self.copy().returncode, 0)
         held = self.held()
         self.assertEqual((held["2026/12/scan_1.pdf"], held["2026/12/scan_2.pdf"]), (b"one, rescanned", b"two"))
+        # O706: the bytes the rescan replaced are kept under the copy's own time.
+        (folder,) = os.listdir(self.backups / "media_versions")
+        self.assertGreaterEqual(int(folder.split("_")[0]), before)
+        self.assertEqual((self.backups / "media_versions" / folder / "2026" / "12" / "scan_1.pdf").read_bytes(), b"one")
 
     def test_a_copy_cut_short_bears_no_files_name_and_is_never_copied_back(self):
         self.attach("scan_1.pdf", b"one")
@@ -623,7 +635,8 @@ class TheAttachmentsBesideTheWalTests(SimpleTestCase):
         self.assertEqual((self.copy_dir / "2026" / "12" / "scan_1.pdf").read_bytes(), b"one")
         # The other way, as a restore runs it: the volume gets the file, not the dot-names.
         volume = self.backups.parent / "restored"
-        done = subprocess.run(["sh", str(DEPLOY / "media_copy.sh"), str(self.copy_dir), str(volume)],
+        done = subprocess.run(["sh", str(DEPLOY / "media_copy.sh"), "restore", str(self.copy_dir),
+                               str(self.backups / "media_versions"), str(volume), "latest"],
                               capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, done.stdout), (0, "1\n"), done.stderr)
         self.assertEqual(sorted(str(path.relative_to(volume)) for path in volume.rglob("*") if path.is_file()),
@@ -649,3 +662,78 @@ class TheAttachmentsBesideTheWalTests(SimpleTestCase):
         self.assertIn(f"media_copy: no directory at {self.media}", done.stderr)
         self.assertIn("ATTACHMENTS COPY FAILED", done.stderr)
         self.assertFalse((self.copy_dir / ".copied").exists())
+
+
+class TheVersionsAndTheWindowTests(SimpleTestCase):
+    """
+    O706: a file rewritten in place under the same name comes back from a restore as it stood at the moment: the copy
+    keeps the bytes it replaces under its own time, and the restore takes the oldest version replaced after the
+    moment, else the current copy. Worked in calc_dep2/o706_o705_rules.py; the copy's clock is stubbed (FAKE_NOW) to put each copy at its minute.
+    """
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.live, self.backups, tools = root / "media", root / "backups", root / "bin"
+        for folder in (self.live / "2026" / "12", self.backups, tools):
+            folder.mkdir(parents=True)
+        self.copy_dir, self.versions = self.backups / "media", self.backups / "media_versions"
+        tool("date", f'[ -n "${{FAKE_NOW:-}}" ] && [ "$*" = "+%s" ] && {{ echo "$FAKE_NOW"; exit 0; }}\n'
+                     f'exec {shutil.which("date")} "$@"\n', tools)
+        self.env = os.environ | {"PATH": f"{tools}:{os.environ['PATH']}"}
+
+    @staticmethod
+    def at(day, hhmm):
+        return int(datetime.datetime(2026, 12, day, *map(int, hhmm.split(":")), tzinfo=PLANT).timestamp())
+
+    def write(self, name, body, day, hhmm):
+        path = self.live / "2026" / "12" / name
+        path.write_bytes(body)
+        os.utime(path, (self.at(day, hhmm), self.at(day, hhmm)))
+
+    def media(self, *args, now=None):
+        done = subprocess.run(["sh", str(DEPLOY / "media_copy.sh"), *map(str, args)], capture_output=True, text=True,
+                              timeout=60, env=self.env | ({"FAKE_NOW": str(now)} if now else {}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def keep(self, day, hhmm):
+        return self.media("keep", self.live, self.copy_dir, self.versions, now=self.at(day, hhmm))
+
+    def restored(self, day, hhmm, name="note.pdf"):
+        volume = self.live.parent / f"restored_{day}_{hhmm.replace(':', '')}"
+        self.media("restore", self.copy_dir, self.versions, volume, self.at(day, hhmm) if day else "latest")
+        path = volume / "2026" / "12" / name
+        return path.read_bytes() if path.exists() else None
+
+    def test_a_file_rewritten_at_ten_and_eleven_comes_back_as_it_stood_at_each_moment(self):
+        # Written 09:00, rewritten 10:00 and 11:00; the copies that saw each at 09:02, 10:02 and 11:02.
+        self.write("note.pdf", b"v1", 17, "09:00")
+        self.assertEqual(self.keep(17, "09:02"), "1")
+        self.assertEqual(self.keep(17, "09:07"), "0")
+        self.write("note.pdf", b"v2", 17, "10:00")
+        self.keep(17, "10:02")
+        self.write("note.pdf", b"v3", 17, "11:00")
+        self.keep(17, "11:02")
+        self.assertEqual(sorted(os.listdir(self.versions)), [f"{self.at(17, '10:02')}_2026-12-17T043200Z",
+                                                             f"{self.at(17, '11:02')}_2026-12-17T053200Z"])
+        self.assertEqual([self.restored(17, moment) for moment in ("09:30", "10:30", "11:30")], [b"v1", b"v2", b"v3"])
+        self.assertEqual(self.restored(None, "latest"), b"v3")
+
+    def test_a_restore_keeps_what_the_volume_held_and_the_copy_records_what_it_put_back(self):
+        self.write("note.pdf", b"v1", 17, "09:00")
+        self.keep(17, "09:02")
+        self.write("note.pdf", b"v2", 17, "10:00")
+        self.keep(17, "10:02")
+        # v3 written at 11:58, not yet copied, when the plant restores to 09:30 at 12:00 (restore_to_time.sh's three
+        # steps): the volume copied in, the moment put back, the volume copied in again.
+        self.write("note.pdf", b"v3", 17, "11:58")
+        self.keep(17, "12:00")
+        self.media("restore", self.copy_dir, self.versions, self.live, self.at(17, "09:30"))
+        self.keep(17, "12:01")
+        self.assertEqual((self.live / "2026" / "12" / "note.pdf").read_bytes(), b"v1")
+        # Restored again: to 12:00:30, v3 (it stood until the restore); to 11:00, v2; to the end, v1.
+        volume = self.live.parent / "again"
+        self.media("restore", self.copy_dir, self.versions, volume, self.at(17, "12:00") + 30)
+        self.assertEqual((volume / "2026" / "12" / "note.pdf").read_bytes(), b"v3")
+        self.assertEqual([self.restored(17, "11:00"), self.restored(None, "latest")], [b"v2", b"v1"])

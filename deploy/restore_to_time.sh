@@ -2,12 +2,14 @@
 # Restores the database to a moment: a fresh data directory from the newest base backup finished before it
 # (base/, deploy/backup.sh), the archived WAL (wal/, deploy/archive_wal.sh) replayed onto it up to that moment,
 # then promoted, and says what it restored to: the last transaction it replayed, by its commit time. Then the
-# attachments: every file the copy beside the backups holds (media/, copied every five minutes by the backup
-# service) that the media volume (MEDIA_DIR) lacks, or holds an older copy of, is put back; none is removed. It
-# refuses, before touching anything, when there is no such copy or no volume to put it into: RESTORE_MEDIA=no
-# restores the database alone.
+# attachments, from the copy beside the backups (media/ and media_versions/, written every five minutes by the backup
+# service): each file as it stood at the moment, the oldest version replaced after it, else the current copy, is put
+# into the media volume (MEDIA_DIR) where it lacks it or holds other bytes; none is removed (media_copy.sh restore).
+# The volume is copied in first and again after (media_copy.sh keep), so what it held and what was put back are both
+# kept. It refuses, before touching anything, when there is no such copy or no volume to put it into:
+# RESTORE_MEDIA=no restores the database alone.
 #
-#   docker compose stop web scheduler db
+#   docker compose stop web scheduler backup db
 #   docker compose run --rm --no-deps db /deploy/restore_to_time.sh "2026-12-15 17:30" [TIMELINE]
 #   docker compose up -d
 #   docker compose run --rm --no-deps db /deploy/restore_to_time.sh timelines     the histories the archive holds
@@ -146,13 +148,24 @@ case "$RESTORE_MEDIA" in
         ;;
     *) refuse "RESTORE_MEDIA is yes or no, not '$RESTORE_MEDIA'" ;;
 esac
-# Every file of the copy the volume lacks or holds an older copy of; nothing on the volume is removed.
+# Each file as it stood at the moment (O706); nothing on the volume is removed. The volume is copied in first, so
+# bytes it held and the copy did not yet are kept as the version the restore replaced, and again after, so the copy
+# records what the restore put back. A volume with no file (the disk lost) has nothing to copy in first.
 restore_media() {
     [ "$RESTORE_MEDIA" = yes ] || return 0
     copied=$(cut -d' ' -f2 "$BACKUP_DIR/media/.copied" 2> /dev/null) || copied="an unrecorded time"
-    put=$(sh "$here/media_copy.sh" "$BACKUP_DIR/media" "$MEDIA_DIR") \
-        || failed "the database is restored, the attachments are not: copying $BACKUP_DIR/media back into $MEDIA_DIR failed"
-    echo "attachments: $put files put back into $MEDIA_DIR from the copy beside the backups, last copied at ${copied:-an unrecorded time}; none removed"
+    if [ -n "$(find "$MEDIA_DIR" -type f ! -name '.*' | head -n 1)" ]; then
+        sh "$here/media_copy.sh" keep "$MEDIA_DIR" "$BACKUP_DIR/media" "$BACKUP_DIR/media_versions" > /dev/null \
+            || failed "the database is restored, the attachments are not: copying $MEDIA_DIR in first failed"
+    fi
+    put=$(sh "$here/media_copy.sh" restore "$BACKUP_DIR/media" "$BACKUP_DIR/media_versions" "$MEDIA_DIR" \
+        "${target_epoch:-latest}") \
+        || failed "the database is restored, the attachments are not: putting them back into $MEDIA_DIR failed"
+    sh "$here/media_copy.sh" keep "$MEDIA_DIR" "$BACKUP_DIR/media" "$BACKUP_DIR/media_versions" > /dev/null \
+        || failed "the attachments are put back, but recording them in $BACKUP_DIR/media failed"
+    as_of="${target_epoch:+$target}"
+    echo "attachments: $put files put back into $MEDIA_DIR as they stood at ${as_of:-the end of the archive}, from the" \
+         "copy beside the backups, last copied at ${copied:-an unrecorded time}; none removed"
 }
 
 # A base backup lies on the timeline's history when it was taken on that timeline, or on an ancestor before the
