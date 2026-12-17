@@ -27,7 +27,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from .base import (  # noqa: F401
-    Report, by_code, clean, date, decimal, once_only, read, required, saved, stamped_by, yes_no,
+    Report, by_code, clean, date, decimal, once_only, rated_on, read, required, saved, stamped_by, yes_no,
 )
 from .base import RowError, taxes_named
 from .cutover import CUTOVER, CUTOVER_OPENING, CUTOVER_PER_ROW, CUTOVER_WHOLE_FILE, cutover_columns
@@ -476,6 +476,7 @@ def _open_document(row, options, side):
     opening_position("open_invoices" if side == "sales" else "open_bills", options, dated=on)
     terms = by_code(PaymentTerms, row, "payment_terms", required_=False) or party.payment_terms
     currency = by_code(Currency, row, "currency", required_=False) or party.default_currency
+    rated_on(currency, on)
     reference = required(row, "reference")
     memo = f"Opening balance: {reference}"
     if side == "sales":

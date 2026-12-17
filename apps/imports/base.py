@@ -13,8 +13,8 @@ from django.db.models.signals import pre_save
 
 from apps.core.csvrows import RowError, date, decimal, read, required, yes_no
 
-__all__ = ["Report", "RowError", "by_code", "clean", "codes", "date", "decimal", "once_only", "read", "required",
-           "saved", "stamped_by", "whole_number", "yes_no"]
+__all__ = ["Report", "RowError", "by_code", "clean", "codes", "date", "decimal", "once_only", "rated_on", "read",
+           "required", "saved", "stamped_by", "whole_number", "yes_no"]
 
 
 @contextlib.contextmanager
@@ -133,6 +133,25 @@ def taxes_named(row, column):
     if missing:
         raise RowError(column, f"no tax or tax group {', '.join(missing)}.")
     return taxes
+
+
+def rated_on(currency, on, column="exchange_rate"):
+    """
+    Refuse a row in a foreign currency whose day the rate table has no rate for, beside `column`, before anything
+    is made for it (O714). An invoice, bill or receipt posts at the rate in force on its day, and an order is weighed
+    at it when it is confirmed; the file's exchange_rate is only checked against that rate, never used in its place,
+    so the rate has to be entered first. Without this the row read the model's "No exchange rate for USD effective
+    on 2026-12-09.": no column, and nothing on where a rate is entered.
+    """
+    if currency is None or currency.is_base:
+        return
+    try:
+        currency.rate_on(on)
+    except ValidationError:
+        checked = ", and an exchange_rate in the file is only checked against it" if column == "exchange_rate" else ""
+        raise RowError(column, f"the rate table has no rate for {currency.code} on or before {on:%d-%m-%Y}. Enter it "
+                               "first (Settings, Exchange rates): the row is valued in the base currency at its "
+                               f"day's rate{checked}.") from None
 
 
 def once_only(what, standing, undo, column=""):
