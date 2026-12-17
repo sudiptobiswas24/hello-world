@@ -317,14 +317,23 @@ would otherwise go: `opening_balances` refuses that account.
 `in_service_date` (default the acquisition date; on or before the
 go-live date), `cost*`, `salvage_value` (default 0), `life_months`
 (default the category's), `depreciated_to_date` (what the old system
-had charged by the go-live date). The asset goes into service with that
-figure recorded against it and posts its own opening entry on the day
-the books opened: its cost to the category's asset account, what was
-depreciated to its accumulated account, the rest against the
-opening-balance account. Leave those two accounts out of
-`opening_balances`, which refuses them. This system charges only the
-months after the go-live date. Cut over at a month end, so no month is split between the
-two systems.
+had charged by the go-live date), then what the asset stands on:
+`method` (`straight_line` or `none`), `asset_account` and
+`accumulated_account` (account codes, each an asset account that holds
+no money) and `tax_block` (code). An asset keeps these from the day it
+went into service, whatever its category says later; each blank, or
+the column left out, takes the category's as it stands at the import.
+Fill them when the category has moved since the asset went into
+service, or the asset comes in on the category's new method and
+accounts. The way out (`export_for_exit`) writes all four for every
+asset. The asset goes into service with that figure recorded against
+it and posts its own opening entry on the day the books opened: its
+cost to its asset account, what was depreciated to its accumulated
+account, the rest against the opening-balance account. Leave those
+accounts out of `opening_balances`: it refuses a category's, and an
+asset whose accounts the balances already carry is refused. This
+system charges only the months after the go-live date. Cut over at a
+month end, so no month is split between the two systems.
 
 ### compensation
 

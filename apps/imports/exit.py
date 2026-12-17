@@ -329,7 +329,8 @@ def _fixed_assets(export, names):
     assets = (FixedAsset.objects.filter(in_service_date__lte=export.as_of)
               .exclude(status__in=(AssetStatus.DRAFT, AssetStatus.CANCELLED))
               .filter(Q(disposed_on__isnull=True) | Q(disposed_on__gt=export.as_of))
-              .select_related("category", "vendor").order_by("category__code", "name", "pk"))
+              .select_related("category", "vendor", "asset_account", "accumulated_account", "tax_block")
+              .order_by("category__code", "name", "pk"))
     seen = set()
     for asset in assets:
         if (asset.category_id, asset.name) in seen:
@@ -349,6 +350,12 @@ def _fixed_assets(export, names):
             "acquisition_date": asset.acquisition_date, "in_service_date": asset.in_service_date, "cost": asset.cost,
             "salvage_value": asset.salvage_value, "life_months": asset.life_months,
             "depreciated_to_date": asset.accumulated(as_of=export.as_of),
+            # What it stands on, as it kept them from the day it went into service, never its category's as the
+            # category stands now (O703): moved since, the category would bring it back on its new method and
+            # accounts. In service by the day, it holds all but a block its category never had.
+            "method": asset.method, "asset_account": asset.asset_account.code,
+            "accumulated_account": asset.accumulated_account.code,
+            "tax_block": asset.tax_block.code if asset.tax_block_id else "",
         })
     for asset in (FixedAsset.objects.filter(status=AssetStatus.DRAFT, capitalisation_entry__isnull=False,
                                             capitalisation_entry__date__lte=export.as_of)
@@ -469,16 +476,18 @@ def footing(export, directory):
     files["open_receipts"] = sum((round_money(Decimal(row["received"]) * (
         Decimal(row["unit_price"]) * Decimal(row.get("exchange_rate") or "1")).quantize(Decimal("0.000001")))
         for row in _rows_of(directory, "open_receipts") if row.get("received")), Decimal("0"))
-    # The register: each asset's cost on its category's asset account, what was depreciated on its accumulated
-    # account, as the fixed_assets import posts them (FixedAsset._bring_in_as_an_opening_balance).
+    # The register: each asset's cost on its asset account, what was depreciated on its accumulated account, as
+    # the fixed_assets import posts them (FixedAsset._bring_in_as_an_opening_balance): the row's own, its category's
+    # where the cell is blank (cutover._stands_on, O703).
     from apps.assets.models import AssetCategory
 
     categories = AssetCategory.objects.select_related("asset_account", "accumulated_account").in_bulk(field_name="code")
     register = defaultdict(Decimal)
     for row in _rows_of(directory, "fixed_assets"):
         category = categories[row["category"]]
-        register[category.asset_account.code] += Decimal(row["cost"])
-        register[category.accumulated_account.code] -= Decimal(row["depreciated_to_date"] or "0")
+        register[row.get("asset_account") or category.asset_account.code] += Decimal(row["cost"])
+        register[row.get("accumulated_account") or category.accumulated_account.code] -= Decimal(
+            row["depreciated_to_date"] or "0")
     balances = {}
     for row in _rows_of(directory, "opening_balances"):
         balances[row["account"]] = (balances.get(row["account"], Decimal("0")) + Decimal(row["debit"] or "0")

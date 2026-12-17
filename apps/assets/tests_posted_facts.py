@@ -103,6 +103,24 @@ class TheAccountsAnAssetStandsOnTests(CategoryMovedTestCase):
         with self.assertRaisesMessage(ValidationError, "accumulated_account can no longer change"):
             asset.save()
 
+    def test_a_category_is_refused_an_account_its_assets_cannot_stand_on(self):
+        # O703: one rule (assets.models.account_refusal) for what a category may give an asset and what the
+        # fixed_assets import takes back, so the way out never writes what the way in refuses.
+        bank = Account.objects.create(code="1010", name="Bank", account_type=AccountType.ASSET, holds_money=True)
+        url = f"/api/assets/categories/{self.category.pk}/"
+        response = self.controller.patch(url, {"asset_account": self.payable.pk}, format="json")
+        self.assertEqual((response.status_code, response.json().get("asset_account")),
+                         (400, ["2000 is a liability account; what an asset cost stands on an asset account."]))
+        response = self.controller.patch(url, {"accumulated_account": bank.pk}, format="json")
+        self.assertEqual((response.status_code, response.json().get("accumulated_account")),
+                         (400, ["1010 holds money (a bank, cash or card); what was depreciated of it does not stand "
+                                "on one."]))
+        self.category.refresh_from_db()
+        self.assertEqual((self.category.asset_account, self.category.accumulated_account),
+                         (self.plant, self.accumulated))
+        # Moved to accounts an asset can stand on, it is not.
+        self.move_the_category(self.lathe())
+
 
 class TheMethodAnAssetIsDepreciatedByTests(CategoryMovedTestCase):
     def test_a_category_switched_to_not_depreciated_does_not_stop_one_in_service(self):

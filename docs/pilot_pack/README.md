@@ -177,6 +177,12 @@ Before any row is read: the books' opening day not set (above).
 2. An asset put into service after the go-live day: `is after the
    go-live date; register it as new instead.`
 3. The same name twice in one category: `already has an asset ...`.
+4. What the asset stands on, where given, that cannot be right: a
+   `method` other than `straight_line` or `none`; an `asset_account` or
+   `accumulated_account` that does not exist, is not an asset account
+   or holds money (`6100 is an expense account; what an asset cost
+   stands on an asset account.`); a `tax_block` that does not exist.
+   Blank takes the category's.
 
 On every row, if the books' opening day is not set: the refusal above. The asset is in service on or before that day,
 not the day the file is run.

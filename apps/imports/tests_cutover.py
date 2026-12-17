@@ -235,6 +235,49 @@ class AssetRegisterTests(ImportTestCase):
                          [(2, "depreciated_to_date"), (3, "in_service_date"), (4, "category")])
         self.assertEqual(FixedAsset.objects.count(), 0)
 
+    OWN = "name,category,acquisition_date,in_service_date,cost,salvage_value,life_months,depreciated_to_date," \
+          "method,asset_account,accumulated_account,tax_block\n"
+
+    def test_what_an_asset_stands_on_that_cannot_be_right_is_refused_beside_its_column(self):
+        # O703 (calc_o703/scenario.py): a method the plant has not got, an account that does not exist or that
+        # an asset's side cannot stand on (assets.models.account_refusal, the category's own rule), a block that
+        # does not exist. Each row's one bad cell, said beside it.
+        Account.objects.create(code="1020", name="Cash box", account_type=AccountType.ASSET, holds_money=True)
+        bad = self.OWN + "".join(f"Loom {n},PLANT,2024-10-01,,120000,0,60,48000,{cells}\n" for n, cells in (
+            (11, "written_down,,,"), (12, ",1999,,"), (13, ",6100,,"), (14, ",,1020,"), (15, ",,,P99")))
+        report = run("fixed_assets", bad, commit=True, date=datetime.date(2026, 9, 30))
+        self.assertEqual(report.errors, [
+            (2, "method", "'written_down' is not one of straight_line, none."),
+            (3, "asset_account", "no account '1999'."),
+            (4, "asset_account", "6100 is an expense account; what an asset cost stands on an asset account."),
+            (5, "accumulated_account", "1020 holds money (a bank, cash or card); what was depreciated of it does "
+                                       "not stand on one."),
+            (6, "tax_block", "no tax block 'P99'."),
+        ])
+        self.assertEqual(FixedAsset.objects.count(), 0)
+
+    @the_plants_day(datetime.date(2026, 11, 5))
+    def test_an_asset_keeps_what_it_stood_on_and_a_blank_or_missing_column_takes_its_categorys(self):
+        from apps.assets.models import TaxBlock
+
+        old_block, new_block = (TaxBlock.objects.create(code=code, name=code) for code in ("P15", "P40"))
+        acc = lambda c, n: Account.objects.create(code=c, name=n, account_type=AccountType.ASSET)  # noqa: E731
+        plant, worn = self.category.asset_account, self.category.accumulated_account
+        AssetCategory.objects.filter(pk=self.category.pk).update(
+            method="none", asset_account=acc("1505", "Plant (new)"), accumulated_account=acc("1595", "Worn (new)"),
+            tax_block=new_block)
+        own = self.OWN + ("Loom 16,PLANT,2024-10-01,2024-10-01,120000,0,60,48000,straight_line,1500,1590,P15\n"
+                          "Loom 17,PLANT,2024-10-01,2024-10-01,120000,0,60,48000,,,,\n")
+        self.assertTrue(run("fixed_assets", own, commit=True).committed)
+        self.assertTrue(run("fixed_assets", self.LOOM, commit=True).committed)  # the nine columns, as before O703
+        stood = {loom.name: (loom.method, loom.asset_account.code, loom.accumulated_account.code,
+                             loom.tax_block.code, loom.monthly_charge())
+                 for loom in FixedAsset.objects.select_related("asset_account", "accumulated_account", "tax_block")}
+        self.assertEqual(stood, {"Loom 16": ("straight_line", "1500", "1590", "P15", Decimal("2000.00")),
+                                 "Loom 17": ("none", "1505", "1595", "P40", Decimal("0")),
+                                 "Loom 7": ("none", "1505", "1595", "P40", Decimal("0"))})
+        self.assertEqual((self.balance(plant), self.balance(worn)), (Decimal("120000.00"), Decimal("-48000.00")))
+
 
 class PayAndPricesTests(ImportTestCase):
     def setUp(self):
