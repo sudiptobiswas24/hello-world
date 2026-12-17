@@ -192,6 +192,31 @@ class AssetRegisterTests(ImportTestCase):
         self.assertEqual([(entry.period_end, entry.amount) for entry in made], [(datetime.date(2026, 10, 31), Decimal("2000.00"))])
         self.assertEqual(loom.periods_due(datetime.date(2026, 12, 31)), [datetime.date(2026, 11, 30), datetime.date(2026, 12, 31)])
 
+    @the_plants_day(datetime.date(2026, 11, 5))
+    def test_go_live_names_a_category_or_asset_on_an_account_it_cannot_stand_on(self):
+        """O707: set before the rule (O703), a category's or an asset's wrong account was never asked again."""
+        from apps.imports.management.commands.go_live_check import FAIL, checks
+
+        def named():
+            return [detail for level, what, detail in checks() if level == FAIL and what == "Fixed assets on the wrong account"]
+
+        report = run("fixed_assets", self.LOOM, commit=True, date=datetime.date(2026, 9, 30))
+        self.assertTrue(report.committed, report.errors)
+        self.assertEqual(named(), [])
+        # As a category saved before the rule could stand: the update goes round save(), as old rows did.
+        AssetCategory.objects.filter(pk=self.category.pk).update(accumulated_account=self.category.expense_account)
+        self.assertEqual(named(), ["1: Category PLANT: 6100 is an expense account; what was depreciated of it stands on "
+                                   "an asset account. Each depreciates onto an account that cannot hold it, and its row "
+                                   "would be refused on the way back in. Correct the category (Accounts, Asset "
+                                   "categories) before anything goes into service on it; an asset already in service on "
+                                   "such an account is for the accountant, since what it posted stands there."])
+        loom = FixedAsset.objects.get(name="Loom 7")
+        FixedAsset.objects.filter(pk=loom.pk).update(accumulated_account=self.category.expense_account)
+        detail = named()[0]
+        self.assertTrue(detail.startswith(f"2: Category PLANT: 6100 is an expense account; what was depreciated of it "
+                                          f"stands on an asset account. Asset {loom.number}: 6100 is an expense "
+                                          "account;"), detail)
+
     def test_assets_already_in_the_opening_balances_are_not_brought_in_again(self):
         """O466: balances first, while no category named their accounts, then the register: twice the plant."""
         from apps.accounting.models import JournalEntry, OPENING_BALANCES_REFERENCE

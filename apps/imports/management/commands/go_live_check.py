@@ -94,6 +94,7 @@ def checks():
     _money(add)
     _vendors(add)
     _stores(add)
+    _assets(add)
     _copies(add)
     _archive(add)
     _scheduler(add)
@@ -308,6 +309,31 @@ def _stores(add):
     if company is not None and company.stock_adjustment_approval_above is None:
         add(WARN, "Stock adjustment approval", "No limit set, so the Stores Manager posts a count or write-off of "
             "any value alone: set one under Settings, Company (Stock adjustments approved above).")
+
+
+def _assets(add):
+    """
+    O707: what an asset's cost and its depreciation stand on is asked as a category's account is set and as the
+    import brings an asset's own in (assets.models.account_refusal, O703). A category given another kind of account
+    before that rule, and every asset put into service on it, was never asked: such an asset depreciates onto the
+    wrong account, and the way back in (export_for_exit's fixed_assets.csv) refuses its row. Listed here, by name.
+    """
+    from apps.assets.models import STANDS_ON_ACCOUNTS, AssetCategory, AssetStatus, FixedAsset, account_refusal
+
+    wrong = []
+    for category in AssetCategory.objects.select_related(*STANDS_ON_ACCOUNTS).order_by("code"):
+        wrong += [f"Category {category.code}: {why.rstrip('.')}" for name in STANDS_ON_ACCOUNTS
+                  if (why := account_refusal(name, getattr(category, name)))]
+    for asset in (FixedAsset.objects.exclude(status=AssetStatus.DRAFT).select_related(*STANDS_ON_ACCOUNTS)
+                  .order_by("number")):
+        wrong += [f"Asset {asset.number or asset.name}: {why.rstrip('.')}" for name in STANDS_ON_ACCOUNTS
+                  if getattr(asset, name) is not None and (why := account_refusal(name, getattr(asset, name)))]
+    if wrong:
+        add(FAIL, "Fixed assets on the wrong account", f"{len(wrong)}: {'. '.join(wrong[:6])}"
+            f"{' and more' if len(wrong) > 6 else ''}. Each depreciates onto an account that cannot hold it, and "
+            "its row would be refused on the way back in. Correct the category (Accounts, Asset categories) before "
+            "anything goes into service on it; an asset already in service on such an account is for the "
+            "accountant, since what it posted stands there.")
 
 
 def _scheduler(add):
