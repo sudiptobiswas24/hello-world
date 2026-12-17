@@ -297,10 +297,32 @@ def _fixed_asset(row, options):
         acquisition_date=acquired, in_service_date=in_service, cost=cost, salvage_value=salvage,
         life_months=whole_number(row, "life_months") or category.default_life_months,
         depreciated_before=on, opening_depreciation=taken,
+        **_stands_on(row),
     )
     clean(asset, {"acquisition_date": "acquisition_date", "in_service_date": "in_service_date"})
     asset.save()
     asset.place_in_service(in_service)
+
+
+def _stands_on(row):
+    """
+    What the asset stands on as the old system kept it from the day it went into service (FixedAsset.STANDS_ON):
+    its method, its two accounts by code and its tax block by code. A blank cell, or a file without the column,
+    leaves it to its category's as the asset goes into service (FixedAsset.save), as before O703. Read from the
+    category instead, an asset whose category had moved since came back on the category's new method and accounts.
+    """
+    from apps.assets.models import STANDS_ON_ACCOUNTS, FixedAsset, account_refusal
+
+    kept = {}
+    for name in FixedAsset.STANDS_ON:
+        value = _cell(row, FixedAsset._meta.get_field(name))  # a choice, or a code that must exist
+        if value is ABSENT:
+            continue
+        refusal = account_refusal(name, value) if name in STANDS_ON_ACCOUNTS else ""
+        if refusal:
+            raise RowError(name, refusal)
+        kept[name] = value
+    return kept
 
 
 # -- pay and prices ------------------------------------------------------
@@ -389,8 +411,10 @@ COLUMNS = {
     "open_receipts": ["vendor", "reference", "date", "currency", "sku", "description", "quantity", "uom",
                       "unit_price", "expected_date", "warehouse", "taxes", "received", "received_on", "receipt",
                       "exchange_rate"],
+    # The last four are what the asset stands on (O703), each blank for its category's.
     "fixed_assets": ["name", "category", "vendor", "acquisition_date", "in_service_date", "cost", "salvage_value",
-                     "life_months", "depreciated_to_date"],
+                     "life_months", "depreciated_to_date", "method", "asset_account", "accumulated_account",
+                     "tax_block"],
     "compensation": ["employee_number", "component", "amount", "effective_from", "effective_to", "note"],
     "price_lists": ["price_list", "price_list_name", "currency", "sku", "min_quantity", "unit_price"],
     "vendor_prices": ["vendor", "sku", "unit_price", "currency", "min_quantity", "vendor_item_code",

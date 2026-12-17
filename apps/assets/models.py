@@ -27,6 +27,7 @@ from django.utils import timezone
 from apps.accounting.models import (
     Account,
     AccountingPeriod,
+    AccountType,
     JournalEntry,
     JournalLine,
     round_money,
@@ -58,6 +59,24 @@ DISPOSAL_GUARDS = []
 def register_disposal_guard(guard):
     if guard not in DISPOSAL_GUARDS:
         DISPOSAL_GUARDS.append(guard)
+
+
+# The accounts an asset's cost and its depreciation stand on: what it cost is an asset, and what has been consumed
+# of it a contra-asset, an asset account holding a credit; neither is money. One rule, asked of a category's as
+# they are set and of an asset's own as the import brings them in (O703), so what a category can give an asset
+# the import takes back, and nothing else.
+STANDS_ON_ACCOUNTS = ("asset_account", "accumulated_account")
+
+
+def account_refusal(name, account):
+    """Why `account` cannot be what an asset's `name` (one of STANDS_ON_ACCOUNTS) stands on, in words; or ""."""
+    what = {"asset_account": "what an asset cost", "accumulated_account": "what was depreciated of it"}[name]
+    if account.account_type != AccountType.ASSET:
+        return (f"{account.code} is {'an' if account.account_type[0] in 'aeiou' else 'a'} "
+                f"{account.get_account_type_display().lower()} account; {what} stands on an asset account.")
+    if account.holds_money:
+        return f"{account.code} holds money (a bank, cash or card); {what} does not stand on one."
+    return ""
 
 
 class AssetCategory(AuditModel):
@@ -105,6 +124,19 @@ class AssetCategory(AuditModel):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        # Asked of an account as it is set, not of one a category already stands on: a category made before
+        # the rule is not refused an edit of its name.
+        before = (AssetCategory.objects.filter(pk=self.pk).values(*(f"{name}_id" for name in STANDS_ON_ACCOUNTS))
+                  .first() if self.pk else None) or {}
+        for name in STANDS_ON_ACCOUNTS:
+            account_id = getattr(self, f"{name}_id")
+            if account_id and account_id != before.get(f"{name}_id"):
+                refusal = account_refusal(name, getattr(self, name))
+                if refusal:
+                    raise ValidationError({name: [refusal]})
+        super().save(*args, **kwargs)
 
 
 # Asked as an asset is un-capitalised, by modules that took something to make it:
