@@ -210,6 +210,44 @@ class ContractTests(TdsTestCase):
         self.assertEqual(deduction.certificate, "")
 
 
+class OpeningBalanceBillsTests(TdsTestCase):
+    """
+    O711: a bill brought in at go-live is what the old books still owed; its tax was theirs to deduct. 194C at 2%,
+    30,000 a bill or 1 lakh the year: an old 90,000 counted beside a new 20,000 took the year to 1,10,000 and
+    deducted 2,200 on both; left out, the 20,000 alone is under both limits and nothing is deducted.
+    """
+
+    def opening_bill(self, party, amount, day=DAY):
+        from apps.purchasing.models import Bill
+
+        opening = Account.objects.get_or_create(code="3900", defaults={
+            "name": "Opening balances", "account_type": AccountType.EQUITY})[0]
+        bill = Bill.objects.create(vendor=party, bill_date=day, reference="OLD/7", payable_account=self.payable,
+                                   is_opening_balance=True)
+        BillLine.objects.create(bill=bill, description="Opening balance: OLD/7", quantity=Decimal("1"),
+                                unit_price=Decimal(amount), expense_account=opening)
+        bill.post(memo="Opening balance: OLD/7", apply_prepayments=False)
+        return Bill.objects.get(pk=bill.pk)
+
+    def test_an_opening_bill_posts_with_no_rate_confirmed_on_its_day(self):
+        party = self.contractor(pan="AAAPL1234C")
+        self.contract_rate.delete()
+        self.assertTrue(self.opening_bill(party, "69600").posted)
+        with self.assertRaisesMessage(ValidationError, "no confirmed 194C rate stands on"):
+            self.bill("69600", vendor=party)
+
+    def test_an_opening_bill_is_neither_caught_up_nor_counted_in_the_year(self):
+        party = self.contractor(pan="AAAPL1234C")
+        self.opening_bill(party, "90000", day=DAY - datetime.timedelta(days=10))
+        with self.assertRaisesMessage(ValidationError, "Nothing to deduct"):
+            self.bill("20000", vendor=party).deduct_tds()
+
+    def test_tax_is_not_deducted_from_an_opening_bill(self):
+        party = self.contractor(pan="AAAPL1234C")
+        with self.assertRaisesMessage(ValidationError, "is an opening balance brought in from the old books"):
+            self.opening_bill(party, "35000").deduct_tds()
+
+
 class CertificateTests(TdsTestCase):
     """
     O247: a lower-deduction certificate (section 197) stands from its first day to its last. Undated, a lapsed one
