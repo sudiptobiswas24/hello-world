@@ -70,7 +70,7 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
     class Meta:
         model = PurchaseOrder
         fields = [
-            "id", "number", "vendor", "vendor_name", "order_date", "reference", "status",
+            "id", "number", "vendor", "vendor_name", "order_date", "reference", "old_number", "status",
             "currency", "bill_policy", "lines",
             "payment_terms", "freight_terms", "incoterm", "port_of_loading",
             "shipping_note", "drop_ship_for", "subcontract_warehouse",
@@ -80,7 +80,7 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
         # Status moves by confirm/cancel, which ask what they ask. Written
         # here, a clerk confirmed past the approval tiers. Sales always had
         # it read-only.
-        read_only_fields = ["number", "status", "taxes_taken_under"]
+        read_only_fields = ["number", "status", "taxes_taken_under", "old_number"]
 
     not_cancellable = serializers.SerializerMethodField()
 

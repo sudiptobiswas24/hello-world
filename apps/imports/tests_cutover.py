@@ -92,14 +92,72 @@ class OrderBookTests(ImportTestCase):
         self.assertEqual((run("open_sales_orders", text).committed, SalesOrder.objects.count()), (False, 0))
         report = run("open_sales_orders", text, commit=True)
         self.assertTrue(report.committed, report.errors)
-        nine = SalesOrder.objects.get(reference="OLD-SO-9")
+        nine = SalesOrder.objects.get(old_number="OLD-SO-9")
         self.assertEqual((nine.status, nine.lines.count(), nine.number.startswith("SO-")), ("confirmed", 2, True))
         self.assertEqual([(line.item.sku, line.quantity, line.unit_price, line.delivery_date) for line in nine.lines.order_by("pk")],
                          [(self.item.sku, Decimal("1000.0000"), Decimal("12.5000"), datetime.date(2026, 10, 15)),
                           ("SKU-2", Decimal("250.0000"), Decimal("8.0000"), datetime.date(2026, 10, 20))])
-        self.assertEqual(SalesOrder.objects.get(reference="OLD-SO-10").status, "confirmed")
+        self.assertEqual(SalesOrder.objects.get(old_number="OLD-SO-10").status, "confirmed")
+        # The old order's number is not the customer's PO (O713): with no customer_po column there is none.
+        self.assertEqual(set(SalesOrder.objects.values_list("reference", flat=True)), {""})
         again = run("open_sales_orders", text, commit=True)
         self.assertEqual([(row, column) for row, column, _ in again.errors], [(2, "reference"), (3, "reference"), (4, "reference")])
+
+    def test_the_old_orders_number_is_not_printed_as_the_customers_po(self):
+        """
+        O713: an open order's reference column is the old system's number for it, and the import put it in the
+        order's reference, which is the customer's own PO: every invoice raised against it then printed "OLD-SO-40"
+        as their order, which their accounts match invoices against. It is kept as the order's old_number now; the
+        customer's PO and its date come from their own columns, and either side finds the order by the old number.
+        """
+        from apps.sales.documents import their_order
+
+        text = ("customer,reference,date,sku,quantity,unit_price,customer_po,customer_po_date\n"
+                f"C-1,OLD-SO-40,2026-09-20,{self.item.sku},10,5,SS/PO/551,2026-09-18\n")
+        report = run("open_sales_orders", text, commit=True)
+        self.assertTrue(report.committed, report.errors)
+        order = SalesOrder.objects.get()
+        self.assertEqual((order.old_number, order.reference, order.customer_po_date),
+                         ("OLD-SO-40", "SS/PO/551", datetime.date(2026, 9, 18)))
+        self.assertEqual(their_order(order), "SS/PO/551 of 18 Sep 2026")
+        purchase = run("open_purchase_orders", "vendor,reference,date,sku,quantity,unit_price,vendor_reference\n"
+                       f"V-1,PO/OLD/42,2026-09-18,{self.item.sku},5,91.25,GH/Q/7\n", commit=True)
+        self.assertTrue(purchase.committed, purchase.errors)
+        self.assertEqual(PurchaseOrder.objects.values_list("old_number", "reference").get(), ("PO/OLD/42", "GH/Q/7"))
+        # Brought in twice by the old number, whatever the customer's PO says: refused beside the reference column.
+        again = run("open_sales_orders", text.replace("SS/PO/551", "SS/PO/552"), commit=True)
+        self.assertEqual([(row, column) for row, column, _ in again.errors], [(2, "reference")])
+
+    def test_the_old_number_is_shown_and_found_and_not_written_over_the_api(self):
+        # O713, as the people who take the order book over meet it: a Sales Manager and a Purchase Manager find each
+        # order by the number they knew it by, read it on the order, and cannot change it.
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        for kind, text in (("open_sales_orders", "customer,reference,date,sku,quantity,unit_price,customer_po\n"
+                                                 f"C-1,OLD-SO-41,2026-09-20,{self.item.sku},10,5,SS/PO/9\n"),
+                           ("open_purchase_orders", "vendor,reference,date,sku,quantity,unit_price\n"
+                                                    f"V-1,PO/OLD/43,2026-09-18,{self.item.sku},5,91.25\n")):
+            self.assertTrue(run(kind, text, commit=True).committed)
+        for role, url, old, model in (
+                ("Sales Manager", "/api/sales/sales-orders/", "OLD-SO-41", SalesOrder),
+                ("Purchase Manager", "/api/purchasing/purchase-orders/", "PO/OLD/43", PurchaseOrder)):
+            with self.subTest(role):
+                person = User.objects.create_user(role.replace(" ", "_"))
+                person.groups.add(Group.objects.get(name=role))
+                client = APIClient()
+                client.force_authenticate(person)
+                found = client.get(url, {"search": old})
+                self.assertEqual(found.status_code, 200, found.content)
+                rows = found.json()
+                rows = rows["results"] if isinstance(rows, dict) else rows
+                self.assertEqual([row["old_number"] for row in rows], [old])
+                order = model.objects.get(old_number=old)
+                client.patch(f"{url}{order.pk}/", {"old_number": "CHANGED"}, format="json")
+                order.refresh_from_db()
+                self.assertEqual(order.old_number, old)
 
     def test_one_bad_line_keeps_no_order(self):
         text = ("customer,reference,date,sku,quantity,unit_price\n"
@@ -127,8 +185,8 @@ class OrderBookTests(ImportTestCase):
                 f"C-1,OLD-SO-22,2026-09-20,{self.item.sku},10,5,GST5\n")
         report = run("open_sales_orders", text, commit=True)
         self.assertTrue(report.committed, report.errors)
-        taken = {order.reference: [tax.code for tax in order.lines.get().taxes.all()]
-                 for order in SalesOrder.objects.filter(reference__startswith="OLD-SO-2")}
+        taken = {order.old_number: [tax.code for tax in order.lines.get().taxes.all()]
+                 for order in SalesOrder.objects.filter(old_number__startswith="OLD-SO-2")}
         self.assertEqual(taken, {"OLD-SO-20": ["GST18"], "OLD-SO-21": [], "OLD-SO-22": ["GST5"]})
 
     def test_a_taxes_cell_may_name_a_tax_group(self):
@@ -143,7 +201,7 @@ class OrderBookTests(ImportTestCase):
         report = run("open_sales_orders", "customer,reference,date,sku,quantity,unit_price,taxes\n"
                      f"C-1,OLD-SO-30,2026-09-20,{self.item.sku},10,5,GST5\n", commit=True)
         self.assertTrue(report.committed, report.errors)
-        line = SalesOrder.objects.get(reference="OLD-SO-30").lines.get()
+        line = SalesOrder.objects.get(old_number="OLD-SO-30").lines.get()
         self.assertEqual(sorted(line.taxes.values_list("code", flat=True)), ["CGST2.5", "SGST2.5"])
 
     def test_open_purchase_orders_mirror_it(self):
@@ -151,7 +209,7 @@ class OrderBookTests(ImportTestCase):
                 f"V-1,PO/OLD/41,2026-09-18,{self.item.sku},5000,91.25,2026-10-05,WH1\n")
         report = run("open_purchase_orders", text, commit=True)
         self.assertTrue(report.committed, report.errors)
-        order = PurchaseOrder.objects.get(reference="PO/OLD/41")
+        order = PurchaseOrder.objects.get(old_number="PO/OLD/41")
         line = order.lines.get()
         self.assertEqual((order.status, order.vendor, line.quantity, line.expected_date, line.warehouse),
                          ("confirmed", self.vendor, Decimal("5000.0000"), datetime.date(2026, 10, 5), self.warehouse))

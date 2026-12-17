@@ -74,8 +74,8 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
         read_back_lists = ["supplied_items"]
         model = SalesOrder
         fields = [
-            "id", "number", "customer", "customer_name", "order_date", "reference", "customer_po_date", "status",
-            "currency",
+            "id", "number", "customer", "customer_name", "order_date", "reference", "customer_po_date", "old_number",
+            "status", "currency",
             "payment_terms", "billing_address", "shipping_address", "shipping_address_label", "port_address",
             "port_address_label", "sales_rep", "lines", "subtotal", "tax_total", "total",
             "invoice_status", "delivery_status", "is_job_work", "supplied_items",
@@ -83,7 +83,7 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
             "freight_terms", "incoterm", "port_of_discharge", "sacks_per_bale", "marking",
             "invoice_policy", "extra", "taxes_taken_under", "not_cancellable",
         ]
-        read_only_fields = ["number", "status", "taxes_taken_under"]
+        read_only_fields = ["number", "status", "taxes_taken_under", "old_number"]
 
     supplied_items = serializers.SerializerMethodField()
     port_address_label = serializers.SerializerMethodField()

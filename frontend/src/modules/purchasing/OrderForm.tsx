@@ -28,6 +28,7 @@ interface PurchaseOrder {
   vendor_name: string;
   order_date: string;
   reference: string;
+  old_number?: string;
   status: "draft" | "confirmed" | "cancelled";
   lines: (TradeLine & { quantity_received: string; quantity_billed: string; quantity_open: string; warehouse: number | null })[];
   subtotal: string;
@@ -168,6 +169,12 @@ export default function OrderForm() {
               ? <input id={fid} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} placeholder="Their quotation number" />
               : <output id={fid}>{order?.reference || "—"}</output>}
           </Field>
+          {/* Brought in with the order book at go-live (O713): the number its people knew it by. */}
+          {order?.old_number && (
+            <Field label="Old system's number">
+              {(fid) => <output id={fid}>{order.old_number}</output>}
+            </Field>
+          )}
         </div>
         {/* The order's own, taken from the party's terms when it was made: a new order has them once it is saved. */}
         {!isNew && <FieldSection title="Terms" fields={TERM_FIELDS} value={value} set={(key, next) => draft.set(key, next as never)}

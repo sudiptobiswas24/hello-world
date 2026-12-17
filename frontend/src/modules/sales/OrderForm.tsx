@@ -30,6 +30,7 @@ export interface Order {
   order_date: string;
   reference: string;
   customer_po_date?: string | null;
+  old_number?: string;
   status: "draft" | "confirmed" | "cancelled";
   lines: (TradeLine & { quantity_shipped: string; quantity_invoiced: string; quantity_open: string })[];
   subtotal: string;
@@ -202,6 +203,12 @@ export default function OrderForm() {
                   onChange={(e) => draft.set("customer_po_date", (e.target.value || null) as never)} />
               : <output id={fid}>{order?.customer_po_date ? date(order.customer_po_date) : "—"}</output>}
           </Field>
+          {/* Brought in with the order book at go-live (O713): the number its people knew it by. */}
+          {order?.old_number && (
+            <Field label="Old system's number">
+              {(fid) => <output id={fid}>{order.old_number}</output>}
+            </Field>
+          )}
         </div>
         {/* The order's own, taken from the party's terms when it was made: a new order has them once it is saved. */}
         {!isNew && <FieldSection title="Terms" fields={TERM_FIELDS} value={value} set={(key, next) => draft.set(key, next as never)}
