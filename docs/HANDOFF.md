@@ -50,6 +50,44 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g125 is pushed (44503e29, 17 December 2026), all six lanes green on one tip (gated as 40fe3694).** Twelve commits
+on 55a0eb80. O702: a lane stopped stops the tests it started (lane.sh runs each timed command in the background under
+a TERM trap, since timeout puts its command in a group of its own and bash runs a trap only after its foreground
+command ends); proved in the gate itself, where ist was stopped seconds in and left nothing running. O697 to O699,
+the restore to a moment: attachments copied every five minutes beside the WAL and off site and brought back by the
+restore; a restore can go back to the history it left (restore_to_time.sh takes a timeline and lists them); and the
+archiving check no longer cries wolf after a quiet night (it dates the waiting write from the last checkpoint,
+needing no pg_monitor grant). O695: opening stock comes in at the value its file states to the paisa
+(StockAdjustmentLine.unit_cost at eight places, inventory 0053). O696: goods received and not yet billed come in as
+an opening receipt that moves no stock and puts them on GRNI, cleared by their bill (purchasing 0100), and go back
+out as open_receipts.csv on exit, as the fixed-asset register now does. Two smaller fixes to the opening-stock
+import's quantity and the adjustment screen's rate. Registered and open, all minor: O703 (a fixed asset brought back
+takes its category's method and accounts as they now stand), O704 (the archiving check misses a hung archiver when
+wal/ cannot be listed), O705 (backups/media is never pruned), O706 (the media copy keeps one version of a file). None
+of the restore changes has run in Docker: the attachments mount, the owner of restored files and the off-site copy's
+exclude rule are untested until the plant's server runs them.
+
+The schedule tried to win two hours by running the browser lanes beside the migration lane, on a reading of 3.5 GB
+for mig's two workers. That reading came from a light app. Read minute by minute in this gate, the least memory free
+while each app ran was: accounting 6.0 GB (pg-a beside it), assets 10.8, core 3.1 (pg-b beside it), hr 10.7,
+inventory 4.4, manufacturing 4.5, purchasing 6.1, sales 6.5, the last five with mig alone. A browser lane beside
+inventory or manufacturing would have run the machine out of memory, with no swap, so ist was stopped at 18:51,
+seconds after it started, and ist and pg-c ran together once mig had ended, as g98 did. lane.sh's header rule stands:
+no browser lane beside mig. A machine with more memory is what would change it.
+
+The gate ran from 16:38 (16 December) to 02:17 (17 December) UTC: ui 16:38 to 16:43; pg-a (4634 tests, 16:43 to
+17:54) and pg-b (3865, 17:54 to 18:50) beside the migration lane, which ran every app (lane.sh changed) from 16:43 to
+23:32, 68 tests and the PostgreSQL-only one, sales the longest at 3890 seconds, then inventory at 3790 and core at
+3629; then ist and pg-c together from 23:32. The container restarted at about 20:30 and the gate ran on. The machine
+itself restarted at 00:30, an hour into ist and pg-c, with 11 GB free: not memory. Both ran again from 00:31, pg-c
+(1289 tests) passing at 02:16 and ist (9788, 285 skipped) at 02:17. The gated commits had existed only on this
+machine until then; they were pushed to claude/erp-wip-g127 at 00:31. Back a gate's tree up before it starts.
+
+Open and needing a decision rather than code: O679, O693; waiting on a recurrence: O346, O592, O595; the rest of the
+register waits on people. Next is the plant: its server, the old system's export files for Stage 0 (docs/PILOT.md),
+the CA's and tax adviser's confirmations, and the outside address for staff phones (RUNBOOK.md, "Reached from outside
+the plant").
+
 **The batch g98 to g124 is pushed (4158e559, 16 December 2026), all six lanes green on one tip (gated as 1b71c8a3).**
 Twenty-eight commits on fc8ce034, the items the 14-seat review panel of 15 December agreed before go-live, each
 written while g97 gated, snapshotted to claude/erp-wip-g98 .. g113 and built in order by calc_g97/build_stack.sh: g98
