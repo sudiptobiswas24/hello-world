@@ -209,7 +209,11 @@ def _owed(bill, section, rate):
     start, end = financial_year(to_date(bill.bill_date))
     year = Bill.objects.filter(
         vendor=bill.vendor, posted=True, debits__isnull=True, bill_date__gte=start, bill_date__lte=end,
-    ).exclude(is_prepayment=True).prefetch_related("lines__taxes", "debit_notes__lines__taxes")
+    ).exclude(is_prepayment=True).exclude(is_opening_balance=True).prefetch_related(
+        "lines__taxes", "debit_notes__lines__taxes")
+    # Not the opening balances (O711): each is only what the old books still owed, not what was credited in the
+    # year, so counted it caught tax up on an old bill whose tax was the old books' to deduct, and put the unpaid
+    # part of the year before go-live into the year's threshold. The year's billing before go-live is not carried.
     earlier = [other for other in year
                if (to_date(other.bill_date), other.pk) < (to_date(bill.bill_date), bill.pk or 0)]
     covered = set(_live(TdsDeduction.objects.filter(section=section, covered_bills__in=earlier))
@@ -273,6 +277,10 @@ def refuse_posting_without_a_rate(bill):
     section = profile.tds_section if profile else None
     if section is None or not section.is_active or bill.is_debit_note() or bill.is_prepayment:
         return
+    if bill.is_opening_balance:
+        # Nothing is deducted from what the old books still owed (deduct refuses it, O711), so no rate is asked:
+        # a contractor's unpaid old bill was refused at the import for want of a rate on its old day.
+        return
     if bill.currency_id not in (None, Company.get().base_currency_id):
         return
     day = to_date(bill.bill_date)
@@ -306,6 +314,10 @@ def deduct(bill, section=None, on_date=None):
             raise ValidationError("A debit note reduces the bill it corrects; deduct on that bill.")
         if getattr(bill, "is_prepayment", False):
             raise ValidationError("Deduct on the bill the prepayment is drawn against.")
+        if bill.is_opening_balance:
+            # What the old books still owed: its tax was theirs to deduct, on the bill it came from (O711).
+            raise ValidationError(f"{bill} is an opening balance brought in from the old books; tax on it was "
+                                  "deducted there, or is put right there, not here.")
         if bill.currency_id not in (None, Company.get().base_currency_id):
             raise ValidationError("Tax on a payment abroad is section 195, which is not built.")
         # The day it falls due, which is the day its rate is read for (O233): the bill's own day,
