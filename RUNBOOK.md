@@ -954,7 +954,10 @@ of 5 more, so 10 minutes after that checkpoint began, or 5 when the
 segment was already finished; with two whole segments waiting and
 nothing archived for 10 minutes, it is red whatever the newest checkpoint
 says. A quiet night is not red, and neither is the first posting after
-it while its segment waits its five minutes. Archiving that stops while
+it while its segment waits its five minutes, nor a quiet night after a
+restart: the shutdown's own checkpoint is archived only with the next
+write, so a checkpoint from before the server started dates nothing
+unless whole segments finished before the shutdown are still waiting. Archiving that stops while
 the plant writes reads red within about 20 minutes. So is no base backup
 in the last day, no copy of the attachments beside the WAL in the last
 half hour (`docker compose logs backup | grep ATTACHMENTS` says why), and,
