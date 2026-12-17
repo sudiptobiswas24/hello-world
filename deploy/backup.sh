@@ -20,9 +20,10 @@
 # replays onto, to any moment since (restore_to_time.sh). The newest BASE_KEEP are kept, and of the WAL, the
 # segment the oldest of them starts from and everything after it: nothing a kept base backup needs goes.
 # The attachments are not in the WAL, so between nights the service also copies them beside it, into media/, every
-# MEDIA_EVERY seconds (300, as often as archive_timeout finishes a segment): new and changed files only, nothing
-# ever deleted there (deploy/media_copy.sh). restore_to_time.sh puts them back with the database, and offsite.sh
-# ships media/ with wal/.
+# MEDIA_EVERY seconds (300, as often as archive_timeout finishes a segment): new and changed files only, the bytes a
+# changed file replaces kept in media_versions/ under the copy's own time, nothing ever deleted there
+# (deploy/media_copy.sh keep). restore_to_time.sh puts back the version that stood at its moment, and offsite.sh ships
+# media/ and media_versions/ with wal/.
 #
 # Runs as the role that owns the tables (DATABASE_URL here is the owner's, docker-compose.yml): the
 # application's own role reads no more than it must and cannot drop the schema a restore replaces. The
@@ -195,7 +196,7 @@ prune_bases() {
 
 # The attachments beside the WAL (media/), and when they were last copied (media/.copied: epoch, time, files copied).
 copy_media() {
-    copied=$(sh "$here/media_copy.sh" "$MEDIA_DIR" "$BACKUP_DIR/media") \
+    copied=$(sh "$here/media_copy.sh" keep "$MEDIA_DIR" "$BACKUP_DIR/media" "$BACKUP_DIR/media_versions") \
         || { echo "$(date '+%F %T') ATTACHMENTS COPY FAILED: the copy beside the WAL is as it was; tried again in ${MEDIA_EVERY}s" >&2; return 1; }
     printf '%s %s %s\n' "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$copied" > "$BACKUP_DIR/media/.copied.part" \
         && mv "$BACKUP_DIR/media/.copied.part" "$BACKUP_DIR/media/.copied" \
