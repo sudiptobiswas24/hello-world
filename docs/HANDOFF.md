@@ -50,6 +50,52 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g132 is pushed (c79b353d, 17 December 2026), all six lanes green on one tip (gated as 5ae39621).** Twelve commits
+on c80cbb3f: the four minor rows g125 registered and one their fix found, O707, and three defects a Stage 0 rehearsal
+found. O703: a fixed asset's own method, asset and accumulated accounts and tax block leave in fixed_assets.csv and
+come back in, as four optional columns; the import refuses an account an asset cannot stand on by one rule,
+assets.models.account_refusal, which AssetCategory.save() asks too (a category took any account before), and O707's
+go_live_check lists any category or asset that stood on one before the rule. O704: where the archive's end cannot be
+seen, the archiving check goes by the last file archived and the server's start, so a hung archiver reads red; O708,
+found fixing it: a clean restart with nothing written no longer reads red all night. O706: the five-minute
+attachments copy keeps the bytes it replaces, and a restore to a moment puts back the version that stood then; O705:
+what it keeps is pruned with the base backups' window, and RUNBOOK sizes it. None of the deploy changes has run in
+Docker; RUNBOOK lists what the plant's first run must check.
+
+The Stage 0 rehearsal (calc_g131, probe_rt): the demo plant in its own PostgreSQL database, exported as at 17
+December, and taken into an empty one set up as RUNBOOK's First installation says, file by file in IMPORT.md's order.
+The export first refused, by name, an open credit note (refunded) and three months' depreciation not run (run); then
+every total came back to the paisa: trial balance 7,06,28,395.03 a side, receivables 32,91,454.80, payables
+68,32,250.80, stock 2,29,08,551.06, GRNI 19,36,000.00, fixed assets 2,34,90,694.45. On the way it found O710 (an
+export customer's unpaid old invoice refused for want of an LUT on its old date), O711, major (TDS asked a rate of an
+opening bill, could deduct from one, and counted opening bills in the year: after a mid-year go-live an old 90,000
+and a new 20,000 under 194C deducted 2,200 where nothing was due) and O712 (the export wrote opening invoices, bills
+and receipts back under this system's numbers, not the old system's), all fixed here, and registered O713 (an open
+order likewise, nothing on it to say it came in at go-live) and O714 (a missing exchange rate refused in the model's
+words). For the plant's accountant before Stage 0: the seeded chart shares 33 codes with the demo's and six mean
+other things (1200 is Bank, not stock; 5900 Round off), it seeds no depreciation expense account, and every foreign
+currency document's day needs its rate entered first.
+
+g131, the first gate of the first six, failed one test in ist: the phone layout test read an order line's amount 62
+pixels below its item, on a machine the rehearsal was loading (ist ran 8,130 seconds of its 9,000). It read the two
+positions in two calls; it reads both in one frame now and waits for them on one line. Not reproduced in three runs
+at a quarter speed under load. g131 was stopped and everything gated once as g132. While a gate's ist runs, nothing
+else runs on the machine.
+
+The gate ran from 17:04 to 21:34 UTC on 17 December. ui 17:04 to 17:10; the migration lane (assets, 1 test in 806
+seconds, and purchasing, 16 in 3129; nothing else's migrations changed) beside pg-a (4638 tests) from 17:10, pg-a
+passing at 18:34 and the migration lane at 18:38; then ist (9810 tests, 285 skipped, 6748 seconds) and pg-c (1307,
+5966 seconds) together, alone on the machine, passing at 20:31 and 20:27; then pg-b (3865 tests, 3118 seconds) from
+20:31 to 21:34. ist took 6748 seconds of its 9000 with nothing beside it but pg-c, against g131's 8130 under the
+rehearsal's load.
+
+Open and needing a decision rather than code: O679, O693; waiting on a recurrence: O346, O592, O595; minor and left:
+O709. O714 and O713 are fixed in g133, in its gate as this is written: an import row in a foreign currency with no
+rate on its day is refused beside its column, naming Settings, Exchange rates; and an order brought in at go-live
+keeps the old system's number as its own (old_number), not in the customer's PO, which every invoice prints as the
+buyer's order. Next is the plant: its server, the old system's export files for Stage 0 (docs/PILOT.md), the CA's and
+tax adviser's confirmations, and the outside address for staff phones.
+
 **g125 is pushed (44503e29, 17 December 2026), all six lanes green on one tip (gated as 40fe3694).** Twelve commits
 on 55a0eb80. O702: a lane stopped stops the tests it started (lane.sh runs each timed command in the background under
 a TERM trap, since timeout puts its command in a group of its own and bash runs a trap only after its foreground
