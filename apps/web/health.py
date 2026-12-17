@@ -635,7 +635,8 @@ def _archived_end(directory, last_wal, timeline, segment_size):
 
 
 def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, checkpoint=None, timeline=None,
-                    archived_end=None, archive_timeout=300, checkpoint_timeout=300, segment_size=16 * 2**20):
+                    archived_end=None, archive_timeout=300, checkpoint_timeout=300, segment_size=16 * 2**20,
+                    started=None):
     """
     What PostgreSQL says of its archiving, in words: ([problems], said). Each case is a test in
     apps/web/tests_wal_archive.py (WhatPgStatArchiverSaysTests).
@@ -649,9 +650,20 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, che
       - redo past that segment (it was finished before the checkpoint began): red after began + margin;
       - redo past two segments: also red once nothing has been archived for archive_timeout + margin. While writes
         go on, a checkpoint begins every checkpoint_timeout and would otherwise reset the clock each time.
-    Where the archive's end is unknown, a checkpoint with nothing archived since it began is red after began +
-    checkpoint_timeout + archive_timeout + margin: the checkpoint's own record is a write archived within that.
     A checkpoint from an older timeline (before a promotion) dates nothing on this one.
+
+    Where the archive's end is unknown (wal/ cannot be listed, and the last file archived is not a segment of this
+    timeline: a .backup, a .history, an older timeline's), the newest checkpoint cannot date the wait: one begins every
+    checkpoint_timeout while the plant writes, and a hung archiver read green all day (O704). What dates it is the
+    file archived last, and when the server started (`started`, pg_postmaster_start_time()):
+      - the server up since before it: the records a base backup's end or a promotion writes force the next
+        checkpoint, whose own record archiving that works finishes and copies within checkpoint_timeout (its spread)
+        + archive_timeout + margin. So nothing of this timeline archived for 2 * checkpoint_timeout + archive_timeout
+        + margin after that file is red, written since or not;
+      - restarted since: a checkpoint from before the start is the shutdown one, whose record waits for the next
+        write (a quiet night). One after the start says the plant has written since; whether it is the first, only
+        wal/ or pg_monitor could say, so it is red once it has waited as above and "cannot tell" until then.
+    The cases are worked in calc_dep2/o704_scenarios.py.
 
     Before O698 a last archive older than 15 minutes while the database had written since was red, and after a
     quiet night the first posting read red until its segment was finished, five minutes later. The write is now
@@ -665,6 +677,14 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, che
     if last_time is None:
         return ["PostgreSQL is not archiving its WAL: nothing has been archived"], "Not archiving."
     said = f"{last_wal} archived at {timezone.localtime(last_time):%Y-%m-%d %H:%M}."
+    if archived_end is None and (started is None or started <= last_time):
+        due = last_time + datetime.timedelta(seconds=2 * checkpoint_timeout + archive_timeout) + ARCHIVE_MARGIN
+        if now <= due:
+            return [], said
+        return [f"nothing of timeline {timeline} has reached the archive since {last_wal}, archived at "
+                f"{timezone.localtime(last_time):%Y-%m-%d %H:%M}, though the checkpoint that follows it is archived "
+                f"within {int((due - last_time).total_seconds() // 60)} minutes when archiving works: a disk lost now "
+                "loses everything after it"], said
     if checkpoint is None:
         return [], said
     redo, began, on = checkpoint
@@ -681,9 +701,16 @@ def archive_verdict(mode, last_wal, last_time, failed_wal, failed_time, now, che
             # it copies each within seconds. Dated by the last archive, which a newer checkpoint does not move.
             due = min(due, last_time + datetime.timedelta(seconds=archive_timeout) + ARCHIVE_MARGIN)
     else:
-        if last_time >= began:
+        # Restarted since the last file archived: the shutdown checkpoint (before the start) waits for a write.
+        if last_time >= began or began < started:
             return [], said
         due = began + datetime.timedelta(seconds=checkpoint_timeout + archive_timeout) + ARCHIVE_MARGIN
+        if now <= due:
+            return [f"cannot tell whether the WAL reaches the archive: the database has written since it started at "
+                    f"{timezone.localtime(started):%Y-%m-%d %H:%M} (a checkpoint at "
+                    f"{timezone.localtime(began):%H:%M}), nothing of timeline {timeline} has been archived since "
+                    f"{last_wal} at {timezone.localtime(last_time):%Y-%m-%d %H:%M}, and the archive's wal/ folder "
+                    "cannot be listed here (RUNBOOK.md, \"Is it working\")"], said
     if now <= due:
         return [], said
     return [f"the WAL written before {timezone.localtime(began):%Y-%m-%d %H:%M} has not reached the archive, which "
@@ -710,12 +737,13 @@ def archive(now=None):
             # Everything here is anyone's to read: no pg_monitor (test_the_application_role_may_ask).
             cursor.execute("SELECT current_setting('archive_mode'), a.last_archived_wal, a.last_archived_time, "
                            "a.last_failed_wal, a.last_failed_time, pg_walfile_name(pg_current_wal_lsn()), "
+                           "pg_postmaster_start_time(), "
                            "c.redo_lsn::text, c.checkpoint_time, c.timeline_id, "
                            "(SELECT setting::int FROM pg_settings WHERE name = 'archive_timeout'), "
                            "(SELECT setting::int FROM pg_settings WHERE name = 'checkpoint_timeout'), "
                            "(SELECT setting::int FROM pg_settings WHERE name = 'wal_segment_size') "
                            "FROM pg_stat_archiver a, pg_control_checkpoint() c")
-            (mode, last_wal, last_time, failed_wal, failed_time, current_wal, redo, began, on,
+            (mode, last_wal, last_time, failed_wal, failed_time, current_wal, started, redo, began, on,
              archive_timeout, checkpoint_timeout, segment_size) = cursor.fetchone()
     except Exception as error:  # noqa: BLE001 - whatever the driver raises is the answer
         return {"applies": True, "configured": True, "ok": False, "said": "",
@@ -724,7 +752,8 @@ def archive(now=None):
     problems, said = archive_verdict(
         mode, last_wal, last_time, failed_wal, failed_time, now, checkpoint=(_lsn(redo), began, on),
         timeline=timeline, archived_end=_archived_end(settings.BACKUP_DIR, last_wal, timeline, segment_size),
-        archive_timeout=archive_timeout, checkpoint_timeout=checkpoint_timeout, segment_size=segment_size)
+        archive_timeout=archive_timeout, checkpoint_timeout=checkpoint_timeout, segment_size=segment_size,
+        started=started)
     more, newest = _replay_problems(settings.BACKUP_DIR, now)
     said += f" Newest base backup {newest}." if newest else ""
     problems += more

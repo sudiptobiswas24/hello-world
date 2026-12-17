@@ -907,6 +907,23 @@ in the last day, no copy of the attachments beside the WAL in the last
 half hour (`docker compose logs backup | grep ATTACHMENTS` says why), and,
 where a copy leaves the plant, no WAL copy in the last half hour.
 `docker compose logs db | grep archive_wal` says why a copy failed.
+
+Where `wal/` cannot be listed from the web container (it is, once the
+`db` service has started with `deploy/db_start.sh`, which makes it 755)
+and the last file archived is not a segment of the current timeline (a
+base backup's `.backup` file, or a `.history` file after a restore), the
+end of the archive is unknown and the newest checkpoint cannot date the
+wait (O704). The check then goes by that file's own time: with the
+server up since before it, nothing of the timeline archived 20 minutes
+after it is red, writes or not, since the checkpoint that a base
+backup's end or a restore forces is archived within that when archiving
+works. Restarted since, a checkpoint after the start says "cannot tell"
+until it has waited 15 minutes, then red. On "cannot tell", look at the
+archive itself: `docker compose exec db ls -lt /backups/wal | head`
+names the newest segment and when it was written, and `docker compose
+logs db | grep archive` says whether copies are failing or hanging.
+`ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
+on SQLite the check says it does not apply.
 `ERP_WAL_ARCHIVE=yes` (set by the compose file) says the plant archives;
 on SQLite the check says it does not apply.
 
