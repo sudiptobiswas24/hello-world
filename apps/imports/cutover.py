@@ -386,6 +386,34 @@ def _salary_tax_year(row, options):
                           **figures), {"year_start": "year_start", "deductions": "deductions", "regime": "regime"})
 
 
+def _tds_year_to_date(row, options):
+    """
+    What the old books credited to a vendor under a TDS section earlier in the year the books opened in, and how
+    much of it no tax was deducted on (O715): this payroll's first bills count it towards the year's threshold and
+    catch its untaxed part up once.
+    """
+    from apps.accounting.models import TdsSection
+    from apps.core.models import Party
+    from apps.purchasing.models import TdsYearToDate
+
+    vendor = by_code(Party, row, "vendor", role_assignments__role="vendor")
+    section = by_code(TdsSection, row, "section")
+    year = date(row, "year_start")
+    once_only(f"{vendor.code}'s year under {section.code} from {year:%d-%m-%Y}",
+              TdsYearToDate.objects.filter(vendor=vendor, section=section, year_start=year).order_by("pk"),
+              "Correct it in the old books' figure and bring the year in again on a copy.", column="year_start")
+    credited = decimal(row, "credited", places=2, required_=True)
+    untaxed = decimal(row, "untaxed", places=2) or Decimal("0")
+    if credited < 0 or untaxed < 0:
+        raise RowError("credited" if credited < 0 else "untaxed", "cannot be below nothing.")
+    if untaxed > credited:
+        raise RowError("untaxed", f"{untaxed} is more than the {credited} credited.")
+    if year.month != 4 or year.day != 1:
+        raise RowError("year_start", "a financial year starts on 1 April.")
+    saved(TdsYearToDate(vendor=vendor, section=section, year_start=year, credited=credited, untaxed=untaxed,
+                        note=row.get("note", "")[:255]))
+
+
 def _price(row, options):
     from apps.core.models import Currency
     from apps.inventory.models import Item
@@ -461,6 +489,8 @@ COLUMNS = {
     # A person's tax year beyond this payroll (O716): regime, previous employer, the old payroll's year to date.
     "salary_tax_years": ["employee_number", "year_start", "regime", "previous_salary", "previous_tax",
                          "brought_salary", "brought_tax", "deductions", "note"],
+    # What the old books credited to each vendor under a TDS section in the year before go-live (O715).
+    "tds_year_to_date": ["vendor", "section", "year_start", "credited", "untaxed", "note"],
     "price_lists": ["price_list", "price_list_name", "currency", "sku", "min_quantity", "unit_price"],
     "vendor_prices": ["vendor", "sku", "unit_price", "currency", "min_quantity", "vendor_item_code",
                       "lead_time_days", "valid_from", "valid_to", "is_preferred"],
@@ -471,6 +501,7 @@ CUTOVER_PER_ROW = {
     "fixed_assets": _fixed_asset,
     "compensation": _compensation,
     "salary_tax_years": _salary_tax_year,
+    "tds_year_to_date": _tds_year_to_date,
     "price_lists": _price,
     "vendor_prices": _vendor_price,
 }
@@ -483,4 +514,4 @@ CUTOVER_WHOLE_FILE = {
 CUTOVER_OPENING = {kind: CUTOVER_WHOLE_FILE[kind] for kind in ("open_sales_orders", "open_purchase_orders",
                                                                  "open_receipts")}
 CUTOVER = (*SPEC_MODELS, "open_sales_orders", "open_purchase_orders", "open_receipts", "fixed_assets", "compensation",
-           "salary_tax_years", "price_lists", "vendor_prices")
+           "salary_tax_years", "tds_year_to_date", "price_lists", "vendor_prices")

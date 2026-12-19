@@ -20,6 +20,7 @@ in this order, because each needs the ones before:
 | 11 | `fixed_assets` | The asset register, with what the old system had depreciated |
 | 12 | `compensation` | Each employee's pay components |
 | 12a | `salary_tax_years` | Each employee's tax year: the regime chosen, a previous employer's salary and tax, and at a mid-year go-live the old payroll's year to date |
+| 12b | `tds_year_to_date` | At a mid-year go-live, what the old books credited each vendor under each TDS section in the year so far, and how much of it was never taxed |
 | 13 | `price_lists`, `vendor_prices` | Customer price lists and what vendors charge |
 | 14 | `shipment_history` | Months shipped from the old system, for the forecast |
 
@@ -366,6 +367,19 @@ deductions and exemptions the accountant verified), `note`. Without a row
 a person is on the new regime with nothing else. Bring it in before the
 first pay run of the year, or the first month's tax leaves the old
 payroll's year out; a tax year is refused twice for one person.
+
+### tds_year_to_date
+
+At a mid-year go-live, a vendor's financial year so far under a TDS
+section, from the old books: `vendor*` (code), `section*` (194C, 194Q,
+...), `year_start*` (1 April), `credited*` (what was credited to them
+under the section in the year before the books opened, each bill at its
+taxable value, paid or not), `untaxed` (of it, what no tax was deducted
+on), `note`. The new books count `credited` towards the year's threshold,
+and the first deduction that passes it takes `untaxed` in, once. Without
+it a vendor's year starts at go-live: under 194C an old 90,000 and a new
+20,000 would pass the 1,00,000 unnoticed, and 194Q's 50 lakh would count
+from nothing. Not needed at a 1 April go-live.
 
 ### price_lists and vendor_prices
 

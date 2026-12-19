@@ -30,7 +30,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 
 from apps.accounting.challans import PaidChallan
 from apps.accounting.models import Account, AccountingPeriod, JournalEntry, JournalLine, TdsSection
@@ -50,6 +50,37 @@ def taxable_net(bill):
 
 def _live(queryset):
     return queryset.filter(reversed_on__isnull=True)
+
+
+class TdsYearToDate(AuditModel):
+    """
+    What the old books credited to a vendor under a section earlier in the financial year the books opened in, and
+    how much of it no tax was deducted on (O715). A vendor's year started at go-live without it: after a mid-year
+    go-live one already near or past a threshold was under-deducted, and 194Q's 50 lakh counted from nothing.
+    _owed counts it with the year's bills; a deduction that catches its untaxed part up says so (took_year_to_date),
+    and no later one catches it up again. Brought in once, at go-live (the tds_year_to_date import).
+    """
+
+    vendor = models.ForeignKey("core.Party", on_delete=models.PROTECT, related_name="+")
+    section = models.ForeignKey(TdsSection, on_delete=models.PROTECT, related_name="+")
+    year_start = models.DateField(help_text="The financial year's first day, 1 April.")
+    credited = models.DecimalField(max_digits=18, decimal_places=2,
+                                   help_text="What the old books credited to the vendor under the section in the "
+                                             "year before the books opened, as each bill's taxable value.")
+    untaxed = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"),
+                                  help_text="Of it, what no tax was deducted on there.")
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-year_start", "vendor", "section"]
+        constraints = [
+            models.UniqueConstraint(fields=["vendor", "section", "year_start"], name="tds_year_to_date_once"),
+            models.CheckConstraint(check=Q(credited__gte=0) & Q(untaxed__gte=0) & Q(untaxed__lte=F("credited")),
+                                   name="tds_year_to_date_untaxed_within_credited"),
+        ]
+
+    def __str__(self):
+        return f"{self.vendor} under {self.section.code}, the year from {self.year_start:%d %b %Y} before go-live"
 
 
 class TdsDeduction(AsksTheRestatement, AuditModel):
@@ -77,6 +108,10 @@ class TdsDeduction(AsksTheRestatement, AuditModel):
         "purchasing.Bill", related_name="+",
         help_text="The bills its base is made of: this one, and under 194C the year's earlier "
                   "ones untaxed until the threshold was passed.")
+    took_year_to_date = models.BooleanField(
+        default=False, editable=False,
+        help_text="Its base took in the old books' untaxed part of the year before go-live (O715): no later "
+                  "deduction takes it in again while this one stands.")
     journal_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
         help_text="What it posted; none on a row at a certificate's nil rate, which deducts nothing (O618).")
@@ -203,7 +238,10 @@ def due_on(bill, on_date=None):
 
 
 def _owed(bill, section, rate):
-    """(base, tax, caught up, the earlier bills it takes in) on `bill` under `section` at `rate`."""
+    """
+    (base, tax, caught up, the earlier bills it takes in, the old books' untaxed part it takes in) on `bill` under
+    `section` at `rate`.
+    """
     from .models import Bill
 
     start, end = financial_year(to_date(bill.bill_date))
@@ -220,10 +258,17 @@ def _owed(bill, section, rate):
                   .values_list("covered_bills", flat=True))
     untaxed = [other for other in earlier if other.pk not in covered]
     nets = {other.pk: taxable_net(other) for other in earlier}
+    # What the old books credited in the year before go-live (O715): in the year's total, and its untaxed part
+    # until a deduction has caught it up.
+    brought = TdsYearToDate.objects.filter(vendor=bill.vendor, section=section, year_start=start).first()
+    credited = brought.credited if brought else Decimal("0")
+    owing = brought.untaxed if brought and not _live(TdsDeduction.objects.filter(
+        section=section, bill__vendor=bill.vendor, took_year_to_date=True, date__gte=start, date__lte=end,
+    )).exists() else Decimal("0")
     base, amount, caught_up = section.owed(
-        rate, taxable_net(bill), sum(nets.values(), Decimal("0")),
-        sum((nets[other.pk] for other in untaxed), Decimal("0")))
-    return base, amount, caught_up, untaxed
+        rate, taxable_net(bill), sum(nets.values(), Decimal("0")) + credited,
+        sum((nets[other.pk] for other in untaxed), Decimal("0")) + owing)
+    return base, amount, caught_up, untaxed, owing if caught_up else Decimal("0")
 
 
 def certificate_left(party, section, day):
@@ -285,7 +330,7 @@ def refuse_posting_without_a_rate(bill):
         return
     day = to_date(bill.bill_date)
     own = profile.own_tds_rate_on(section, day)
-    base, _, _, _ = _owed(bill, section, Decimal("0"))
+    base, *_ = _owed(bill, section, Decimal("0"))
     if base <= 0:
         return
     if own is not None and at_the_certificate(base, own, certificate_left(bill.vendor, section, day)) == base:
@@ -338,7 +383,7 @@ def deduct(bill, section=None, on_date=None):
                 TdsDeduction.objects.filter(section=section, covered_bills=bill)).exists():
             raise ValidationError(f"Tax under {section.code} has already been deducted on {bill}.")
 
-        base, amount, caught_up, untaxed = _owed(bill, section, rate)
+        base, amount, caught_up, untaxed, took_year_to_date = _owed(bill, section, rate)
         # (base, rate, rate row, certificate) of each row. Past what is left on a certificate's amount, the rest of
         # the base goes at the section's confirmed rate (O598); read under the vendor's lock, so two bills
         # deducted at once cannot both take what is left.
@@ -392,7 +437,7 @@ def deduct(bill, section=None, on_date=None):
             deduction = TdsDeduction.objects.create(
                 bill=bill, section=section, base=part_base, rate_percent=part_rate, rate=part_row, pan=pan,
                 certificate=part_certificate, amount=part_amount, date=day, journal_entry=entry,
-                posted_account=account)
+                posted_account=account, took_year_to_date=took_year_to_date > 0)
             # The earlier bills only when this deduction took them in: taxed alone
             # past the single limit, they stay untaxed for the year's limit to catch.
             deduction.covered_bills.set([bill, *untaxed] if caught_up else [bill])

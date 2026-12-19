@@ -445,6 +445,13 @@ old, once a year: a slip of the year posted fixes it. Under the old regime the d
 verified for the year (80C, HRA, professional tax among them) are entered as one figure; the system does not work
 them out from the person's declarations. *Confirm:* one verified figure is how you want the old regime handled.
 
+**Vendors' TDS at a mid-year go-live (O715).** A vendor's year under 194C or 194Q now counts what the old books
+credited them earlier in the financial year (the tds_year_to_date import): under 194C an old 90,000 left untaxed and
+a new 20,000 pass the year's 1,00,000, and tax is deducted on the whole 1,10,000, 2,200, once; 194Q's 50 lakh counts
+from what the old books credited. Before this the year started at go-live and both were under-deducted. Not needed
+at a 1 April go-live. *Confirm:* that catching the old books' untaxed part up on the first bill past the threshold
+is how you want it, rather than in the old books.
+
 **Not built yet (O717).** The quarterly Form 24Q, Form 16, and the challan's BSR code and serial number on the
 deposit (recorded today as a statutory remittance of the month). Until they are, the 24Q is prepared from the
 payslips' TDS lines, which keep what each month was worked from.
