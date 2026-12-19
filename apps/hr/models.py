@@ -766,6 +766,7 @@ PAY_INPUTS = {
     "hr.TimesheetEntry": "timesheet.employee",
     "hr.SalaryAdvance": "employee",
     "hr.EmployeePayDetails": "employee",
+    "hr.EmployeeTaxYear": "employee",
 }
 NOT_PAY_INPUTS = {
     "hr.Appraisal": "a review of the person; no run reads it",
@@ -1330,3 +1331,4 @@ from .bonus import BonusDeclaration, BonusDeclarationLine  # noqa: E402,F401
 from .gratuity import GratuityPayout  # noqa: E402,F401
 from .bank_file import SalaryTransfer, SalaryTransferFile  # noqa: E402,F401
 from .pf_charges import PfMonthCharge  # noqa: E402,F401
+from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401

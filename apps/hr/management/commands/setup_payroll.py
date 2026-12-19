@@ -55,6 +55,7 @@ ACCOUNTS = [
     ("2420", "ESI payable", L, ("esi", "state insurance")),
     ("2430", "PT payable", L, ("pt", "professional")),
     ("2440", "LWF payable", L, ("lwf", "welfare")),
+    ("2480", "TDS on salary payable", L, ("tds", "salary", "income tax")),
     ("6000", "Wages", X, ("wage", "salar")),
     ("6100", "Employer contributions", X, ("employer", "contribution")),
     ("2450", "Bonus payable", L, ("bonus",)),
@@ -112,6 +113,12 @@ COMPONENTS = [
      dict(kind=ComponentKind.EMPLOYER_COST, basis=ComponentBasis.PERCENT_OF_GROSS, rounding=Rounding.PAISA,
           sequence=120),
      "6120", "2470", ("BASIC", "DA"), ()),
+    # Income tax on salary (O716; section 392 of the 2025 Act): everyone's, worked out on the year's salary at the
+    # confirmed schedule of the regime each chose (People > Salary tax), after every other line; paid over by the 7th.
+    ("TDS", "Income tax on salary (TDS)",
+     dict(kind=ComponentKind.DEDUCTION, basis=ComponentBasis.SALARY_TAX, statutory=Statutory.TDS,
+          rounding=Rounding.RUPEE, sequence=900, remit_by_day=7),
+     None, "2480", (), ()),
 ]
 
 

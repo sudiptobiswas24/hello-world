@@ -30,6 +30,7 @@ from django.db import transaction
 
 from apps.accounting.statutory_load import Loader, load_tcs, load_tds, number, rows
 from apps.hr.payroll import PayComponent, PayComponentSlab, Statutory
+from apps.hr.salary_tax import SalaryTaxSchedule
 from apps.hr.statutory import MinimumWage, StatutoryFigure
 
 FIGURE_FILES = ("provident_fund", "esi", "bonus", "overtime", "gratuity")
@@ -99,6 +100,24 @@ def load_minimum_wages(loader):
         loader.settle(wage, row, "hr.confirm_minimumwage", str(wage))
 
 
+def load_salary_tax(loader):
+    """Each regime's schedule for a tax year (O716), unconfirmed until the Controller confirms it."""
+    for row in rows("salary_tax"):
+        key = {"regime": row["regime"], "effective_from": row["effective_from"]}
+        if SalaryTaxSchedule.objects.filter(**key).exists():
+            loader.kept.append(f"Salary tax, {row['regime']} regime, from {row['effective_from']}")
+            continue
+        schedule = SalaryTaxSchedule.objects.create(
+            **key, slabs=row["slabs"].replace(";", "\n"), surcharge=row["surcharge"].replace(";", "\n"),
+            standard_deduction=number(row["standard_deduction"]),
+            rebate_income_limit=number(row["rebate_income_limit"]),
+            rebate_max=number(row["rebate_max"]), rebate_marginal_relief=row["rebate_marginal_relief"] == "yes",
+            cess_percent=number(row["cess_percent"]), no_pan_percent=number(row["no_pan_percent"]),
+            source=row["source"][:255])
+        loader.seeded(schedule, f"{schedule}, unconfirmed")
+        loader.settle(schedule, row, "hr.confirm_salarytaxschedule", str(schedule))
+
+
 def load_all(loader):
     from apps.accounting.models import Account
 
@@ -110,6 +129,7 @@ def load_all(loader):
         load_professional_tax(loader)
         load_welfare_fund(loader)
         load_minimum_wages(loader)
+        load_salary_tax(loader)
     return loader
 
 

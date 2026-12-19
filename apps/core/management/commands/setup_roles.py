@@ -200,10 +200,13 @@ ROLES = {
         *crud("hr", "statutoryremittance", actions=("add", "delete", "view")),
         # Pays the run's bank file and takes a returned transfer back; pays an advance out and records it
         # against its payment (reading the payments is the ledger's), and voids it with its payment.
-        *view("hr", "employeepaydetails", "statutoryfigure", "salarytransfer", "minimumwage"),
-        # The law's figures (statutory, minimum wages, professional tax and welfare fund schedules): the
-        # Payroll Officer loads and types them, the Controller confirms them before anything posts at them.
-        "hr.confirm_statutoryfigure", "hr.confirm_minimumwage", "hr.relink_paycomponent",
+        *view("hr", "employeepaydetails", "statutoryfigure", "salarytransfer", "minimumwage",
+              "salarytaxschedule", "employeetaxyear"),
+        # The law's figures (statutory, minimum wages, professional tax and welfare fund schedules, the salary
+        # tax schedules): the Payroll Officer loads and types them, the Controller confirms them before anything
+        # posts at them.
+        "hr.confirm_statutoryfigure", "hr.confirm_minimumwage", "hr.confirm_salarytaxschedule",
+        "hr.relink_paycomponent",
         # Where a person's pay goes, entered by payroll (or a go-live file): confirmed by someone else (g101).
         "hr.confirm_employeepaydetails",
         *crud("hr", "salaryadvance", actions=("add", "change", "view")),
@@ -784,7 +787,10 @@ ROLES = {
         *full("hr", "paycomponent", "paycomponentslab", "employeecompensation"),
         *crud("hr", "payrun", actions=("add", "change", "view")),
         # The bank and the returns' master data, the law's dated figures, advances and the bank file.
-        *full("hr", "employeepaydetails", "statutoryfigure", "minimumwage"),
+        *full("hr", "employeepaydetails", "statutoryfigure", "minimumwage", "salarytaxschedule"),
+        # Each person's tax year: the regime they chose, a previous employer's Form 12B, the old payroll's year
+        # to date, the deductions the accountant verified (O716).
+        *full("hr", "employeetaxyear"),
         # Confirms an account the Controller brought in, never one of their own entering (g101).
         "hr.confirm_employeepaydetails",
         # An advance's instalment, not the advance: giving one is picking the payment out, the ledger's side.

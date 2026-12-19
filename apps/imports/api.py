@@ -40,6 +40,7 @@ WHAT = {
     "open_receipts": "Purchase orders with goods received and not yet billed: each line's open quantity, what of it came in and on which day; the received goods are on the shelf as opening stock, so this moves none and puts them on GRNI for the bills to clear",
     "fixed_assets": "The asset register, with what was already depreciated",
     "compensation": "Each employee's pay components",
+    "salary_tax_years": "Each employee's tax year: regime, previous employer, the old payroll's year to date",
     "price_lists": "Customer price lists and their prices",
     "vendor_prices": "What vendors charge for items",
     "shipment_history": "Months shipped from the old system, for the forecast",

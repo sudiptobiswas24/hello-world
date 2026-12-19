@@ -493,7 +493,8 @@ class Command(BaseCommand):
             controller = anita.user
             for model, here in (("hr.StatutoryFigure", {"state__in": ("", "MH")}),
                                 ("hr.PayComponentSlab", {"state": "MH"}),
-                                ("accounting.TdsRate", {}), ("accounting.TcsRate", {})):
+                                ("accounting.TdsRate", {}), ("accounting.TcsRate", {}),
+                                ("hr.SalaryTaxSchedule", {})):
                 for row in M(model).objects.filter(confirmed_on=None, **here).order_by("pk"):
                     row.confirm(controller)
 

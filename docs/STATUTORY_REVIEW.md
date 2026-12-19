@@ -408,6 +408,47 @@ the variation bill, billing the window again bills the difference (a rise) or cr
 latest invoice that has enough left to credit. A return goes back at the value now known for its delivery's day.
 Nothing here needs your answer; it is listed because it changes what an invoice for a past month can carry.
 
+## 16. Income tax on salary, built 19 December 2026: for you to confirm
+
+Section 392 of the 2025 Act (192 of the 1961 Act) was not built until now (O716): no slip deducted income tax.
+Each slip now deducts it, owed into TDS on salary payable (2480) and paid over by the 7th with the other
+statutory dues. These are the readings it is built on; each is yours to confirm or correct.
+
+**The schedules (People > Salary tax).** One per regime for tax year 2026-27, loaded unconfirmed from
+statutory/salary_tax.csv; no run posts until you confirm them. A schedule stands until the next replaces it: a
+run in a tax year whose rates are not entered yet is worked at last year's, so wages are not stopped, and the
+year's later months correct the tax once the new schedule is confirmed; go_live_check says when last year's
+stands. The new regime: nil to 4 lakh, 5% to 8, 10% to 12, 15% to 16, 20% to 20, 25% to 24, 30% above;
+standard deduction 75,000; rebate up to 60,000 for income up to 12 lakh, and just above 12 lakh the tax is at
+most the income over it. The old regime: nil to 2.5 lakh, 5% to 5, 20% to 10, 30% above; standard deduction 50,000;
+rebate up to 12,500 to 5 lakh. Surcharge 10%, 15%, 25% (and 37% in the old regime) above 50 lakh, 1 crore,
+2 crore (5 crore), relieved at each edge; cess 4%. These came from secondary sources (the official pages would not
+open from here): Budget 2026 left the 2025-26 rates unchanged. Tax year 2027-28's schedule is entered when the
+Finance Act 2027 sets it, before April's run if it can be. *Confirm:* every figure, and the sections the source names.
+
+**The month's estimate.** Each month: the year's salary is what was paid in the year (here, by a previous employer,
+and by the old payroll at a mid-year go-live), this month's, and each month left at the regular salary standing on
+its first day (a rise entered ahead is counted from its month; piece work, overtime and one-off payments are
+counted only as they are paid). The year's tax on that, less what was deducted in the year everywhere, is spread
+over the months left, this one too, to the rupee. A leaver's last slip projects nothing. A bonus is salary;
+a reimbursement is not (each pay component says which). Worked by hand for nine cases (a 1,10,000 salary deducts
+3,900 a month; 2,00,000 deducts 24,375; a 1,00,000 March bonus on the 1,10,000 makes March 42,120).
+*Confirm:* this is the estimate you want each month, and that rounding each month's share to the rupee (not the
+year's tax to ten rupees) is acceptable.
+
+**Without a PAN.** Tax due from someone with no PAN on file is deducted at the higher of the average rate and 20%
+(the 2025 Act's successor to 206AA); go_live_check names everyone in service without one. *Confirm:* the rule, and
+that 20% of the year's taxable salary is the figure you would use.
+
+**The regime and the old regime's deductions (People > Tax years).** The new regime unless the person chose the
+old, once a year: a slip of the year posted fixes it. Under the old regime the deductions and exemptions you have
+verified for the year (80C, HRA, professional tax among them) are entered as one figure; the system does not work
+them out from the person's declarations. *Confirm:* one verified figure is how you want the old regime handled.
+
+**Not built yet (O717).** The quarterly Form 24Q, Form 16, and the challan's BSR code and serial number on the
+deposit (recorded today as a statutory remittance of the month). Until they are, the 24Q is prepared from the
+payslips' TDS lines, which keep what each month was worked from.
+
 ## Decisions waiting on the register that touch these outputs
 
 **O448. A goodwill credit of part of an invoice, then all the goods come back.** An invoice of 1,000; a
