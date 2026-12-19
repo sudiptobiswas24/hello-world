@@ -41,6 +41,7 @@ WHAT = {
     "fixed_assets": "The asset register, with what was already depreciated",
     "compensation": "Each employee's pay components",
     "salary_tax_years": "Each employee's tax year: regime, previous employer, the old payroll's year to date",
+    "tds_year_to_date": "What the old books credited each vendor under a TDS section in the year before go-live",
     "price_lists": "Customer price lists and their prices",
     "vendor_prices": "What vendors charge for items",
     "shipment_history": "Months shipped from the old system, for the forecast",

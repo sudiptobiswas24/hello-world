@@ -248,6 +248,76 @@ class OpeningBalanceBillsTests(TdsTestCase):
             self.opening_bill(party, "35000").deduct_tds()
 
 
+class TheOldBooksYearTests(TdsTestCase):
+    """
+    O715: at a mid-year go-live the year before it is brought in per vendor and section (TdsYearToDate), what the
+    old books credited and how much of it no tax was deducted on. 194C at 2%: the old books' untaxed 90,000 and a
+    new 20,000 pass the year's 1,00,000, and the whole 1,10,000 is taxed, 2,200 (O711's example, which left it at
+    nil); the next 15,000 is taxed alone, 300. Taxed there already, 1,20,000: a new 10,000 is taxed alone, 200.
+    194Q at 0.1%: 48 lakh there and a new 5 lakh pass 50 lakh by 3 lakh, 300.
+    """
+
+    START = datetime.date(2026, 4, 1)
+
+    def brought(self, party, section, credited, untaxed):
+        from .models import TdsYearToDate
+
+        return TdsYearToDate.objects.create(vendor=party, section=section, year_start=self.START,
+                                            credited=Decimal(credited), untaxed=Decimal(untaxed))
+
+    def test_the_old_books_untaxed_part_is_caught_up_once(self):
+        party = self.contractor(pan="AAAPL1234C")
+        self.brought(party, self.contract, "90000", "90000")
+        first = self.bill("20000", vendor=party).deduct_tds()
+        self.assertEqual((first.base, first.amount, first.took_year_to_date),
+                         (Decimal("110000.00"), Decimal("2200.00"), True))
+        second = self.bill("15000", vendor=party, day=DAY + datetime.timedelta(days=5)).deduct_tds()
+        self.assertEqual((second.base, second.amount, second.took_year_to_date),
+                         (Decimal("15000.00"), Decimal("300.00"), False))
+
+    def test_what_the_old_books_taxed_counts_towards_the_year_and_is_not_taxed_again(self):
+        party = self.contractor(pan="AAAPL1234C")
+        self.brought(party, self.contract, "120000", "0")
+        made = self.bill("10000", vendor=party).deduct_tds()
+        self.assertEqual((made.base, made.amount), (Decimal("10000.00"), Decimal("200.00")))
+
+    def test_194q_counts_the_old_books_year(self):
+        self.brought(self.vendor, self.goods, "4800000", "0")
+        made = self.bill("500000").deduct_tds()
+        self.assertEqual((made.base, made.amount), (Decimal("300000.00"), Decimal("300.00")))
+
+    def test_a_catch_up_reversed_leaves_the_old_books_part_to_catch_up_again(self):
+        party = self.contractor(pan="AAAPL1234C")
+        self.brought(party, self.contract, "90000", "90000")
+        bill = self.bill("20000", vendor=party)
+        bill.deduct_tds().reverse()
+        again = self.bill("15000", vendor=party, day=DAY + datetime.timedelta(days=5)).deduct_tds()
+        # 90,000 + 20,000 (its deduction reversed, untaxed again) + 15,000: all of it, 1,25,000, 2,500.
+        self.assertEqual((again.base, again.amount, again.took_year_to_date),
+                         (Decimal("125000.00"), Decimal("2500.00"), True))
+
+    def test_brought_in_by_the_go_live_import(self):
+        from apps.imports.importer import run
+
+        party = self.contractor(pan="AAAPL1234C")
+        text = "vendor,section,year_start,credited,untaxed\nV-C,194C,2026-04-01,90000,90000\n"
+        report = run("tds_year_to_date", text, commit=True)
+        self.assertTrue(report.committed, report.errors)
+        self.assertEqual(self.bill("20000", vendor=party).deduct_tds().amount, Decimal("2200.00"))
+        again = run("tds_year_to_date", text, commit=True)
+        self.assertEqual([(row, column) for row, column, _ in again.errors], [(2, "year_start")])
+        wrong = run("tds_year_to_date", "vendor,section,year_start,credited,untaxed\n"
+                                        "V-C,194Q,2026-04-01,50000,60000\n", commit=True)
+        self.assertEqual([(row, column) for row, column, _ in wrong.errors], [(2, "untaxed")])
+
+    def test_the_untaxed_part_is_within_what_was_credited(self):
+        from django.db import IntegrityError, transaction
+
+        party = self.contractor(pan="AAAPL1234C")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.brought(party, self.contract, "50000", "60000")
+
+
 class CertificateTests(TdsTestCase):
     """
     O247: a lower-deduction certificate (section 197) stands from its first day to its last. Undated, a lapsed one

@@ -69,6 +69,7 @@ docs/pilot_pack/.
 | fixed_assets | Controller | with depreciation already taken |
 | compensation | Payroll Officer | each employee's pay components |
 | salary_tax_years | Payroll Officer | each person's regime, a previous employer's Form 12B, and at a mid-year go-live the old payroll's salary and tax for the year so far |
+| tds_year_to_date | AP Manager, Controller | at a mid-year go-live only: each vendor's year so far under each TDS section, credited and how much of it untaxed |
 | price_lists, vendor_prices | Sales, Purchasing | |
 | shipment_history | Production Planner | two or three years of monthly shipments, for the forecast |
 

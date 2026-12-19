@@ -9959,7 +9959,7 @@ class ReceiptInspection(AuditModel):
         return f"{self.quantity} {verdict} on {self.inspected_on}"
 
 
-from .tds import TdsChallan, TdsDeduction  # noqa: E402,F401
+from .tds import TdsChallan, TdsDeduction, TdsYearToDate  # noqa: E402,F401
 from .freight import FreightDelivery  # noqa: E402,F401
 from .weight_claims import WeightClaim  # noqa: E402,F401
 
