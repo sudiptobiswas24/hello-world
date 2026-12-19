@@ -19,6 +19,7 @@ in this order, because each needs the ones before:
 | 10 | `open_sales_orders`, `open_purchase_orders`, `open_receipts` | The order book: what is still to deliver and to receive, confirmed; `open_receipts` also brings goods received and not yet billed |
 | 11 | `fixed_assets` | The asset register, with what the old system had depreciated |
 | 12 | `compensation` | Each employee's pay components |
+| 12a | `salary_tax_years` | Each employee's tax year: the regime chosen, a previous employer's salary and tax, and at a mid-year go-live the old payroll's year to date |
 | 13 | `price_lists`, `vendor_prices` | Customer price lists and what vendors charge |
 | 14 | `shipment_history` | Months shipped from the old system, for the forecast |
 
@@ -351,6 +352,20 @@ month end, so no month is split between the two systems.
 
 `employee_number*`, `component*` (pay component code), `amount*`,
 `effective_from*`, `effective_to`, `note`.
+
+### salary_tax_years
+
+What a person's income tax on salary rests on beyond this payroll, a tax
+year's (People > Tax years): `employee_number*`, `year_start*` (the tax
+year's first day, 1 April), `regime` (`new`, the default, or `old`),
+`previous_salary` and `previous_tax` (a previous employer's in the year,
+from the person's Form 12B), `brought_salary` and `brought_tax` (at a
+mid-year go-live, what the old payroll paid and deducted in the year
+before the books opened), `deductions` (old regime only: the year's
+deductions and exemptions the accountant verified), `note`. Without a row
+a person is on the new regime with nothing else. Bring it in before the
+first pay run of the year, or the first month's tax leaves the old
+payroll's year out; a tax year is refused twice for one person.
 
 ### price_lists and vendor_prices
 

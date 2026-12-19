@@ -68,7 +68,9 @@ class LoadedTestCase(DatedFiguresTestCase):
     def confirm_everything(self):
         controller = User.objects.create_user("controller-all")
         controller.groups.add(Group.objects.get(name="Controller"))
-        for model in (StatutoryFigure, MinimumWage, TdsRate, TcsRate):
+        from .salary_tax import SalaryTaxSchedule
+
+        for model in (StatutoryFigure, MinimumWage, TdsRate, TcsRate, SalaryTaxSchedule):
             for row in model.objects.filter(confirmed_on__isnull=True):
                 row.confirm(controller)
         for band in PayComponentSlab.objects.filter(confirmed_on__isnull=True):

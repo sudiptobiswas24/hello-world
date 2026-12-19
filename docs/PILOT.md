@@ -68,6 +68,7 @@ docs/pilot_pack/.
 | open_sales_orders, open_purchase_orders | Sales, Purchasing | only what is still to deliver or receive |
 | fixed_assets | Controller | with depreciation already taken |
 | compensation | Payroll Officer | each employee's pay components |
+| salary_tax_years | Payroll Officer | each person's regime, a previous employer's Form 12B, and at a mid-year go-live the old payroll's salary and tax for the year so far |
 | price_lists, vendor_prices | Sales, Purchasing | |
 | shipment_history | Production Planner | two or three years of monthly shipments, for the forecast |
 
@@ -220,7 +221,11 @@ Only after Stage 2 has passed. Two different things.
 
 **Payroll, beside the old system, for one whole month.** The old
 system pays the people; this one works the same month out from the
-same attendance, and the two are compared person by person.
+same attendance, and the two are compared person by person. The income
+tax each slip deducts is compared too: it needs the year's salary tax
+schedules confirmed (People > Salary tax) and, at a mid-year go-live,
+each person's tax year brought in, or the first month's tax counts none
+of the year before it (docs/STATUTORY_REVIEW.md, section 16).
 
 | Desk | Role to give them | The month's flows |
 |---|---|---|

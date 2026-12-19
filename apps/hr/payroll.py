@@ -88,6 +88,8 @@ class ComponentBasis(models.TextChoices):
     PER_OVERTIME_HOUR = "overtime", "Rate per overtime hour on the attendance register"
     SLAB = "slab", "Amount from a slab of its base"
     OVERTIME_ORDINARY = "ot_ordinary", "Overtime hours at the multiple of the ordinary rate of wages"
+    # Income tax on salary (O716): the year's tax on the year's salary, spread over the months left (salary_tax.py).
+    SALARY_TAX = "salary_tax", "Income tax on the year's salary, a month's share"
 
 
 class Rounding(models.TextChoices):
@@ -108,6 +110,7 @@ class Statutory(models.TextChoices):
     PT = "pt", "Professional tax"
     LWF = "lwf", "Labour welfare fund, the employee's share"
     LWF_EMPLOYER = "lwf_employer", "Labour welfare fund, the employer's share"
+    TDS = "tds", "Income tax deducted from salary (TDS)"
 
 
 PF_KINDS = (Statutory.PF, Statutory.PF_EMPLOYER, Statutory.EPS)
@@ -174,6 +177,12 @@ class PayComponent(AuditModel):
         default=True,
         help_text="Counts towards the gross that percentage components are worked "
                   "out from. An expense reimbursement is pay that is not.",
+    )
+    income_tax = models.BooleanField(
+        default=True,
+        help_text="An earning that is salary for income tax (O716): every earning but an expense reimbursement, "
+                  "which is no income. Apart from taxable gross above: a paid bonus is taken of nothing and is "
+                  "salary all the same.",
     )
     reduces_for_unpaid_leave = models.BooleanField(
         default=False,
@@ -302,6 +311,13 @@ class PayComponent(AuditModel):
                 f"{self.code} is not paid per unit, so it counts nothing; "
                 f"{self.measure} would be read by nobody."
             )
+        if (self.basis == ComponentBasis.SALARY_TAX) != (self.statutory == Statutory.TDS) or (
+                self.basis == ComponentBasis.SALARY_TAX and self.kind != ComponentKind.DEDUCTION):
+            raise ValidationError(f"{self.code}: income tax on salary is a deduction worked out on the year's "
+                                  "salary, marked as TDS, and nothing else is.")
+        if self.basis == ComponentBasis.SALARY_TAX and self.is_active and PayComponent.objects.filter(
+                basis=ComponentBasis.SALARY_TAX, is_active=True).exclude(pk=self.pk).exists():
+            raise ValidationError(f"{self.code}: one component deducts the tax on salary; another is active.")
         if self.kind == ComponentKind.EARNING and self.expense_account_id is None:
             raise ValidationError(f"{self.code} is an earning and needs an expense account.")
         if self.kind == ComponentKind.DEDUCTION and self.liability_account_id is None:
@@ -1554,6 +1570,8 @@ class Payslip(AuditModel):
         for _component, group in groupby(rows, key=lambda row: row.component_id):
             group = list(group)
             component = group[0].component
+            if component.basis == ComponentBasis.SALARY_TAX:
+                continue  # Everyone's, worked out once every earning is (O716): below, not from a rate row.
             if component.basis == ComponentBasis.PER_UNIT:
                 # Piece work is worked out once, at each day's own rate,
                 # however many rows it has.
@@ -1639,6 +1657,7 @@ class Payslip(AuditModel):
                     rate=rate,
                     basis=component.basis,
                     is_taxable=component.is_taxable,
+                    income_tax=component.income_tax,
                     amount=amount,
                     quantity=quantity,
                     base_ceiling=self._ceiling(component),
@@ -1648,6 +1667,7 @@ class Payslip(AuditModel):
                 ))
                 if kind == ComponentKind.EARNING and component.is_taxable:
                     running_taxable += amount
+        lines += self._salary_tax(lines)
         lines = self._employer_share_total_first(lines)
         self.recoverable, self.recoverable_component = Decimal("0"), None
         lines = self._within_the_deduction_cap(lines)
@@ -1665,6 +1685,101 @@ class Payslip(AuditModel):
                 "from them for this period, or leave them off this run."
             )
         return lines
+
+    def _salary_tax(self, lines):
+        """
+        The line of income tax this slip deducts (O716; salary_tax.py says how), or none: once every earning line
+        is worked out, for everybody whenever a salary tax component is active, at the confirmed schedule of the
+        regime the person chose for the year. What it was worked from is kept on the line, so a posted month is
+        read as it was worked, and a later month counts what posted months deducted.
+        """
+        from .salary_tax import EmployeeTaxYear, Regime, months_left_after, schedule_for, tax_year_start
+
+        component = PayComponent.objects.filter(basis=ComponentBasis.SALARY_TAX, is_active=True).first()
+        if component is None:
+            return []
+        end = self.run.period_end
+        year, month = tax_year_start(end), end.replace(day=1)
+        declared = EmployeeTaxYear.objects.filter(employee=self.employee, year_start=year).first()
+        regime = declared.regime if declared else Regime.NEW
+        schedule = schedule_for(regime, end)
+        # What posted runs of the year paid and deducted, this slip's own run left out: before this month, and
+        # earlier runs of it (a fortnight's), whose tax this month's share is topped up from.
+        posted = PayslipLine.objects.filter(
+            payslip__employee=self.employee, payslip__run__status=PayRunStatus.POSTED,
+            payslip__run__period_end__gte=year, payslip__run__period_end__lte=end).exclude(payslip__run=self.run)
+
+        def taxable(rows):
+            # Earnings that count, less earnings taken back (a voided roll's piece work).
+            return sum((line.amount if line.kind == ComponentKind.EARNING else -line.amount for line in rows
+                        if line.income_tax and (line.kind == ComponentKind.EARNING
+                                                or line.component.kind == ComponentKind.EARNING)),
+                       Decimal("0"))
+
+        before = list(posted.filter(payslip__run__period_end__lt=month).select_related("component"))
+        earlier = list(posted.filter(payslip__run__period_end__gte=month).select_related("component"))
+        deducted_before = sum((line.amount for line in before if line.kept_statutory == Statutory.TDS),
+                              Decimal("0"))
+        deducted_earlier = sum((line.amount for line in earlier if line.kept_statutory == Statutory.TDS),
+                               Decimal("0"))
+        left = 0 if self.is_final() else months_left_after(end)
+        # Each month left at the salary standing on its first day: a rise entered ahead is known (O716). A fixed
+        # amount is a pay period's, so a month's is it times this run's month over its period, as ESI coverage
+        # scales it (_monthly_rate): 1 for a month's run, about 2 for a fortnight's.
+        firsts = [(end.replace(day=1) + datetime.timedelta(days=32 * n)).replace(day=1) for n in range(1, left + 1)]
+        following = (month + datetime.timedelta(days=32)).replace(day=1)
+        scale = Decimal((following - month).days) / Decimal((self.run.period_end - self.run.period_start).days + 1)
+        regular = sum((self._regular_salary(first) for first in firsts), Decimal("0")) * scale
+        outside = (declared.previous_salary + declared.brought_salary) if declared else Decimal("0")
+        outside_tax = (declared.previous_tax + declared.brought_tax) if declared else Decimal("0")
+        deductions = declared.deductions if declared and regime == Regime.OLD else Decimal("0")
+        paid = taxable(before) + outside
+        this_month = taxable(earlier) + taxable(lines)
+        income = paid + this_month + regular - schedule.standard_deduction - deductions
+        details = getattr(self.employee, "pay_details", None)
+        without_pan = not (details is not None and details.pan)
+        year_tax = schedule.tax_on(income, without_pan=without_pan)
+        due = max(Decimal("0"), year_tax - deducted_before - outside_tax)
+        share = (due / (left + 1)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        amount = component.round(max(Decimal("0"), share - deducted_earlier))
+        if amount <= 0:
+            return []
+        # A flat list in WORKED's order: kept terms are compared as tuples (_as_worked_out).
+        worked = [regime, f"{paid:.2f}", f"{this_month:.2f}", f"{regular:.2f}", left, f"{max(income, 0):.2f}",
+                  f"{year_tax:.2f}", f"{deducted_before + outside_tax:.2f}", f"{deducted_earlier:.2f}", without_pan]
+        return [PayslipLine(
+            payslip=self, component=component, kind=ComponentKind.DEDUCTION, description=component.name,
+            rate=amount, basis=component.basis, is_taxable=component.is_taxable, income_tax=False, amount=amount,
+            quantity=None,
+            base_ceiling=None, kept_statutory=Statutory.TDS, kept_base=[],
+            kept_terms={"salary_tax": schedule.term(), "worked": worked})]
+
+    def _regular_salary(self, day):
+        """
+        A month's regular salary for income tax as it stands on `day`, a month left in the tax year (O716): each
+        fixed earning in force that day at its month's rate, and each percentage earning of those. Piece work and
+        overtime are not projected: they are counted as they are paid.
+        """
+        rows = EmployeeCompensation.objects.filter(
+            employee=self.employee, component__is_active=True, component__kind=ComponentKind.EARNING,
+            component__income_tax=True, effective_from__lte=day).filter(
+            Q(effective_to__isnull=True) | Q(effective_to__gte=day)).select_related("component").prefetch_related(
+            "component__base_components").order_by("component__sequence", "component__code", "-effective_from")
+        fixed, total = {}, Decimal("0")
+        for row in rows:
+            component = row.component
+            if component.pk in fixed:
+                continue  # The latest rate standing at the period's end.
+            if component.basis == ComponentBasis.FIXED:
+                fixed[component.pk] = row.amount
+            elif component.basis == ComponentBasis.PERCENT_OF_GROSS:
+                named = [base.pk for base in component.base_components.all()]
+                base = sum((amount for pk, amount in fixed.items() if not named or pk in named), Decimal("0"))
+                fixed[component.pk] = base * row.amount / Decimal("100")
+            else:
+                continue
+            total += fixed[component.pk]
+        return total
 
     def _span(self, row):
         """The first and last day of this period that `row`'s rate was in force on."""
@@ -2339,6 +2454,10 @@ class PayslipLine(AuditModel):
                   "so the payslip can still be explained after the next rise.",
     )
     is_taxable = models.BooleanField(default=True, editable=False)
+    income_tax = models.BooleanField(
+        default=True, editable=False,
+        help_text="Whether the component was salary for income tax when the slip was worked out (O716): a later "
+                  "month's tax counts the posted months as they were paid.")
     base_ceiling = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True, editable=False,
         help_text="The wage ceiling the component capped its base at when the slip was worked "

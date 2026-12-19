@@ -28,16 +28,18 @@ class SetupPayrollTests(TestCase):
         said("setup_indian_books")
         seeded = said("setup_payroll")
         accounts = {account.code: (account.name, account.account_type)
-                    for account in Account.objects.filter(code__in=("2410", "2420", "2430", "2440", "6000", "6100"))}
+                    for account in Account.objects.filter(
+                        code__in=("2410", "2420", "2430", "2440", "2480", "6000", "6100"))}
         self.assertEqual(accounts, {
             "2410": ("PF payable", AccountType.LIABILITY), "2420": ("ESI payable", AccountType.LIABILITY),
             "2430": ("PT payable", AccountType.LIABILITY), "2440": ("LWF payable", AccountType.LIABILITY),
+            "2480": ("TDS on salary payable", AccountType.LIABILITY),
             "6000": ("Wages", AccountType.EXPENSE), "6100": ("Employer contributions", AccountType.EXPENSE)})
         marked = dict(PayComponent.objects.values_list("code", "statutory"))
         self.assertEqual(marked, {
             "BASIC": "", "DA": "", "HRA": "", "PF": Statutory.PF, "PF-ER": Statutory.PF_EMPLOYER,
             "ESI": Statutory.ESI, "ESI-ER": Statutory.ESI_EMPLOYER, "PT": Statutory.PT, "LWF": Statutory.LWF,
-            "LWF-ER": Statutory.LWF_EMPLOYER, "BONUS": "", "BONUS-PAID": "", "GRATUITY": ""})
+            "LWF-ER": Statutory.LWF_EMPLOYER, "BONUS": "", "BONUS-PAID": "", "GRATUITY": "", "TDS": Statutory.TDS})
         pf = PayComponent.objects.get(code="PF-ER")
         self.assertEqual((pf.kind, pf.basis, pf.ceiling_figure, pf.expense_account.code, pf.liability_account.code),
                          (ComponentKind.EMPLOYER_COST, ComponentBasis.PERCENT_OF_GROSS, FigureKind.EPF_WAGE_CEILING,
@@ -46,7 +48,7 @@ class SetupPayrollTests(TestCase):
         self.assertEqual(sorted(PayComponent.objects.get(code="ESI").coverage_components.values_list("code", flat=True)),
                          ["BASIC", "DA", "HRA"])
         # Each for the accountant to review.
-        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 13)
+        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 14)
         self.assertIn("seeded, to review: pay component PT Professional tax", seeded)
 
         loaded = said("setup_statutory")
@@ -59,11 +61,11 @@ class SetupPayrollTests(TestCase):
         said("setup_indian_books")
         said("setup_payroll")
         again = said("setup_payroll")
-        # Ten accounts and thirteen components: the bonus's two of each and gratuity's two accounts and one
-        # component among them (known limit 19).
-        self.assertIn("0 seeded for the accountant to review, 23 kept.", again)
-        self.assertEqual(PayComponent.objects.count(), 13)
-        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 13)
+        # Eleven accounts and fourteen components: the bonus's two of each, gratuity's two accounts and one
+        # component, and the tax on salary's account and component (O716) among them (known limit 19).
+        self.assertIn("0 seeded for the accountant to review, 25 kept.", again)
+        self.assertEqual(PayComponent.objects.count(), 14)
+        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 14)
 
     def test_what_is_there_is_never_overwritten(self):
         rent = Account.objects.create(code="2410", name="Rent payable", account_type=AccountType.LIABILITY)

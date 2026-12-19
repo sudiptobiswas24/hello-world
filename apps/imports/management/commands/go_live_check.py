@@ -250,6 +250,29 @@ def _people(add):
             f"{', '.join(unsaid[:10])}{', ...' if len(unsaid) > 10 else ''}: they work in "
             f"{', '.join(sorted(states))}, whose professional tax has bands for women, and are taxed at the "
             "general ones. Say it on each employee's page.")
+    # Income tax on salary (O716): taken without a PAN at the higher of the average rate and 20% (the Act's 206AA).
+    from apps.hr.payroll import ComponentBasis, PayComponent
+
+    if PayComponent.objects.filter(basis=ComponentBasis.SALARY_TAX, is_active=True).exists():
+        from django.utils import timezone
+
+        from apps.hr.salary_tax import Regime, SalaryTaxSchedule, tax_year_start
+
+        year = tax_year_start(timezone.localdate())
+        standing = SalaryTaxSchedule.objects.filter(regime=Regime.NEW, effective_from__lte=timezone.localdate()) \
+            .order_by("-effective_from").first()
+        if standing is not None and standing.effective_from < year:
+            add(WARN, "Salary tax schedule", f"None is loaded for the tax year from {year:%d %b %Y}: the one from "
+                f"{standing.effective_from:%d %b %Y} is used. Enter the year's Finance Act rates (People > Salary "
+                "tax) and have the Controller confirm them; the year's later months correct the tax.")
+        active = Employee.objects.filter(employment_status="active").select_related("pay_details")
+        without = sorted(person.employee_number for person in active
+                         if not getattr(getattr(person, "pay_details", None), "pan", ""))
+        if without:
+            add(WARN, "Employees with no PAN",
+                f"{', '.join(without[:10])}{', ...' if len(without) > 10 else ''}: tax on salary is taken from "
+                "anyone it is due from without a PAN at the higher of the average rate and 20%. Enter each PAN in "
+                "their pay details.")
     _reps(add, users)
 
 

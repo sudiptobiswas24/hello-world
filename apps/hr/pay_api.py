@@ -33,6 +33,7 @@ from .bank_file import SalaryTransfer, SalaryTransferFile
 from .pay_details import EmployeePayDetails
 from .payroll import SLIP_PAYMENT_READS, PayRunStatus, Payslip
 from .payroll_views import _run, _slip
+from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule
 from .statutory import MinimumWage, StatutoryFigure
 
 
@@ -164,6 +165,54 @@ class MinimumWageViewSet(ConfirmAction, AuditableViewSetMixin, viewsets.ModelVie
 
     def perform_destroy(self, instance):
         _run(super().perform_destroy, instance)
+
+
+class SalaryTaxScheduleSerializer(ModelSerializer):
+    # Why it may not be deleted, or "" (O567), as the minimum wages' list reads it (O586).
+    kept_because = serializers.SerializerMethodField()
+
+    def get_kept_because(self, row) -> str:
+        return row.kept_because(run=row.kept_by_run) if hasattr(row, "kept_by_run") else row.kept_because()
+
+    class Meta:
+        model = SalaryTaxSchedule
+        fields = ["id", "regime", "effective_from", "slabs", "surcharge", "standard_deduction",
+                  "rebate_income_limit", "rebate_max", "rebate_marginal_relief", "cess_percent", "no_pan_percent",
+                  "source", "confirmed_by", "confirmed_on", "kept_because"]
+        read_only_fields = ["confirmed_by", "confirmed_on"]
+
+
+class SalaryTaxScheduleViewSet(ConfirmAction, AuditableViewSetMixin, viewsets.ModelViewSet):
+    """Each regime's income-tax schedule for salary, a tax year's (O716): loaded, typed, confirmed."""
+
+    queryset = SalaryTaxSchedule.objects.all()
+    serializer_class = SalaryTaxScheduleSerializer
+    filter_fields = ["regime"]
+    search_fields = ["source"]
+    date_field = "effective_from"
+    action_permission_map = {"confirm": "hr.confirm_salarytaxschedule"}
+
+    def get_queryset(self):
+        return SalaryTaxSchedule.with_kept(super().get_queryset())
+
+
+class EmployeeTaxYearSerializer(ModelSerializer):
+    employee_name = serializers.CharField(source="employee.party.name", read_only=True)
+
+    class Meta:
+        model = EmployeeTaxYear
+        fields = ["id", "employee", "employee_name", "year_start", "regime", "previous_salary", "previous_tax",
+                  "brought_salary", "brought_tax", "deductions", "note"]
+
+
+class EmployeeTaxYearViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """What a person's tax on salary rests on beyond this payroll, a tax year's (O716)."""
+
+    queryset = EmployeeTaxYear.objects.select_related("employee__party")
+    serializer_class = EmployeeTaxYearSerializer
+    filter_fields = ["employee", "regime"]
+    search_fields = ["employee__employee_number", "employee__party__name"]
+    date_field = "year_start"
 
 
 class RegisterView(viewsets.ViewSet):

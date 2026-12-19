@@ -21,8 +21,8 @@ from django.db import models, transaction
 
 from apps.core.models import lock_rows
 
-from .base import (RowError, by_code, clean, codes, date, decimal, once_only, rated_on, required, taxes_named,
-                   whole_number, yes_no)
+from .base import (RowError, by_code, clean, codes, date, decimal, once_only, rated_on, required, saved,
+                   taxes_named, whole_number, yes_no)
 
 SPEC_MODELS = {
     "tape_specs": ("manufacturing", "TapeSpecification"),
@@ -360,6 +360,32 @@ def _compensation(row, options):
     pay.save()
 
 
+def _salary_tax_year(row, options):
+    """
+    A person's tax year beyond this payroll (O716): the regime chosen, a previous employer's salary and tax, and
+    at a mid-year go-live what the old payroll paid and deducted in the year before the books opened, which this
+    payroll's first month counts as paid and deducted already.
+    """
+    from apps.hr.models import Employee
+    from apps.hr.salary_tax import EmployeeTaxYear, Regime
+
+    employee = by_code(Employee, row, "employee_number", field_name="employee_number")
+    year = date(row, "year_start")
+    regime = (row.get("regime") or Regime.NEW).lower()
+    if regime not in Regime.values:
+        raise RowError("regime", f"is new or old, not {row.get('regime')!r}.")
+    once_only(f"{employee.employee_number}'s tax year from {year:%d-%m-%Y}",
+              EmployeeTaxYear.objects.filter(employee=employee, year_start=year).order_by("pk"),
+              "Change it on the person's tax year (People > Tax years) instead.", column="year_start")
+    figures = {}
+    for name in ("previous_salary", "previous_tax", "brought_salary", "brought_tax", "deductions"):
+        figures[name] = decimal(row, name, places=2) or Decimal("0")
+        if figures[name] < 0:
+            raise RowError(name, "cannot be below nothing.")
+    saved(EmployeeTaxYear(employee=employee, year_start=year, regime=regime, note=row.get("note", "")[:255],
+                          **figures), {"year_start": "year_start", "deductions": "deductions", "regime": "regime"})
+
+
 def _price(row, options):
     from apps.core.models import Currency
     from apps.inventory.models import Item
@@ -432,6 +458,9 @@ COLUMNS = {
                      "life_months", "depreciated_to_date", "method", "asset_account", "accumulated_account",
                      "tax_block"],
     "compensation": ["employee_number", "component", "amount", "effective_from", "effective_to", "note"],
+    # A person's tax year beyond this payroll (O716): regime, previous employer, the old payroll's year to date.
+    "salary_tax_years": ["employee_number", "year_start", "regime", "previous_salary", "previous_tax",
+                         "brought_salary", "brought_tax", "deductions", "note"],
     "price_lists": ["price_list", "price_list_name", "currency", "sku", "min_quantity", "unit_price"],
     "vendor_prices": ["vendor", "sku", "unit_price", "currency", "min_quantity", "vendor_item_code",
                       "lead_time_days", "valid_from", "valid_to", "is_preferred"],
@@ -441,6 +470,7 @@ CUTOVER_PER_ROW = {
     **{kind: _spec(kind) for kind in SPEC_MODELS},
     "fixed_assets": _fixed_asset,
     "compensation": _compensation,
+    "salary_tax_years": _salary_tax_year,
     "price_lists": _price,
     "vendor_prices": _vendor_price,
 }
@@ -453,4 +483,4 @@ CUTOVER_WHOLE_FILE = {
 CUTOVER_OPENING = {kind: CUTOVER_WHOLE_FILE[kind] for kind in ("open_sales_orders", "open_purchase_orders",
                                                                  "open_receipts")}
 CUTOVER = (*SPEC_MODELS, "open_sales_orders", "open_purchase_orders", "open_receipts", "fixed_assets", "compensation",
-           "price_lists", "vendor_prices")
+           "salary_tax_years", "price_lists", "vendor_prices")

@@ -18,17 +18,21 @@ export default function PayComponentForm() {
       actions={[
         // Which statutory line it is decides which law's figures gate it: the Controller's to change, recorded.
         { label: "Relink", path: "relink", permission: "hr.relink_paycomponent", done: "Relinked",
-          fields: [{ key: "statutory", label: "Statutory line", kind: "choice", choices: [["", "Not a statutory line"], ["pf", "Provident fund, the employee's share"], ["pf_employer", "Provident fund, the employer's share"], ["eps", "Pension (EPS), the employer's share on its own"], ["esi", "ESI, the employee's share"], ["esi_employer", "ESI, the employer's share"], ["pt", "Professional tax"], ["lwf", "Labour welfare fund, the employee's share"], ["lwf_employer", "Labour welfare fund, the employer's share"]] }] },
+          fields: [{ key: "statutory", label: "Statutory line", kind: "choice", choices: [["", "Not a statutory line"], ["pf", "Provident fund, the employee's share"], ["pf_employer", "Provident fund, the employer's share"], ["eps", "Pension (EPS), the employer's share on its own"], ["esi", "ESI, the employee's share"], ["esi_employer", "ESI, the employer's share"], ["pt", "Professional tax"], ["lwf", "Labour welfare fund, the employee's share"], ["lwf_employer", "Labour welfare fund, the employer's share"],
+            ["tds", "Income tax deducted from salary (TDS)"]] }] },
       ]}
       fields={[
         { key: "code", label: "Code" },
         { key: "name", label: "Name" },
         { key: "kind", label: "Kind", kind: "choice", choices: [["earning", "Earning"], ["deduction", "Employee deduction"], ["employer_cost", "Employer cost"]] },
-        { key: "basis", label: "Basis", kind: "choice", choices: [["fixed", "Fixed amount"], ["percent", "Percentage of its base (taxable gross unless named)"], ["per_hour", "Rate per hour"], ["per_unit", "Rate per unit produced"], ["overtime", "Rate per overtime hour on the attendance register"], ["slab", "Amount from a slab of its base"]], initial: "fixed" },
+        { key: "basis", label: "Basis", kind: "choice", choices: [["fixed", "Fixed amount"], ["percent", "Percentage of its base (taxable gross unless named)"], ["per_hour", "Rate per hour"], ["per_unit", "Rate per unit produced"], ["overtime", "Rate per overtime hour on the attendance register"], ["slab", "Amount from a slab of its base"],
+          ["salary_tax", "Income tax on the year's salary, a month's share"]], initial: "fixed" },
         { key: "expense_account", label: "Expense account", kind: "pick", pick: ACCOUNT, hint: "Where an earning or an employer cost is charged" },
         { key: "liability_account", label: "Liability account", kind: "pick", pick: ACCOUNT, hint: "What a deduction or employer contribution is owed into — tax payable, pension payable" },
         { key: "measure", label: "Measure", hint: "For piece work, what is counted" },
         { key: "is_taxable", label: "Taxable", kind: "bool", initial: true, hint: "Counts towards the gross that percentage components are worked out from" },
+        { key: "income_tax", label: "Salary for income tax", kind: "bool", initial: true,
+          hint: "Counted in the year's salary the tax on salary is worked out on: every earning but a reimbursement" },
         { key: "reduces_for_unpaid_leave", label: "Reduces for unpaid leave", kind: "bool", initial: false, hint: "Prorate this down for unpaid days in the period" },
         { key: "sequence", label: "Sequence", kind: "integer", initial: 100, hint: "Order on the payslip, and the order components are worked out in — a percentage can…" },
         { key: "is_active", label: "Active", kind: "bool", initial: true },

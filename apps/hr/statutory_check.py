@@ -121,6 +121,21 @@ def _no_employer_share(marked):
     return []
 
 
+def _salary_tax(day):
+    """The regimes in use in `day`'s tax year with no confirmed schedule standing then, in words."""
+    from .salary_tax import EmployeeTaxYear, Regime, schedule_for, tax_year_start
+
+    regimes = [Regime.NEW] + ([Regime.OLD] if EmployeeTaxYear.objects.filter(
+        year_start=tax_year_start(day), regime=Regime.OLD).exists() else [])
+    missing = []
+    for regime in regimes:
+        try:
+            schedule_for(regime, day)
+        except ValidationError:
+            missing.append(f"the {regime} regime's salary tax schedule")
+    return missing
+
+
 def statutory_gaps(day):
     """[(engine, used, missing)] for every engine, in ENGINES order."""
     from apps.accounting.models import TcsSection, TdsSection
@@ -154,6 +169,9 @@ def statutory_gaps(day):
     found.append(("Minimum wage", bool(employees), wages))
     from .gratuity import PROVISION_CODE
 
+    # Income tax on salary (O716): today's tax year's schedule of the new regime, and of the old where anyone chose
+    # it, confirmed; with the component active and no schedule every pay run of the year is refused.
+    found.append(("Salary tax", active.filter(basis=ComponentBasis.SALARY_TAX).exists(), _salary_tax(day)))
     provision = list(active.filter(code=PROVISION_CODE))
     # The ceiling the payout and the report read (O551), asked as every engine's figures are.
     found.append(("Gratuity", bool(provision), _figures(ENGINE_FIGURES["Gratuity"], day, states)

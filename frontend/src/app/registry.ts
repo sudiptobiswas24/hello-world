@@ -1135,6 +1135,18 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/MinimumWageForm"),
       },
       {
+        path: "salary-tax", label: "Salary tax", permission: "hr.view_salarytaxschedule",
+        create: "hr.add_salarytaxschedule",
+        keywords: "income tax tds salary slab regime rebate standard deduction 392 192 cess", load: () => import("../modules/payroll/SalaryTaxSchedules"),
+        detail: () => import("../modules/payroll/SalaryTaxScheduleForm"),
+      },
+      {
+        path: "tax-years", label: "Tax years", permission: "hr.view_employeetaxyear",
+        create: "hr.add_employeetaxyear",
+        keywords: "income tax regime previous employer form 12b year to date tds", load: () => import("../modules/payroll/EmployeeTaxYears"),
+        detail: () => import("../modules/payroll/EmployeeTaxYearForm"),
+      },
+      {
         path: "dues", label: "Statutory dues", permission: "hr.view_statutoryremittance",
         keywords: "pf esi tds professional tax remittance", load: () => import("../modules/payroll/Liabilities"),
       },
