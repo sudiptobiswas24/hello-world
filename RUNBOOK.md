@@ -1038,8 +1038,9 @@ A failed line says what to change. Stations or screens slow while the
 row is held: more workers (`WEB_CONCURRENCY`), if memory allows. Postings
 left hanging: a lock timeout is not set. Every posting during a pay run
 told "busy": that is the trade, and the pay run is posted when the floor
-posts least (not at a change of shift: a station's PIN sign-in is a
-posting too, and waits the same way).
+posts least. A station's PIN sign-in does not wait for it: it is held apart
+from other guesses at the same station only, not behind the numbering row
+(O693).
 
 ### Is it keeping up
 

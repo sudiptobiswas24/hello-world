@@ -200,6 +200,30 @@ def lock_rows(*instances, refresh=True, deleting=False):
             instance.refresh_from_db()
 
 
+def hold_apart(what, key):
+    """
+    One transaction at a time for `what` and `key` (a whole number, such as a row's key), held to the
+    transaction's end, without the company's numbering row: a PostgreSQL advisory lock (O693).
+
+    For a guard whose only rival is another call of its own, where lock_rows() would queue it behind
+    every posting too, since a row lock takes the numbering row first (O257). A station's PIN sign-in
+    counts each guess before the next is weighed, and waited a pay run's length to do it, then was told
+    "busy". It cannot close a cycle with the numbering row's order only while what holds it takes no
+    row lock of its own after it and nothing that holds the numbering row asks for it: say so where it
+    is used. Elsewhere it holds nothing, as select_for_update() holds nothing on SQLite.
+    """
+    import zlib
+
+    connection = transaction.get_connection()
+    if not connection.in_atomic_block:
+        raise RuntimeError("hold_apart() outside a transaction holds nothing.")
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        # Two int4 keys: what, by a stable hash of its name (Python's hash() changes with each process), and key.
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [zlib.crc32(what.encode()) & 0x7FFFFFFF, int(key)])
+
+
 def in_a_transaction_it_opened(using=None):
     """
     Inside an atomic block the code opened. In production that is any atomic block; under a

@@ -1609,6 +1609,38 @@ class OneDecisionAtATimeRaceTests(RaceCase):
         self.assertEqual(StationAttempt.objects.filter(station=made.station).count(), 5, outcomes)
         self.assertTrue(any("locked" in outcome for outcome in outcomes), outcomes)
 
+    def test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row(self):
+        """
+        O693: identify() held the station's row to count each guess, and every row lock takes the company's
+        numbering row first (O257), so an operator signing in waited as long as a pay run or a plan held that
+        row, and was told "busy" after the lock timeout. Here a posting holds the numbering row and waits up to
+        fifteen seconds for the sign-in to finish; the sign-in answers, counted, while it is held.
+        """
+        from apps.core.models import DocumentNumbering, Party
+        from apps.manufacturing.station import LoomStation, StationAttempt
+        from apps.manufacturing import tests_station
+
+        made = fixture(self, tests_station.StationTestCase)
+        pin = made.operator.issue_pin()
+        holding, signed_in, seen = threading.Event(), threading.Event(), {}
+
+        def posting():
+            with transaction.atomic():
+                DocumentNumbering.hold()
+                holding.set()
+                seen["while it was held"] = signed_in.wait(15)
+
+        def sign_in():
+            until_set(holding, "the posting")
+            seen["who"] = LoomStation.objects.get(pk=made.station.pk).identify(pin)
+            signed_in.set()
+
+        # Held by the events, not at a save: neither saves a party. Each step opens its own transaction.
+        outcomes = race(Party, posting, sign_in, atomic=False)
+        self.assertEqual(outcomes, ["done", "done"], outcomes)
+        self.assertEqual((seen["while it was held"], seen["who"]), (True, made.operator), outcomes)
+        self.assertEqual(StationAttempt.objects.filter(station=made.station, succeeded=True).count(), 1)
+
 
 @tag("race")
 @unittest.skipUnless(connection.vendor == "postgresql", "races need PostgreSQL")

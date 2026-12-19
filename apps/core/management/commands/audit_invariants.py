@@ -909,8 +909,10 @@ class Command(BaseCommand):
                         decorators = {ast.unparse(d.func if isinstance(d, ast.Call) else d)
                                       for d in methods[name].decorator_list}
                         # Not lock_positions: it holds shelves, not the record, and dispatch() read its own
-                        # status before taking it.
-                        return "serialised" in decorators or "lock_rows(" in text_of[name]
+                        # status before taking it. hold_apart() holds the record's calls one at a time without a
+                        # row lock (a station's sign-in, O693): two presses wait for each other there too.
+                        return "serialised" in decorators or "lock_rows(" in text_of[name] \
+                            or "hold_apart(" in text_of[name]
 
                     # What writes with no lock, counting what a method hands to the class's own
                     # helpers: dispatch() wrote nothing itself and everything through
