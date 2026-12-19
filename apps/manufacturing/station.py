@@ -38,7 +38,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import numbering_first, AuditModel, lock_rows, serialised
+from apps.core.models import numbering_first, AuditModel, hold_apart, serialised
 from apps.core.windows import covers
 
 ONE_HUNDRED = Decimal("100")
@@ -148,8 +148,11 @@ class LoomStation(AuditModel):
         # One guess at a time per station, each counted before the next is weighed: five sent at
         # once all read "not locked", and the lock was five guesses late. Committed before the
         # refusal below, which would otherwise take the wrong guess's record back with it.
+        # Held apart from other guesses at this station only, not behind the numbering row as a row
+        # lock is: a sign-in waited a pay run's length and was told "busy" (O693). Nothing here locks a
+        # row after it (the attempt is exempt from the numbering row) and no posting asks for it.
         with transaction.atomic():
-            lock_rows(self, refresh=False)
+            hold_apart("manufacturing.station.identify", self.pk)
             if self.is_locked(now):
                 raise ValidationError(
                     "Too many wrong PINs. This station is locked for ten minutes."
