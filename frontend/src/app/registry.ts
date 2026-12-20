@@ -1096,6 +1096,10 @@ export const MODULES: Module[] = [
         keywords: "my payslip salary slip wages", load: () => import("../modules/payroll/MyPayslips"),
       },
       {
+        path: "my-tax-year", label: "My tax year", permission: "hr.view_own_payslip",
+        keywords: "my income tax tds salary certificate part b", load: () => import("../modules/payroll/MyTaxYear"),
+      },
+      {
         path: "pay-details", label: "Bank and PAN", permission: "hr.view_employeepaydetails",
         create: "hr.add_employeepaydetails",
         keywords: "bank account ifsc pan date of birth", load: () => import("../modules/payroll/PayDetails"),

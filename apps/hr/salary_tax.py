@@ -392,13 +392,18 @@ def salary_tax_year(year_start, employee=None):
         details = getattr(person, "pay_details", None)
         deducted = PayslipLine.objects.filter(payslip__in=[slip.pk for slip in mine],
                                               kept_statutory=Statutory.TDS).aggregate(total=models.Sum("amount"))
+        # Each sum at the paisa: SQLite gives a Sum without its scale (7800 where PostgreSQL gives 7800.00), and the
+        # API says a figure as the database would have to.
+        paisa = Decimal("0.01")
         rows.append({
-            "employee": person.employee_number, "name": person.party.name,
+            "employee": person.employee_number, "employee_id": person.pk, "name": person.party.name,
             "pan": details.pan if details is not None and details.pan else "PANNOTAVBL", "regime": regime,
-            "salary_here": here, "salary_outside": outside, "standard_deduction": schedule.standard_deduction,
-            "deductions": deductions, "income": income,
-            "tax": schedule.tax_on(income, without_pan=not (details is not None and details.pan)),
-            "deducted_here": deducted["total"] or Decimal("0.00"),
-            "deducted_outside": (declared.previous_tax + declared.brought_tax) if declared else Decimal("0"),
+            "salary_here": here.quantize(paisa), "salary_outside": outside.quantize(paisa),
+            "standard_deduction": schedule.standard_deduction.quantize(paisa),
+            "deductions": deductions.quantize(paisa), "income": income.quantize(paisa),
+            "tax": schedule.tax_on(income, without_pan=not (details is not None and details.pan)).quantize(paisa),
+            "deducted_here": (deducted["total"] or Decimal("0")).quantize(paisa),
+            "deducted_outside": ((declared.previous_tax + declared.brought_tax) if declared
+                                 else Decimal("0")).quantize(paisa),
         })
     return rows

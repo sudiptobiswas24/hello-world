@@ -461,7 +461,9 @@ person's year as their certificate's Part B and the fourth quarter's annexure re
 deductions, taxable income, the year's tax, and what was deducted here and elsewhere. Both are working lists, as
 the vendors' quarter's list is (section 11, question 3), not the file the return utility takes. *Confirm:* that
 these are what your preparer needs, and that the certificate (Form 16, Form 130 from 1 April 2026) can be
-prepared from them: Part A comes from TRACES, and the system prints no certificate yet (O718).
+prepared from them. Part A comes from TRACES. The system prints Part B (O718): the Payroll Officer prints any
+person's from *Tax year statements*, and each employee reads their own year and prints their own Part B under
+*My tax year*, with no sight of anyone else's.
 
 ## Decisions waiting on the register that touch these outputs
 

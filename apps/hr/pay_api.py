@@ -278,7 +278,58 @@ class SalaryTaxYearView(viewsets.ViewSet):
             raise DRFValidationError({"year": ["The year the tax year starts in: 2026 for 2026-27."]}) from None
         end = start.replace(year=start.year + 1) - datetime.timedelta(days=1)
         return Response({"certificate": name_on("salary_tds_certificate", end), "act": name_on("act", end),
-                         "year": f"{start.year}-{(start.year + 1) % 100:02d}", "rows": salary_tax_year(start)})
+                         "year": f"{start.year}-{(start.year + 1) % 100:02d}", "starts": start.year,
+                         "rows": salary_tax_year(start)})
+
+    @action(detail=False, methods=["get"])
+    def certificate(self, request):
+        """?year=YYYY&employee=<id>: that person's certificate, Part B, as a PDF (O718)."""
+        from .models import Employee
+
+        return _tax_year_pdf(get_object_or_404(Employee, pk=request.query_params.get("employee") or 0),
+                             _tax_year_asked(request))
+
+
+def _tax_year_asked(request):
+    import datetime
+
+    try:
+        return datetime.date(int(request.query_params.get("year", "")), 4, 1)
+    except ValueError:
+        raise DRFValidationError({"year": ["The year the tax year starts in: 2026 for 2026-27."]}) from None
+
+
+def _tax_year_pdf(employee, year_start):
+    from .salary_tax_print import tax_year_pdf
+
+    response = HttpResponse(tax_year_pdf(employee, year_start), content_type="application/pdf")
+    response["Content-Disposition"] = (f'inline; filename="tax_year_{year_start.year}_'
+                                       f'{employee.employee_number}.pdf"')
+    return response
+
+
+class MyTaxYearView(viewsets.GenericViewSet):
+    """The signed-in employee's own tax year (O718): their row, and their certificate's Part B; never another's."""
+
+    permission_classes = [IsAuthenticated, RequiredPermission]
+    required_permission = "hr.view_own_payslip"
+    queryset = Payslip.objects.none()
+
+    def list(self, request):
+        from .salary_tax import salary_tax_year
+
+        employee = getattr(request.user, "employee", None)
+        year = _tax_year_asked(request)
+        # A login that is nobody's on the payroll has no tax year: nothing, not a refusal (as MyPayslipsView).
+        return Response({"starts": year.year, "year": f"{year.year}-{(year.year + 1) % 100:02d}",
+                         "rows": salary_tax_year(year, employee=employee) if employee is not None else []})
+
+    @action(detail=False, methods=["get"])
+    def pdf(self, request):
+        employee = getattr(request.user, "employee", None)
+        if employee is None:
+            raise DRFValidationError({"year": ["This login is nobody's on the payroll."]})
+        return _tax_year_pdf(employee, _tax_year_asked(request))
 
 
 class AdvanceSerializer(ModelSerializer):
