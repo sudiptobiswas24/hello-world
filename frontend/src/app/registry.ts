@@ -1147,6 +1147,14 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/EmployeeTaxYearForm"),
       },
       {
+        path: "salary-tax-return", label: "Salary tax statement", permission: "hr.view_payslip",
+        keywords: "quarterly tds salary statement return annexure challan", load: () => import("../modules/payroll/SalaryTaxReturn"),
+      },
+      {
+        path: "salary-tax-statements", label: "Tax year statements", permission: "hr.view_payslip",
+        keywords: "tds salary certificate part b annual tax year", load: () => import("../modules/payroll/SalaryTaxStatements"),
+      },
+      {
         path: "dues", label: "Statutory dues", permission: "hr.view_statutoryremittance",
         keywords: "pf esi tds professional tax remittance", load: () => import("../modules/payroll/Liabilities"),
       },

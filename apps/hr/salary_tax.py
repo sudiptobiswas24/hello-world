@@ -314,3 +314,91 @@ def posted_tax_lines(employee_id, year_start):
         payslip__run__period_end__gte=year_start,
         payslip__run__period_end__lt=year_start.replace(year=year_start.year + 1),
         kept_statutory=Statutory.TDS)
+
+
+def _salary_of(slip):
+    """What a slip paid that is salary for income tax: its earnings that count, less earnings taken back."""
+    from .payroll import ComponentKind
+
+    return sum((line.amount if line.kind == ComponentKind.EARNING else -line.amount for line in slip.lines.all()
+                if line.income_tax and (line.kind == ComponentKind.EARNING
+                                        or line.component.kind == ComponentKind.EARNING)), Decimal("0"))
+
+
+def salary_tds_return(start, end):
+    """
+    The quarter's statement of tax deducted from salary (Form 24Q, Form 138 from 1 April 2026), Annexure I: a row
+    for each posted slip of the quarter that deducted tax, with the person, their PAN, the salary it paid, the tax
+    and the challan that paid that month's tax over (O717). A working list for the return preparer, as the
+    vendors' quarter's list is; not the file the return utility takes.
+    """
+    from .payroll import PayRunStatus, PayslipLine, Statutory, StatutoryRemittance
+
+    start, end = to_date(start), to_date(end)
+    lines = PayslipLine.objects.filter(
+        kept_statutory=Statutory.TDS, payslip__run__status=PayRunStatus.POSTED,
+        payslip__run__period_end__gte=start, payslip__run__period_end__lte=end,
+    ).select_related("payslip__run", "payslip__employee__party", "component").prefetch_related(
+        "payslip__lines__component").order_by("payslip__run__period_end", "payslip__employee__employee_number", "pk")
+    rows = []
+    for line in lines:
+        slip, person = line.payslip, line.payslip.employee
+        month = slip.run.period_end.replace(day=1)
+        paid = StatutoryRemittance.objects.filter(
+            liability_account_id=line.component.liability_account_id, period=month).order_by("pk").first()
+        details = getattr(person, "pay_details", None)
+        rows.append({
+            "line": line.pk, "employee": person.employee_number, "name": person.party.name,
+            "pan": (details.pan if details is not None and details.pan else "PANNOTAVBL"),
+            "month": f"{month:%Y-%m}", "paid_on": slip.run.pay_date, "salary": _salary_of(slip),
+            "tax": line.amount,
+            "challan": f"{paid.bsr_code}/{paid.challan_serial}" if paid is not None and paid.bsr_code else "",
+            "challan_date": paid.challan_date if paid is not None else None,
+        })
+    return rows
+
+
+def salary_tax_year(year_start, employee=None):
+    """
+    Each person's tax year as the fourth quarter's Annexure II and their Form 16 (Form 130 from 1 April 2026),
+    Part B, read it (O717): salary here and outside, the standard deduction and the old regime's verified
+    deductions, the taxable income, the year's tax at the schedule standing at the year's end (or today, before
+    it), and what was deducted here and outside. Worked from the posted slips, as the slips worked it.
+    """
+    from django.utils import timezone
+
+    from .models import Employee
+    from .payroll import PayRunStatus, Payslip, PayslipLine, Statutory
+
+    year_start = to_date(year_start)
+    end = min(year_start.replace(year=year_start.year + 1) - datetime.timedelta(days=1), timezone.localdate())
+    slips = Payslip.objects.filter(run__status=PayRunStatus.POSTED, run__period_end__gte=year_start,
+                                   run__period_end__lte=year_start.replace(year=year_start.year + 1, day=1)
+                                   - datetime.timedelta(days=1)).prefetch_related("lines__component")
+    people = Employee.objects.filter(pk__in=slips.values("employee")).select_related("party").order_by(
+        "employee_number")
+    if employee is not None:
+        people = people.filter(pk=employee.pk)
+    rows = []
+    for person in people:
+        mine = [slip for slip in slips if slip.employee_id == person.pk]
+        declared = EmployeeTaxYear.objects.filter(employee=person, year_start=year_start).first()
+        regime = declared.regime if declared else Regime.NEW
+        schedule = schedule_for(regime, end)
+        here = sum((_salary_of(slip) for slip in mine), Decimal("0"))
+        outside = (declared.previous_salary + declared.brought_salary) if declared else Decimal("0")
+        deductions = declared.deductions if declared and regime == Regime.OLD else Decimal("0")
+        income = max(Decimal("0"), here + outside - schedule.standard_deduction - deductions)
+        details = getattr(person, "pay_details", None)
+        deducted = PayslipLine.objects.filter(payslip__in=[slip.pk for slip in mine],
+                                              kept_statutory=Statutory.TDS).aggregate(total=models.Sum("amount"))
+        rows.append({
+            "employee": person.employee_number, "name": person.party.name,
+            "pan": details.pan if details is not None and details.pan else "PANNOTAVBL", "regime": regime,
+            "salary_here": here, "salary_outside": outside, "standard_deduction": schedule.standard_deduction,
+            "deductions": deductions, "income": income,
+            "tax": schedule.tax_on(income, without_pan=not (details is not None and details.pan)),
+            "deducted_here": deducted["total"] or Decimal("0.00"),
+            "deducted_outside": (declared.previous_tax + declared.brought_tax) if declared else Decimal("0"),
+        })
+    return rows

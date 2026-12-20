@@ -233,6 +233,54 @@ class RegisterView(viewsets.ViewSet):
         return Response({"kind": request.query_params["kind"], "month": f"{month:%Y-%m}", "rows": build(month)})
 
 
+class SalaryTaxReturnView(viewsets.ViewSet):
+    """
+    GET ?from=&to= (a quarter's first and last days): the quarter's statement of tax on salary, Annexure I, under
+    the TAN and named for the period (O717); with the year's Annexure II when the quarter ends on 31 March.
+    """
+
+    permission_classes = [IsAuthenticated, RequiredPermission]
+    required_permission = "hr.view_payslip"
+
+    def list(self, request):
+        from apps.accounting.challans import company_tan
+        from apps.accounting.statutory_names import name_on
+
+        from .salary_tax import salary_tax_year, salary_tds_return, tax_year_start
+
+        start, end = to_date(request.query_params.get("from")), to_date(request.query_params.get("to"))
+        if not start or not end:
+            raise DRFValidationError({"from": ["Give the quarter's first and last days."]})
+        data = {"tan": company_tan("a statement of tax on salary"), "act": name_on("act", end),
+                "form": name_on("salary_tds_return", end), "challan_form": name_on("tds_challan", end),
+                "from": start, "to": end, "rows": salary_tds_return(start, end)}
+        if (end.month, end.day) == (3, 31):
+            data["year"] = salary_tax_year(tax_year_start(end))
+        return Response(data)
+
+
+class SalaryTaxYearView(viewsets.ViewSet):
+    """GET ?year=YYYY, the tax year from 1 April YYYY: each person's year as their certificate's Part B (O717)."""
+
+    permission_classes = [IsAuthenticated, RequiredPermission]
+    required_permission = "hr.view_payslip"
+
+    def list(self, request):
+        import datetime
+
+        from apps.accounting.statutory_names import name_on
+
+        from .salary_tax import salary_tax_year
+
+        try:
+            start = datetime.date(int(request.query_params.get("year", "")), 4, 1)
+        except ValueError:
+            raise DRFValidationError({"year": ["The year the tax year starts in: 2026 for 2026-27."]}) from None
+        end = start.replace(year=start.year + 1) - datetime.timedelta(days=1)
+        return Response({"certificate": name_on("salary_tds_certificate", end), "act": name_on("act", end),
+                         "year": f"{start.year}-{(start.year + 1) % 100:02d}", "rows": salary_tax_year(start)})
+
+
 class AdvanceSerializer(ModelSerializer):
     recovered = serializers.SerializerMethodField()
     balance = serializers.SerializerMethodField()

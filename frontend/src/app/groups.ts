@@ -67,7 +67,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
       "departments"]],
     ["Pay", ["runs", "my-payslips", "pay-details", "salary-files", "advances", "owed-back", "bonus", "gratuity"]],
     ["Statutory", ["dues", "remittances", "registers", "statutory-figures", "minimum-wages", "salary-tax", "tax-years",
-      "labour-contractors"]],
+      "salary-tax-return", "salary-tax-statements", "labour-contractors"]],
     ["Recruitment", ["openings", "applicants"]],
     ["Configuration", ["pay-components", "leave-policies"]],
   ],

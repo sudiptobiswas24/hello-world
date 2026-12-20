@@ -452,9 +452,16 @@ from what the old books credited. Before this the year started at go-live and bo
 at a 1 April go-live. *Confirm:* that catching the old books' untaxed part up on the first bill past the threshold
 is how you want it, rather than in the old books.
 
-**Not built yet (O717).** The quarterly Form 24Q, Form 16, and the challan's BSR code and serial number on the
-deposit (recorded today as a statutory remittance of the month). Until they are, the 24Q is prepared from the
-payslips' TDS lines, which keep what each month was worked from.
+**The quarter's statement and each person's year (O717).** A deposit of tax on salary is recorded on Statutory
+remittances with its challan's BSR code, serial number and date from the bank's counterfoil, and is refused
+without them. *Salary tax statement* lists a quarter's deductions month by month, with the person, their PAN (or
+PANNOTAVBL), the salary the slip paid, the tax and the challan that paid that month over; it is named for the
+period (Form 24Q before 1 April 2026, Form 138 from it) and carries the TAN. *Tax year statements* gives each
+person's year as their certificate's Part B and the fourth quarter's annexure read it: salary here and elsewhere,
+deductions, taxable income, the year's tax, and what was deducted here and elsewhere. Both are working lists, as
+the vendors' quarter's list is (section 11, question 3), not the file the return utility takes. *Confirm:* that
+these are what your preparer needs, and that the certificate (Form 16, Form 130 from 1 April 2026) can be
+prepared from them: Part A comes from TRACES, and the system prints no certificate yet (O718).
 
 ## Decisions waiting on the register that touch these outputs
 
