@@ -30,6 +30,10 @@ export default function RemittanceForm() {
         { key: "liability_account", label: "Owed into", kind: "pick", pick: ACCOUNT, createOnly: true, show: (row) => String(row.account_name ?? "") },
         { key: "period", label: "For the month of", kind: "date", createOnly: true, hint: "Any day of the month it settles" },
         { key: "amount", label: "Amount", kind: "money", createOnly: true },
+        // The challan as the bank's counterfoil gives it: asked of tax on salary, which the quarter's statement quotes (O717).
+        { key: "bsr_code", label: "BSR code", createOnly: true, hint: "Seven digits, from the bank's counterfoil" },
+        { key: "challan_serial", label: "Challan serial", createOnly: true },
+        { key: "challan_date", label: "Challan date", kind: "date", createOnly: true, hint: "The day the bank received it" },
       ]}
     />
   );

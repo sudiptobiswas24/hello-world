@@ -138,7 +138,8 @@ class RemittanceSerializer(ModelSerializer):
 
     class Meta:
         model = StatutoryRemittance
-        fields = ["id", "payment", "liability_account", "period", "amount", "payment_number", "account_name"]
+        fields = ["id", "payment", "liability_account", "period", "amount", "bsr_code", "challan_serial",
+                  "challan_date", "payment_number", "account_name"]
 
 
 class CompensationSerializer(ModelSerializer):

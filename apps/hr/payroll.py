@@ -2591,6 +2591,11 @@ class StatutoryRemittance(AuditModel):
     )
     period = models.DateField(help_text="The month the deductions were made for.")
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    # The challan as the bank's counterfoil gives it (O717): the quarterly statement of tax on salary quotes it for
+    # each month's deduction. Asked of a remittance of tax on salary; for PF and ESI, what the portal gives.
+    bsr_code = models.CharField(max_length=7, blank=True, help_text="The bank branch's BSR code, seven digits.")
+    challan_serial = models.CharField(max_length=5, blank=True, help_text="The challan's serial number.")
+    challan_date = models.DateField(null=True, blank=True, help_text="The day the bank received it.")
 
     class Meta:
         ordering = ["-period", "liability_account", "id"]
@@ -2600,6 +2605,23 @@ class StatutoryRemittance(AuditModel):
 
     def __str__(self):
         return f"{self.liability_account.code} {self.period:%b %Y} {self.amount}"
+
+    def _refuse_without_its_challan(self):
+        """
+        Tax on salary paid over names its challan (O717): the quarter's statement quotes the BSR code, the day and
+        the serial number against every month's deduction, and a deposit without them is a statement that cannot
+        be filed. Given for any other due, they are checked as given.
+        """
+        import re
+
+        tax = PayComponent.objects.filter(statutory=Statutory.TDS, liability_account=self.liability_account_id)
+        if tax.exists() and not (self.bsr_code and self.challan_serial and self.challan_date):
+            raise ValidationError({"bsr_code": "Tax on salary paid over is a challan: give its BSR code, serial "
+                                               "number and date from the bank's counterfoil."})
+        if self.bsr_code and not re.fullmatch(r"\d{7}", self.bsr_code):
+            raise ValidationError({"bsr_code": "A BSR code is seven digits."})
+        if self.challan_serial and not re.fullmatch(r"\d{1,5}", self.challan_serial):
+            raise ValidationError({"challan_serial": "A challan's serial number is up to five digits."})
 
     def locked_before_it(self):
         """
@@ -2637,6 +2659,7 @@ class StatutoryRemittance(AuditModel):
         base = Company.get().base_currency_id
         if payment.currency_id not in (None, base):
             raise ValidationError("Statutory dues are paid in the base currency.")
+        self._refuse_without_its_challan()
         used = payment.remittances.aggregate(total=Sum("amount"))["total"] or Decimal("0")
         if used + self.amount > payment.amount:
             raise ValidationError(

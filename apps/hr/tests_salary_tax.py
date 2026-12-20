@@ -363,3 +363,108 @@ class LoadedAndAskedTests(PayrollTestCase):
         self.assertEqual([(row, column) for row, column, _ in again.errors], [(2, "year_start")])
         wrong = run("salary_tax_years", "employee_number,year_start,regime\nY1,2027-04-01,middle\n", commit=True)
         self.assertEqual([(row, column) for row, column, _ in wrong.errors], [(2, "regime")])
+
+
+class TheStatementAndTheYearTests(SalaryTaxTestCase):
+    """O717: the deposit's challan, the quarter's statement (Annexure I), each person's year (Annexure II, Part B)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import Company
+
+        Company.objects.filter(pk=Company.get().pk).update(tan="PNED04821F")
+
+    def payment_out(self, amount, month):
+        from apps.accounting.models import Payment, PaymentDirection
+        from apps.core.models import Party
+
+        payment = Payment.objects.create(
+            party=Party.objects.get_or_create(code="ITD", defaults={"name": "Income Tax Department"})[0],
+            direction=PaymentDirection.DISBURSEMENT, payment_date=month_end(month.year, month.month)
+            + datetime.timedelta(days=6), amount=D(amount), currency=self.usd, bank_account=self.bank,
+            counterpart_account=self.tds_payable)
+        payment.post()
+        return payment
+
+    def pay_over(self, amount, month, payment=None, **challan):
+        from .payroll import StatutoryRemittance
+
+        return StatutoryRemittance.objects.create(payment=payment or self.payment_out(amount, month),
+                                                  liability_account=self.tds_payable, period=month,
+                                                  amount=D(amount), **challan)
+
+    def test_tax_on_salary_paid_over_names_its_challan(self):
+        self.person("B", "110000")
+        self.month(2026, 4)
+        april = datetime.date(2026, 4, 1)
+        payment = self.payment_out("3900", april)
+        with self.assertRaisesMessage(ValidationError, "give its BSR code, serial number and date"):
+            self.pay_over("3900", april, payment=payment)
+        with self.assertRaisesMessage(ValidationError, "A BSR code is seven digits"):
+            self.pay_over("3900", april, payment=payment, bsr_code="05103", challan_serial="42",
+                          challan_date=datetime.date(2026, 5, 6))
+        made = self.pay_over("3900", april, payment=payment, bsr_code="0510308", challan_serial="00042",
+                             challan_date=datetime.date(2026, 5, 6))
+        self.assertEqual(self.balance(self.tds_payable), D("0.00"))
+        self.assertEqual((made.bsr_code, made.challan_serial), ("0510308", "00042"))
+
+    def test_the_quarters_statement_lists_each_months_tax_with_its_challan(self):
+        from .salary_tax import salary_tds_return
+
+        person = self.person("B", "110000")
+        self.months((2026, 4), (2026, 6))
+        self.pay_over("3900", datetime.date(2026, 4, 1), bsr_code="0510308", challan_serial="00042",
+                      challan_date=datetime.date(2026, 5, 6))
+        rows = salary_tds_return(datetime.date(2026, 4, 1), datetime.date(2026, 6, 30))
+        self.assertEqual([(row["month"], row["employee"], row["pan"], row["salary"], row["tax"], row["challan"])
+                          for row in rows],
+                         [("2026-04", "B", "ABCDE1234F", D("110000.00"), D("3900.00"), "0510308/00042"),
+                          ("2026-05", "B", "ABCDE1234F", D("110000.00"), D("3900.00"), ""),
+                          ("2026-06", "B", "ABCDE1234F", D("110000.00"), D("3900.00"), "")])
+        self.assertEqual(rows[0]["challan_date"], datetime.date(2026, 5, 6))
+        self.assertEqual(person.employee_number, "B")
+
+    def test_the_year_reads_as_the_slips_worked_it(self):
+        from apps.assets.tests import the_plants_day
+
+        from .salary_tax import salary_tax_year
+
+        self.person("B", "110000")
+        with the_plants_day(datetime.date(2027, 4, 10)):
+            self.months((2026, 4), (2027, 3))
+            year = salary_tax_year(YEAR)
+        self.assertEqual([(row["salary_here"], row["income"], row["tax"], row["deducted_here"]) for row in year],
+                         [(D("1320000.00"), D("1245000.00"), D("46800"), D("46800.00"))])
+
+    def test_the_endpoints_name_the_form_of_the_period_for_the_people_who_may_read_them(self):
+        from io import StringIO
+
+        from django.contrib.auth.models import Group
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        self.person("B", "110000")
+        self.months((2026, 4), (2026, 4))
+
+        def as_(role):
+            person = User.objects.create_user(f"{role.replace(' ', '_')}-{User.objects.count()}")
+            person.groups.add(Group.objects.get(name=role))
+            client = APIClient()
+            client.force_authenticate(person)
+            return client
+
+        officer = as_("Payroll Officer")
+        quarter = officer.get("/api/hr/salary-tax-return/", {"from": "2026-04-01", "to": "2026-06-30"})
+        self.assertEqual(quarter.status_code, 200, quarter.content)
+        self.assertEqual((quarter.json()["form"], quarter.json()["tan"], len(quarter.json()["rows"])),
+                         ("Form 138", "PNED04821F", 1))
+        before = officer.get("/api/hr/salary-tax-return/", {"from": "2026-01-01", "to": "2026-03-31"})
+        self.assertEqual((before.json()["form"], before.json()["year"]), ("Form 24Q", []))
+        year = officer.get("/api/hr/salary-tax-statements/", {"year": "2026"})
+        self.assertEqual((year.status_code, year.json()["certificate"], year.json()["year"]),
+                         (200, "Form 130", "2026-27"))
+        for role in ("Sales Rep", "Employee Self Service"):
+            self.assertEqual(as_(role).get("/api/hr/salary-tax-return/",
+                                           {"from": "2026-04-01", "to": "2026-06-30"}).status_code, 403, role)
+
