@@ -33,10 +33,18 @@ First, look for interrupted work and resume it from where it stopped (CLAUDE.md,
 
 ```
 cd <repo>
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # if .venv is missing
+python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt  # if .venv is missing
 (cd frontend && npm ci && npm run build)                               # the browser tests open this build
 pg_isready -q || service postgresql start                              # role erp/erp, as the gate uses it
 ```
+
+- Python 3.11, as the Dockerfile's image. The role `erp` (password `erp`) needs CREATEDB and CREATEROLE, and the
+  databases erp, erp2, erp3 and erp9 must exist for the gate's PostgreSQL lanes and the migration lane's
+  PostgreSQL-only test: `su postgres -c "psql -c \"CREATE ROLE erp LOGIN PASSWORD 'erp' CREATEDB CREATEROLE\""`,
+  then `createdb -O erp` each. Without CREATEROLE, pg-a fails AppRoleProbes p13 and p14 and nothing else (g133).
+- A gate worktree may link `.venv` and `frontend/node_modules` to the main checkout's. The ignore rules match only
+  folders, so add `.venv` and `frontend/node_modules` to `$(git rev-parse --git-common-dir)/info/exclude`, or
+  every lane reads the tree as dirty and refuses it.
 
 - Chromium for Playwright is at `/opt/pw-browsers/chromium`. Pass
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`, or the
@@ -49,6 +57,39 @@ pg_isready -q || service postgresql start                              # role er
   then `git sparse-checkout set addons/<module> ...`.
 
 ## 2. Next steps, in order
+
+**g133 is pushed (d6efae8e, 20 December 2026), all six lanes green on one tip (gated as bb0b2641).** Two
+commits on 60c76d6b. O714: an import row in a foreign currency with no rate on its day is refused beside its
+column, naming Settings, Exchange rates, not in the model's words. O713: an order brought in at go-live keeps the
+old system's number as its own (old_number, on sales and purchase orders, searchable), not in the customer's PO,
+which every invoice prints as the buyer's order.
+
+The session moved to a new container on 19 December at about 20:00 UTC, mid-gate, and every log, worktree and
+environment went with the old one; the pushed branch and the backup branch claude/erp-wip-g133-gate held
+everything. The gate ran again from the start. Two things the new machine needed that section 1 now says: the erp
+role needs CREATEROLE as well as CREATEDB (pg-a's AppRoleProbes p13 and p14 create the application role; without it
+pg-a failed at 21:31 on that alone, and passed once it was granted), and a worktree whose .venv and
+frontend/node_modules are links needs them in the repository's info/exclude, or every lane reads the tree dirty.
+
+The gate ran from 20:01 UTC on 19 December to 03:29 UTC on 20 December. ui 20:01 to 20:06. The migration lane from
+20:06, beside the PostgreSQL lanes: assets (1 test, 782 seconds), gst (1, 9), inventory (12, 5273), manufacturing (7,
+2629), purchasing (16, 2822), sales (17 tests, 3712 seconds), web (1, skipped) and the PostgreSQL-only test, passing
+at 01:41. pg-a again from 21:33 (4638 tests, 3986 seconds) to 22:48, then pg-b (3865, 2772 seconds) to 23:43. Then ist
+(9814 tests, 6430 seconds) and pg-c (1311 tests, 5677 seconds) together, alone on the machine, from 01:41.
+
+In g134, gated next: O693 (a station's PIN sign-in no longer waits behind a pay run: core.hold_apart, an advisory
+lock, in place of the numbering row's), O715 (a vendor's TDS year counts what the old books credited and deducted
+before a mid-year go-live: TdsYearToDate, imported), O716 (each payslip deducts income tax on salary, section 392 of
+the 2025 Act, from a confirmed schedule; statutory/salary_tax.csv loaded unconfirmed for the Controller), O717 (the
+deposit names its challan; the quarter's statement, Form 24Q or 138, and each person's year) and O718 (Part B of
+the certificate, Form 16 or 130, printed, and each employee's own year under My tax year). STATUTORY_REVIEW.md
+section 16 lists what the accountant is to confirm in them.
+
+Open and needing a decision rather than code: O679, and the rows marked decide or confirm for the accountant and the
+tax adviser; waiting on a recurrence: O346, O592, O595; latent or minor and left, each saying why: O248, O351, O375,
+O377, O389, O391, O709. Next is the plant: its server, the old system's export files for Stage 0 (docs/PILOT.md),
+the CA's and tax adviser's confirmations, and the outside address for staff phones. The repository is still public;
+only its owner can make it private (Settings, General, Danger Zone).
 
 **g132 is pushed (c79b353d, 17 December 2026), all six lanes green on one tip (gated as 5ae39621).** Twelve commits
 on c80cbb3f: the four minor rows g125 registered and one their fix found, O707, and three defects a Stage 0 rehearsal
