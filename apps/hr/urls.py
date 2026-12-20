@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .attendance_api import AttendanceDayViewSet
 from .pay_api import (AdvanceViewSet, BonusDeclarationViewSet, BonusStatementView, GratuityPayoutViewSet, FigureViewSet, MinimumWageViewSet, MyPayslipsView, PayDetailsViewSet, RegisterView,
-                      EmployeeTaxYearViewSet, SalaryTaxReturnView, SalaryTaxScheduleViewSet, SalaryTaxYearView,
+                      EmployeeTaxYearViewSet, MyTaxYearView, SalaryTaxReturnView, SalaryTaxScheduleViewSet, SalaryTaxYearView,
                       ShortfallSettlementViewSet,
                       TransferFileViewSet)
 from .contract_labour_api import ContractWorkerViewSet, LabourContractorViewSet
@@ -45,6 +45,7 @@ router.register("salary-tax-schedules", SalaryTaxScheduleViewSet)
 router.register("employee-tax-years", EmployeeTaxYearViewSet)
 router.register("salary-tax-return", SalaryTaxReturnView, basename="salary-tax-return")
 router.register("salary-tax-statements", SalaryTaxYearView, basename="salary-tax-statements")
+router.register("my-tax-year", MyTaxYearView, basename="my-tax-year")
 router.register("statutory-registers", RegisterView, basename="statutory-registers")
 router.register("salary-advances", AdvanceViewSet)
 router.register("shortfall-settlements", ShortfallSettlementViewSet)

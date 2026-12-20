@@ -468,3 +468,69 @@ class TheStatementAndTheYearTests(SalaryTaxTestCase):
             self.assertEqual(as_(role).get("/api/hr/salary-tax-return/",
                                            {"from": "2026-04-01", "to": "2026-06-30"}).status_code, 403, role)
 
+
+
+class TheCertificateAndOnesOwnYearTests(SalaryTaxTestCase):
+    """O718: Part B on paper for the Payroll Officer to hand out, and each person's own year and certificate."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.management import call_command
+
+        call_command("setup_roles", verbosity=0)
+        self.b = self.person("B", "110000")
+        self.c = self.person("C", "200000")
+        self.months((2026, 4), (2026, 5))
+
+    def as_(self, role, employee=None):
+        from django.contrib.auth.models import Group
+        from rest_framework.test import APIClient
+
+        login = User.objects.create_user(f"{role.replace(' ', '_')}-{User.objects.count()}")
+        login.groups.add(Group.objects.get(name=role))
+        if employee is not None:
+            employee.user = login
+            employee.save(update_fields=["user"])
+        client = APIClient()
+        client.force_authenticate(login)
+        return client
+
+    def test_the_payroll_officer_prints_a_persons_part_b(self):
+        officer = self.as_("Payroll Officer")
+        made = officer.get("/api/hr/salary-tax-statements/certificate/", {"year": "2026", "employee": self.b.pk})
+        self.assertEqual((made.status_code, made["Content-Type"]), (200, "application/pdf"), made.content[:200])
+        self.assertTrue(made.content.startswith(b"%PDF"))
+        nothing = officer.get("/api/hr/salary-tax-statements/certificate/", {"year": "2027", "employee": self.b.pk})
+        self.assertEqual(nothing.status_code, 400)
+        self.assertEqual(self.as_("Sales Rep").get("/api/hr/salary-tax-statements/certificate/", {
+            "year": "2026", "employee": self.b.pk}).status_code, 403)
+
+    def test_a_person_sees_their_own_year_and_no_one_elses(self):
+        mine = self.as_("Employee Self Service", employee=self.b)
+        read = mine.get("/api/hr/my-tax-year/", {"year": "2026"})
+        self.assertEqual(read.status_code, 200, read.content)
+        self.assertEqual([(row["employee"], row["salary_here"], row["deducted_here"]) for row in read.json()["rows"]],
+                         [("B", "220000.00", "7800.00")])
+        paper = mine.get("/api/hr/my-tax-year/pdf/", {"year": "2026"})
+        self.assertEqual((paper.status_code, paper.content[:4]), (200, b"%PDF"))
+        self.assertEqual(mine.get("/api/hr/salary-tax-statements/", {"year": "2026"}).status_code, 403)
+        self.assertEqual(mine.get("/api/hr/salary-tax-statements/certificate/", {
+            "year": "2026", "employee": self.c.pk}).status_code, 403)
+
+    def test_part_b_prints_the_figures_the_year_statement_gives(self):
+        """The paper says what the statement says: the layout is handed the year's figures, not worked again."""
+        from unittest import mock
+
+        from apps.core.documents import grouped
+        from apps.hr import salary_tax_print
+
+        with mock.patch.object(salary_tax_print, "render_document", return_value=b"%PDF") as drawn:
+            salary_tax_print.tax_year_pdf(self.b, datetime.date(2026, 4, 1))
+        laid_out = drawn.call_args.kwargs
+        # Worked in calc_g134/o718_partb.py: two months of 1,10,000; less 75,000; nothing taxed under 4 lakh;
+        # 3,900 deducted each month.
+        self.assertEqual([amount for _, amount in laid_out["table"][1]],
+                         [grouped(Decimal(x)) for x in ("220000.00", "0.00", "75000.00", "0.00", "145000.00", "0.00")])
+        self.assertEqual([amount for _, amount in laid_out["totals"]], [Decimal("0.00"), Decimal("7800.00")])
+        self.assertEqual(laid_out["number"], "2026-27-B")
+        self.assertIn("Form 130", laid_out["heading"])
