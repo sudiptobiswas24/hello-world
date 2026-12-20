@@ -58,6 +58,29 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**g134 is pushed (d1445338, 20 December 2026), all six lanes green on one tip (gated as 33f1c6e1).** Six commits on
+41fbde67. O693: a station's PIN sign-in no longer waits behind a pay run (core.hold_apart, a PostgreSQL advisory lock,
+in place of the numbering row's lock). O715: a vendor's TDS year counts what the old books credited and deducted
+before a mid-year go-live (TdsYearToDate, imported as tds_year_to_date). O716: each payslip deducts income tax on
+salary, section 392 of the 2025 Act (192 of the 1961 Act), from a schedule that stands until replaced;
+statutory/salary_tax.csv is loaded unconfirmed. O717: a deposit of that tax names its challan, with the quarter's
+statement (Form 24Q, 138 from 1 April 2026) and each person's year. O718: Part B of the certificate (Form 16, 130)
+prints, for the Payroll Officer from Tax year statements and for each employee under My tax year.
+
+The gate ran from 03:30 to 12:12 UTC. ui 03:30 to 03:35. The migration lane ran every app, as hr and purchasing gained
+migrations: accounting (3 tests, 1621 seconds), assets (1, 719), core (7, 3533), gst (1, 9), hr (3, 595), inventory
+(12, 3781), manufacturing (7, 1800), purchasing (16, 2695), sales (17, 3790), web (1, skipped) and the PostgreSQL-only
+test, passing at 10:24. Beside it pg-a (4644 tests, 3577 seconds) to 04:44 and pg-b (3902, 2617) to 05:36; free memory
+fell to 3.3 GB with pg-b beside the migration lane's core. Then ist (9858 tests, 6473 seconds) and pg-c (1312, 5776)
+together, alone on the machine, from 10:24. pg-c was held back from the idle machine while the migration lane ran
+alone, as lane.sh says (O592): it is a browser lane.
+
+Before the first real payroll the accountant confirms the salary-tax schedule and the TDS rates (STATUTORY_REVIEW.md
+section 16). No code row is open that does not wait on a decision or a recurrence: O679 and the decide or confirm
+rows; O346, O592, O595; O248, O351, O375, O377, O389, O391, O709 left, each saying why. Next is the plant: its server,
+the old system's export files for Stage 0 (docs/PILOT.md), the outside address for staff phones. The repository is
+still public; only its owner can make it private.
+
 **g133 is pushed (d6efae8e, 20 December 2026), all six lanes green on one tip (gated as bb0b2641).** Two
 commits on 60c76d6b. O714: an import row in a foreign currency with no rate on its day is refused beside its
 column, naming Settings, Exchange rates, not in the model's words. O713: an order brought in at go-live keeps the
