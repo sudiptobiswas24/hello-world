@@ -12,8 +12,9 @@ May stays listed until some month's 2B carries it, and a 2B line with
 no bill stays until one is posted.
 
 The file is the portal's own JSON download, or its B2B and CDNR sheets
-saved as CSV. Nothing here changes GSTR-3B: what is claimed stays what
-the books say, and the officer reads the waiting figure beside it.
+saved as CSV. GSTR-3B claims a bill's credit only from the month its
+line shows here (itc.credit, O534); until then the credit is held, and
+listed with the 3B.
 """
 
 import datetime

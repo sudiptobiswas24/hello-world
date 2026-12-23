@@ -150,6 +150,22 @@ class GstReturnTestCase(TestCase):
         bill.post()
         return bill
 
+    def show_in_2b(self, period, *bills, **changed):
+        """`bills` as GSTR-2B for `period` carries them: the figures they were booked at, unless `changed`."""
+        from .gstr2b import Gstr2bLine, Gstr2bStatement, _figures
+        from .returns import _document
+
+        statement, _ = Gstr2bStatement.objects.get_or_create(period=period, defaults={"gstin": self.settings.gstin})
+        for bill in bills:
+            bill.refresh_from_db()
+            document = _document(bill, bill.bill_date, self.settings.state, bill.is_debit_note())
+            figures = {**_figures(document), **changed}
+            Gstr2bLine.objects.create(
+                statement=statement, supplier_gstin=bill.party_gstin, number=bill.reference, date=bill.bill_date,
+                kind="credit_note" if bill.is_debit_note() else "invoice",
+                **{key: figures[key] for key in ("value", "taxable", "igst", "cgst", "sgst", "cess")})
+        return statement
+
     def ledger(self, code):
         rows = JournalLine.objects.filter(account__code=code, entry__posted=True).aggregate(
             debit=Sum("debit"), credit=Sum("credit"))
@@ -304,6 +320,8 @@ class SeptemberReturnTests(GstReturnTestCase):
         self.assertEqual(self.ledger("2202") - D("89.91"), taxed["sgst"])
 
     def test_3b_credit_is_claimed_only_from_registered_suppliers(self):
+        # Each supplier's invoice in September's GSTR-2B: only the regular registrant's credit is claimed.
+        self.show_in_2b("2026-09", *Bill.objects.filter(reference__in=["KM-1", "BY-1", "KM-2"]))
         result = gstr3b(*SEPTEMBER)
 
         self.assertEqual(result["4A5"], {"igst": D("144"), "cgst": D("0"), "sgst": D("0"),
