@@ -355,7 +355,7 @@ class BillOfEntry(AuditModel):
     @takes_back
     def void(self, on_date=None, reason="", superseded=False):
         """Release its landings and debit its duty bill in full, dated by correction_date."""
-        from apps.accounting.gst import refuse_in_a_filed_return
+        from apps.accounting.gst import refuse_in_a_filed_return, refuse_taking_back_claimed_credit
 
         if self.status != EntryStatus.POSTED:
             raise ValidationError(f"{self} is {self.status}.")
@@ -363,6 +363,8 @@ class BillOfEntry(AuditModel):
             raise ValidationError({"reason": "Say why the bill of entry is voided."})
         day = correction_date(on_date, self.be_date, f"{self} is not voided on", "it was assessed")
         refuse_in_a_filed_return(self.be_date, f"{self} is not voided")
+        # Its IGST may be claimed in a later month than its own, once GSTR-2B showed it (O534): that claim too.
+        refuse_taking_back_claimed_credit(self.duty_bill, f"{self} is not voided")
         bill = self.duty_bill
         lock_rows(bill)
         # The bill first, then the shelves its duty went onto: bill lines before stock (lock order). The note is
