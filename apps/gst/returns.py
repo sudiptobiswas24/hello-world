@@ -258,13 +258,17 @@ def _note_or_invoice(invoice, state):
     return document
 
 
-def _bills(start, end, state):
+def _bills(start, end, state, reported=False):
     # The mirror of _invoices: a prepayment is no inward supply, and
     # neither is the debit note that gives one back. Counted, its lines
     # carry no tax and read as exempt purchases, netted out of table 5.
-    queryset = Bill.objects.filter(
+    # `reported`: the bills a return of [start, end] reports, by the month kept at posting (O727), which for
+    # a bill received after its month's GSTR-3B was filed is the month it was posted in; else by bill date.
+    dated = Q(bill_date__gte=start, bill_date__lte=end)
+    if reported:
+        dated = (Q(reported_in="") & dated) | Q(reported_in__gte=f"{start:%Y-%m}", reported_in__lte=f"{end:%Y-%m}")
+    queryset = Bill.objects.filter(dated,
         posted=True, is_prepayment=False, is_opening_balance=False,
-        bill_date__gte=start, bill_date__lte=end,
     ).exclude(debits__is_prepayment=True).exclude(
         debits__is_opening_balance=True, corrects_old_supply=False)
     _refuse_unrecorded(queryset, "bills and debit notes")
@@ -609,7 +613,7 @@ def gstr3b(start, end, recording=False):
 
     from apps.purchasing.imports import BillOfEntry
 
-    documents = _bills(start, end, settings.state)
+    documents = _bills(start, end, settings.state, reported=True)
     # A bill of entry's duty bill, and the note its void raises, are customs duty and the IGST paid on an
     # import, claimed in 4(A)(1) (itc.py): no inward supply, so not read as exempt in table 5 (O726).
     customs = {pk for pair in BillOfEntry.objects.filter(

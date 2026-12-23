@@ -418,10 +418,11 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def post_bill(self, request, pk=None):
-        takes_only(request.data, "memo")
+        # late: a supplier's invoice dated in a month whose GSTR-3B is filed, reported in this month's (O727).
+        takes_only(request.data, "memo", "late")
         bill = self.get_object()
         try:
-            bill.post(memo=request.data.get("memo"))
+            bill.post(memo=request.data.get("memo"), late=flag(request.data, "late", False))
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
         return Response(self.get_serializer(bill).data)
