@@ -51,6 +51,7 @@ class LedgerTestCase(GstReturnTestCase):
 class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
     def test_filing_the_3b_writes_down_what_it_claimed(self):
         bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", bill)
         filing = self.file("2026-09")
 
         claim = CreditClaim.objects.get()
@@ -63,10 +64,11 @@ class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
         self.assertEqual(gstr3b(*OCTOBER)["4A5"]["cgst"], D("0"))
 
     def test_a_bill_booked_after_its_month_was_filed_is_claimed_in_the_next_open_month(self):
-        self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10)))
         self.file("2026-09")
         late = self.bill_on(self.vendor, "2000", datetime.date(2026, 9, 15), **self.late())
-        self.bill_on(self.far, "5000", datetime.date(2026, 10, 5), taxes=[self.igst])
+        self.show_in_2b("2026-09", late)
+        self.show_in_2b("2026-10", self.bill_on(self.far, "5000", datetime.date(2026, 10, 5), taxes=[self.igst]))
 
         october = gstr3b(*OCTOBER)
         self.assertEqual(october["4A5"], {"igst": D("900.00"), "cgst": D("180.00"), "sgst": D("180.00"),
@@ -81,7 +83,7 @@ class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
         return {}
 
     def test_a_claim_is_not_edited_or_deleted(self):
-        self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10)))
         self.file("2026-09")
         claim = CreditClaim.objects.get()
         claim.cgst = D("1")
@@ -93,7 +95,7 @@ class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
     def test_a_month_filed_before_the_ledger_keeps_what_it_claimed_then(self):
         from .models import FiledReturnFigures
 
-        self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10)))
         filing = self.file("2026-09")
         # As a filing recorded before the ledger: its figures kept without the list of what it claimed.
         CreditClaim.objects.all()._raw_delete(CreditClaim.objects.db)
@@ -106,10 +108,66 @@ class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
         self.assertEqual(gstr3b(*SEPTEMBER)["4A5"]["cgst"], D("900.00"))
 
 
+class CreditWaitsForGstr2bTests(LedgerTestCase):
+    """O534: 4(A) claims only what GSTR-2B shows (s.16(2)(aa)); the rest is held and claimed when it appears."""
+
+    def test_a_bill_not_in_2b_is_held_and_claimed_in_the_month_it_appears(self):
+        bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual(september["4A5"]["cgst"], D("0"))
+        (held,) = september["itc_held"]
+        self.assertEqual((held["bill"], held["cgst"], held["sgst"], held["reason"]),
+                         (bill.pk, D("900.00"), D("900.00"), "Not in any GSTR-2B to 2026-09."))
+        self.assertIn("1 purchase document(s) carry 1800.00 of input credit not claimed this month",
+                      " ".join(september["warnings"]))
+        self.file("2026-09")
+        self.assertFalse(CreditClaim.objects.exists())
+
+        self.show_in_2b("2026-10", bill)
+        october = gstr3b(*OCTOBER)
+        self.assertEqual((october["4A5"]["cgst"], october["4A5"]["sgst"]), (D("900.00"), D("900.00")))
+        self.assertEqual(october["itc_held"], [])
+        self.file("2026-10")
+        self.assertEqual(CreditClaim.objects.get(bill=bill).period, "2026-10")
+
+    def test_a_line_marked_not_available_or_with_other_figures_is_held(self):
+        from .gstr2b import Gstr2bLine
+
+        blocked = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        other = self.bill_on(self.vendor, "2000", datetime.date(2026, 9, 12))
+        self.show_in_2b("2026-09", blocked)
+        Gstr2bLine.objects.filter(number=blocked.reference).update(itc_available=False)
+        self.show_in_2b("2026-09", other, cgst=D("150.00"), sgst=D("150.00"))
+
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual(september["4A5"]["cgst"], D("0"))
+        self.assertEqual([(row["bill"], row["reason"]) for row in september["itc_held"]], [
+            (blocked.pk, "GSTR-2B 2026-09 marks its credit not available."),
+            (other.pk, "GSTR-2B 2026-09 shows other figures: correct the bill, or have the supplier amend it.")])
+
+    def test_a_debit_note_waits_with_its_bill_and_takes_back_once_it_is_claimed(self):
+        held = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        note = held.create_debit_note(on_date=datetime.date(2026, 9, 20), supplier_note_number="CN-1")
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual(september["4A5"]["cgst"], D("0"))
+        self.assertEqual([(row["bill"], row["cgst"]) for row in september["itc_held"]],
+                         [(held.pk, D("900.00")), (note.pk, D("-900.00"))])
+
+        claimed = self.bill_on(self.vendor, "2000", datetime.date(2026, 9, 11))
+        self.show_in_2b("2026-09", claimed)
+        self.file("2026-09")
+        back = claimed.create_debit_note(on_date=datetime.date(2026, 10, 2), supplier_note_number="CN-2")
+        # Taken back in its own month, though no 2B shows the supplier's credit note yet.
+        october = gstr3b(*OCTOBER)
+        self.assertEqual((october["4A5"]["cgst"], october["4A5"]["sgst"]), (D("-180.00"), D("-180.00")))
+        self.assertEqual([row["bill"] for row in october["itc"]["claimed"]], [back.pk])
+
+
 class TheLedgerThroughTheApiTests(LedgerTestCase):
     def test_the_officer_reads_the_months_claims_and_no_one_else(self):
         call_command("setup_roles", verbosity=0)
         bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", bill)
         self.file("2026-09")
 
         def as_(role):

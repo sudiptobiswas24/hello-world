@@ -39,7 +39,9 @@ class PaymentOfTaxWorkingTests(ReverseChargeCashTestCase):
     def setUp(self):
         super().setUp()
         self.sell(self.party("BUYER", gstin=gstin("27AAACB2222E1Z")), "100000")
-        self.buy(self.party("SUPPLIER", role=PartyRole.VENDOR, gstin=gstin("27AAACS3333F1Z")), "50000")
+        # In September's GSTR-2B, so its credit is the month's (O534).
+        self.show_in_2b("2026-09", self.buy(self.party("SUPPLIER", role=PartyRole.VENDOR,
+                                                       gstin=gstin("27AAACS3333F1Z")), "50000"))
         self.freight_one, self.local_one = self.freight_bill(), self.local_bill()
 
     def working(self):

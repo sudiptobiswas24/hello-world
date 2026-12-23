@@ -72,8 +72,12 @@ def next_period(period):
     return f"{year + month // 12}-{month % 12 + 1:02d}"
 
 
+def period_of(bill):
+    """The month whose return reports `bill`: kept at posting (O727), or its own date's for one posted before."""
+    return getattr(bill, "reported_in", "") or f"{bill.bill_date:%Y-%m}"
+
+
 def reported_period(document):
-    """The month whose return reports `document`: kept at posting (O727), or its own date's for one posted before."""
     return getattr(document.source, "reported_in", "") or f"{document.date:%Y-%m}"
 
 
@@ -99,12 +103,12 @@ class Filings:
             return False
         return period in self.by_period
 
-    def claimed_before_the_ledger(self, document, period):
-        """A document reported in a month filed before the ledger, posted before that filing was recorded."""
+    def claimed_before_the_ledger(self, bill, period):
+        """A bill reported in a month filed before the ledger, posted before that filing was recorded."""
         filing = self.by_period.get(period)
         if filing is None or self.kept_with_ledger(period) or (period == self.compiling and self.recording):
             return False
-        posted_at = getattr(document.source, "posted_at", None)
+        posted_at = getattr(bill, "posted_at", None)
         return posted_at is None or posted_at <= filing.created_at
 
     def first_open(self, period):
@@ -142,18 +146,38 @@ def _row(document, figures, table="4A5", period=None, reason=""):
     return row
 
 
+def _shown_in_2b(period):
+    """{bill pk: (2B month, credit available, figures differ)} for the purchase bills a GSTR-2B to `period` carries."""
+    from .gstr2b import reconcile
+
+    pairing = reconcile(period)
+    return {row["bill"]["id"]: (row["line"]["statement"], row["line"]["itc_available"], kind == "differs")
+            for kind in ("matched", "differs") for row in pairing[kind]}
+
+
 def credit(start, end, state, recording=False):
     """
     {"claimed": [...], "held": [...]}: the documents whose credit the GSTR-3B for the month of `start`
     claims, and those of the month or before still waiting, with why. `recording`: the return's filing
     is being recorded, so the month is still open to what it claims (record_claims writes them after).
+
+    A bill's credit waits for the month its supplier's invoice shows in GSTR-2B (s.16(2)(aa), O534): not
+    in any 2B to the month, marked not available there, or there with other figures, it is held, and
+    claimed in the month it appears. A debit note takes credit back in its own month, once the credit
+    it takes back has been claimed (or at once, on a supply the old system booked); until then it waits
+    with its bill.
     """
+    from django.db.models import Q
+
     from .gstr2b import _gst_year_start, credit_lapsed
     from .returns import _bills
 
     period = f"{start:%Y-%m}"
     filings = Filings(period, recording)
-    claims = {claim.bill_id: claim for claim in CreditClaim.objects.select_related("bill__vendor")}
+    year = _gst_year_start(start)
+    read_from = year.replace(year=year.year - 1)
+    claims = {claim.bill_id: claim for claim in CreditClaim.objects.filter(
+        Q(period=period) | Q(bill__bill_date__gte=read_from)).select_related("bill__vendor")}
     result = {"claimed": [], "held": []}
     for claim in claims.values():
         if claim.period == period:
@@ -165,26 +189,49 @@ def credit(start, end, state, recording=False):
         return result
     # Filed before the ledger: what it claimed by the rule then, its own month's documents posted before.
     legacy = filings.closed(period)
-    year = _gst_year_start(start)
-    read_from = year.replace(year=year.year - 1)
-    for document in _bills(read_from, end, state):
-        if document.source.pk in claims:
+    shown = None if legacy else _shown_in_2b(period)
+    claimed_now = set()
+    documents = _bills(read_from, end, state)
+    # Bills before the notes on them: a note waits on its bill's claim, this month's included.
+    for document in sorted(documents, key=lambda row: row.is_note):
+        source = document.source
+        if source.pk in claims:
             continue
         figures = credit_of(document)
         if figures is None or not any(figures.values()):
             continue
         own = reported_period(document)
         if legacy:
-            if own == period and filings.claimed_before_the_ledger(document, own):
+            if own == period and filings.claimed_before_the_ledger(source, own):
                 result["claimed"].append(_row(document, figures))
             continue
-        if own > period or filings.claimed_before_the_ledger(document, own):
+        if own > period or filings.claimed_before_the_ledger(source, own):
             continue
         if credit_lapsed(document.date, end):
             continue
-        if filings.first_open(own) == period:
+        if document.is_note:
+            original = source.debits
+            if not (original.is_opening_balance or original.pk in claims or original.pk in claimed_now
+                    or filings.claimed_before_the_ledger(original, period_of(original))):
+                result["held"].append(_row(document, figures, reason=(
+                    f"It takes back credit on {original.number}, which is not claimed yet: it waits with it.")))
+                continue
+            eligible = own
+        else:
+            when, available, differs = shown.get(source.pk, (None, True, False))
+            reason = (f"Not in any GSTR-2B to {period}." if when is None else
+                      f"GSTR-2B {when} marks its credit not available." if not available else
+                      f"GSTR-2B {when} shows other figures: correct the bill, or have the supplier amend it."
+                      if differs else "")
+            if reason:
+                result["held"].append(_row(document, figures, reason=reason))
+                continue
+            eligible = max(own, when)
+        if filings.first_open(eligible) == period:
             result["claimed"].append(_row(document, figures))
+            claimed_now.add(source.pk)
     result["claimed"].sort(key=lambda row: (row["date"], row["number"]))
+    result["held"].sort(key=lambda row: (row["date"], row["number"]))
     return result
 
 
