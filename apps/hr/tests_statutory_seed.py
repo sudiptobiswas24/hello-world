@@ -311,9 +311,13 @@ class BonusRuleTests(LoadedTestCase):
             "12000": self.worker_on("A1", "12000"), "9000": self.worker_on("A2", "9000"),
             "21000": self.worker_on("A3", "21000"), "21000.01": self.worker_on("A4", "21000.01"),
             "floor": self.worker_on("A5", "12000", skill=Skill.SKILLED)}
-        october = self.month_run(2026, 10, employees=list(people.values()))
-        amounts = {key: [line.amount for line in october.payslips.get(employee=person).lines.filter(
-            component=self.bonus)] for key, person in people.items()}
+        # 9,000 is below this minimum wage of 10,558 and is not posted (L33): its bonus is read as worked out.
+        october = self.month_run(2026, 10, employees=[person for key, person in people.items() if key != "9000"])
+        below = self.month_run(2026, 10, post=False, employees=[people["9000"]])
+        with self.assertRaisesMessage(ValidationError, "short by 1558"):
+            below.post()
+        amounts = {key: [line.amount for line in (below if key == "9000" else october).payslips.get(
+            employee=person).lines.filter(component=self.bonus)] for key, person in people.items()}
         self.assertEqual(amounts, {"12000": [Decimal("879.48")], "9000": [Decimal("749.70")],
                                    "21000": [Decimal("879.48")], "21000.01": [], "floor": [Decimal("583.10")]})
         line = self.line(october, people["12000"], self.bonus)
