@@ -153,6 +153,28 @@ class Month:
     def get(self, role, url, params=None):
         return self.ok(self.as_(role).get(url, params or {}))
 
+    def portal_2b(self, period):
+        """
+        The GSTR-2B the portal would give for `period`: every regular registrant's invoice of the month as
+        booked. The portal's file, not the books: built here from them because each supplier filed as billed.
+        """
+        import json
+
+        from apps.gst.gstr2b import _figures
+        from apps.gst.returns import _bills, _settings, month
+
+        suppliers = {}
+        for document in _bills(*month(period), _settings().state):
+            if document.registration != "regular" or document.is_note:
+                continue
+            figures = _figures(document)
+            suppliers.setdefault(document.gstin, []).append({
+                "inum": document.source.reference, "idt": f"{document.date:%d-%m-%Y}", "val": str(figures["value"]),
+                "items": [{"txval": str(figures["taxable"]), **{head: str(figures[head]) for head in
+                                                                 ("igst", "cgst", "sgst", "cess")}}]})
+        return json.dumps({"data": {"gstin": _settings().gstin, "rtnprd": f"{period[5:]}{period[:4]}", "docdata": {
+            "b2b": [{"ctin": gstin, "inv": invoices} for gstin, invoices in suppliers.items()]}}})
+
     def refuse(self, name, role, url, data=None):
         """A refusal, asked before the step it guards; its status is kept for the test that names it."""
         self.refusals[name] = self.as_(role).post(url, data or {}, format="json").status_code
@@ -760,6 +782,8 @@ class Month:
         self.loom = self.get(controller, f"/api/assets/assets/{self.loom['id']}/")
         self.asset_register = self.get(controller, "/api/assets/assets/register/", {"as_of": "2026-10-31"})
         self.gstr1 = self.get("GST Officer", "/api/gst/gstr1/", {"period": "2026-10"})
+        # Credit is claimed only on what GSTR-2B shows (O534): the officer keeps October's, as the portal gives it.
+        self.post("GST Officer", "/api/gst/gstr2b/upload/", {"period": "2026-10", "text": self.portal_2b("2026-10")})
         self.gstr3b = self.get("GST Officer", "/api/gst/gstr3b/", {"period": "2026-10"})
         self.tds_return = self.get(controller, "/api/purchasing/tds-deductions/quarter/",
                                    {"from": "2026-10-01", "to": "2026-12-31"})["rows"]

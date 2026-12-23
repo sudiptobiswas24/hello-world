@@ -638,6 +638,11 @@ def gstr3b(start, end, recording=False):
     found = credit(start, end, settings.state, recording=recording)
     result["itc"], result["itc_held"] = {"claimed": found["claimed"]}, found["held"]
     result["4A5"] = totals(result["itc"]["claimed"], "4A5")
+    if found["held"]:
+        waiting = sum((row[head] for row in found["held"] for head in HEADS), ZERO)
+        result["warnings"].append(
+            f"{len(found['held'])} purchase document(s) carry {waiting} of input credit not claimed this month: "
+            "credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)). See itc_held.")
     # Reverse charge is paid in cash, never from credit (s.2(82), s.49(4)), and its credit is taken once
     # paid (Rule 36(1)(b)): 6.1 and 4(A)(3) read the challans standing for the period, not the bills (mistake 4).
     from .reverse_charge import credit_claimed, paid_in_cash
