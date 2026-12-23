@@ -11,7 +11,7 @@ from apps.core.api import record_or_404, whole_number, takes_only
 from apps.core.audit import AuditableViewSetMixin
 from apps.core.users_api import refused_link
 
-from .models import Department, Employee, LeavePolicy, LeaveRequest, leave_summary
+from .models import Department, Employee, LeaveRequest, leave_summary
 
 
 def _employee_of(user):
@@ -42,7 +42,6 @@ def me_as_employee(user):
 from .serializers import (
     DepartmentSerializer,
     EmployeeSerializer,
-    LeavePolicySerializer,
     LeaveRequestSerializer,
 )
 
@@ -51,13 +50,6 @@ class DepartmentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = Department.objects.all()
     serializer_class = DepartmentSerializer
     search_fields = ["code", "name"]
-
-
-class LeavePolicyViewSet(viewsets.ReadOnlyModelViewSet):
-    """The allowances a leave request may draw on: read here, kept in the admin."""
-
-    queryset = LeavePolicy.objects.order_by("code")
-    serializer_class = LeavePolicySerializer
 
 
 class EmployeeViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):

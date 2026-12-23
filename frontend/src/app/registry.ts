@@ -1195,10 +1195,23 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/PayComponentForm"),
       },
       {
-        // Read here, kept in the admin: the API takes no write (O602).
+        // Made and changed here (O719).
         path: "leave-policies", label: "Leave policies", permission: "hr.view_leavepolicy",
-        keywords: "leave entitlement days", load: () => import("../modules/payroll/LeavePolicies"),
+        create: "hr.add_leavepolicy",
+        keywords: "leave entitlement days maternity half pay esi", load: () => import("../modules/payroll/LeavePolicies"),
         detail: () => import("../modules/payroll/LeavePolicyForm"),
+      },
+      {
+        path: "leave-entitlements", label: "Leave allowances", permission: "hr.view_leaveentitlement",
+        create: "hr.add_leaveentitlement",
+        keywords: "leave entitlement allowance carried over", load: () => import("../modules/payroll/LeaveEntitlements"),
+        detail: () => import("../modules/payroll/LeaveEntitlementForm"),
+      },
+      {
+        path: "leave-year-closes", label: "Leave year ends", permission: "hr.view_leaveyearclose",
+        create: "hr.add_leaveyearclose",
+        keywords: "leave year end carry forward lapse close reopen", load: () => import("../modules/payroll/LeaveYearCloses"),
+        detail: () => import("../modules/payroll/LeaveYearCloseForm"),
       },
       {
         path: "bonus", label: "Bonus", permission: "hr.view_employeecompensation",
