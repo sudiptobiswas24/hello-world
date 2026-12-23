@@ -315,6 +315,24 @@ missing), **minor**.
 | O595 | web (tests) | On deb1ab7 the ist lane failed tests_browser_lut (LutAndSeededDefaultsInTheBrowserTests): "Mark reviewed" never appeared within 30 s on /app/settings/seeded-defaults/<pk>. Alone under Asia/Kolkata it passes in 5 s. It ran beside the twelve-app migration lane and pg-a, the second browser failure beside a migration lane in a day (O592): the gate now runs no browser lane (sqlite, ist, pg-c) beside mig. A test the machine's load decides is a defect: if it recurs alone, record what the page showed (self.problems, a screenshot) before changing anything (seen 2026-11-16, g42 gate) | test | minor |
 | O679 | hr | A pay run voided on a day before a later run of its month was posted books its change to the month's EPF administration charge and EDLI as worked with that later run standing (pf_charges.book_the_month), dated the void's day. Two June runs of 15,000 of EPF wages each at 0.5%, the second posted on 1 July: the first books 500 and 75, the second 0 and 75; the first voided on 5 July, dated 20 June, takes 75 of EDLI off on 20 June and leaves the least a month, so PF payable and statutory_liabilities as of a day from 20 to 30 June read 500 owed for June where no run of it then stood. The two agree, and from 1 July on they are right; only the days between read wrong. Putting it right dates again the change the later run's post booked, an entry already posted (seen 2026-12-13, g94 review; worked by hand, not run) | books | minor |
 | O709 | deploy | deploy/media_copy.sh keep sees a change by modification time alone: a file rewritten in place that keeps its old modification time (cp -p or touch -r from another file, an unpacked archive) is not copied, so the copy holds neither its new bytes nor a version, and a restore puts back the old ones. Django's storage never rewrites a file today (seen 2026-12-17 in code by the dep2 agent, g130) | data at a moment | latent |
+| O719 | hr | No leave policy or entitlement can be made on a fresh install: LeavePolicyViewSet is read-only and says the policies are "kept in the admin" (apps/hr/views.py:56-57), but the admin registers neither, and no import or setup makes them. Without a policy a request counts against nothing (models.py:806), so balances, monthly accrual and carry-over never apply outside load_demo | rule | open |
+| O720 | hr | A pay revision dated back to a month already paid cannot be entered: a rate paid on may not end before its last paid day (payroll.py:668) and rates may not overlap (:607), so a 1 April revision keyed in June is refused, and no arrears line exists to pay the difference | rule | open |
+| O721 | sales | A customer return puts the bags back on the warehouse, lot and bin they left from with no reason, quarantine or inspection (Delivery.create_return, sales/models.py:5783-5797): torn sacks sent back are pickable for the next order. A complaint settles by credit note only, never by return and replacement (manufacturing/complaints.py:151) | books | open |
+| O722 | sales | Cancelling an order frees its reservations only (SalesOrder.cancel, sales/models.py:1149): its quotation stays accepted and its opportunity stays won, pointing at a cancelled order, so won value is overstated; an opportunity has no reopen (crm.py:429-454) | rule | open |
+| O723 | purchasing | Freight carry and uncarry (purchasing/freight.py:24-46) never ask whether the freight bill is posted: a posted bill's deliveries can be taken off it | rule | open |
+| O724 | manufacturing | A printing cylinder's life is every use ever booked (Tool.used, tooling.py:240): there is no re-engrave event, so a cylinder back from re-engraving is still worn out and check_usable (:291) refuses it; the only way out is to raise life_limit, which rewrites the life record | rule | open |
+| O725 | purchasing | The vendor scorecard adds ordered quantities across units (vendor_performance, purchasing/models.py:6694): a 16 MT line counts as 16 beside 16,000 for a kg line, so on-time and fill rates are weighted by the unit typed. It also ignores rejected inspections, failed certificates and weight claims | books | open |
+| O726 | gst | Customs IGST on a bill of entry is booked as a line with no tax row (purchasing/imports.py:325-328), which GSTR-3B's classifier reads as exempt (gst/returns.py:181-182): import IGST and BCD land in table 5 as exempt inward supplies, and 4(A)(1) is not built, so import credit is never claimed | statutory | open |
+| O727 | gst | Posting a sale or purchase dated in a month whose GST return is filed is not refused: refuse_in_a_filed_return (accounting/gst.py:700) is called only by the bill-of-entry void (purchasing/imports.py:365). A bill keyed late falls into its filed month's 3B by bill date and is never claimed; no claimed-in month is kept | statutory | open |
+| O728 | gst | The GSTR-1 JSON writes amounts with float() (gst/returns.py:755 onward), against the exact-Decimal rule: a value at ten lakh and above can leave with a binary rounding the portal reads as a mismatch | minor | open |
+| O729 | assets | An asset disposal records its proceeds without booking them (assets/models.py:782) and links to no sale invoice: the gain or loss is half made unless someone invoices the sale by hand | books | open |
+| O730 | inventory | A returnable gate pass leaves the goods on the shelf and available while they are out for repair (inventory/gate.py:25): they can be picked or issued while at the repairer; a damaged return changes nothing in stock, and a pass that never comes back has no lost close | books | open |
+| O731 | inventory | A transfer received short keeps the rest in transit for good (inventory/transfers.py:263): the only way out is cancel, which unwinds the whole transfer; there is no close-short with the loss booked | books | open |
+| O732 | inventory | A stock count adjusts only the items on its sheet (StockCount, adjustments.py:998): an item on the books that nobody counted is never listed or adjusted, and there is no whole-warehouse sheet or freeze | rule | open |
+| O733 | purchasing | A receipt above the ordered quantity is refused outright (purchasing/models.py:7550), with no tolerance: polymer by weight arrives within half a per cent either way. One truck can carry only one order's receipt per weighing (one_receipt_per_weighing, :7261) | rule | open |
+| O734 | hr | A punch row with only an in or only an out is listed "to enter" and dropped; nothing follows it up. A submitted appraisal cannot be reopened (appraisals.py:55-59) and a hire has no reverse for a no-show (recruitment.py:195) | minor | open |
+| O735 | inventory | Stock leaves stores for a work order, a maintenance job or a write-down only: oil, thread, loom spares without a job and stationery go out as write-downs with no department, cost centre, machine or receiver (cost_centre is on BillLine only, purchasing/models.py:5487); there is no internal indent filled from stock | books | open |
+| O736 | manufacturing | Each specification keeps stage norms (extrusion, weaving, lamination and BOPP waste; masterbatch and regrind per cent, woven.py:525-1231) that no report reads: yesterday's production (daily.py:81) has no machine, shift, operator, target or norm, so good and bad days look the same | rule | open |
 
 Upgrade notes, true of data made before the 8 October fixes:
 - Landed cost allocated before the stores fix releases to cost of sales, and old inventory differences stay where they were.
@@ -640,8 +658,7 @@ people. After g21's go-live items, in this order:
 - **L11 The shop floor.** Step instructions and photo checks on the
   station screens, maintenance requests raised by operators, and an
   equipment register (vendor, serial, warranty, documents).
-- **L12 Security.** Two-factor sign-in, session time-outs, and API keys
-  for anything that integrates.
+- ~~L12 Security~~ — done: second factor, session limits, API keys (checked 23 December).
 - **L13 CRM basics.** Quotation templates, section and note lines, lead
   merge, mail-to-lead, activity planning.
 - **L14 Law as data everywhere.** One dated-parameter mechanism for every
@@ -665,11 +682,8 @@ on the owner's answer.
   kept on the order line; a back-dated circular drafts a supplementary bill
   or a debit note that lands on the window's receipts by quantity. Not
   covered: a note for only the kg kept (accountant to confirm, HANDOFF §2).
-- **L17 Weighbridge:** receipts and dispatches by truck weight (gross,
-  tare, net), shortage against the invoice weight, claims on the supplier
-  or transporter.
-- **L18 Gate register and gate passes:** vehicles in and out; returnable
-  passes for material out for repair, non-returnable passes.
+- ~~L17 Weighbridge~~ — done: inventory/gate.py Weighing, weight claims (checked 23 December).
+- ~~L18 Gate register and gate passes~~ — done: inventory/gate.py GatePass (checked 23 December; O730 open).
 - **L19 Post-dated cheques:** a register of cheques held, deposit
   reminders, bounce handling.
 - **L20 Export papers** (the plant exports; owner, 14 October). There
@@ -700,14 +714,13 @@ on the owner's answer.
   kept on the application; a line with no weight refuses it by name.
 - ~~L24 Branch transfers~~ — not needed: the plant has no godowns in
   other states (owner, 14 October).
-- **L25 Machine counters** read automatically (loom picks, extruder kg),
-  and the scale-bridge client (O225).
+- **L25 Machine counters** read automatically (loom picks, extruder kg).
+  The scale-bridge client is built (deploy/scale_bridge).
 - **L26 The recycling line:** granule lots with melt-flow and
   contamination tests, recycled content carried into tape recipes, the
   virgin-only customer rules extended to recycled input.
 - **L27 A BOM from what a run used;** runs split and merged.
-- **L28 Incoming certificates of analysis** for polymer, compared with the
-  specification before release.
+- ~~L28 Incoming certificates of analysis~~ — done: quality/certificates.py and release (checked 23 December).
 - **L29 BIS test plans and ISI marking records** (the plant holds a BIS
   licence; owner, 14 October): the tests and frequencies its standard
   asks, the marking register, and the records a BIS inspection reads.
