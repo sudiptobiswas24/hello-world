@@ -1,4 +1,5 @@
 import datetime
+import re
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -69,6 +70,25 @@ class Gstr1JsonView(ReturnView):
 
 class Gstr3bView(ReturnView):
     name = "gstr3b"
+
+
+class CreditLedgerView(APIView):
+    """GET ?from=YYYY-MM&to=YYYY-MM: the input credit each filed GSTR-3B of those months claimed, by month (itc.py)."""
+
+    permission_classes = [IsAuthenticated, CanCompileReturns]
+
+    def get(self, request):
+        from .itc import ledger
+
+        asked = {key: request.query_params.get(key) for key in ("from", "to")}
+        try:
+            for value in asked.values():
+                if not re.fullmatch(r"\d{4}-\d{2}", value or ""):
+                    raise DjangoValidationError(value)
+                month(value)
+        except DjangoValidationError:
+            raise DRFValidationError({"from": ["Give from and to as YYYY-MM."]})
+        return Response(ledger(asked["from"], asked["to"]))
 
 
 class Itc04View(APIView):

@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    CreditLedgerView,
     EInvoiceViewSet,
     EwayBillViewSet,
     GstCashPaymentViewSet,
@@ -30,5 +31,6 @@ urlpatterns = [
     # Before the router's gstr2b/<pk>/, which would take "match" for a key.
     path("gstr2b/match/", Gstr2bMatchView.as_view()),
     path("itc04/", Itc04View.as_view()),
+    path("itc/", CreditLedgerView.as_view()),
     path("", include(router.urls)),
 ]
