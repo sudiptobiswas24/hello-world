@@ -1,3 +1,4 @@
+import { useGet } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 import { CURRENCY } from "./refs";
@@ -21,6 +22,17 @@ const RECONCILED = "For a bank: the day its statements are reconciled from. What
   + "cleared, but for what is listed as outstanding at the cut-off; nothing new is dated before it. Empty reconciles "
   + "from the first entry.";
 
+/** Which side of the annual accounts an account of each kind may be reported on. */
+const SIDES: Record<string, string[]> = {
+  asset: ["assets"], liability: ["equity_and_liabilities"], equity: ["equity_and_liabilities"],
+  income: ["income"], expense: ["expenses"],
+};
+
+interface ScheduleHeading { key: string; label: string; side: string }
+
+const HEADING = "The Schedule III heading the annual accounts report it under. Empty is its parent's, else one "
+  + "worked out from what it is used for, which the balance sheet lists for you to confirm.";
+
 /**
  * One account of the chart: made from the chart, and changed from its
  * ledger, which stays its page. What the books cannot take (a parent of
@@ -29,6 +41,9 @@ const RECONCILED = "For a bank: the day its statements are reconciled from. What
  */
 export default function AccountForm() {
   const { can } = useAccess();
+  // The headings are the server's (accounting/annual.py), read by whoever may read the statements they make.
+  const headings = useGet<ScheduleHeading[]>("/api/accounting/financial-statements/headings/", undefined,
+    can("accounting.view_journalentry"));
   return (
     <RecordScreen
       endpoint="/api/accounting/accounts/"
@@ -52,6 +67,11 @@ export default function AccountForm() {
         { key: "is_active", label: "In use", kind: "bool", initial: true },
         { key: "holds_money", label: "Bank, cash or card", kind: "bool", hint: MONEY },
         { key: "reconciled_from", label: "Reconciled from", kind: "date", hint: RECONCILED },
+        ...(headings.data ? [{
+          key: "schedule_heading", label: "Schedule III heading", kind: "choice" as const, hint: HEADING,
+          choices: headings.data.filter((h) => (SIDES[String(value.account_type ?? "")] ?? []).includes(h.side))
+            .map((h): [string, string] => [h.key, h.label]),
+        }] : []),
       ]}
     />
   );

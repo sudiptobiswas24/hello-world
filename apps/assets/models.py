@@ -139,6 +139,16 @@ class AssetCategory(AuditModel):
         super().save(*args, **kwargs)
 
 
+def schedule_headings():
+    """The Schedule III heading of each account a category books to, for an account nobody classified (L30)."""
+    headings = {}
+    for row in AssetCategory.objects.values("asset_account", "accumulated_account", "expense_account"):
+        headings.setdefault(row["asset_account"], "property_plant_equipment")
+        headings.setdefault(row["accumulated_account"], "property_plant_equipment")
+        headings.setdefault(row["expense_account"], "depreciation_and_amortisation")
+    return headings
+
+
 # Asked as an asset is un-capitalised, by modules that took something to make it:
 # purchasing's machine taken off a shelf goes back there (O101). (asset, on_date).
 UNDOING_CAPITALISATION = []

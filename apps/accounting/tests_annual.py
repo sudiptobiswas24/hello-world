@@ -1,0 +1,310 @@
+"""
+The annual accounts (L30): Schedule III balance sheet and profit and loss with the year before beside them, the
+cash-flow statement that ties to cash and bank, the day book, and each as an Excel workbook.
+
+Every expected figure is worked in calc_w1-acct/l30_annual.py: two financial years of a small plant, April to
+March, with a machine bought each year, a term loan, tax provided and paid, and salaries paid from an overdraft.
+"""
+
+import datetime
+import io
+import re
+import zipfile
+from decimal import Decimal
+from xml.sax.saxutils import unescape
+
+from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.core.models import Company, Currency
+
+from . import annual
+from .models import Account, AccountType, JournalEntry, JournalLine
+from .xlsx import _column
+
+D = Decimal
+
+
+def read_back(content):
+    """The sheet's cells as a list of rows of text, for tests and for reading a file back."""
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        sheet = archive.read("xl/worksheets/sheet1.xml").decode()
+    rows = []
+    for row in re.findall(r"<row [^>]*>(.*?)</row>", sheet):
+        cells = {}
+        for reference, body in re.findall(r'<c r="([A-Z]+)\d+"[^>]*?(?:/>|>(.*?)</c>)', row):
+            value = re.search(r"<t[^>]*>(.*?)</t>|<v>(.*?)</v>", body or "")
+            cells[reference] = (value.group(1) if value.group(1) is not None else value.group(2)) if value else ""
+        width = max((sum((ord(ch) - 64) * 26 ** i for i, ch in enumerate(reversed(ref))) for ref in cells), default=0)
+        rows.append([cells.get(_column(i), "") for i in range(width)])
+    return [[unescape(cell) for cell in row] for row in rows]
+
+A, L, E, I, X = (AccountType.ASSET, AccountType.LIABILITY, AccountType.EQUITY, AccountType.INCOME,
+                 AccountType.EXPENSE)
+LAST_YEAR = datetime.date(2025, 4, 1)
+THIS_YEAR = datetime.date(2026, 4, 1)
+YEAR_END = datetime.date(2027, 3, 31)
+
+
+class AnnualAccountsCase(TestCase):
+    def setUp(self):
+        inr = Currency.objects.create(code="INR", name="Rupee", is_base=True)
+
+        def acc(code, name, kind, heading="", **more):
+            return Account.objects.create(code=code, name=name, account_type=kind, schedule_heading=heading, **more)
+
+        self.a = {
+            "bank": acc("1200", "Bank", A, holds_money=True),
+            "od": acc("1250", "Cash credit", A, holds_money=True),
+            "ar": acc("1100", "Trade receivables", A),
+            "inventory": acc("1300", "Inventory", A, "inventories"),
+            "ppe": acc("1500", "Plant and machinery", A, "property_plant_equipment"),
+            "accum": acc("1510", "Accumulated depreciation", A, "property_plant_equipment"),
+            "ap": acc("2000", "Trade payables", L, "trade_payables_others"),
+            "taxpay": acc("2500", "Provision for tax", L, "short_term_provisions"),
+            "loan": acc("2600", "Term loan", L, "long_term_borrowings"),
+            "capital": acc("3000", "Capital", E, "share_capital"),
+            "revenue": acc("4000", "Sales", I, "revenue_from_operations"),
+            "cogs": acc("5010", "Cost of goods sold", X, "cost_of_materials_consumed"),
+            "salaries": acc("5400", "Salaries", X, "employee_benefits_expense"),
+            "dep": acc("5500", "Depreciation", X, "depreciation_and_amortisation"),
+            "interest": acc("5600", "Interest", X, "finance_costs"),
+            "tax": acc("5700", "Income tax", X, "current_tax"),
+        }
+        Company.objects.create(name="Sacks Ltd", base_currency=inr, fiscal_year_start_month=4,
+                               default_receivable_account=self.a["ar"])
+        day = LAST_YEAR
+        for debit, amount, credit in [
+            ("bank", 500000, "capital"), ("ppe", 300000, "bank"), ("bank", 200000, "loan"),
+            ("ar", 400000, "revenue"), ("inventory", 250000, "ap"), ("cogs", 180000, "inventory"),
+            ("bank", 300000, "ar"), ("ap", 200000, "bank"), ("salaries", 60000, "bank"),
+            ("dep", 30000, "accum"), ("interest", 12000, "bank"), ("tax", 20000, "taxpay"),
+        ]:
+            self.post(day, debit, amount, credit)
+            day += datetime.timedelta(days=20)
+        day = THIS_YEAR
+        for debit, amount, credit in [
+            ("ar", 600000, "revenue"), ("inventory", 350000, "ap"), ("cogs", 290000, "inventory"),
+            ("bank", 550000, "ar"), ("ap", 300000, "bank"), ("salaries", 90000, "od"),
+            ("dep", 30000, "accum"), ("interest", 18000, "bank"), ("taxpay", 20000, "bank"),
+            ("tax", 35000, "taxpay"), ("loan", 50000, "bank"), ("ppe", 100000, "bank"),
+        ]:
+            self.post(day, debit, amount, credit)
+            day += datetime.timedelta(days=20)
+
+    def post(self, day, debit, amount, credit, posted=True):
+        entry = JournalEntry.objects.create(date=day, reference=f"{debit}-{credit}", memo=f"{debit} from {credit}")
+        JournalLine.objects.create(entry=entry, account=self.a[debit], debit=D(amount))
+        JournalLine.objects.create(entry=entry, account=self.a[credit], credit=D(amount))
+        if posted:
+            entry.post()
+        return entry
+
+
+def heading(report_side, key):
+    return next(h for group in report_side["groups"] for h in group["headings"] if h["key"] == key)
+
+
+class ScheduleIIIBalanceSheetTests(AnnualAccountsCase):
+    def test_each_heading_beside_the_year_before(self):
+        report = annual.balance_sheet(as_of=YEAR_END)
+        self.assertEqual(report["previous_as_of"], datetime.date(2026, 3, 31))
+        el, assets = report["equity_and_liabilities"], report["assets"]
+        sides = {"el": el, "assets": assets}
+        expected = {
+            ("share_capital", "el"): (D("500000"), D("500000")),
+            ("reserves_and_surplus", "el"): (D("235000"), D("98000")),
+            ("long_term_borrowings", "el"): (D("150000"), D("200000")),
+            ("short_term_borrowings", "el"): (D("90000"), D("0")),
+            ("trade_payables_others", "el"): (D("100000"), D("50000")),
+            ("short_term_provisions", "el"): (D("35000"), D("20000")),
+            ("property_plant_equipment", "assets"): (D("340000"), D("270000")),
+            ("inventories", "assets"): (D("130000"), D("70000")),
+            ("trade_receivables", "assets"): (D("150000"), D("100000")),
+            ("cash_and_cash_equivalents", "assets"): (D("490000"), D("428000")),
+        }
+        for (key, side), (current, previous) in expected.items():
+            row = heading(sides[side], key)
+            self.assertEqual((row["current"], row["previous"]), (current, previous), key)
+        self.assertEqual((assets["current"], assets["previous"]), (D("1110000"), D("868000")))
+        self.assertEqual((el["current"], el["previous"]), (D("1110000"), D("868000")))
+        self.assertTrue(report["balanced"])
+
+    def test_current_and_non_current_are_apart(self):
+        report = annual.balance_sheet(as_of=YEAR_END)
+        groups = {group["key"]: group for side in ("assets", "equity_and_liabilities")
+                  for group in report[side]["groups"]}
+        self.assertEqual(groups["non_current_liabilities"]["current"], D("150000"))
+        self.assertEqual(groups["current_liabilities"]["current"], D("225000"))
+        self.assertEqual(groups["non_current_assets"]["current"], D("340000"))
+        self.assertEqual(groups["current_assets"]["current"], D("770000"))
+
+    def test_an_overdraft_is_a_borrowing_not_a_negative_asset(self):
+        row = heading(annual.balance_sheet(as_of=YEAR_END)["equity_and_liabilities"], "short_term_borrowings")
+        self.assertEqual([(a["code"], a["current"]) for a in row["accounts"]], [("1250", D("90000"))])
+
+    def test_an_account_nobody_classified_is_listed(self):
+        # The receivable has no heading: the company's default says what it is, and the report says so.
+        inferred = annual.balance_sheet(as_of=YEAR_END)["inferred"]
+        self.assertEqual([(row["code"], row["heading"]) for row in inferred],
+                         [("1100", "trade_receivables"), ("1200", "cash_and_cash_equivalents"),
+                          ("1250", "cash_and_cash_equivalents")])
+
+    def test_a_heading_from_the_other_side_is_refused(self):
+        with self.assertRaisesMessage(ValidationError, "not a heading for an asset account"):
+            Account.objects.create(code="1999", name="Wrong", account_type=A, schedule_heading="trade_payables_others")
+        with self.assertRaisesMessage(ValidationError, "not a Schedule III heading"):
+            Account.objects.create(code="1998", name="Typo", account_type=A, schedule_heading="cash")
+        # Edited onto the wrong side as well, not only made there.
+        self.a["ar"].schedule_heading = "revenue_from_operations"
+        with self.assertRaises(ValidationError):
+            self.a["ar"].save()
+
+    def test_a_child_reads_its_parents_heading(self):
+        child = Account.objects.create(code="1101", name="Export debtors", account_type=A, parent=self.a["inventory"])
+        self.post(YEAR_END, "ar", 1000, "revenue")
+        JournalLine.objects.filter(entry__date=YEAR_END, account=self.a["ar"]).update(account=child)
+        self.assertEqual(annual.Classification().heading[child.pk], "inventories")
+
+
+class ScheduleIIIProfitAndLossTests(AnnualAccountsCase):
+    def test_the_steps_beside_the_year_before(self):
+        report = annual.profit_and_loss(end=YEAR_END)
+        self.assertEqual((report["start"], report["previous_start"], report["previous_end"]),
+                         (THIS_YEAR, LAST_YEAR, datetime.date(2026, 3, 31)))
+        steps = {step["key"]: (step["current"], step["previous"]) for step in report["steps"]}
+        self.assertEqual(steps["total_income"], (D("600000"), D("400000")))
+        self.assertEqual(steps["expenses"], (D("428000"), D("282000")))
+        self.assertEqual(steps["profit_before_tax"], (D("172000"), D("118000")))
+        self.assertEqual(steps["tax_expense"], (D("35000"), D("20000")))
+        self.assertEqual(steps["profit_for_the_period"], (D("137000"), D("98000")))
+        self.assertTrue(report["ties"])
+        expenses = {h["key"]: h["current"] for h in next(s for s in report["steps"] if s["key"] == "expenses")["headings"]}
+        self.assertEqual(expenses, {"cost_of_materials_consumed": D("290000"), "employee_benefits_expense": D("90000"),
+                                    "finance_costs": D("18000"), "depreciation_and_amortisation": D("30000")})
+
+    def test_an_unposted_entry_is_not_in_it(self):
+        self.post(YEAR_END, "ar", 5000, "revenue", posted=False)
+        report = annual.profit_and_loss(end=YEAR_END)
+        self.assertEqual(report["profit"]["current"], D("137000"))
+
+
+class CashFlowTests(AnnualAccountsCase):
+    def test_it_ties_to_the_change_in_cash_and_bank(self):
+        report = annual.cash_flow(end=YEAR_END)
+        sections = {s["key"]: (s["current"], s["previous"]) for s in report["sections"]}
+        self.assertEqual(sections["operating"], (D("140000"), D("40000")))
+        self.assertEqual(sections["investing"], (D("-100000"), D("-300000")))
+        self.assertEqual(sections["financing"], (D("-68000"), D("688000")))
+        self.assertEqual(report["net_change"], {"current": D("-28000"), "previous": D("428000")})
+        # Bank and cash net of the overdraft: 490,000 less 90,000.
+        self.assertEqual(report["opening_cash"], {"current": D("428000"), "previous": D("0")})
+        self.assertEqual(report["closing_cash"], {"current": D("400000"), "previous": D("428000")})
+        self.assertTrue(report["ties"])
+
+    def test_the_working_capital_lines(self):
+        operating = next(s for s in annual.cash_flow(end=YEAR_END)["sections"] if s["key"] == "operating")
+        lines = {line["key"]: line["current"] for line in operating["lines"]}
+        self.assertEqual(lines, {
+            "profit_before_tax": D("172000"), "depreciation_and_amortisation": D("30000"),
+            "finance_costs": D("18000"), "working_capital:trade_payables_others": D("50000"),
+            "working_capital:short_term_provisions": D("15000"), "working_capital:inventories": D("-60000"),
+            "working_capital:trade_receivables": D("-50000"), "income_taxes_paid": D("-35000"),
+        })
+
+    def test_every_balance_sheet_heading_but_cash_has_one_line(self):
+        # The sections add up to the change in cash only if no heading is left out or counted twice.
+        lines = list(annual.cash_flow(end=YEAR_END)["sections"])
+        keys = annual._cash_flow_year(THIS_YEAR, YEAR_END, annual.Classification())[0]
+        placed = [key.split(":")[1] for key in keys if ":" in key] + sorted(annual.FIXED_ASSETS)
+        sheet = [key for key, _l, side, _g in annual.HEADINGS
+                 if side in (annual.ASSETS, annual.EQUITY_AND_LIABILITIES) and key != annual.CASH]
+        self.assertEqual(sorted(placed), sorted(sheet))
+        self.assertEqual(len(lines), 3)
+
+
+class DayBookTests(AnnualAccountsCase):
+    def test_every_posted_entry_in_date_order(self):
+        self.post(YEAR_END, "ar", 5000, "revenue", posted=False)
+        rows = annual.day_book_rows(annual.day_book(THIS_YEAR, YEAR_END))
+        self.assertEqual(len(rows), 12)
+        self.assertEqual([row["date"] for row in rows], sorted(row["date"] for row in rows))
+        self.assertEqual(rows[0]["lines"][0]["debit"], D("600000"))
+
+    def test_a_window_that_ends_before_it_starts_is_refused(self):
+        with self.assertRaises(ValidationError):
+            annual.day_book(YEAR_END, THIS_YEAR)
+
+
+class AnnualAccountsApiTests(AnnualAccountsCase):
+    BASE = "/api/accounting/financial-statements/"
+
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+
+    def as_(self, role):
+        user, made = User.objects.get_or_create(username=role.replace(" ", "_"))
+        if made:
+            user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_the_controller_reads_them_and_a_sales_rep_does_not(self):
+        controller, rep = self.as_("Controller"), self.as_("Sales Rep")
+        for path in ("schedule-iii-balance-sheet/?as_of=2027-03-31", "schedule-iii-profit-and-loss/?end=2027-03-31",
+                     "cash-flow/?end=2027-03-31", "day-book/?from=2026-04-01&to=2027-03-31",
+                     "trial-balance/?as_of=2027-03-31&download=xlsx", "headings/"):
+            self.assertEqual(controller.get(self.BASE + path).status_code, 200, path)
+            self.assertEqual(rep.get(self.BASE + path).status_code, 403, path)
+        self.assertEqual(rep.get(f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?download=xlsx").status_code,
+                         403)
+
+    def test_the_figures_leave_as_exact_text(self):
+        reply = self.as_("Controller").get(self.BASE + "schedule-iii-balance-sheet/?as_of=2027-03-31").json()
+        self.assertEqual(reply["assets"]["current"], "1110000.00")
+        self.assertTrue(reply["balanced"])
+        flow = self.as_("Controller").get(self.BASE + "cash-flow/?end=2027-03-31").json()
+        self.assertEqual(flow["closing_cash"]["current"], "400000.00")
+
+    def test_the_day_book_pages_and_counts(self):
+        reply = self.as_("Controller").get(self.BASE + "day-book/?from=2026-04-01&to=2027-03-31&page_size=5")
+        self.assertEqual(reply["X-Total-Count"], "12")
+        body = reply.json()
+        self.assertEqual(len(body["entries"]), 5)
+        self.assertEqual((body["debit"], body["credit"], body["balanced"]), ("2433000.00", "2433000.00", True))
+
+    def workbook(self, path):
+        reply = self.as_("Controller").get(self.BASE + path)
+        self.assertEqual(reply.status_code, 200, path)
+        self.assertEqual(reply["Content-Type"],
+                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        return read_back(reply.content)
+
+    def test_each_statement_downloads_as_a_workbook(self):
+        sheet = self.workbook("schedule-iii-balance-sheet/?as_of=2027-03-31&download=xlsx")
+        self.assertIn(["TOTAL", "", "1110000.00", "868000.00"], sheet)
+        sheet = self.workbook("schedule-iii-profit-and-loss/?end=2027-03-31&download=xlsx")
+        self.assertIn(["XI. Profit (loss) for the period (IX - X)", "", "137000.00", "98000.00"], sheet)
+        sheet = self.workbook("cash-flow/?end=2027-03-31&download=xlsx")
+        self.assertIn(["Cash and cash equivalents at the end of the year", "", "400000.00", "428000.00"], sheet)
+        sheet = self.workbook("day-book/?from=2026-04-01&to=2027-03-31&download=xlsx")
+        self.assertEqual(sheet[-1][-2:], ["2433000.00", "2433000.00"])
+        sheet = self.workbook("trial-balance/?as_of=2027-03-31&download=xlsx")
+        self.assertIn(["Balances"], sheet)
+
+    def test_the_ledger_downloads_with_its_running_balance(self):
+        reply = self.as_("Controller").get(
+            f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?from=2026-04-01&to=2027-03-31&download=xlsx")
+        sheet = read_back(reply.content)
+        self.assertEqual(sheet[4][-1], "428000.00")  # the opening
+        self.assertEqual(sheet[-1][-1], "490000.00")  # the closing
+
+    def test_an_amount_at_ten_lakh_and_above_is_written_exactly(self):
+        self.post(YEAR_END, "bank", "1234567.89", "capital")
+        sheet = self.workbook("trial-balance/?as_of=2027-03-31&download=xlsx")
+        self.assertIn("1724567.89", [row[5] for row in sheet if row and row[0] == "1200"])

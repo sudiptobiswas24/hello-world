@@ -63,6 +63,32 @@ class BooksInTheBrowserTests(BrowserTestCase):
         expect(controller.locator("tbody tr", has_text="Cash sale banked")).to_contain_text("500.00")
         self.assertEqual(self.problems, [])
 
+    def test_the_annual_accounts_read_and_download_as_the_controller(self):
+        """L30: the Schedule III statements, the cash flow and the day book, each read and downloaded."""
+        from apps.accounting.models import JournalLine
+        from apps.accounting.xlsx import CONTENT_TYPE
+
+        revenue = Account.objects.get(code="4000")
+        entry = JournalEntry.objects.create(date="2026-05-10", reference="CASH-1", memo="Cash sale banked")
+        JournalLine.objects.create(entry=entry, account=self.bank, debit=Decimal("1250000.50"))
+        JournalLine.objects.create(entry=entry, account=revenue, credit=Decimal("1250000.50"))
+        entry.post()
+        page = self.sign_in(self.person("Controller"), "/app/accounts/schedule-iii-balance-sheet?as_of=2026-06-30")
+        expect(page.locator(".pill", has_text="Balances")).to_be_visible()
+        expect(page.locator("tr", has_text="Cash and cash equivalents").first).to_contain_text("12,50,000.50")
+        with page.expect_download() as download:
+            page.get_by_role("link", name="Excel").click()
+        self.assertTrue(download.value.suggested_filename.endswith(".xlsx"))
+        page.goto(self.url("/accounts/schedule-iii-profit-and-loss?end=2026-06-30"))
+        expect(page.locator("tr", has_text="XI. Profit").first).to_contain_text("12,50,000.50")
+        page.goto(self.url("/accounts/cash-flow?end=2026-06-30"))
+        expect(page.locator(".pill", has_text="Ties to cash and bank")).to_be_visible()
+        page.goto(self.url("/accounts/day-book?from=2026-05-01&to=2026-05-31"))
+        expect(page.locator("tbody tr", has_text="CASH-1")).to_contain_text("12,50,000.50")
+        reply = page.request.get(f"{self.live_server_url}/api/accounting/financial-statements/day-book/?download=xlsx")
+        self.assertEqual(reply.headers["content-type"], CONTENT_TYPE)
+        self.assertEqual(self.problems, [])
+
     def test_an_invoices_entry_is_corrected_on_the_invoice_and_one_made_by_hand_here(self):
         import datetime
 

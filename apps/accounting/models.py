@@ -63,6 +63,11 @@ class Account(AuditModel):
         default=False,
         help_text="A bank, cash box, card or overdraft: what payments, claims and challans are paid "
                   "from or into. Nothing else is offered as one.")
+    schedule_heading = models.CharField(
+        max_length=40, blank=True, default="",
+        help_text="The Schedule III heading the annual accounts report it under (accounting/annual.py). Blank "
+                  "is its parent's, else one worked out from what it is used for, listed for the accountant to "
+                  "confirm.")
     reconciled_from = models.DateField(
         null=True, blank=True,
         help_text="For a bank: the day its statements are reconciled from. What it moved before then is taken "
@@ -108,6 +113,9 @@ class Account(AuditModel):
         self._check_money()
         self._check_currency()
         self._check_cut_off()
+        from .annual import refuse_a_heading_on_the_wrong_side
+
+        refuse_a_heading_on_the_wrong_side(self.account_type, self.schedule_heading)
         super().save(*args, **kwargs)
 
     def _check_cut_off(self):

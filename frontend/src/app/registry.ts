@@ -904,6 +904,26 @@ export const MODULES: Module[] = [
         keywords: "position assets liabilities", load: () => import("../modules/accounts/BalanceSheet"),
       },
       {
+        path: "schedule-iii-balance-sheet", label: "Balance sheet (Schedule III)", permission: "accounting.view_journalentry",
+        keywords: "annual accounts schedule iii division i balance sheet comparative previous year current non-current",
+        load: () => import("../modules/accounts/ScheduleBalanceSheet"),
+      },
+      {
+        path: "schedule-iii-profit-and-loss", label: "Profit and loss (Schedule III)", permission: "accounting.view_journalentry",
+        keywords: "annual accounts schedule iii statement of profit and loss comparative previous year",
+        load: () => import("../modules/accounts/ScheduleProfitLoss"),
+      },
+      {
+        path: "cash-flow", label: "Cash-flow statement", permission: "accounting.view_journalentry",
+        keywords: "annual accounts cash flow as 3 indirect method operating investing financing",
+        load: () => import("../modules/accounts/CashFlow"),
+      },
+      {
+        path: "day-book", label: "Day book", permission: "accounting.view_journalentry",
+        keywords: "day book daybook journal register entries by date excel",
+        load: () => import("../modules/accounts/DayBook"),
+      },
+      {
         path: "gst", label: "GST returns", permission: "gst.compile_returns",
         keywords: "gstr1 gstr3b tax return", load: () => import("../modules/accounts/GstReturns"),
       },

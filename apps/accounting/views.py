@@ -20,6 +20,7 @@ from decimal import Decimal
 from .analytic import CostCentre
 from .budgets import Budget, BudgetLine, budget_report
 from .recurring import RecurringJournal, RecurringJournalLine, generate_due_journals
+from . import annual, annual_workbooks
 from .reports import balance_sheet, profit_and_loss, trial_balance
 from .models import (
     Account,
@@ -224,6 +225,8 @@ class AccountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         if end:
             period = period.filter(entry__date__lte=end)
         totals = movement(period)
+        if params.get("download") == "xlsx":
+            return _ledger_workbook(account, start, end, opening, totals, period)
         count = period.count()
         rows = period.select_related("entry", "party").annotate(moved=Window(
             Sum(F("debit") - F("credit")),
@@ -471,7 +474,77 @@ class FinancialStatementViewSet(viewsets.ViewSet):
             "trial-balance": "trial-balance/",
             "profit-and-loss": "profit-and-loss/",
             "balance-sheet": "balance-sheet/",
+            "schedule-iii-balance-sheet": "schedule-iii-balance-sheet/",
+            "schedule-iii-profit-and-loss": "schedule-iii-profit-and-loss/",
+            "cash-flow": "cash-flow/",
+            "day-book": "day-book/",
         })
+
+    @staticmethod
+    def _wants_workbook(request):
+        # Not ?format=: DRF reads that as a renderer and answers 404 for one it has not got.
+        return request.query_params.get("download") == "xlsx"
+
+    @action(detail=False, methods=["get"])
+    def headings(self, request):
+        """The Schedule III headings an account may be given, by the side of the statements they sit on."""
+        return Response([{"key": key, "label": label, "side": side, "group": group}
+                         for key, label, side, group in annual.HEADINGS])
+
+    @action(detail=False, methods=["get"], url_path="schedule-iii-balance-sheet")
+    def schedule_iii_balance_sheet(self, request):
+        """?as_of=&previous=: the balance sheet in Schedule III form, beside the end of the year before (L30)."""
+        report = annual.balance_sheet(as_of=request.query_params.get("as_of"),
+                                      previous=request.query_params.get("previous"))
+        if self._wants_workbook(request):
+            return annual_workbooks.balance_sheet(report)
+        return Response(report)
+
+    @action(detail=False, methods=["get"], url_path="schedule-iii-profit-and-loss")
+    def schedule_iii_profit_and_loss(self, request):
+        """?start=&end=: the statement of profit and loss for the year, beside the year before (L30)."""
+        report = annual.profit_and_loss(start=request.query_params.get("start"), end=request.query_params.get("end"))
+        if self._wants_workbook(request):
+            return annual_workbooks.profit_and_loss(report)
+        return Response(report)
+
+    @action(detail=False, methods=["get"], url_path="cash-flow")
+    def cash_flow_report(self, request):
+        """?start=&end=: the cash-flow statement, indirect method (AS 3), beside the year before (L30)."""
+        report = annual.cash_flow(start=request.query_params.get("start"), end=request.query_params.get("end"))
+        if self._wants_workbook(request):
+            return annual_workbooks.cash_flow(report)
+        return Response(report)
+
+    @action(detail=False, methods=["get"], url_path="day-book")
+    def day_book_report(self, request):
+        """
+        ?from=&to=&page=&page_size=: every posted entry in the window, oldest first, its lines with it, and the
+        window's debits and credits, which agree or the ledger is broken (L30).
+        """
+        from django.db.models import Sum
+
+        from apps.core.api import whole_number
+
+        params = request.query_params
+        entries = annual.day_book(params.get("from"), params.get("to"))
+        totals = JournalLine.objects.filter(entry__in=entries).aggregate(debit=Sum("debit"), credit=Sum("credit"))
+        debit, credit = annual.money(totals["debit"] or 0), annual.money(totals["credit"] or 0)
+        if self._wants_workbook(request):
+            return annual_workbooks.day_book(params.get("from"), params.get("to"), annual.day_book_rows(entries),
+                                             debit, credit)
+        page = whole_number(params, "page", default=1, least=1)
+        size = min(whole_number(params, "page_size", default=50, least=1), 500)
+        count = entries.count()
+        response = Response({
+            "from": params.get("from") or None, "to": params.get("to") or None,
+            "debit": debit, "credit": credit, "balanced": debit == credit,
+            "entries": annual.day_book_rows(entries[(page - 1) * size: page * size]),
+        })
+        response["X-Total-Count"] = str(count)
+        response["X-Page"] = str(page)
+        response["X-Page-Size"] = str(size)
+        return response
 
     @action(detail=False, methods=["get"], url_path="trial-balance")
     def trial_balance_report(self, request):
@@ -480,6 +553,8 @@ class FinancialStatementViewSet(viewsets.ViewSet):
             start=request.query_params.get("start"),
             include_zero=flag(request.query_params, "include_zero", False),
         )
+        if self._wants_workbook(request):
+            return annual_workbooks.trial_balance(report)
         return Response({
             "balanced": report["balanced"],
             "total_debit": report["total_debit"],
@@ -546,3 +621,9 @@ class FinancialStatementViewSet(viewsets.ViewSet):
                 for row in report["equity"]
             ],
         })
+
+
+def _ledger_workbook(account, start, end, opening, totals, period):
+    """The ledger's whole window, oldest first with the running balance, as the screen shows it (L30)."""
+    rows = period.select_related("entry", "party").order_by("entry__date", "entry_id", "id")
+    return annual_workbooks.ledger(account, start, end, opening, totals, rows)

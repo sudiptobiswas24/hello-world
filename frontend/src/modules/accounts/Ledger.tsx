@@ -7,6 +7,7 @@ import { DocHeader } from "../../forms/Document";
 import { positive } from "../../lib/decimal";
 import { count, date, money } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
+import { Download } from "./Annual";
 
 interface Line {
   id: number;
@@ -76,6 +77,8 @@ export default function LedgerPage() {
       <header className="list-head">
         <label className="inline">From <input type="date" value={from} onChange={(e) => set("from", e.target.value)} /></label>
         <label className="inline">To <input type="date" value={to} onChange={(e) => set("to", e.target.value)} /></label>
+        <Download path={`/api/accounting/accounts/${id}/ledger/`} query={{ from, to }}
+          name={`ledger-${data?.account.code ?? id}.xlsx`} />
       </header>
       <div className="tiles">
         <div className="tile"><span>Opened at</span><strong>{data ? money(data.opening) : "…"}</strong></div>
