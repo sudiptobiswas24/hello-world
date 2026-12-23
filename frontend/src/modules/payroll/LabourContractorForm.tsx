@@ -39,6 +39,11 @@ export default function LabourContractorForm() {
             { key: "designation", label: "Work" },
             { key: "daily_wage", label: "Daily wage", kind: "money" },
             { key: "joined_on", label: "Joined", kind: "date" },
+            // What the daily wage is held to (L33): refused below the minimum wage on the day they join.
+            { key: "work_state", label: "State", hint: "As the minimum wages name it: WB" },
+            { key: "scheduled_employment", label: "Scheduled employment" },
+            { key: "wage_zone", label: "Zone" },
+            { key: "skill", label: "Skill", kind: "choice", choices: [["", "Not under a notification"], ["unskilled", "Unskilled"], ["semi_skilled", "Semi-skilled"], ["skilled", "Skilled"], ["highly_skilled", "Highly skilled"]] },
           ],
           body: (values, contractor) => ({ ...values, contractor: contractor.id }),
         },

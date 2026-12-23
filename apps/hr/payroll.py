@@ -950,8 +950,12 @@ class PayRun(AuditModel):
         # slip is worked out again with them held, so none of it moves
         # until the entry is made.
         lock_rows(*(slip.employee for slip in slips))
+        from .minimum_wages import check_payslip
+
         for slip in slips:
             slip.check_current()
+            # Never below the minimum wage for the days it pays (L33), worked out as it posts.
+            check_payslip(slip)
         # Somebody owed nothing was not paid, and a posted run keeps only the
         # slips it paid. An empty one held the period: somebody on June's run
         # with no pay set up was refused June's pay as paid already, and the

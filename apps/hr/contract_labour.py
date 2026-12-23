@@ -83,6 +83,14 @@ class ContractWorker(AuditModel):
     gender = models.CharField(max_length=8, choices=Gender.choices)
     designation = models.CharField(max_length=64, blank=True)
     daily_wage = models.DecimalField(max_digits=10, decimal_places=2)
+    # What the daily wage is held to (L33): the minimum wage of this employment, zone and skill in the state.
+    work_state = models.CharField(max_length=32, blank=True, default="", help_text="As the minimum wages name it: WB.")
+    scheduled_employment = models.CharField(max_length=128, blank=True, default="",
+                                            help_text="The scheduled employment, as the notification names it.")
+    wage_zone = models.CharField(max_length=32, blank=True, default="", help_text="Blank where the notification has none.")
+    skill = models.CharField(max_length=16, blank=True, default="", choices=[
+        ("unskilled", "Unskilled"), ("semi_skilled", "Semi-skilled"), ("skilled", "Skilled"),
+        ("highly_skilled", "Highly skilled")])
     joined_on = models.DateField()
     left_on = models.DateField(null=True, blank=True)
 
@@ -126,7 +134,25 @@ class ContractWorker(AuditModel):
             if others >= contractor.max_workers:
                 raise ValidationError({"joined_on": f"{contractor}'s licence covers {contractor.max_workers} at "
                                                     f"once, and {others} others are working on {day:%d %b %Y}."})
+            self._check_minimum_wage(stored)
             super().save(*args, **kwargs)
+
+    def _check_minimum_wage(self, stored):
+        """
+        The daily wage against the minimum wage (L33), when it is entered or changed: on the day they join, or for
+        a change of someone already working, today. A later VDA revision is read by minimum_wages.contract_wages_below.
+        """
+        from .minimum_wages import check_daily_wage
+
+        if stored is None:
+            check_daily_wage(self, self.joined_on)
+            return
+        before = ContractWorker.objects.filter(pk=self.pk).values(
+            "daily_wage", "work_state", "scheduled_employment", "wage_zone", "skill").first()
+        now = {"daily_wage": self.daily_wage, "work_state": self.work_state,
+               "scheduled_employment": self.scheduled_employment, "wage_zone": self.wage_zone, "skill": self.skill}
+        if before != now:
+            check_daily_wage(self, max(self.joined_on, timezone.localdate()))
 
     def delete(self, *args, **kwargs):
         raise ValidationError("A worker stays in the register; give the day they left.")
