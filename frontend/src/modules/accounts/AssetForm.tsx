@@ -1,4 +1,6 @@
+import { money } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { PARTY } from "./refs";
 
 type Row = Record<string, unknown>;
 
@@ -7,6 +9,14 @@ const VENDOR: FieldDef["pick"] = {
   endpoint: "/api/core/parties/", permission: "core.view_party", query: { role_assignments__role: "vendor" },
   label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
 };
+const MONEY_ACCOUNT: FieldDef["pick"] = {
+  endpoint: "/api/accounting/accounts/", permission: "accounting.view_account",
+  query: { holds_money: "true", is_active: "true", account_type: "asset" },
+  label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
+};
+interface SaleInvoice { entry: number; reference: string; date: string; invoiced: string }
+const invoiced = (row: Row) => ((row.sale_invoices as SaleInvoice[] | undefined) ?? [])
+  .map((line) => `${line.reference || `entry ${line.entry}`} ${money(line.invoiced)}`).join("; ") || "—";
 const draft = (row: Row) => row.status === "draft";
 const inService = (row: Row) => row.status === "in_service";
 const disposed = (row: Row) => row.status === "disposed";
@@ -48,6 +58,9 @@ export default function AssetForm() {
         { key: "net_book_value", label: "Book value", readOnly: true, kind: "money" },
         { key: "monthly_charge", label: "A month's charge", readOnly: true, kind: "money" },
         { key: "disposed_on", label: "Disposed of", readOnly: true, kind: "date" },
+        { key: "disposal_proceeds", label: "Sold for", readOnly: true, kind: "money" },
+        { key: "buyer_name", label: "Sold to", readOnly: true },
+        { key: "sale_invoices", label: "Sale invoiced by", readOnly: true, show: invoiced },
       ]}
       actions={[
         { label: "Put into service", path: "place-in-service", permission: "accounting.post_journalentry", primary: true,
@@ -57,7 +70,11 @@ export default function AssetForm() {
         { label: "Dispose of it", path: "dispose", permission: "assets.dispose_fixedasset", danger: true,
           when: inService, done: "Disposed of", fields: [
             { key: "on_date", label: "On", kind: "date" },
-            { key: "proceeds", label: "Sold for", kind: "money", hint: "Nothing, if scrapped; invoice the buyer separately" },
+            { key: "proceeds", label: "Sold for", kind: "money", hint: "Nothing, if scrapped. The gain or loss is booked now" },
+            { key: "buyer", label: "Sold to", kind: "pick", pick: PARTY,
+              hint: "Who owes it until their sale invoice, raised with the category's proceeds account on its line" },
+            { key: "paid_into", label: "Or paid into", kind: "pick", pick: MONEY_ACCOUNT,
+              hint: "The bank or cash account, when the money is in hand and no invoice is raised" },
             { key: "memo", label: "Why", wide: true },
           ] },
         { label: "Reinstate it", path: "reinstate", permission: "assets.dispose_fixedasset", danger: true,

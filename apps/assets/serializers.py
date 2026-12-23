@@ -10,7 +10,7 @@ class AssetCategorySerializer(ModelSerializer):
     class Meta:
         model = AssetCategory
         fields = ["id", "code", "name", "asset_account", "accumulated_account",
-                  "expense_account", "disposal_account", "default_life_months",
+                  "expense_account", "disposal_account", "proceeds_account", "default_life_months",
                   "method", "is_active", "tax_block"]
 
 
@@ -29,6 +29,8 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
     monthly_charge = serializers.SerializerMethodField()
     out_on_pass = serializers.SerializerMethodField()
     damaged_on_return = serializers.SerializerMethodField()
+    buyer_name = serializers.CharField(source="buyer.name", read_only=True, default="")
+    sale_invoices = serializers.SerializerMethodField()
 
     class Meta:
         model = FixedAsset
@@ -38,10 +40,15 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
                   "capitalisation_entry", "disposal_entry", "reinstatement_entry", "accumulated",
                   "net_book_value", "monthly_charge", "category_name", "vendor_name", "extra",
                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
-                  "out_on_pass", "damaged_on_return"]
+                  "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices"]
         read_only_fields = ["number", "bill_line", "status", "disposed_on",
                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
-                            "asset_account", "accumulated_account", "method", "disposal_proceeds"]
+                            "asset_account", "accumulated_account", "method", "disposal_proceeds",
+                            "buyer", "proceeds_account"]
+
+    def get_sale_invoices(self, obj):
+        """The invoices (and credit notes) that billed its sale, read from the ledger (O729)."""
+        return obj.sale_invoices() if obj.disposed_on else []
 
     def get_damaged_on_return(self, obj):
         """

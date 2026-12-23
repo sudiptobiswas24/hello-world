@@ -3736,7 +3736,7 @@ class FilingATaxYearAsAMachineIsDisposedOfRaceTests(RaceCase):
         press = FixedAsset.objects.get(name="PM-GEN 300000")
         filing = lambda: tax.TaxDepreciationYear.file(tax_fixture.YEAR)  # noqa: E731
         disposing = lambda: FixedAsset.objects.get(pk=press.pk).dispose(  # noqa: E731
-            on_date=datetime.date(2026, 3, 1), proceeds=Decimal("1000"))
+            on_date=datetime.date(2026, 3, 1), proceeds=Decimal("1000"), paid_into=books.bank)
         pair = (filing, disposing) if file_first else (disposing, filing)
         outcomes = race_in_order((tax.TaxDepreciationYear, JournalEntry), *pair)
         filed = tax.TaxDepreciationYear.standing(tax_fixture.YEAR)

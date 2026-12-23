@@ -22,6 +22,8 @@ export default function AssetCategoryForm() {
         { key: "accumulated_account", label: "Accumulated account", kind: "pick", pick: ACCOUNT, hint: "Depreciation charged to date (a contra-asset)" },
         { key: "expense_account", label: "Expense account", kind: "pick", pick: ACCOUNT, hint: "This period's depreciation (an expense)" },
         { key: "disposal_account", label: "Disposal account", kind: "pick", pick: ACCOUNT, hint: "Gain or loss on disposal" },
+        { key: "proceeds_account", label: "Proceeds account", kind: "pick", pick: ACCOUNT,
+          hint: "Where a buyer's debt for an asset sold waits for the sale invoice (an asset account, not a bank)" },
         { key: "default_life_months", label: "Default life months", kind: "integer", initial: 60 },
         { key: "method", label: "Method", kind: "choice", choices: [["straight_line", "Straight line"], ["none", "Not depreciated"]], initial: "straight_line" },
         { key: "is_active", label: "Active", kind: "bool", initial: true },
