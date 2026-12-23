@@ -147,12 +147,47 @@ def _row(document, figures, table="4A5", period=None, reason=""):
 
 
 def _shown_in_2b(period):
-    """{bill pk: (2B month, credit available, figures differ)} for the purchase bills a GSTR-2B to `period` carries."""
+    """
+    ({bill pk: (2B month, credit available, figures differ)}, {bill of entry pk: (2B month, IGST differs)}):
+    the purchase bills a GSTR-2B to `period` carries, and the bills of entry its IMPG table carries.
+    """
     from .gstr2b import reconcile
 
     pairing = reconcile(period)
-    return {row["bill"]["id"]: (row["line"]["statement"], row["line"]["itc_available"], kind == "differs")
-            for kind in ("matched", "differs") for row in pairing[kind]}
+    bills = {row["bill"]["id"]: (row["line"]["statement"], row["line"]["itc_available"], kind == "differs")
+             for kind in ("matched", "differs") for row in pairing[kind]}
+    entries = {row["entry"]["id"]: (row["line"]["statement"], kind == "differs")
+               for kind in ("matched", "differs") for row in pairing["imports"][kind]}
+    return bills, entries
+
+
+def _imports(read_from, end, period, claims, filings, shown, result):
+    """
+    4(A)(1): IGST paid at customs on each standing bill of entry (O726), claimed once its IMPG row shows in
+    GSTR-2B, through the ledger by its duty bill. Not read off the duty bill's lines, which carry no tax row.
+    """
+    from apps.purchasing.imports import standing_entries
+
+    from .gstr2b import credit_lapsed
+
+    for entry in standing_entries(read_from, end).select_related("duty_bill", "customs_party").order_by("be_date", "pk"):
+        bill = entry.duty_bill
+        igst = entry.totals()["igst"]
+        if bill is None or bill.pk in claims or not igst:
+            continue
+        own = period_of(bill)
+        if own > period or filings.claimed_before_the_ledger(bill, own) or credit_lapsed(entry.be_date, end):
+            continue
+        row = {"bill": bill.pk, "number": entry.number, "reference": f"BE {entry.be_number} {entry.port_code}",
+               "vendor": str(entry.customs_party), "date": entry.be_date, "table": "4A1",
+               "igst": igst, "cgst": ZERO, "sgst": ZERO, "cess": ZERO}
+        when, differs = shown.get(entry.pk, (None, False))
+        reason = (f"Not in the IMPG table of any GSTR-2B to {period}." if when is None else
+                  f"GSTR-2B {when} shows other IGST for it: have the bill of entry corrected." if differs else "")
+        if reason:
+            result["held"].append({**row, "reason": reason})
+        elif filings.first_open(max(own, when)) == period:
+            result["claimed"].append(row)
 
 
 def credit(start, end, state, recording=False):
@@ -189,7 +224,7 @@ def credit(start, end, state, recording=False):
         return result
     # Filed before the ledger: what it claimed by the rule then, its own month's documents posted before.
     legacy = filings.closed(period)
-    shown = None if legacy else _shown_in_2b(period)
+    shown, shown_imports = ({}, {}) if legacy else _shown_in_2b(period)
     claimed_now = set()
     documents = _bills(read_from, end, state)
     # Bills before the notes on them: a note waits on its bill's claim, this month's included.
@@ -230,9 +265,19 @@ def credit(start, end, state, recording=False):
         if filings.first_open(eligible) == period:
             result["claimed"].append(_row(document, figures))
             claimed_now.add(source.pk)
+    if not legacy:
+        _imports(read_from, end, period, claims, filings, shown_imports, result)
     result["claimed"].sort(key=lambda row: (row["date"], row["number"]))
     result["held"].sort(key=lambda row: (row["date"], row["number"]))
     return result
+
+
+def refuse_taking_back_a_claim(bill, doing):
+    """Registered with accounting (GstConfig.ready): a document whose credit a filed return claimed stays."""
+    claim = CreditClaim.objects.filter(bill=bill).select_related("filing").first()
+    if claim is not None:
+        raise ValidationError(f"{doing}: its credit is claimed in GSTR-3B {claim.period}, filed on "
+                              f"{claim.filing.filed_on}. Correct it in a later return instead.")
 
 
 def totals(rows, table):

@@ -19,7 +19,7 @@ Built:
   non-GST, the HSN summary split B2B and B2C, documents issued, and
   advances (table 11: 11A received and not invoiced in the period, 11B
   adjusted against an invoice or refunded).
-- GSTR-3B: 3.1(a), (b), (c), (d), (e); 3.2; 4(A)(3), 4(A)(5); 5; and
+- GSTR-3B: 3.1(a), (b), (c), (d), (e); 3.2; 4(A)(1), 4(A)(3), 4(A)(5); 5; and
   6.1's reverse-charge row: the tax owed and what challans paid of it in
   cash (reverse_charge.GstCashPayment); and 6.1's working, the tax payable
   split into what credit may set off and what must be paid in cash, the
@@ -27,7 +27,7 @@ Built:
   was owed: credit on reverse charge waits for the payment (Rule 36(1)(b)).
 
 Not built, and returned as `not_built` rather than left looking
-complete: imports (4(A)(1), (2)),
+complete: import of services (4(A)(2)),
 blocked and reversed credit (4(B), 4(D)), amendments, e-commerce operators, and table 6's set-off of
 tax other than reverse charge, interest and late fee.
 
@@ -44,6 +44,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from apps.accounting.gst import GstSettings
 from apps.accounting.models import round_money
@@ -56,7 +57,7 @@ ZERO = Decimal("0")
 HEADS = ("igst", "cgst", "sgst", "cess")
 ZERO_RATED = ("sez", "overseas")
 NOT_BUILT = [
-    "4(A)(1), 4(A)(2): import of goods and services",
+    "4(A)(2): import of services",
     "4(B), 4(D): credit reversed or ineligible",
     "Amendments to earlier periods",
     "Supplies through e-commerce operators",
@@ -579,7 +580,7 @@ def gstr3b(start, end, recording=False):
     result = {
         "gstin": settings.gstin, "period": (start, end),
         "3.1a": _money(), "3.1b": _money(), "3.1c": _money(), "3.1d": _money(), "3.1e": _money(),
-        "3.2": [], "4A3": _money(), "4A5": _money(), "5": {"inter": ZERO, "intra": ZERO},
+        "3.2": [], "4A1": _money(), "4A3": _money(), "4A5": _money(), "5": {"inter": ZERO, "intra": ZERO},
         "6.1": {},
         "5_non_gst": {"inter": ZERO, "intra": ZERO},
         "warnings": [], "not_built": NOT_BUILT,
@@ -606,7 +607,18 @@ def gstr3b(start, end, recording=False):
             for column in money:
                 result["3.1a"][column] += sign * money[column]
 
-    for document in _bills(start, end, settings.state):
+    from apps.purchasing.imports import BillOfEntry
+
+    documents = _bills(start, end, settings.state)
+    # A bill of entry's duty bill, and the note its void raises, are customs duty and the IGST paid on an
+    # import, claimed in 4(A)(1) (itc.py): no inward supply, so not read as exempt in table 5 (O726).
+    customs = {pk for pair in BillOfEntry.objects.filter(
+        Q(duty_bill__in=[document.source.pk for document in documents])
+        | Q(void_note__in=[document.source.pk for document in documents])).values_list("duty_bill", "void_note")
+        for pk in pair if pk}
+    for document in documents:
+        if document.source.pk in customs:
+            continue
         sign = document.sign
         # A supply from an SEZ unit is an import in substance: its IGST is
         # paid on the bill of entry, not claimed off the unit's invoice.
@@ -618,6 +630,10 @@ def gstr3b(start, end, recording=False):
                 result["3.1d"]["taxable"] += sign * line.taxable
                 for head, amount in line.reverse_charge.items():
                     result["3.1d"][head] += sign * amount
+                continue
+            if document.registration == "overseas":
+                # An import of goods: its IGST is paid at customs and claimed off the bill of entry (4(A)(1));
+                # the supplier's invoice is no exempt or non-GST inward supply (O726).
                 continue
             if line.nature in ("nil", "exempt"):
                 result["5"]["inter" if document.inter else "intra"] += sign * line.taxable
@@ -637,6 +653,7 @@ def gstr3b(start, end, recording=False):
 
     found = credit(start, end, settings.state, recording=recording)
     result["itc"], result["itc_held"] = {"claimed": found["claimed"]}, found["held"]
+    result["4A1"] = totals(result["itc"]["claimed"], "4A1")
     result["4A5"] = totals(result["itc"]["claimed"], "4A5")
     if found["held"]:
         waiting = sum((row[head] for row in found["held"] for head in HEADS), ZERO)
@@ -672,7 +689,7 @@ def gstr3b(start, end, recording=False):
     from .reverse_charge import owed_against_the_ledger
 
     output = {head: result["3.1a"][head] + result["3.1b"][head] for head in HEADS}
-    credit = {head: result["4A3"][head] + result["4A5"][head] for head in HEADS}
+    credit = {head: result["4A1"][head] + result["4A3"][head] + result["4A5"][head] for head in HEADS}
     footing = owed_against_the_ledger()
     result["6.1_working"] = {
         "payable": {head: output[head] + payable[head] for head in HEADS},
