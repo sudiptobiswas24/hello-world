@@ -193,6 +193,16 @@ class EInvoice(AuditModel):
                 f"{invoice.number}'s IRN was acknowledged at {timezone.localtime(self.ack_date):%d %b %Y %H:%M}, "
                 "more than 24 hours ago; the portal no longer cancels it. Correct the invoice with a credit "
                 "note instead.")
+        # Its reversal is a credit note on the invoice's own date (record_cancellation): into a month whose return
+        # is filed it would be refused as it posted (O727), after the portal had cancelled. Asked here, first.
+        from apps.accounting.gst import GstReturnFiled
+
+        filed = GstReturnFiled.objects.filter(return_name__in=("gstr1", "gstr3b"),
+                                              period=f"{invoice.invoice_date:%Y-%m}").order_by("return_name").first()
+        if filed is not None:
+            raise ValidationError(
+                f"{invoice.number} is in {filed}, filed on {filed.filed_on:%d-%m-%Y}: its IRN is not cancelled, as "
+                "the portal does not cancel an invoice a filed return reports. Correct it with a credit note instead.")
         settled = invoice._settled_otherwise() + invoice.amount_credited()
         if settled:
             raise ValidationError(

@@ -63,24 +63,21 @@ class TheMonthItIsClaimedInIsKeptTests(LedgerTestCase):
         self.assertEqual(reported("gstr3b", "2026-09")["4A5"]["cgst"], D("900.00"))
         self.assertEqual(gstr3b(*OCTOBER)["4A5"]["cgst"], D("0"))
 
-    def test_a_bill_booked_after_its_month_was_filed_is_claimed_in_the_next_open_month(self):
-        self.show_in_2b("2026-09", self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10)))
+    def test_a_bill_its_filed_month_went_without_is_claimed_in_the_next_open_month(self):
+        # September's 2B, kept only after September's 3B was filed, carries a September bill.
+        bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
         self.file("2026-09")
-        late = self.bill_on(self.vendor, "2000", datetime.date(2026, 9, 15), **self.late())
-        self.show_in_2b("2026-09", late)
+        self.show_in_2b("2026-09", bill)
         self.show_in_2b("2026-10", self.bill_on(self.far, "5000", datetime.date(2026, 10, 5), taxes=[self.igst]))
 
         october = gstr3b(*OCTOBER)
-        self.assertEqual(october["4A5"], {"igst": D("900.00"), "cgst": D("180.00"), "sgst": D("180.00"),
+        self.assertEqual(october["4A5"], {"igst": D("900.00"), "cgst": D("900.00"), "sgst": D("900.00"),
                                           "cess": D("0")})
         # September as filed is not moved by it.
-        self.assertEqual(reported("gstr3b", "2026-09")["4A5"]["cgst"], D("900.00"))
+        self.assertEqual(reported("gstr3b", "2026-09")["4A5"]["cgst"], D("0"))
         self.file("2026-10")
-        self.assertEqual(CreditClaim.objects.get(bill=late).period, "2026-10")
+        self.assertEqual(CreditClaim.objects.get(bill=bill).period, "2026-10")
         self.assertEqual(gstr3b(*month("2026-11"))["4A5"]["cgst"], D("0"))
-
-    def late(self):
-        return {}
 
     def test_a_claim_is_not_edited_or_deleted(self):
         self.show_in_2b("2026-09", self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10)))

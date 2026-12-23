@@ -327,7 +327,9 @@ class BillOfEntry(AuditModel):
                 bill=bill, quantity=Decimal("1"), unit_price=totals["igst"], expense_account=self.igst_account,
                 description=f"IGST paid on import, BE {self.be_number} of {self.be_date:%d.%m.%Y} "
                             f"at {self.port_code}"[:255])
-        bill.post(memo=f"Bill of entry {self.be_number} ({self.number})")
+        # Late when its month's GSTR-3B is filed (O727): the customs date is fixed, so the duty and its IGST
+        # are reported, and claimed, in this month's return; in its own month otherwise.
+        bill.post(memo=f"Bill of entry {self.be_number} ({self.number})", late=True)
         self.duty_bill = bill
         self.status = EntryStatus.POSTED
         super().save(update_fields=["number", "duty_bill", "status", "updated_at"])
