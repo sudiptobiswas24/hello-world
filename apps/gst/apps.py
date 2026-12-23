@@ -49,6 +49,10 @@ class GstConfig(AppConfig):
 
         # A filed return keeps its figures (O386).
         register_filing_follow_up(keep_filed_figures)
+        # And the credit it claimed, from those figures, in the ledger (itc.py): after them, from them.
+        from .itc import record_claims
+
+        register_filing_follow_up(record_claims)
 
         # A truck goes out with a sale's goods only with its delivery, invoice and e-way bill (gate-out rule, g97).
         from apps.inventory.gate import register_departure_check
