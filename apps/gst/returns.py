@@ -713,6 +713,36 @@ def gstr3b(start, end, recording=False):
     return result
 
 
+def _amount(value):
+    """Money for the offline tool's JSON: the exact Decimal, never a float (O728); gstr1_json_text writes it."""
+    return Decimal(value)
+
+
+def _number(value):
+    """A rate or quantity: exact, without the column's trailing zeros (18.0000 is 18), never in exponent form."""
+    value = Decimal(value)
+    return value.quantize(Decimal(1)) if value == value.to_integral_value() else value.normalize()
+
+
+_EXACT = "\u0000exact:"
+
+
+def gstr1_json_text(payload):
+    """
+    gstr1_json's payload as the file's text: every amount written as the exact number it is (O728), where
+    json would write a float's binary approximation, 1456790.0 for 1456790.00 and worse past fifteen digits.
+    """
+    import json
+
+    def exact(value):
+        if isinstance(value, Decimal):
+            return _EXACT + format(value, "f")
+        raise TypeError(f"{type(value).__name__} is not a figure of the return.")
+
+    text = json.dumps(payload, default=exact)
+    return re.sub(r'"\\u0000exact:(-?[0-9]+(?:\.[0-9]+)?)"', r"\1", text)
+
+
 def _gstn_date(value):
     return value.strftime("%d-%m-%Y")
 
@@ -720,8 +750,8 @@ def _gstn_date(value):
 def _gstn_items(items, heads=("iamt", "camt", "samt", "csamt")):
     names = {"iamt": "igst", "camt": "cgst", "samt": "sgst", "csamt": "cess"}
     return [
-        {"num": index, "itm_det": {"rt": float(item["rate"]), "txval": float(item["taxable"])}
-         | {key: float(item[names[key]]) for key in heads}}
+        {"num": index, "itm_det": {"rt": _number(item["rate"]), "txval": _amount(item["taxable"])}
+         | {key: _amount(item[names[key]]) for key in heads}}
         for index, item in enumerate(items, start=1)
     ]
 
@@ -730,9 +760,9 @@ def _gstn_advances(rows):
     by_place = defaultdict(list)
     for row in rows:
         by_place[(row["place_of_supply"], row["supply"])].append({
-            "rt": float(row["rate"]), "ad_amt": float(row["taxable"]),
-            "iamt": float(row["igst"]), "camt": float(row["cgst"]),
-            "samt": float(row["sgst"]), "csamt": float(row["cess"]),
+            "rt": _number(row["rate"]), "ad_amt": _amount(row["taxable"]),
+            "iamt": _amount(row["igst"]), "camt": _amount(row["cgst"]),
+            "samt": _amount(row["sgst"]), "csamt": _amount(row["cess"]),
         })
     return [{"pos": place, "sply_ty": supply.upper(), "itms": items}
             for (place, supply), items in by_place.items()]
@@ -749,7 +779,7 @@ def gstr1_json(result):
     for entry in result["b2b"]:
         b2b[entry["gstin"]].append({
             "inum": entry["number"], "idt": _gstn_date(entry["date"]),
-            "val": float(entry["value"]), "pos": entry["place_of_supply"],
+            "val": _amount(entry["value"]), "pos": entry["place_of_supply"],
             "rchrg": "N",
             "inv_typ": INVOICE_TYPES[entry["type"]],
             "itms": _gstn_items(entry["items"]),
@@ -758,21 +788,21 @@ def gstr1_json(result):
     for entry in result["b2cl"]:
         b2cl[entry["place_of_supply"]].append({
             "inum": entry["number"], "idt": _gstn_date(entry["date"]),
-            "val": float(entry["value"]),
+            "val": _amount(entry["value"]),
             "itms": _gstn_items(entry["items"], heads=("iamt", "csamt")),
         })
     exp = defaultdict(list)
     for entry in result["exp"]:
         exp["WPAY" if entry["type"] == "with_payment" else "WOPAY"].append({
             "inum": entry["number"], "idt": _gstn_date(entry["date"]),
-            "val": float(entry["value"]),
+            "val": _amount(entry["value"]),
             "itms": _gstn_items(entry["items"], heads=("iamt", "csamt")),
         })
     cdnr = defaultdict(list)
     for entry in result["cdnr"]:
         cdnr[entry["gstin"]].append({
             "ntty": entry["note_type"], "nt_num": entry["number"], "nt_dt": _gstn_date(entry["date"]),
-            "val": float(entry["value"]), "pos": entry["place_of_supply"],
+            "val": _amount(entry["value"]), "pos": entry["place_of_supply"],
             "rchrg": "N", "inv_typ": INVOICE_TYPES[entry["type"]], "itms": _gstn_items(entry["items"]),
         })
     return {
@@ -783,9 +813,9 @@ def gstr1_json(result):
         "exp": [{"exp_typ": kind, "inv": invoices} for kind, invoices in exp.items()],
         "b2cs": [
             {"sply_ty": row["supply"].upper(), "pos": row["place_of_supply"], "typ": "OE",
-             "rt": float(row["rate"]), "txval": float(row["taxable"]),
-             "iamt": float(row["igst"]), "camt": float(row["cgst"]),
-             "samt": float(row["sgst"]), "csamt": float(row["cess"])}
+             "rt": _number(row["rate"]), "txval": _amount(row["taxable"]),
+             "iamt": _amount(row["igst"]), "camt": _amount(row["cgst"]),
+             "samt": _amount(row["sgst"]), "csamt": _amount(row["cess"])}
             for row in result["b2cs"]
         ],
         "cdnr": [{"ctin": gstin, "nt": notes} for gstin, notes in cdnr.items()],
@@ -795,7 +825,7 @@ def gstr1_json(result):
             {"typ": {"b2cl": "B2CL", "exp_with_payment": "EXPWP",
                      "exp_without_payment": "EXPWOP"}[entry["type"]],
              "ntty": entry["note_type"], "nt_num": entry["number"], "nt_dt": _gstn_date(entry["date"]),
-             "val": float(entry["value"]), "pos": entry["place_of_supply"],
+             "val": _amount(entry["value"]), "pos": entry["place_of_supply"],
              "itms": _gstn_items(entry["items"], heads=("iamt", "csamt"))}
             for entry in result["cdnur"]
         ],
@@ -803,17 +833,17 @@ def gstr1_json(result):
             {"sply_ty": {"inter_registered": "INTRB2B", "intra_registered": "INTRAB2B",
                          "inter_unregistered": "INTRB2C",
                          "intra_unregistered": "INTRAB2C"}[key],
-             "nil_amt": float(totals["nil"]), "expt_amt": float(totals["exempt"]),
-             "ngsup_amt": float(totals["non_gst"])}
+             "nil_amt": _amount(totals["nil"]), "expt_amt": _amount(totals["exempt"]),
+             "ngsup_amt": _amount(totals["non_gst"])}
             for key, totals in result["nil"].items()
         ]},
         "hsn": {
             table: [
                 {"num": index, "hsn_sc": row["hsn"], "uqc": row["uqc"],
-                 "qty": float(row["quantity"]), "rt": float(row["rate"]),
-                 "txval": float(row["taxable"]), "iamt": float(row["igst"]),
-                 "camt": float(row["cgst"]), "samt": float(row["sgst"]),
-                 "csamt": float(row["cess"])}
+                 "qty": _number(row["quantity"]), "rt": _number(row["rate"]),
+                 "txval": _amount(row["taxable"]), "iamt": _amount(row["igst"]),
+                 "camt": _amount(row["cgst"]), "samt": _amount(row["sgst"]),
+                 "csamt": _amount(row["cess"])}
                 for index, row in enumerate(result[f"hsn_{table}"], start=1)
             ]
             for table in ("b2b", "b2c")
