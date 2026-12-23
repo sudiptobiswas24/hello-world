@@ -980,6 +980,10 @@ class StockMovement(AuditModel):
         factor that does not divide the price evenly.
         """
         if self._state.adding:
+            # A warehouse frozen for a count moves nothing but the count's own differences (O732).
+            from .adjustments import refuse_while_frozen
+
+            refuse_while_frozen(self)
             self._check_bin()
             self._check_tracking()
             self._check_on_hand()
