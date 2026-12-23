@@ -757,7 +757,10 @@ ROLES = {
         *crud("hr", "department"),
         *crud("hr", "employee"),
         *crud("hr", "leaverequest"),
-        *view("hr", "leavepolicy"),
+        # The policies, each person's allowance and the year's end (O719): the personnel office's.
+        *crud("hr", "leavepolicy"), *crud("hr", "leaveentitlement"),
+        *crud("hr", "leaveyearclose", actions=("add", "view")), "hr.reopen_leaveyearclose",
+        *view("hr", "leaveyearcloseline"),
         "hr.decide_leaverequest",
         "hr.view_every_leaverequest",
         # Anyone's leave, as HR, a manager's or not.
@@ -781,6 +784,7 @@ ROLES = {
         *full("hr", "attendanceday"),
         *view("hr", "department", "employee", "leaverequest", "leavepolicy", "payslip", "payslipline",
               "statutoryremittance"),
+        *view("hr", "leaveentitlement", "leaveyearclose", "leaveyearcloseline"),
         # Unpaid leave is pay: payroll reads everyone's. So are approved hours.
         "hr.view_every_leaverequest",
         *view("hr", "timesheet", "timesheetentry"), "hr.view_every_timesheet",
