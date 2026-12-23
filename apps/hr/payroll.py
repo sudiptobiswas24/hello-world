@@ -659,7 +659,9 @@ class EmployeeCompensation(AuditModel):
         # rate a posted run paid on keeps its figure and its start, and
         # is only closed off, not before the last day it was paid on.
         paid = self.paid_to()
-        if paid is not None and paid[0] is not None:
+        # A back-dated revision closes the rate it replaces inside the months paid on it (O720): what those
+        # months paid is kept by the revision, month by month, and the difference paid as arrears.
+        if paid is not None and paid[0] is not None and not getattr(self, "_revision", None):
             last, stored = paid
             if (self.amount != stored.amount or self.component_id != stored.component_id
                     or self.employee_id != stored.employee_id
@@ -677,7 +679,7 @@ class EmployeeCompensation(AuditModel):
     def delete(self, *args, **kwargs):
         hold_the_employee(*self.locked_before_it())
         paid = self.paid_to()
-        if paid is not None and paid[0] is not None:
+        if paid is not None and paid[0] is not None and not getattr(self, "_revision", None):
             raise ValidationError(f"{paid[1]} has been paid on, to {paid[0]}; it stays.")
         return super().delete(*args, **kwargs)
 
@@ -1107,6 +1109,16 @@ class PayRun(AuditModel):
 
         # The same check as post(): the year's bonus was declared on what its runs came to.
         refuse_a_run_of_a_declared_year(self, "voided")
+        # A month whose difference a revision's arrears have paid (O720): voided and worked out again, it would be
+        # paid at the new rate on top of its arrears.
+        from .arrears import ArrearsMonth
+
+        settled = ArrearsMonth.objects.filter(source__run=self, paid_on__run__status=PayRunStatus.POSTED,
+                                              revision__withdrawn_at__isnull=True).select_related(
+            "paid_on__run").first()
+        if settled is not None:
+            raise ValidationError(f"{settled.paid_on.run} paid the arrears of a revision on this run's months; "
+                                  "void that run first.")
         paid = next((slip for slip in self.payslips.all() if slip.is_paid()), None)
         if paid is not None:
             raise ValidationError(
@@ -1483,6 +1495,11 @@ class Payslip(AuditModel):
         self.hours = None if hours is None else Decimal(hours).quantize(Decimal("0.01"))
         for line in self.work_out(self.hours):
             line.save()
+        # The months of arrears this slip pays (O720): its own, until its run is voided or it is worked out again.
+        from .arrears import ArrearsMonth
+
+        ArrearsMonth.objects.filter(paid_on=self).exclude(pk__in=self._arrears).update(paid_on=None)
+        ArrearsMonth.objects.filter(pk__in=self._arrears).update(paid_on=self)
         # Kept as worked out, with the lines: a working pattern or holiday
         # region edited after the run restated a posted month's days on its
         # ESI and ECR files (O5). The register's days move the lines too, so
@@ -1571,6 +1588,7 @@ class Payslip(AuditModel):
         # The dated figures each component was worked out at, kept on its lines (kept_terms), and the
         # overtime hours each rate row paid for.
         self._kept, self._hours, self._bonus_wages = {}, {}, {}
+        self._arrears = []
         self.kept_coverage = None
         rows = EmployeeCompensation.objects.filter(
             employee=self.employee,
@@ -1687,6 +1705,25 @@ class Payslip(AuditModel):
                 ))
                 if kind == ComponentKind.EARNING and component.is_taxable:
                     running_taxable += amount
+            if component.basis == ComponentBasis.FIXED and component.kind == ComponentKind.EARNING:
+                # A back-dated revision's months, each a line of the component (O720): wages of the month they
+                # are paid in, so what is taken of the component is taken of them too.
+                from .arrears import arrears_owed
+
+                for month in arrears_owed(self, component):
+                    self._arrears.append(month.pk)
+                    computed[component.pk] = computed.get(component.pk, Decimal("0")) + month.arrears
+                    lines.append(PayslipLine(
+                        payslip=self, component=component, kind=component.kind,
+                        description=f"{component.name}, arrears {month.period_start:%b %Y}",
+                        rate=month.revision.amount, basis=component.basis, is_taxable=component.is_taxable,
+                        income_tax=component.income_tax, amount=month.arrears, quantity=None,
+                        base_ceiling=self._ceiling(component), kept_statutory=marked,
+                        kept_base=sorted(other.pk for other in component.base_components.all()),
+                        kept_terms=self._kept.get(component.pk) or None,
+                    ))
+                    if component.is_taxable:
+                        running_taxable += month.arrears
         lines += self._salary_tax(lines)
         lines = self._employer_share_total_first(lines)
         self.recoverable, self.recoverable_component = Decimal("0"), None

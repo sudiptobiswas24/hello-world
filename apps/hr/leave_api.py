@@ -106,3 +106,52 @@ class LeaveYearCloseViewSet(AuditableViewSetMixin, mixins.CreateModelMixin, view
         _run(close.reopen, by=request.user)
         return Response(self.get_serializer(close).data)
 
+
+# -- pay revisions dated back into paid months (O720) ---------------------------------------------------------
+
+from .arrears import ArrearsMonth, PayRevision  # noqa: E402
+
+
+class ArrearsMonthSerializer(ModelSerializer):
+    received_in = serializers.SerializerMethodField()
+
+    def get_received_in(self, row) -> int | None:
+        return row.received_in()
+
+    class Meta:
+        model = ArrearsMonth
+        fields = ["id", "period_start", "period_end", "paid", "due", "arrears", "tax_year", "paid_on", "received_in"]
+        read_only_fields = fields
+
+
+class PayRevisionSerializer(ModelSerializer):
+    employee_name = serializers.CharField(source="employee.party.name", read_only=True)
+    component_code = serializers.CharField(source="component.code", read_only=True)
+    months = ArrearsMonthSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = PayRevision
+        fields = ["id", "employee", "component", "amount", "effective_from", "note", "replaced", "replaced_amount",
+                  "new_rate", "withdrawn_at", "withdrawn_by", "employee_name", "component_code", "months"]
+        read_only_fields = ["replaced", "replaced_amount", "new_rate", "withdrawn_at", "withdrawn_by"]
+
+
+class PayRevisionViewSet(AuditableViewSetMixin, mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
+    """
+    A rise dated back into paid months: entered (POST), read with its months of arrears and the tax year each
+    belongs to (section 89), and withdrawn before a posted run pays them. Never edited or deleted.
+    """
+
+    queryset = PayRevision.objects.select_related("employee__party", "component").prefetch_related(
+        "months__paid_on__run")
+    serializer_class = PayRevisionSerializer
+    filter_fields = ["employee", "component"]
+    search_fields = ["employee__party__name", "employee__employee_number"]
+    date_field = "effective_from"
+    action_permission_map = {"withdraw": "hr.withdraw_payrevision"}
+
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        revision = self.get_object()
+        _run(revision.withdraw, by=request.user)
+        return Response(self.get_serializer(revision).data)

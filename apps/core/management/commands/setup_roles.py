@@ -785,6 +785,8 @@ ROLES = {
         *view("hr", "department", "employee", "leaverequest", "leavepolicy", "payslip", "payslipline",
               "statutoryremittance"),
         *view("hr", "leaveentitlement", "leaveyearclose", "leaveyearcloseline"),
+        # A rise dated back into paid months, and the arrears it owes month by month (O720).
+        *crud("hr", "payrevision", actions=("add", "view")), "hr.withdraw_payrevision", *view("hr", "arrearsmonth"),
         # Unpaid leave is pay: payroll reads everyone's. So are approved hours.
         "hr.view_every_leaverequest",
         *view("hr", "timesheet", "timesheetentry"), "hr.view_every_timesheet",
