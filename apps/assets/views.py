@@ -108,18 +108,25 @@ class FixedAssetViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def dispose(self, request, pk=None):
         """
-        Take it off the books. `proceeds` shows the gain or loss on the
-        entry; the sale itself is invoiced to the buyer with the
-        category's disposal account as revenue — this banks nothing.
+        Take it off the books and book what it was sold for (O729): `paid_into`, a bank or cash account the money
+        went into, or `buyer`, who owes it until the sale invoice (raised with the category's proceeds account on
+        its line) clears it.
         """
-        takes_only(request.data, "memo", "on_date", "proceeds")
+        takes_only(request.data, "memo", "on_date", "proceeds", "buyer", "paid_into")
+        from apps.accounting.models import Account
+        from apps.core.api import record_or_404
+        from apps.core.models import Party
+
+        buyer = record_or_404(Party, request.data["buyer"], "buyer") if request.data.get("buyer") else None
+        paid_into = (record_or_404(Account, request.data["paid_into"], "paid_into")
+                     if request.data.get("paid_into") else None)
         asset = self.get_object()
         # Money, to the paisa, at the column the entry books it in: a journal line holds 18 digits, 2 of them places.
         proceeds = number(request.data, "proceeds", field=JournalLine._meta.get_field("debit"), sign=NOT_NEGATIVE,
                           default="0")
         _run(
             asset.dispose, on_date=_date(request, "on_date"), proceeds=proceeds,
-            memo=request.data.get("memo", ""),
+            memo=request.data.get("memo", ""), buyer=buyer, paid_into=paid_into,
         )
         return Response(self.get_serializer(asset).data)
 

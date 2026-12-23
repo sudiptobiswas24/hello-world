@@ -263,31 +263,150 @@ class TheLastMonthOfItsLifeTests(AssetTestCase):
                          ([], Decimal("10000.00"), Decimal("-10000.00"), Decimal("10000.00"), Decimal("0")))
 
 class DisposalTests(AssetTestCase):
+    """
+    O729: the proceeds and the gain or loss are booked by the disposal itself. Until then the proceeds were only
+    shown: the disposal account held the whole book value as a loss until someone invoiced the sale by hand, with
+    the disposal account as revenue, and a sale nobody invoiced stayed a loss. These tests asserted that.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.waiting = Account.objects.create(code="1370", name="Asset sale proceeds awaiting invoice",
+                                              account_type=AccountType.ASSET)
+        self.bank = Account.objects.create(code="1200", name="Bank", account_type=AccountType.ASSET,
+                                           holds_money=True)
+        self.category.proceeds_account = self.waiting
+        self.category.save()
+        self.buyer = Party.objects.create(name="Scrap buyer")
+
     def test_selling_at_book_value_makes_neither_gain_nor_loss(self):
         asset = self.asset("12000", life=12)
         asset.depreciate(through=datetime.date(2026, 6, 30))
         plant_before = self.balance(self.plant)
 
-        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("6000"))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("6000"), buyer=self.buyer)
 
         # Creating an asset posts nothing — it cannot know what paid for
         # it — so only capitalisation debits the asset account. Disposal
         # takes the cost back off, whatever put it there.
         self.assertEqual(self.balance(self.plant) - plant_before, Decimal("-12000"))
         self.assertEqual(self.balance(self.accumulated), Decimal("0"))
-        self.assertEqual(self.balance(self.disposal), Decimal("6000"))
+        self.assertEqual(self.balance(self.disposal), Decimal("0"))
+        self.assertEqual(self.balance(self.waiting), Decimal("6000"))
 
     def test_selling_above_book_value_is_a_gain(self):
         asset = self.asset("12000", life=12)
         asset.depreciate(through=datetime.date(2026, 6, 30))
 
-        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), buyer=self.buyer)
 
-        # Proceeds 7000 debited, gain 1000 credited: 6000 net, the book value.
-        self.assertEqual(self.balance(self.disposal), Decimal("6000"))
+        # The 1,000 gain is booked whole on the disposal; the 7,000 is owed by the buyer until invoiced.
+        self.assertEqual(self.balance(self.disposal), Decimal("-1000"))
+        self.assertEqual(self.balance(self.waiting), Decimal("7000"))
+        line = asset.disposal_entry.lines.get(account=self.waiting)
+        self.assertEqual((line.party, line.debit), (self.buyer, Decimal("7000")))
+        asset.refresh_from_db()
+        self.assertEqual((asset.buyer, asset.proceeds_account), (self.buyer, self.waiting))
         entry = asset.disposal_entry
         self.assertEqual(sum(l.debit for l in entry.lines.all()),
                          sum(l.credit for l in entry.lines.all()))
+
+    def test_sold_for_money_in_hand_is_banked(self):
+        asset = self.asset("12000", life=12)
+        asset.depreciate(through=datetime.date(2026, 6, 30))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), paid_into=self.bank)
+        self.assertEqual((self.balance(self.bank), self.balance(self.disposal), self.balance(self.waiting)),
+                         (Decimal("7000"), Decimal("-1000"), Decimal("0")))
+
+    def test_proceeds_with_nobody_owing_them_are_refused(self):
+        asset = self.asset("12000", life=12)
+        with self.assertRaisesMessage(ValidationError, "Who bought it?"):
+            asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"))
+        with self.assertRaisesMessage(ValidationError, "is not a bank or cash account"):
+            asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), paid_into=self.waiting)
+        self.category.proceeds_account = None
+        self.category.save()
+        asset = FixedAsset.objects.get(pk=asset.pk)
+        with self.assertRaisesMessage(ValidationError, "has no account for proceeds awaiting the sale invoice"):
+            asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), buyer=self.buyer)
+        self.assertEqual(FixedAsset.objects.get(pk=asset.pk).status, AssetStatus.IN_SERVICE)
+
+    def test_a_bank_is_not_where_proceeds_wait(self):
+        self.category.proceeds_account = self.bank
+        with self.assertRaisesMessage(ValidationError, "an asset account that holds no money"):
+            self.category.save()
+
+    def invoice(self, day, amount, reverse=False):
+        """What a sale invoice to the buyer books on its line (sales posts the customer on each line)."""
+        from apps.accounting.models import JournalEntry
+
+        receivable = Account.objects.get_or_create(code="1100", defaults={
+            "name": "Receivables", "account_type": AccountType.ASSET})[0]
+        entry = JournalEntry.objects.create(date=day, reference="CN-1" if reverse else "INV-1")
+        JournalLine.objects.create(entry=entry, account=receivable, party=self.buyer,
+                                   debit=Decimal("0") if reverse else amount, credit=amount if reverse else Decimal("0"))
+        JournalLine.objects.create(entry=entry, account=self.waiting, party=self.buyer,
+                                   debit=amount if reverse else Decimal("0"), credit=Decimal("0") if reverse else amount)
+        entry.post()
+        return entry
+
+    def test_the_sale_invoice_clears_the_proceeds_and_is_named(self):
+        asset = self.asset("12000", life=12)
+        asset.depreciate(through=datetime.date(2026, 6, 30))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), buyer=self.buyer)
+        invoice = self.invoice(datetime.date(2026, 7, 3), Decimal("7000"))
+        self.assertEqual(self.balance(self.waiting), Decimal("0"))
+        self.assertEqual(asset.sale_invoices(), [{"entry": invoice.pk, "reference": "INV-1",
+                                                  "date": datetime.date(2026, 7, 3), "invoiced": Decimal("7000.00")}])
+
+    def test_reinstating_waits_for_the_invoice_to_be_credited(self):
+        asset = self.asset("12000", life=12)
+        asset.depreciate(through=datetime.date(2026, 6, 30))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), buyer=self.buyer)
+        self.invoice(datetime.date(2026, 7, 3), Decimal("7000"))
+        with self.assertRaisesMessage(ValidationError, "has been invoiced (INV-1); credit the invoice first"):
+            FixedAsset.objects.get(pk=asset.pk).reinstate()
+        self.invoice(datetime.date(2026, 7, 5), Decimal("7000"), reverse=True)
+        FixedAsset.objects.get(pk=asset.pk).reinstate()
+        # Back as it stood before the sale: cost and depreciation on the books, nothing owed, no gain.
+        self.assertEqual((self.balance(self.plant), self.balance(self.accumulated), self.balance(self.disposal),
+                          self.balance(self.waiting)),
+                         (Decimal("12000"), Decimal("-6000"), Decimal("0"), Decimal("0")))
+        asset.refresh_from_db()
+        self.assertEqual((asset.buyer, asset.proceeds_account, asset.status), (None, None, AssetStatus.IN_SERVICE))
+
+    def test_reinstating_an_uninvoiced_sale_takes_back_what_the_buyer_owed(self):
+        asset = self.asset("12000", life=12)
+        asset.depreciate(through=datetime.date(2026, 6, 30))
+        asset.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("7000"), buyer=self.buyer)
+        FixedAsset.objects.get(pk=asset.pk).reinstate()
+        self.assertEqual((self.balance(self.disposal), self.balance(self.waiting)), (Decimal("0"), Decimal("0")))
+
+    def test_another_assets_invoice_does_not_hold_this_one(self):
+        first, second = self.asset("12000", life=12), self.asset("12000", life=12)
+        first.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("5000"), buyer=self.buyer)
+        second.dispose(on_date=datetime.date(2026, 7, 1), proceeds=Decimal("4000"), buyer=self.buyer)
+        self.invoice(datetime.date(2026, 7, 3), Decimal("5000"))  # the first's
+        FixedAsset.objects.get(pk=second.pk).reinstate()
+        with self.assertRaisesMessage(ValidationError, "credit the invoice first"):
+            FixedAsset.objects.get(pk=first.pk).reinstate()
+
+    def test_driven_through_the_api_by_whoever_disposes(self):
+        asset = self.asset("12000", life=12)
+        asset.depreciate(through=datetime.date(2026, 6, 30))
+        client = self.as_role("Controller")
+        reply = client.post(f"/api/assets/assets/{asset.pk}/dispose/",
+                            {"on_date": "2026-07-01", "proceeds": "7000", "buyer": self.buyer.pk}, format="json")
+        self.assertEqual(reply.status_code, 200, reply.content)
+        self.assertEqual((reply.json()["buyer_name"], reply.json()["proceeds_account"]), ("Scrap buyer", self.waiting.pk))
+        self.invoice(datetime.date(2026, 7, 3), Decimal("7000"))
+        read = client.get(f"/api/assets/assets/{asset.pk}/").json()
+        self.assertEqual([(row["reference"], row["invoiced"]) for row in read["sale_invoices"]], [("INV-1", "7000.00")])
+        refused = client.post(f"/api/assets/assets/{asset.pk}/reinstate/", {}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("credit the invoice first", str(refused.json()))
+        rep = self.as_role("Sales Rep")
+        self.assertEqual(rep.post(f"/api/assets/assets/{asset.pk}/reinstate/", {}, format="json").status_code, 403)
 
     def test_scrapping_writes_off_what_is_left(self):
         asset = self.asset("12000", life=12)
@@ -301,7 +420,7 @@ class DisposalTests(AssetTestCase):
     def test_the_entry_always_balances(self):
         asset = self.asset("12000", life=12)
         asset.depreciate(through=datetime.date(2026, 4, 30))
-        asset.dispose(on_date=datetime.date(2026, 5, 1), proceeds=Decimal("2000"))
+        asset.dispose(on_date=datetime.date(2026, 5, 1), proceeds=Decimal("2000"), buyer=self.buyer)
 
         entry = asset.disposal_entry
         self.assertEqual(sum(l.debit for l in entry.lines.all()),

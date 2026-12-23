@@ -37,6 +37,8 @@ class TaxDepreciationTestCase(TestCase):
                              accumulated_account=acc("1590", "Accumulated", AccountType.ASSET),
                              expense_account=acc("6100", "Depreciation", AccountType.EXPENSE),
                              disposal_account=acc("6200", "Disposal", AccountType.EXPENSE))
+        # What a sale's proceeds are paid into: a disposal books them now (O729).
+        self.bank = Account.objects.create(code="1200", name="Bank", account_type=AccountType.ASSET, holds_money=True)
         BooksOpening.objects.create(opened_on=D(2025, 12, 31), opening_account=acc("3900", "Opening", AccountType.EQUITY))
         load()
         self.blocks = {block.code: block for block in TaxBlock.objects.all()}
@@ -63,13 +65,13 @@ class TaxDepreciationTestCase(TestCase):
         old = self.asset("PM-GEN", "60000", D(2025, 1, 1))
         self.asset("PM-GEN", "200000", D(2025, 10, 4))  # 179 days to 31 March 2026
         self.asset("PM-GEN", "300000", D(2025, 10, 2))  # 181 days
-        old.dispose(on_date=D(2026, 1, 15), proceeds=Decimal("50000"))
+        old.dispose(on_date=D(2026, 1, 15), proceeds=Decimal("50000"), paid_into=self.bank)
         self.opening("PM-COMP", "100000")
-        self.asset("PM-COMP", "90000", D(2025, 1, 1)).dispose(on_date=D(2026, 2, 1), proceeds=Decimal("70000"))
+        self.asset("PM-COMP", "90000", D(2025, 1, 1)).dispose(on_date=D(2026, 2, 1), proceeds=Decimal("70000"), paid_into=self.bank)
         self.opening("FURN", "40000")
         furniture = self.asset("FURN", "50000", D(2025, 1, 1))
         self.asset("FURN", "10000", D(2025, 5, 1))
-        furniture.dispose(on_date=D(2026, 2, 1), proceeds=Decimal("65000"))
+        furniture.dispose(on_date=D(2026, 2, 1), proceeds=Decimal("65000"), paid_into=self.bank)
         return {row.block.code: row for row in schedule(YEAR) if row.has_figures()}
 
     def confirm_all(self):
@@ -138,7 +140,7 @@ class FilingTests(TaxDepreciationTestCase):
             TaxDepreciationYear.file(YEAR)
         lathe = FixedAsset.objects.get(name="PM-GEN 300000")
         with self.assertRaisesMessage(ValidationError, "is filed and rests on this year"):
-            lathe.dispose(on_date=D(2026, 3, 1), proceeds=Decimal("1"))
+            lathe.dispose(on_date=D(2026, 3, 1), proceeds=Decimal("1"), paid_into=self.bank)
         sold = FixedAsset.objects.get(name="PM-COMP 90000")
         with self.assertRaisesMessage(ValidationError, "is filed and rests on this year"):
             sold.reinstate()
@@ -154,7 +156,7 @@ class FilingTests(TaxDepreciationTestCase):
         self.assertEqual(nxt["PM-GEN"].opening, Decimal("1247500.00"))
         year.withdraw()
         lathe.refresh_from_db()
-        lathe.dispose(on_date=D(2026, 3, 1), proceeds=Decimal("1"))
+        lathe.dispose(on_date=D(2026, 3, 1), proceeds=Decimal("1"), paid_into=self.bank)
 
     def test_a_year_not_ended(self):
         # The year in progress, whatever today is: 2026-27 had ended by 1 April 2027, and was refused there for the

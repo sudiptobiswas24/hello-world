@@ -108,6 +108,12 @@ class AssetCategory(AuditModel):
         help_text="Gain or loss on disposal. Without one, disposal is refused rather "
                   "than quietly written to depreciation.",
     )
+    proceeds_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="What a buyer owes for an asset sold until the sale is invoiced (an asset account, not a bank): a "
+                  "disposal books its proceeds here against the buyer, and the sale invoice, raised with this "
+                  "account on its line, clears it (O729).",
+    )
     default_life_months = models.PositiveSmallIntegerField(default=60)
     method = models.CharField(
         max_length=16, choices=DepreciationMethod.choices,
@@ -136,6 +142,10 @@ class AssetCategory(AuditModel):
                 refusal = account_refusal(name, getattr(self, name))
                 if refusal:
                     raise ValidationError({name: [refusal]})
+        proceeds = self.proceeds_account
+        if proceeds is not None and (proceeds.account_type != AccountType.ASSET or proceeds.holds_money):
+            raise ValidationError({"proceeds_account": [
+                f"{proceeds.code} is not where a buyer's debt waits: an asset account that holds no money."]})
         super().save(*args, **kwargs)
 
 
@@ -233,6 +243,13 @@ class FixedAsset(Extensible, AuditModel):
         "assets.TaxBlock", null=True, blank=True, on_delete=models.PROTECT, related_name="assets",
         help_text="The Income-tax block of assets it is in (tax.py): its category's when it went into "
                   "service, unless set. Not moved once a filed tax year counted it.")
+    buyer = models.ForeignKey(
+        Party, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Who it was sold to: the party its proceeds are booked against until the sale invoice clears them.")
+    proceeds_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Where its disposal booked the proceeds, as booked: the bank or cash they were paid into, or the "
+                  "category's account where they wait for the sale invoice (O729).")
     disposal_proceeds = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True, editable=False,
         help_text="What its disposal said it brought in: what a sale takes off its tax block.")
@@ -779,9 +796,9 @@ class FixedAsset(Extensible, AuditModel):
         self.save(update_fields=["status", "updated_at"])
 
     @serialised("status")
-    def dispose(self, on_date=None, proceeds=Decimal("0"), memo=""):
+    def dispose(self, on_date=None, proceeds=Decimal("0"), memo="", buyer=None, paid_into=None):
         """
-        Take the asset off the books at its remaining value.
+        Take the asset off the books at its remaining value, and book what it was sold for.
 
         Every month due before the disposal is charged first. Without
         that, an asset sold in June with depreciation run to March took
@@ -789,14 +806,12 @@ class FixedAsset(Extensible, AuditModel):
         came out right and both lines of the profit and loss account came
         out wrong.
 
-        **The proceeds are not banked here.** This entry takes the asset's
-        cost and accumulated depreciation off and leaves its book value
-        in the disposal account; the sale itself is invoiced to the
-        buyer with the disposal account as its revenue account, and the
-        two together leave the gain or loss there. `proceeds` shows the
-        gain or loss on this entry's lines — it does not debit a bank or
-        a receivable, and a disposal nobody invoices leaves the whole
-        book value as a loss.
+        The proceeds are booked here, and the gain or loss with them, whole (O729: they were once only shown,
+        and a sale nobody invoiced left the whole book value as a loss). Paid in money (`paid_into`, a bank or
+        cash account), they are debited there. Otherwise they are owed by `buyer`, and wait in the category's
+        proceeds account against them until the sale invoice is raised to the buyer with that account on its
+        line, which clears it; `sale_invoices()` names the invoices that did. Its reverse is reinstate(), which
+        is refused while an invoice stands against the proceeds: the invoice is credited first.
         """
         if self.status == AssetStatus.DISPOSED:
             raise ValidationError("This asset has already been disposed of.")
@@ -840,6 +855,7 @@ class FixedAsset(Extensible, AuditModel):
             )
 
         proceeds = round_money(Decimal(proceeds))
+        into = self._where_the_proceeds_go(proceeds, buyer, paid_into)
         accumulated = self.accumulated()
         book_value = self.cost - accumulated
         result = proceeds - book_value  # positive is a gain
@@ -858,8 +874,8 @@ class FixedAsset(Extensible, AuditModel):
         )
         if proceeds:
             JournalLine.objects.create(
-                entry=entry, account=account, debit=proceeds,
-                description=f"{memo} — proceeds",
+                entry=entry, account=into, party=buyer, debit=proceeds,
+                description=f"{memo} — proceeds"[:255],
             )
         if result:
             JournalLine.objects.create(
@@ -875,8 +891,65 @@ class FixedAsset(Extensible, AuditModel):
         self.disposed_on = on_date
         self.disposal_entry = entry
         self.disposal_proceeds = proceeds
-        self.save(update_fields=["status", "disposed_on", "disposal_entry", "disposal_proceeds", "updated_at"])
+        self.buyer, self.proceeds_account = buyer, into
+        self.save(update_fields=["status", "disposed_on", "disposal_entry", "disposal_proceeds", "buyer",
+                                 "proceeds_account", "updated_at"])
         return entry
+
+    def _where_the_proceeds_go(self, proceeds, buyer, paid_into):
+        """The account the proceeds are debited to, or why they have none, in words."""
+        if not proceeds:
+            if paid_into is not None or buyer is not None:
+                raise ValidationError({"proceeds": ["Nothing was sold for: no buyer and no money to bank. "
+                                                    "Say what it was sold for, or dispose of it as scrapped."]})
+            return None
+        if paid_into is not None:
+            if paid_into.account_type != AccountType.ASSET or not paid_into.holds_money:
+                raise ValidationError({"paid_into": [f"{paid_into} is not a bank or cash account."]})
+            return paid_into
+        if buyer is None:
+            raise ValidationError({"buyer": [
+                "Who bought it? The proceeds are owed by the buyer until their invoice; or say which bank or cash "
+                "account the money was paid into."]})
+        if self.category.proceeds_account is None:
+            raise ValidationError({"buyer": [
+                f"{self.category} has no account for proceeds awaiting the sale invoice: set one on the category, "
+                "or say which bank or cash account the money was paid into."]})
+        return self.category.proceeds_account
+
+    def _proceeds_lines(self):
+        """Posted lines on the account its proceeds wait in, for its buyer, other than disposals' and their undoing."""
+        if self.proceeds_account_id is None or self.buyer_id is None or self.proceeds_account.holds_money:
+            return JournalLine.objects.none()
+        disposals = FixedAsset.objects.exclude(disposal_entry=None).values("disposal_entry")
+        undone = FixedAsset.objects.exclude(reinstatement_entry=None).values("reinstatement_entry")
+        return (JournalLine.objects.filter(account_id=self.proceeds_account_id, party_id=self.buyer_id,
+                                           entry__posted=True, entry__date__gte=self.disposed_on)
+                .exclude(entry__in=disposals).exclude(entry__in=undone).select_related("entry"))
+
+    def sale_invoices(self):
+        """
+        The posted documents that billed the sale: what credited the proceeds account for the buyer since the
+        disposal (an invoice), and what debited it back (its credit note). Read from the ledger, not kept, so a
+        credit note is in it the moment it posts.
+        """
+        return [{"entry": line.entry_id, "reference": line.entry.reference, "date": line.entry.date,
+                 "invoiced": line.credit - line.debit}
+                for line in self._proceeds_lines().order_by("entry__date", "entry_id", "id")]
+
+    def _refuse_while_invoiced(self):
+        """The reverse of the sale's invoice comes before the reverse of the disposal (O729)."""
+        invoiced = sum((row["invoiced"] for row in self.sale_invoices()), Decimal("0"))
+        # The buyer's other assets still sold, whose proceeds wait in the same account: an invoice may be theirs.
+        others = FixedAsset.objects.filter(
+            status=AssetStatus.DISPOSED, buyer_id=self.buyer_id, proceeds_account_id=self.proceeds_account_id,
+        ).exclude(pk=self.pk).aggregate(total=models.Sum("disposal_proceeds"))["total"] or Decimal("0")
+        if invoiced > others:
+            references = ", ".join(row["reference"] or f"entry {row['entry']}" for row in self.sale_invoices()
+                                   if row["invoiced"] > 0)
+            raise ValidationError(
+                f"The sale of {self} to {self.buyer} has been invoiced ({references}); credit the invoice "
+                "first, then reinstate it.")
 
     @serialised("status")
     def reinstate(self, on_date=None, memo=""):
@@ -899,6 +972,7 @@ class FixedAsset(Extensible, AuditModel):
         from .tax import refuse_in_filed_year
 
         refuse_in_filed_year(self.disposed_on, f"{self}'s disposal is not taken back", self.tax_block)
+        self._refuse_while_invoiced()
 
         def open_or_today(day):
             return day if AccountingPeriod.blocking(day) is None else on_date
@@ -915,8 +989,10 @@ class FixedAsset(Extensible, AuditModel):
                 self._charge(month_end, taken_back.amount, posted_on=open_or_today(month_end))
                 standing.add(month_end)
         self.status, self.disposed_on, self.disposal_proceeds = AssetStatus.IN_SERVICE, None, None
+        self.buyer = self.proceeds_account = None
         self._status_by_method = True
-        self.save(update_fields=["status", "disposed_on", "disposal_proceeds", "reinstatement_entry", "updated_at"])
+        self.save(update_fields=["status", "disposed_on", "disposal_proceeds", "buyer", "proceeds_account",
+                                 "reinstatement_entry", "updated_at"])
         return self.reinstatement_entry
 
 
