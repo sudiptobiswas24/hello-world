@@ -957,6 +957,56 @@ class PurchaseRequisition(AuditModel):
                               issue_date=issue_date, response_due=response_due)
 
 
+# A requisition still asking: what an indent has passed to purchasing counts these (O735).
+LIVE_REQUISITION = ~Q(requisition__status__in=[RequisitionStatus.REJECTED, RequisitionStatus.CANCELLED])
+
+
+def passed_to_purchase(indent_line):
+    """What of an indent line stores have passed to requisitions still asking, in the stocking unit."""
+    total = Decimal("0")
+    for line in indent_line.requisition_lines.filter(LIVE_REQUISITION).select_related("item", "uom"):
+        total += line.item.to_stock_quantity(line.quantity, line.uom)
+    return total
+
+
+@transaction.atomic
+def requisition_from_indent(indent, requested_by=None, request_date=None):
+    """
+    What an approved indent still wants and its store cannot cover, as a draft requisition (O735): each line's
+    outstanding quantity less what is on the shelf and less what is already passed to a requisition still
+    asking. Its reverse is the requisition's own: cancelled or rejected, its lines stop counting as passed and
+    the shortfall can be passed again.
+    """
+    from apps.core.models import lock_rows
+    from apps.inventory.models import IndentStatus
+
+    lock_rows(indent)
+    if indent.status != IndentStatus.APPROVED:
+        raise ValidationError(f"{indent} is {indent.get_status_display().lower()}; only an approved indent's "
+                              "shortfall is passed to purchasing.")
+    requester = requested_by or (indent.requested_by.party if indent.requested_by_id else None)
+    if requester is None:
+        raise ValidationError(f"{indent} names nobody who asked; say who the requisition is from.")
+    short = []
+    for line in indent.lines.select_related("item"):
+        on_hand = max(line.item.on_hand_at(indent.warehouse), Decimal("0"))
+        wanted = line.outstanding() - on_hand - passed_to_purchase(line)
+        if wanted > 0:
+            short.append((line, wanted))
+    if not short:
+        raise ValidationError(f"Nothing on {indent} is short: the shelf at {indent.warehouse} and the "
+                              "requisitions already raised cover what is still wanted.")
+    requisition = PurchaseRequisition.objects.create(
+        requested_by=requester, request_date=request_date or timezone.localdate(), needed_by=indent.needed_by,
+        justification=f"Short on {indent} for {indent.department}")
+    for line, wanted in short:
+        PurchaseRequisitionLine.objects.create(
+            requisition=requisition, item=line.item, uom=line.item.uom, quantity=wanted,
+            expense_account=indent.expense_account, warehouse=indent.warehouse, indent_line=line,
+            notes=f"{indent}: {line.notes}"[:255] if line.notes else str(indent))
+    return requisition
+
+
 class PurchaseRequisitionLine(AuditModel):
     requisition = models.ForeignKey(
         PurchaseRequisition, related_name="lines", on_delete=models.CASCADE
@@ -981,6 +1031,12 @@ class PurchaseRequisitionLine(AuditModel):
         Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Where it is wanted. Carried to the order line, and what planning "
                   "counts it as coming to.",
+    )
+    indent_line = models.ForeignKey(
+        "inventory.IndentLine", null=True, blank=True, on_delete=models.PROTECT, related_name="requisition_lines",
+        editable=False,
+        help_text="The indent line whose shortfall this asks to buy, where stores passed one on (O735). Held "
+                  "here, on the dependent side: an indent knows nothing of purchasing.",
     )
 
     class Meta:
