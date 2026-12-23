@@ -60,7 +60,8 @@ export const GROUPS: Record<string, [string, string[]][]> = {
       "tcs-return", "tcs-declarations", "tcs-certificates"]],
     ["Assets", ["assets", "asset-register", "tax-depreciation", "asset-categories"]],
     ["Period end", ["periods", "restatements", "budgets", "bad-debts"]],
-    ["Reporting", ["trial-balance", "profit-and-loss", "balance-sheet", "costs-by-centre", "budget-report",
+    ["Reporting", ["trial-balance", "profit-and-loss", "balance-sheet", "schedule-iii-balance-sheet", "schedule-iii-profit-and-loss",
+      "cash-flow", "day-book", "costs-by-centre", "budget-report",
       "bank-stock-statement", "msme-payments"]],
   ],
   payroll: [

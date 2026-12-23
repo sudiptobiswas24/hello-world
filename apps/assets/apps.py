@@ -13,3 +13,10 @@ class AssetsConfig(AppConfig):
 
         # A period closes with every month's charge in it (O29).
         register_close_check(depreciation_owed)
+
+        from apps.accounting.annual import register_heading_hint
+
+        from .models import schedule_headings
+
+        # An account a category books fixed assets to is reported as property, plant and equipment (L30).
+        register_heading_hint(schedule_headings)
