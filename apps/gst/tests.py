@@ -1068,3 +1068,34 @@ class ShortHsnOnceTurnoverIsDeclaredTests(GstReturnTestCase):
         self.assertEqual([particulars.hsn_is_short(code) for code in ("", "6305", "630533", "63053300")],
                          [False, True, False, False])
         self.assertIn("p.hsn_is_short(recorded.hsn)", open(einvoice.__file__).read())
+
+
+class Gstr1JsonIsExactTests(GstReturnTestCase):
+    """O728: the offline tool's file carries each amount as the exact number it is, never a float's approximation."""
+
+    def test_a_sale_above_ten_lakh_leaves_at_its_paise(self):
+        from django.contrib.auth.models import Group
+        from django.core.management import call_command
+
+        call_command("setup_roles", verbosity=0)
+        buyer = self.party("BIG", gstin=gstin("27AAACB9876K1Z"), gst_registration="regular")
+        # Worked in /home/user/work/calc_w1-gst/o728.py: 1,234,567.80 at 9% + 9% is 111,111.10 each, 1,456,790.00.
+        self.sell(buyer, "1234567.80")
+        payload = gstr1_json(gstr1(*SEPTEMBER))
+        (invoice,) = payload["b2b"][0]["inv"]
+        self.assertEqual((type(invoice["val"]), invoice["val"]), (Decimal, D("1456790.00")))
+        from .returns import gstr1_json_text
+
+        self.assertIn('"val": 1456790.00', gstr1_json_text(payload))
+
+        officer = User.objects.create_user("officer")
+        officer.groups.add(Group.objects.get(name="GST Officer"))
+        client = APIClient()
+        client.force_authenticate(officer)
+        response = client.get("/api/gst/gstr1/json/?period=2026-09")
+        self.assertEqual(response.status_code, 200, response.content)
+        text = response.content.decode()
+        for exact in ('"val": 1456790.00', '"txval": 1234567.80', '"camt": 111111.10', '"samt": 111111.10',
+                      '"rt": 18,'):
+            self.assertIn(exact, text)
+        self.assertEqual(response.json()["b2b"][0]["inv"][0]["itms"][0]["itm_det"]["txval"], 1234567.8)

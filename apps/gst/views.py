@@ -5,6 +5,8 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.generics import get_object_or_404
+from django.http import HttpResponse
+from django.http.response import HttpResponseBase
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import mixins, viewsets
@@ -21,7 +23,7 @@ from . import einvoice, ewaybill
 from .gstr2b import Gstr2bStatement, keep, reconcile
 from .serializers import EInvoiceSerializer, EwayBillSerializer, Gstr2bStatementSerializer
 
-from .returns import gstr1_json, month, reported
+from .returns import gstr1_json, gstr1_json_text, month, reported
 from apps.core.audit import RowHeldViewSetMixin
 
 
@@ -50,7 +52,8 @@ class ReturnView(APIView):
             raise DRFValidationError(["Give a period as YYYY-MM."])
         try:
             month(period)
-            return Response(self.compile(period))
+            result = self.compile(period)
+            return result if isinstance(result, HttpResponseBase) else Response(result)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
 
@@ -65,7 +68,9 @@ class Gstr1JsonView(ReturnView):
     name = "gstr1"
 
     def compile(self, period):
-        return gstr1_json(reported(self.name, period))
+        # Written here, not by the API's renderer: that sends a Decimal as a string, and the tool reads numbers;
+        # json would send a float. Each amount goes out as the exact number it is (O728).
+        return HttpResponse(gstr1_json_text(gstr1_json(reported(self.name, period))), content_type="application/json")
 
 
 class Gstr3bView(ReturnView):
