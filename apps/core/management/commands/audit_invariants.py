@@ -867,6 +867,9 @@ class Command(BaseCommand):
         "accounting.PostedTaxDocumentMixin.record_taxes": "the last step of its document's post, which holds the lock",
         "inventory.StockAdjustmentLine.post": "called only by its adjustment's post, which holds the adjustment",
         "inventory.StockAdjustmentLine.reverse": "called only by its adjustment's void, which holds the adjustment",
+        "inventory.StoreIssueLine.post": "called only by its issue's post, which holds the issue and its indent",
+        "inventory.StoreReturnLine.post": "called only by its return's post, which holds the return and the issue "
+                                          "lines it takes back",
         "inventory.StockTransferLine.move": "called only by its transfer's dispatch and receive, which hold the transfer "
                                             "and lock every shelf it moves between",
         "inventory.StockTransferStep.reverse": "called only by its transfer's cancel, which holds the transfer",

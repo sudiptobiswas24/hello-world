@@ -1,0 +1,268 @@
+"""
+O735: a general store issue against a department, cost centre, machine and receiver, filled from an approved
+indent, the shortfall passed to a purchase requisition, and its return at what the issue booked.
+
+Numbers: /home/user/work/calc_w1-inv/o735_issue.py.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounting.analytic import CostCentre
+from apps.accounting.models import Account, AccountType, JournalLine
+from apps.core.models import Company, Currency, Party, PartyRole, PartyRoleAssignment, UnitOfMeasure
+from apps.hr.models import Department, Employee
+
+from .models import (Indent, IndentLine, IndentStatus, Item, MovementType, StockMovement, StoreIssue,
+                     StoreIssueLine, StoreReturn, StoreReturnLine, Warehouse)
+
+D = Decimal
+TODAY = timezone.localdate()
+
+
+class StoreIssueTestCase(TestCase):
+    def setUp(self):
+        inr = Currency.objects.create(code="INR", name="Rupee", is_base=True)
+        acc = lambda code, name, kind: Account.objects.create(code=code, name=name, account_type=kind)  # noqa: E731
+        self.inventory = acc("1200", "Stores and spares", AccountType.ASSET)
+        self.lubricants = acc("6310", "Lubricants consumed", AccountType.EXPENSE)
+        self.payables = acc("2000", "Payables", AccountType.LIABILITY)
+        Company.objects.create(name="Plant", base_currency=inr, default_inventory_account=self.inventory,
+                               default_cogs_account=acc("5000", "Cost of sales", AccountType.EXPENSE))
+        self.litre = UnitOfMeasure.objects.create(code="L", name="Litre")
+        self.oil = Item.objects.create(sku="OIL-68", name="Loom oil 68", uom=self.litre)
+        self.store = Warehouse.objects.create(code="ST", name="General store")
+        self.loom_shed = CostCentre.objects.create(code="LOOM", name="Loom shed")
+        self.maint = Department.objects.create(code="MAINT", name="Maintenance", centre=self.loom_shed)
+        person = Party.objects.create(code="E-1", name="Ganesh")
+        PartyRoleAssignment.objects.create(party=person, role=PartyRole.EMPLOYEE)
+        self.ganesh = Employee.objects.create(party=person, employee_number="E-1", hire_date=datetime.date(2025, 1, 1),
+                                              department=self.maint)
+        self.boss = User.objects.create_superuser("boss")
+
+    def receive(self, quantity, cost, value=None):
+        StockMovement.objects.create(item=self.oil, warehouse=self.store, movement_type=MovementType.RECEIPT,
+                                     uom=self.litre, quantity=D(quantity), unit_cost=D(cost),
+                                     value=D(value) if value else D(quantity) * D(cost), occurred_at=timezone.now())
+
+    def balance(self, account, centre=None):
+        lines = JournalLine.objects.filter(account=account, entry__posted=True)
+        if centre is not None:
+            lines = lines.filter(cost_centre=centre)
+        return sum((line.debit - line.credit for line in lines), D("0"))
+
+    def shelf(self):
+        held, worth = self.oil._replay_valuation(self.store)
+        return held, worth
+
+    def issue(self, quantity, post=True, **fields):
+        issue = StoreIssue.objects.create(issue_date=TODAY, warehouse=self.store, department=self.maint,
+                                          expense_account=self.lubricants, receiver=self.ganesh,
+                                          machine="LOOM-03", **fields)
+        StoreIssueLine.objects.create(issue=issue, item=self.oil, quantity=D(quantity),
+                                      indent_line=fields.get("indent") and fields["indent"].lines.get())
+        if post:
+            issue.post()
+        return issue
+
+    def give_back(self, issue, quantity, on=None):
+        back = StoreReturn.objects.create(issue=issue, return_date=on)
+        StoreReturnLine.objects.create(store_return=back, issue_line=issue.lines.get(), quantity=D(quantity))
+        back.post()
+        return back
+
+    def indent(self, quantity, approve=True):
+        indent = Indent.objects.create(indent_date=TODAY, department=self.maint, warehouse=self.store,
+                                       expense_account=self.lubricants, requested_by=self.ganesh,
+                                       machine="LOOM-03")
+        IndentLine.objects.create(indent=indent, item=self.oil, quantity=D(quantity))
+        if approve:
+            indent.approve(by=self.boss)
+        return indent
+
+
+class AnIssueChargesTheCostCentreAtWhatTheShelfHolds(StoreIssueTestCase):
+    def test_issue_and_returns_at_the_issues_cost(self):
+        self.receive("10", "101")
+        self.receive("20", "102.50")
+        issue = self.issue("7")
+        line = issue.lines.get()
+        self.assertEqual(line.posted_value, D("714.00"))
+        self.assertEqual(self.balance(self.lubricants, self.loom_shed), D("714.00"))
+        self.assertEqual(self.balance(self.inventory), D("-714.00"))
+        self.assertEqual(self.shelf(), (D("23"), D("2346.00")))
+        self.assertEqual(issue.cost_centre, self.loom_shed)  # the department's, kept on the issue
+
+        self.receive("10", "150")  # the average moves to 116.54545455
+        self.give_back(issue, "3")
+        self.assertEqual(self.shelf(), (D("36"), D("4152.00")))
+        self.assertEqual(self.balance(self.lubricants, self.loom_shed), D("408.00"))
+        self.give_back(issue, "4")
+        self.assertEqual(self.shelf(), (D("40"), D("4560.00")))
+        self.assertEqual(self.balance(self.lubricants), D("0.00"))
+        # The shelf and the books agree: 1,010 + 2,050 + 1,500 received, nothing consumed.
+        self.assertEqual(self.balance(self.inventory), D("0.00"))
+
+    def test_returns_one_at_a_time_foot_to_the_issue(self):
+        self.receive("3", "3.33333333", value="10.00")
+        issue = self.issue("3")
+        self.assertEqual(issue.lines.get().posted_value, D("10.00"))
+        values = [self.give_back(issue, "1").lines.get().posted_value for _ in range(3)]
+        self.assertEqual(values, [D("3.33"), D("3.33"), D("3.34")])
+        self.assertEqual(self.balance(self.lubricants), D("0.00"))
+
+    def test_refusals(self):
+        self.receive("10", "100")
+        with self.assertRaisesMessage(ValidationError, "not an expense account"):
+            StoreIssue.objects.create(issue_date=TODAY, warehouse=self.store, department=self.maint,
+                                      expense_account=self.payables, receiver=self.ganesh)
+        empty = StoreIssue.objects.create(issue_date=TODAY, warehouse=self.store, department=self.maint,
+                                          expense_account=self.lubricants, receiver=self.ganesh)
+        with self.assertRaisesMessage(ValidationError, "no lines"):
+            empty.post()
+        with self.assertRaisesMessage(ValidationError, "Only 10"):
+            self.issue("11")
+        issue = self.issue("4")
+        with self.assertRaisesMessage(ValidationError, "no more than 4"):
+            self.give_back(issue, "5")
+        with self.assertRaisesMessage(ValidationError, "is not dated"):
+            self.give_back(issue, "1", on=TODAY - datetime.timedelta(days=1))
+        with self.assertRaisesMessage(ValidationError, "not deleted"):
+            issue.delete()
+        with self.assertRaisesMessage(ValidationError, "do not change"):
+            StoreIssueLine.objects.create(issue=issue, item=self.oil, quantity=D("1"))
+        draft = self.issue("1", post=False)
+        back = StoreReturn.objects.create(issue=draft)
+        StoreReturnLine.objects.create(store_return=back, issue_line=draft.lines.get(), quantity=D("1"))
+        with self.assertRaisesMessage(ValidationError, "is not posted"):
+            back.post()
+        self.assertEqual(self.shelf()[0], D("6"))
+
+
+class AnIndentIsFilledFromStockAndTheRestPassedToPurchase(StoreIssueTestCase):
+    def test_fill_in_part_and_pass_the_rest(self):
+        from apps.purchasing.models import passed_to_purchase, requisition_from_indent
+
+        self.receive("7", "100")
+        indent = self.indent("10")
+        issue = StoreIssue.from_indent(indent, self.ganesh)
+        self.assertEqual([line.quantity for line in issue.lines.all()], [D("7")])
+        self.assertEqual(issue.machine, "LOOM-03")
+        issue.post()
+        line = indent.lines.get()
+        self.assertEqual((line.issued(), line.outstanding()), (D("7"), D("3")))
+        requisition = requisition_from_indent(indent)
+        self.assertEqual([r.quantity for r in requisition.lines.all()], [D("3")])
+        self.assertEqual(passed_to_purchase(line), D("3"))
+        with self.assertRaisesMessage(ValidationError, "Nothing on"):
+            requisition_from_indent(indent)  # passed once, not twice
+        # The requisition's reverse frees the shortfall to be passed again.
+        requisition.status = "cancelled"
+        requisition.save(update_fields=["status"])
+        self.assertEqual(passed_to_purchase(line), D("0"))
+        # What comes back is wanted again: the indent reads it outstanding.
+        self.give_back(issue, "2")
+        self.assertEqual((line.issued(), line.outstanding()), (D("5"), D("5")))
+
+    def test_no_more_than_was_approved_and_only_once_approved(self):
+        self.receive("20", "100")
+        draft = self.indent("10", approve=False)
+        with self.assertRaisesMessage(ValidationError, "approved"):
+            StoreIssue.from_indent(draft, self.ganesh)
+        with self.assertRaisesMessage(ValidationError, "is draft"):
+            self.issue("1", indent=draft)
+        indent = Indent.objects.get(pk=draft.pk)
+        indent.approve(by=self.boss)
+        # Approved, its lines are what was approved (the approve-then-add-a-line hole).
+        with self.assertRaisesMessage(ValidationError, "only while it is a draft"):
+            IndentLine.objects.create(indent=indent, item=self.oil, quantity=D("5"))
+        self.issue("7", indent=indent)
+        with self.assertRaisesMessage(ValidationError, "3 L of OIL-68 - Loom oil 68 still to issue; 4 is more"):
+            self.issue("4", indent=indent)
+        with self.assertRaisesMessage(ValidationError, "close it instead"):
+            Indent.objects.get(pk=indent.pk).withdraw()
+        indent = Indent.objects.get(pk=indent.pk)
+        indent.close()
+        with self.assertRaisesMessage(ValidationError, "is closed"):
+            self.issue("1", indent=indent)
+        indent.reopen()
+        self.issue("3", indent=indent)
+        self.assertEqual(indent.lines.get().outstanding(), D("0"))
+
+    def test_approval_takes_the_right(self):
+        indent = self.indent("1", approve=False)
+        clerk = User.objects.create_user("clerk")
+        with self.assertRaisesMessage(ValidationError, "right to approve"):
+            indent.approve(by=clerk)
+        self.assertEqual(Indent.objects.get(pk=indent.pk).status, IndentStatus.DRAFT)
+
+
+class TheFlowThroughTheApiAsThePeopleWhoDoIt(StoreIssueTestCase):
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+
+    def login(self, name, role):
+        user = User.objects.create_user(name)
+        user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_raise_approve_fill_post_pass_and_return(self):
+        self.receive("7", "100")
+        foreman, head = self.login("foreman", "Maintenance"), self.login("head", "Line Manager")
+        store, manager = self.login("store", "Warehouse Staff"), self.login("manager", "Stores Manager")
+        made = foreman.post("/api/inventory/indents/", {
+            "indent_date": str(TODAY), "department": self.maint.pk, "warehouse": self.store.pk,
+            "expense_account": self.lubricants.pk, "requested_by": self.ganesh.pk, "machine": "LOOM-03"},
+            format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        indent = made.json()
+        self.assertEqual(indent["cost_centre"], self.loom_shed.pk)
+        line = foreman.post("/api/inventory/indent-lines/", {"indent": indent["id"], "item": self.oil.pk,
+                                                             "quantity": "10"}, format="json")
+        self.assertEqual(line.status_code, 201, line.content)
+        url = f"/api/inventory/indents/{indent['id']}/"
+        self.assertEqual(foreman.post(url + "approve/").status_code, 403)
+        self.assertEqual(store.post(url + "approve/").status_code, 403)
+        approved = head.post(url + "approve/")
+        self.assertEqual(approved.json()["status"], "approved", approved.content)
+
+        filled = store.post(url + "fill/", {"receiver": self.ganesh.pk}, format="json")
+        self.assertEqual(filled.status_code, 200, filled.content)
+        self.assertEqual([line["quantity"] for line in filled.json()["lines"]], ["7.0000"])
+        posted = store.post(f"/api/inventory/store-issues/{filled.json()['id']}/post/")
+        self.assertEqual(posted.status_code, 200, posted.content)
+        # The store reads quantities; what they were worth is for whoever reads stock value (O331).
+        self.assertNotIn("posted_value", posted.json()["lines"][0])
+        read = manager.get(f"/api/inventory/store-issues/{filled.json()['id']}/").json()
+        self.assertEqual((read["lines"][0]["posted_value"], read["total_value"]), ("700.00", "700.00"))
+        self.assertEqual(self.balance(self.lubricants, self.loom_shed), D("700.00"))
+
+        self.assertEqual(store.post("/api/purchasing/requisitions/from-indent/", {"indent": indent["id"]},
+                                    format="json").status_code, 403)
+        passed = manager.post("/api/purchasing/requisitions/from-indent/", {"indent": indent["id"]}, format="json")
+        self.assertEqual(passed.status_code, 200, passed.content)
+        self.assertEqual([line["quantity"] for line in passed.json()["lines"]], ["3.0000"])
+
+        back = store.post("/api/inventory/store-returns/", {"issue": filled.json()["id"]}, format="json")
+        self.assertEqual(back.status_code, 201, back.content)
+        issue_line = read["lines"][0]["id"]
+        self.assertEqual(store.post("/api/inventory/store-return-lines/", {
+            "store_return": back.json()["id"], "issue_line": issue_line, "quantity": "2"},
+            format="json").status_code, 201)
+        returned = store.post(f"/api/inventory/store-returns/{back.json()['id']}/post/")
+        self.assertEqual(returned.status_code, 200, returned.content)
+        self.assertEqual(self.balance(self.lubricants, self.loom_shed), D("500.00"))
+        again = foreman.get(url).json()["lines"][0]
+        self.assertEqual((again["issued"], again["outstanding"]), ("5.0000", "5.0000"))
+        # The floor raises indents; it does not take stock off the shelf.
+        self.assertEqual(foreman.post(f"/api/inventory/store-issues/{filled.json()['id']}/post/").status_code, 403)

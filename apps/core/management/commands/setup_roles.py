@@ -928,6 +928,23 @@ ROLES["Director"] = ["core.view_recordevent", *_reads_everything()]
 READS_EVERY_RECORD = ("Auditor", "Director")
 ROLES["Controller"] = [*ROLES["Controller"], "core.view_management"]
 
+# A department's indent on stores and the issue that fills it (O735): the floor and maintenance raise indents,
+# the department's head approves them, stores issue against them and take back what comes back, and the buyer
+# passes what the shelf cannot cover to a requisition. Who took it, and for which department, is read off hr.
+_INDENT = (*full("inventory", "indent", "indentline"), *view("hr", "department", "employee"))
+_ISSUES = (*full("inventory", "storeissue", "storeissueline", "storereturn", "storereturnline"),
+           *view("inventory", "indent", "indentline"), "inventory.change_indent",
+           *view("hr", "department", "employee"))
+ROLES["Production Supervisor"] = [*ROLES["Production Supervisor"], *_INDENT]
+ROLES["Maintenance"] = [*ROLES["Maintenance"], *_INDENT]
+ROLES["Line Manager"] = [*ROLES["Line Manager"], *_INDENT, "inventory.approve_indent"]
+ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *_ISSUES]
+# The store's head passes the shortfall on: a draft requisition from the indent, for the buyer to take up.
+ROLES["Stores Manager"] = [*ROLES["Stores Manager"], *_ISSUES,
+                           *crud("purchasing", "purchaserequisition", actions=("add", "view")),
+                           *view("purchasing", "purchaserequisitionline")]
+ROLES["Purchasing Clerk"] = [*ROLES["Purchasing Clerk"], *view("inventory", "indent", "indentline")]
+
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
 # holds any of these, by any role or on their own, and every superuser. The

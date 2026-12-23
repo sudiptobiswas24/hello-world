@@ -24,6 +24,11 @@ from .views import (
 
 from .gate_api import GatePassLineViewSet, GatePassViewSet, GateVisitViewSet, WeighingViewSet  # noqa: E402
 
+from .issues_api import (  # noqa: E402
+    IndentLineViewSet, IndentViewSet, StoreIssueLineViewSet, StoreIssueViewSet, StoreReturnLineViewSet,
+    StoreReturnViewSet,
+)
+
 router = DefaultRouter()
 router.register("warehouses", WarehouseViewSet)
 router.register("items", ItemViewSet)
@@ -46,6 +51,12 @@ router.register("gate-visits", GateVisitViewSet)
 router.register("weighings", WeighingViewSet)
 router.register("gate-passes", GatePassViewSet)
 router.register("gate-pass-lines", GatePassLineViewSet)
+router.register("indents", IndentViewSet)
+router.register("indent-lines", IndentLineViewSet)
+router.register("store-issues", StoreIssueViewSet)
+router.register("store-issue-lines", StoreIssueLineViewSet)
+router.register("store-returns", StoreReturnViewSet)
+router.register("store-return-lines", StoreReturnLineViewSet)
 router.register("scan", ScanViewSet, basename="scan")
 router.register("stock-reports", StockReportViewSet, basename="stock-report")
 
