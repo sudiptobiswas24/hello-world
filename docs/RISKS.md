@@ -325,7 +325,6 @@ missing), **minor**.
 | O732 | inventory | A stock count adjusts only the items on its sheet (StockCount, adjustments.py:998): an item on the books that nobody counted is never listed or adjusted, and there is no whole-warehouse sheet or freeze | rule | open |
 | O733 | purchasing | A receipt above the ordered quantity is refused outright (purchasing/models.py:7550), with no tolerance: polymer by weight arrives within half a per cent either way. One truck can carry only one order's receipt per weighing (one_receipt_per_weighing, :7261) | rule | open |
 | O734 | hr | A punch row with only an in or only an out is listed "to enter" and dropped; nothing follows it up. A submitted appraisal cannot be reopened (appraisals.py:55-59) and a hire has no reverse for a no-show (recruitment.py:195) | minor | open |
-| O735 | inventory | Stock leaves stores for a work order, a maintenance job or a write-down only: oil, thread, loom spares without a job and stationery go out as write-downs with no department, cost centre, machine or receiver (cost_centre is on BillLine only, purchasing/models.py:5487); there is no internal indent filled from stock | books | open |
 | O736 | manufacturing | Each specification keeps stage norms (extrusion, weaving, lamination and BOPP waste; masterbatch and regrind per cent, woven.py:525-1231) that no report reads: yesterday's production (daily.py:81) has no machine, shift, operator, target or norm, so good and bad days look the same | rule | open |
 
 Upgrade notes, true of data made before the 8 October fixes:

@@ -132,7 +132,22 @@ class PurchaseRequisitionViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "reject": "purchasing.decide_purchaserequisition",
         "order": "purchasing.add_purchaseorder",
         "rfq": "purchasing.add_requestforquotation",
+        "from_indent": "purchasing.add_purchaserequisition",
     }
+
+    @action(detail=False, methods=["post"], url_path="from-indent")
+    def from_indent(self, request):
+        """{indent, requested_by?}: what an approved indent still wants and its store cannot cover (O735)."""
+        from apps.inventory.models import Indent
+
+        from .models import requisition_from_indent
+
+        takes_only(request.data, "indent", "requested_by")
+        indent = get_object_or_404(Indent, pk=request.data.get("indent"))
+        requester = request.data.get("requested_by")
+        requisition = requisition_from_indent(
+            indent, requested_by=get_object_or_404(Party, pk=requester) if requester else None)
+        return self._answer(requisition)
 
     @action(detail=True, methods=["get"])
     def suggested_vendors(self, request, pk=None):

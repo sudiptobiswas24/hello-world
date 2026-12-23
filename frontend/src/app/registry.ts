@@ -1364,6 +1364,22 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/stores/CountForm"),
       },
       {
+        path: "indents", label: "Indents", permission: "inventory.view_indent", create: "inventory.add_indent",
+        keywords: "indent request slip department requisition stores", load: () => import("../modules/stores/Indents"),
+        detail: () => import("../modules/stores/IndentForm"),
+      },
+      {
+        path: "issues", label: "Store issues", permission: "inventory.view_storeissue", create: "inventory.add_storeissue",
+        keywords: "issue slip consumption department cost centre machine oil spares stationery",
+        load: () => import("../modules/stores/StoreIssues"),
+        detail: () => import("../modules/stores/StoreIssueForm"),
+      },
+      {
+        path: "issue-returns", label: "Returns to stores", permission: "inventory.view_storereturn",
+        keywords: "return unused issued back to stores", load: () => import("../modules/stores/StoreReturns"),
+        detail: () => import("../modules/stores/StoreReturnForm"),
+      },
+      {
         path: "gate", label: "Gate register", permission: "inventory.view_gatevisit", create: "inventory.add_gatevisit",
         keywords: "vehicle truck lorry in out security gate weighbridge", load: () => import("../modules/stores/GateVisits"),
         detail: () => import("../modules/stores/GateVisitForm"),
