@@ -810,6 +810,7 @@ PAY_INPUTS = {
     "hr.SalaryAdvance": "employee",
     "hr.EmployeePayDetails": "employee",
     "hr.EmployeeTaxYear": "employee",
+    "hr.PayRevision": "employee",
 }
 NOT_PAY_INPUTS = {
     "hr.Appraisal": "a review of the person; no run reads it",
@@ -1395,6 +1396,7 @@ from .shortfalls import ShortfallSettlement  # noqa: E402,F401
 from .bonus import BonusDeclaration, BonusDeclarationLine  # noqa: E402,F401
 from .gratuity import GratuityPayout  # noqa: E402,F401
 from .leave_year import LeaveYearClose, LeaveYearCloseLine  # noqa: E402,F401
+from .arrears import ArrearsMonth, PayRevision  # noqa: E402,F401
 from .bank_file import SalaryTransfer, SalaryTransferFile  # noqa: E402,F401
 from .pf_charges import PfMonthCharge  # noqa: E402,F401
 from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401

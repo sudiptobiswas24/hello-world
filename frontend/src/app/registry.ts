@@ -1214,6 +1214,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/LeaveYearCloseForm"),
       },
       {
+        path: "pay-revisions", label: "Pay revisions", permission: "hr.view_payrevision",
+        create: "hr.add_payrevision",
+        keywords: "pay revision increment back dated arrears section 89 relief", load: () => import("../modules/payroll/PayRevisions"),
+        detail: () => import("../modules/payroll/PayRevisionForm"),
+      },
+      {
         path: "bonus", label: "Bonus", permission: "hr.view_employeecompensation",
         keywords: "statutory bonus statement declare accounting year 8.33", load: () => import("../modules/payroll/Bonus"),
       },
