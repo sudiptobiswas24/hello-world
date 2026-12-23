@@ -443,8 +443,9 @@ class StockCountSerializer(ModelSerializer):
             "id", "number", "count_date", "warehouse", "reason", "memo",
             "counted_by", "posted", "posted_at", "lines", "warehouse_name", "reason_name",
             "lines_count", "approved_by", "approved_by_name", "approved_at", "approval_note", "approval",
+            "whole_warehouse", "frozen_at",
         ]
-        read_only_fields = ["number", "posted", "posted_at"]
+        read_only_fields = ["number", "posted", "posted_at", "frozen_at"]
 
 
 class StockTransferLineSerializer(ModelSerializer):
