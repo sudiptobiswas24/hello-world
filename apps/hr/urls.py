@@ -20,13 +20,16 @@ from .payroll_views import (
     GratuityView,
     StatutoryLiabilitiesView,
 )
-from .views import DepartmentViewSet, EmployeeViewSet, LeavePolicyViewSet, LeaveRequestViewSet
+from .leave_api import LeaveEntitlementViewSet, LeavePolicyViewSet, LeaveYearCloseViewSet
+from .views import DepartmentViewSet, EmployeeViewSet, LeaveRequestViewSet
 
 router = DefaultRouter()
 router.register("departments", DepartmentViewSet)
 router.register("employees", EmployeeViewSet)
 router.register("leave-requests", LeaveRequestViewSet)
 router.register("leave-policies", LeavePolicyViewSet)
+router.register("leave-entitlements", LeaveEntitlementViewSet)
+router.register("leave-year-closes", LeaveYearCloseViewSet)
 router.register("pay-components", PayComponentViewSet)
 router.register("compensation", CompensationViewSet)
 router.register("pay-runs", PayRunViewSet)

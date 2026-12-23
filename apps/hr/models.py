@@ -558,7 +558,9 @@ class LeavePolicy(AuditModel):
     name = models.CharField(max_length=255)
     leave_type = models.CharField(max_length=16, choices=[
         ("vacation", "Vacation"), ("sick", "Sick"), ("unpaid", "Unpaid"), ("other", "Other"),
-    ])
+        ("maternity", "Maternity"), ("esi", "ESI benefit"), ("half_pay", "Half pay"),
+    ], help_text="Half pay pays half of each day taken; ESI benefit is paid by ESIC, not the plant, so its "
+                 "policy pays nothing.")
     annual_days = models.DecimalField(
         max_digits=6, decimal_places=2, default=Decimal("0"),
         help_text="Working days a full year grants.",
@@ -599,6 +601,11 @@ class LeavePolicy(AuditModel):
         years up to this one. Changed again the same year, the year keeps the figure it started with and the
         next takes the latest; changed back, both read the same figure.
         """
+        if self.leave_type == "half_pay" and not self.is_paid:
+            raise ValidationError({"is_paid": ["Half-pay leave pays half of each day; mark it paid."]})
+        if self.leave_type == "esi" and self.is_paid:
+            raise ValidationError({"is_paid": [
+                "ESI benefit is paid by ESIC, not the plant: the policy pays nothing, or the day is paid twice."]})
         with transaction.atomic():
             if self.pk:
                 numbering_first()  # a raw row lock, after the company's numbering row (O257)
@@ -628,7 +635,8 @@ class LeavePolicy(AuditModel):
         override = LeaveEntitlement.objects.filter(
             employee=employee, policy=self, year=year
         ).first()
-        annual = override.days if override else self.annual_days_for(year)
+        # A row with no days of its own is there for a carry (the year-end close makes those): the policy's days.
+        annual = override.days if override and override.days is not None else self.annual_days_for(year)
         carried = override.carried_over if override else Decimal("0")
 
         year_start = datetime.date(year, 1, 1)
@@ -689,7 +697,8 @@ class LeaveEntitlement(AuditModel):
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="entitlements")
     policy = models.ForeignKey(LeavePolicy, on_delete=models.PROTECT, related_name="entitlements")
     year = models.PositiveIntegerField()
-    days = models.DecimalField(max_digits=6, decimal_places=2)
+    days = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                               help_text="The year's days where they differ from the policy; blank is the policy's.")
     carried_over = models.DecimalField(
         max_digits=6, decimal_places=2, default=Decimal("0"),
         help_text="Brought in from last year, already capped by that year's policy.",
@@ -727,6 +736,8 @@ class LeaveEntitlement(AuditModel):
                 kept = LeaveEntitlement.objects.select_for_update(no_key=True).filter(pk=self.pk).values_list(
                     "employee_id", "policy_id", "year", "carried_over").first()
             same_carry = kept is not None and kept[:3] == (self.employee_id, self.policy_id, self.year)
+            if not getattr(self, "_by_close", False):
+                self._check_years_open(kept)
             limit = self.policy.carry_over_limit
             if (self.carried_over is not None and self.carried_over > limit
                     and not (same_carry and self.carried_over <= kept[3])):
@@ -734,6 +745,35 @@ class LeaveEntitlement(AuditModel):
                     f"{self.policy.code} carries at most {format(limit.normalize(), 'f')} days into a year; the "
                     "rest lapses. Enter what carries."]})
             super().save(*args, **kwargs)
+
+    def _check_years_open(self, kept):
+        """
+        A closed year's allowance was read by its close, and the next year's carry is the close's figure
+        (O719): changed by hand, reopening would put back a figure nobody entered.
+        """
+        from .leave_year import refuse_if_closed
+
+        stored = LeaveEntitlement.objects.filter(pk=self.pk).values_list("days", flat=True).first() if kept else None
+        if kept is not None and kept[:3] != (self.employee_id, self.policy_id, self.year):
+            refuse_if_closed(kept[1], kept[2], "change its allowances")
+            refuse_if_closed(kept[1], kept[2] - 1, "change the carry")
+        if kept is None or stored != self.days:
+            refuse_if_closed(self.policy_id, self.year, "change its allowances")
+        carry_before = kept[3] if kept is not None and kept[:3] == (self.employee_id, self.policy_id, self.year) \
+            else Decimal("0")
+        if carry_before != self.carried_over:
+            refuse_if_closed(self.policy_id, self.year - 1, "change the carry")
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        from .leave_year import refuse_if_closed
+
+        if getattr(self, "_by_close", False):  # the close's reverse, taking back the row it made
+            return super().delete(*args, **kwargs)
+        refuse_if_closed(self.policy_id, self.year, "change its allowances")
+        if self.carried_over:
+            refuse_if_closed(self.policy_id, self.year - 1, "change the carry")
+        return super().delete(*args, **kwargs)
 
 
 class LeaveStatus(models.TextChoices):
@@ -750,6 +790,9 @@ class LeaveType(models.TextChoices):
     SICK = "sick", "Sick"
     UNPAID = "unpaid", "Unpaid"
     OTHER = "other", "Other"
+    MATERNITY = "maternity", "Maternity"
+    ESI = "esi", "ESI benefit"
+    HALF_PAY = "half_pay", "Half pay"
 
 
 
@@ -780,6 +823,8 @@ NOT_PAY_INPUTS = {
     "hr.BonusDeclarationLine": "what the year's bonus declaration posted for the person; a run reads the payout "
                                "row it puts on their pay (EmployeeCompensation, which holds the person), not this",
     "hr.GratuityPayout": "paid on leaving by its own payment, after the last run; no run reads it",
+    "hr.LeaveYearCloseLine": "what a person's allowance carried and lapsed at a year's end; a run reads leave "
+                             "taken, not the allowance (the close holds the people it reads all the same)",
 }
 
 
@@ -968,11 +1013,27 @@ class LeaveRequest(AuditModel):
                         "Cancel it and raise another."
                     )
         self.clean()
+        previous = LeaveRequest.objects.filter(pk=self.pk).values(
+            "policy_id", "start_date", "end_date", "half_day", "status").first() if self.pk else None
+        if previous is None or previous != {"policy_id": self.policy_id, "start_date": self.start_date,
+                                            "end_date": self.end_date, "half_day": self.half_day,
+                                            "status": self.status}:
+            if previous is not None:
+                self._check_year_open(previous["policy_id"], previous["start_date"].year)
+            self._check_year_open(self.policy_id, self.start_date.year)
         super().save(*args, **kwargs)
+
+    def _check_year_open(self, policy_id=None, year=None, doing="change leave in"):
+        """A closed leave year's days are what its close carried and lapsed (O719); shared by every path."""
+        from .leave_year import refuse_if_closed
+
+        refuse_if_closed(policy_id if year is not None else self.policy_id,
+                         year if year is not None else self.start_date.year, doing)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
         hold_the_employee(*self.locked_before_it())
+        self._check_year_open()
         # An approval is undone by cancelling it, which asks whether its days
         # have been taken or paid on. Deleted, approved unpaid leave that a
         # posted run had docked went with nothing asked, and the payslip kept
@@ -1025,6 +1086,7 @@ class LeaveRequest(AuditModel):
         # at once must not both find the same days left.
         lock_rows(self.employee)
         self.check_approver(by, as_hr)
+        self._check_year_open(doing="approve leave in")
         # Asked again where it is decided (O306): leave asked for before a leaving date was set ran past it,
         # and was approved after it, five days off for somebody gone. The check the request was made under.
         self._check_within_employment()
@@ -1136,6 +1198,7 @@ class LeaveRequest(AuditModel):
         # Whoever may give the decision may take it back; `by` was taken
         # and never asked, so anyone could undo a manager's yes.
         self.check_approver(by, as_hr)
+        self._check_year_open(doing="send back leave in")
         self._check_not_paid_on(self.start_date, self.end_date, "send back")
         # As cancel() asks: days already taken are not given back. Sent back
         # and then cancelled, a June holiday was given back in October.
@@ -1166,6 +1229,7 @@ class LeaveRequest(AuditModel):
         if self.status != LeaveStatus.PENDING:
             raise ValidationError("Only a pending leave request can be rejected.")
         self.check_approver(by, as_hr)
+        self._check_year_open(doing="reject leave in")
         self.status = LeaveStatus.REJECTED
         self.decided_by = by
         self.decided_at = timezone.now()
@@ -1217,6 +1281,7 @@ class LeaveRequest(AuditModel):
         self.check_canceller(by, as_hr, may_decide)
         if self.status in (LeaveStatus.CANCELLED, LeaveStatus.REJECTED):
             raise ValidationError("This leave request is already closed.")
+        self._check_year_open(doing="cancel leave in")
         if leaving:
             on_date = to_date(on_date)
         else:
@@ -1329,6 +1394,7 @@ from .advances import SalaryAdvance  # noqa: E402,F401
 from .shortfalls import ShortfallSettlement  # noqa: E402,F401
 from .bonus import BonusDeclaration, BonusDeclarationLine  # noqa: E402,F401
 from .gratuity import GratuityPayout  # noqa: E402,F401
+from .leave_year import LeaveYearClose, LeaveYearCloseLine  # noqa: E402,F401
 from .bank_file import SalaryTransfer, SalaryTransferFile  # noqa: E402,F401
 from .pf_charges import PfMonthCharge  # noqa: E402,F401
 from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401

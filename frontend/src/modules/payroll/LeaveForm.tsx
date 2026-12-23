@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LEAVE_TYPES } from "./LeavePolicyForm";
 import { useNavigate, useParams } from "react-router";
 
 import { useAct, useRecord, useReference } from "../../api/hooks";
@@ -32,7 +33,8 @@ interface Policy { id: number; code: string; name: string; leave_type: string }
 interface Employee { id: number; employee_number: string; name: string }
 
 const ENDPOINT = "/api/hr/leave-requests/";
-const TYPES: [string, string][] = [["vacation", "Vacation"], ["sick", "Sick"], ["unpaid", "Unpaid"], ["other", "Other"]];
+// The kinds a policy may grant (O719): maternity, ESI benefit and half pay with the first four.
+const TYPES: [string, string][] = LEAVE_TYPES;
 const TONES: Record<string, "draft" | "open" | "done" | "info"> = {
   pending: "open", approved: "done", rejected: "draft", cancelled: "draft",
 };

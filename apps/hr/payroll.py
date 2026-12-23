@@ -1413,6 +1413,25 @@ class Payslip(AuditModel):
             total += days / 2 if request.half_day else days
         return total
 
+    def half_paid_days(self, start=None, end=None):
+        """
+        The half of each approved day of half-pay leave in the period (O719): taken from the days paid for, as
+        half a day's pay is not paid, and not from the days wages were paid on (the ECR's and ESIC's days), as
+        half a day's pay was.
+        """
+        start, end = start or self.run.period_start, end or self.run.period_end
+        total = Decimal("0")
+        for request in LeaveRequest.objects.filter(
+            employee=self.employee, status=LeaveStatus.APPROVED, policy__is_paid=True,
+            policy__leave_type="half_pay", start_date__lte=end, end_date__gte=start,
+        ):
+            days = Decimal(working_days(
+                max(request.start_date, start), min(request.end_date, end),
+                pattern=self.employee.working_days, region=self.employee.holiday_region,
+            ))
+            total += (days / 2 if request.half_day else days) / 2
+        return total
+
     def absent_days(self, start=None, end=None):
         """Days the attendance register shows the person away without leave, a half day as a half."""
         from .attendance import absent_days
@@ -1421,7 +1440,8 @@ class Payslip(AuditModel):
 
     def paid_days(self, start=None, end=None):
         """Working days employed in the period, or from `start` to `end`, less unpaid leave and absences."""
-        earned = self.days_employed(start, end) - self.unpaid_leave_days(start, end) - self.absent_days(start, end)
+        earned = (self.days_employed(start, end) - self.unpaid_leave_days(start, end) - self.absent_days(start, end)
+                  - self.half_paid_days(start, end))
         return max(earned, Decimal("0"))
 
     def paid_proportion(self):

@@ -5,7 +5,7 @@ from apps.core.api import ModelSerializer
 
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
 
-from .models import Department, Employee, LeavePolicy, LeaveRequest
+from .models import Department, Employee, LeaveRequest
 from apps.core.customfields import ExtensibleSerializerMixin
 
 
@@ -79,10 +79,6 @@ class EmployeeSerializer(ExtensibleSerializerMixin, ModelSerializer):
         extra_kwargs = {"party": {"required": False}}
 
 
-class LeavePolicySerializer(ModelSerializer):
-    class Meta:
-        model = LeavePolicy
-        fields = ["id", "code", "name", "leave_type", "annual_days"]
 
 
 class LeaveRequestSerializer(ModelSerializer):
