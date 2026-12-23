@@ -19,6 +19,7 @@ sales going out. An adjustment's counterpart is the reason it was made,
 and no argument to that helper spells that.
 """
 
+import contextvars
 import datetime
 from decimal import Decimal
 
@@ -125,6 +126,53 @@ def _refuse_counting_twice(line, others):
                 "stock. Each line's difference is written off on its own, so counting "
                 "it twice writes the difference off twice: count each place once."
             )
+
+
+# The count whose own differences are posting now: the one count a frozen warehouse lets move (O732).
+_POSTING_COUNT = contextvars.ContextVar("posting_count", default=None)
+
+
+def frozen_by(warehouse_id):
+    """The draft count holding `warehouse_id` still while it is counted, if one is."""
+    return StockCount.objects.filter(warehouse_id=warehouse_id, posted=False, frozen_at__isnull=False).first()
+
+
+def refuse_while_frozen(movement):
+    """
+    Nothing moves in or out of a warehouse frozen for its count but the count's own differences (O732): what moved
+    while the aisle was walked made the sheet's frozen books another shelf's, and the count could not post.
+    """
+    count = frozen_by(movement.warehouse_id)
+    if count is not None and _POSTING_COUNT.get() != count.pk:
+        raise ValidationError(
+            f"{movement.warehouse} is frozen for {count}, counted since "
+            f"{timezone.localtime(count.frozen_at):%d %b %H:%M}: nothing moves in or out of it until the count "
+            "posts or the freeze is released.")
+
+
+def stock_positions(warehouse, at=None):
+    """
+    Every place the books hold stock of something in `warehouse`: each item, batch and bin with a quantity, as at
+    `at` (now when not given). What a whole-warehouse sheet has to count.
+    """
+    movements = StockMovement.objects.filter(warehouse=warehouse)
+    if at is not None:
+        movements = movements.filter(occurred_at__lte=at)
+    rows = (movements.values("item", "lot", "bin").annotate(quantity=Sum("quantity"))
+            .exclude(quantity=0).order_by("item__sku", "lot__code", "bin__code"))
+    return [{**row, "quantity": (row["quantity"] + 0).quantize(Decimal("0.0001"))} for row in rows]
+
+
+def _covers(line, position):
+    """Whether a count line counted the stock at `position`: the same item, its batch or every batch, its bin or one
+    holding it, or the whole warehouse."""
+    if line.item_id != position["item"]:
+        return False
+    if line.lot_id and line.lot_id != position["lot"]:
+        return False
+    if line.bin_id:
+        return position["bin"] is not None and position["bin"] in {place.pk for place in line.bin.descendants()}
+    return True
 
 
 class NoCostToTake(ValidationError):
@@ -1022,6 +1070,15 @@ class StockCount(ApprovedAboveALimit, AuditModel):
     )
     memo = models.CharField(max_length=255, blank=True)
     counted_by = models.CharField(max_length=255, blank=True)
+    whole_warehouse = models.BooleanField(
+        default=False,
+        help_text="A sheet of everything the warehouse holds: it posts only once every place the books hold "
+                  "stock is on it, or with what nobody counted taken as found nil (O732). Unticked, it counts "
+                  "only what is on it.")
+    frozen_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Set while the warehouse is frozen for this count: nothing moves in or out of it until the "
+                  "count posts or the freeze is released.")
     posted = models.BooleanField(default=False)
     posted_at = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -1050,6 +1107,59 @@ class StockCount(ApprovedAboveALimit, AuditModel):
         """The adjustment this count raised, if it raised one."""
         return self.adjustments.first()
 
+    def sheet(self):
+        """Every place the books hold stock in the warehouse, each saying whether a line of this sheet counts it."""
+        lines = list(self.lines.select_related("bin"))
+        return [{**position, "counted": any(_covers(line, position) for line in lines)}
+                for position in stock_positions(self.warehouse)]
+
+    def uncounted(self):
+        """What the books hold in the warehouse that no line of this sheet counted (O732)."""
+        return [row for row in self.sheet() if not row["counted"]]
+
+    @serialised("posted", "frozen_at")
+    def freeze(self):
+        """
+        Hold the warehouse still while it is counted: nothing moves in or out but this count's own differences.
+        Its reverse is release(); posting ends it, and so does deleting the draft.
+        """
+        if self.posted:
+            raise ValidationError("A posted count holds nothing.")
+        if self.frozen_at is not None:
+            raise ValidationError(f"{self.warehouse} is already frozen for {self}.")
+        other = frozen_by(self.warehouse_id)
+        if other is not None:
+            raise ValidationError(f"{self.warehouse} is already frozen for {other}; post or release that first.")
+        # Every shelf of the warehouse held as the freeze lands: a writer already past its question waits, and
+        # one after it reads the freeze (each writer holds its shelf before it writes, lock_positions).
+        items = Item.objects.filter(pk__in=StockMovement.objects.filter(warehouse=self.warehouse)
+                                    .values("item")).order_by("pk")
+        lock_positions((item, self.warehouse) for item in items)
+        self.frozen_at = timezone.now()
+        super().save(update_fields=["frozen_at", "updated_at"])
+
+    @serialised("posted", "frozen_at")
+    def release(self):
+        """The freeze's reverse: stock moves again, and the count carries on unfrozen."""
+        if self.frozen_at is None:
+            raise ValidationError(f"{self} holds no freeze.")
+        if self.posted:
+            raise ValidationError("A posted count holds nothing.")
+        self.frozen_at = None
+        super().save(update_fields=["frozen_at", "updated_at"])
+
+    def count_the_rest_as_nil(self):
+        """What nobody counted on a whole-warehouse sheet, put on it as found nil, its books read now."""
+        moment = timezone.now()
+        for row in self.uncounted():
+            item = Item.objects.get(pk=row["item"])
+            lot = item.lots.get(pk=row["lot"]) if row["lot"] else None
+            storage_bin = self.warehouse.bins.get(pk=row["bin"]) if row["bin"] else None
+            StockCountLine.objects.create(
+                count=self, item=item, uom=item.uom, lot=lot, bin=storage_bin, counted_quantity=Decimal("0"),
+                counted_at=moment, notes="Not counted: posted as found nil",
+                system_quantity=_system_quantity(item, self.warehouse, lot, storage_bin, at=moment))
+
     @serialised("posted")
     def add(self, item, counted, uom=None, lot=None, storage_bin=None, at=None):
         """
@@ -1076,17 +1186,44 @@ class StockCount(ApprovedAboveALimit, AuditModel):
             system_quantity=_system_quantity(item, self.warehouse, lot, storage_bin, at=moment),
         )
 
-    @serialised("posted", "approved_at")
-    def post(self, memo=""):
+    @serialised("posted", "approved_at", "frozen_at")
+    def post(self, memo="", uncounted_as_nil=False):
         """
         Turn the variances into one adjustment and post it.
 
         A count that agrees with the books posts nothing and is still a
         posted count: the evidence that somebody looked and found no
         difference is worth as much as the evidence that they did.
+
+        A whole-warehouse sheet posts only once everything the books hold there is on it (O732): an item nobody
+        counted was never listed or adjusted, and the books kept stock the shelf had lost. `uncounted_as_nil`
+        says what was not counted was not found, and writes it off.
         """
         if self.posted:
             raise ValidationError("This count is already posted.")
+        if self.whole_warehouse:
+            if self.frozen_at is None:
+                # Read with the shelves still, or what moves between this question and the post is not asked.
+                lock_positions((item, self.warehouse) for item in Item.objects.filter(
+                    pk__in=StockMovement.objects.filter(warehouse=self.warehouse).values("item")).order_by("pk"))
+            missing = self.uncounted()
+            if missing and not uncounted_as_nil:
+                items = Item.objects.in_bulk({row["item"] for row in missing})
+                names = ", ".join(str(items[row["item"]]) for row in missing[:3])
+                raise ValidationError(
+                    f"{len(missing)} place{'s' if len(missing) != 1 else ''} the books hold stock in "
+                    f"{self.warehouse} {'are' if len(missing) != 1 else 'is'} not on this sheet ({names}"
+                    f"{', ...' if len(missing) > 3 else ''}). Count {'them' if len(missing) != 1 else 'it'}, or post "
+                    "with what was not counted taken as found nil.")
+            if missing:
+                self.count_the_rest_as_nil()
+        token = _POSTING_COUNT.set(self.pk)
+        try:
+            return self._post(memo)
+        finally:
+            _POSTING_COUNT.reset(token)
+
+    def _post(self, memo):
         lines = list(self.lines.select_related("item", "uom"))
         if not lines:
             raise ValidationError("Cannot post a count with no lines.")
@@ -1157,6 +1294,7 @@ class StockCount(ApprovedAboveALimit, AuditModel):
 
         self.posted = True
         self.posted_at = timezone.now()
+        # Posted, it holds the warehouse no longer: frozen_at stays, the record of when it was held from.
         super().save(update_fields=["number", "count_date", "posted", "posted_at", "updated_at"])
         return adjustment
 
@@ -1169,6 +1307,10 @@ class StockCount(ApprovedAboveALimit, AuditModel):
                     "Cannot modify a posted count. The sheet is the evidence; void the "
                     "adjustment it raised if the numbers were wrong."
                 )
+            if (previous is not None and previous.frozen_at is not None
+                    and previous.warehouse_id != self.warehouse_id):
+                raise ValidationError({"warehouse": f"{previous.warehouse} is frozen for this count; release the "
+                                                    "freeze before counting another warehouse."})
         super().save(*args, **kwargs)
         self.withdraw_if_changed(previous)
 

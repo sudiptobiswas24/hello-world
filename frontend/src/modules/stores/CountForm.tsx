@@ -1,3 +1,4 @@
+import { dateTime } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { APPROVAL_FIELD, approveAction } from "./approval";
 import { BIN, ITEM, LOT, REASON, WAREHOUSE } from "./refs";
@@ -5,10 +6,17 @@ import { BIN, ITEM, LOT, REASON, WAREHOUSE } from "./refs";
 type Row = Record<string, unknown> & { id: number };
 const counting = (row: Row) => !row.posted;
 
+const sheet = (row: Row) => `/api/inventory/stock-counts/${row.id}/sheet/`;
+const holding = (row: Row) => counting(row) && Boolean(row.frozen_at);
+
 /**
  * A count sheet. Each line freezes what the books said the moment it was
  * added, so stock moving while the store is counted does not read as a
  * loss; posting books the differences as one adjustment.
+ *
+ * A whole-warehouse sheet lists every place the books hold stock, and posts only once each is counted, or with
+ * what nobody counted taken as found nil (O732). The warehouse can be frozen while it is counted: nothing moves in
+ * or out until the count posts or the freeze is released.
  */
 export default function CountForm() {
   return (
@@ -26,12 +34,32 @@ export default function CountForm() {
         { key: "warehouse", label: "Warehouse", kind: "ref", ref: WAREHOUSE, createOnly: true },
         { key: "reason", label: "Differences booked as", kind: "ref", ref: REASON },
         { key: "counted_by", label: "Counted by", kind: "text" },
+        { key: "whole_warehouse", label: "Whole warehouse", kind: "bool",
+          hint: "Posts only once everything the books hold there is counted" },
+        { key: "frozen_at", label: "Frozen since", readOnly: true, existingOnly: true,
+          show: (row) => (row.frozen_at ? dateTime(row.frozen_at as string) : "Not frozen") },
         { key: "memo", label: "Memo", kind: "text", wide: true },
         APPROVAL_FIELD,
       ]}
       actions={[approveAction(counting), { label: "Post the differences", path: "post", permission: "inventory.change_stockcount",
-        when: counting, primary: true, done: "Posted", fields: [{ key: "memo", label: "Memo", kind: "text" }] }]}
+        when: counting, primary: true, done: "Posted", fields: (row) => [{ key: "memo", label: "Memo", kind: "text" },
+          ...(row.whole_warehouse ? [{ key: "uncounted_as_nil", label: "What was not counted was not found", kind: "bool" as const,
+            hint: "Writes off everything still on the Not counted list" }] : [])] },
+        { label: "Freeze the warehouse", path: "freeze", permission: "inventory.change_stockcount",
+          when: (row) => counting(row) && !row.frozen_at, done: "Frozen: nothing moves in or out" },
+        { label: "Release the freeze", path: "release", permission: "inventory.change_stockcount", when: holding,
+          done: "Released" }]}
       panels={[{
+        title: "Not counted", permission: "inventory.view_stockcount", endpoint: "", query: () => ({}),
+        read: { path: (row) => `${sheet(row)}?uncounted=true`, rows: (data) => data as Row[] },
+        columns: [
+          { key: "item_label", label: "Item" },
+          { key: "lot_code", label: "Batch", width: "9rem" },
+          { key: "bin_code", label: "Bin", width: "7rem" },
+          // Left out for a counter, who counts blind until the sheet posts (READS_THE_BOOKS).
+          { key: "quantity", label: "Books say", kind: "quantity", width: "9rem" },
+        ],
+      }, {
         title: "Counted", permission: "inventory.view_stockcount", endpoint: "", query: () => ({}),
         rows: (record) => (record.lines as Row[]) ?? [],
         columns: [

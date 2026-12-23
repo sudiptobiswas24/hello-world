@@ -420,7 +420,43 @@ class StockCountViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, views
     # address does: the counter's, while posting the differences is not.
     action_permission_map = {"post": "inventory.change_stockcount", "add": "inventory.add_stockcountline",
                              "scan": "inventory.add_stockcountline",
-                             "approve": "inventory.approve_stockadjustment"}
+                             "approve": "inventory.approve_stockadjustment",
+                             # Holding the warehouse still is the store head's, as posting is (O732).
+                             "freeze": "inventory.change_stockcount", "release": "inventory.change_stockcount"}
+
+    @action(detail=True, methods=["get"])
+    def sheet(self, request, pk=None):
+        """
+        Every place the books hold stock in the count's warehouse, each saying whether the sheet counts it
+        (O732); ?uncounted=true, only what nobody has. What the books say is shown to whoever reads it on the
+        sheet (READS_THE_BOOKS): a counter counts blind until the sheet posts.
+        """
+        from .serializers import READS_THE_BOOKS
+
+        count = self.get_object()
+        rows = count.uncounted() if flag(request.query_params, "uncounted", False) else count.sheet()
+        items = Item.objects.select_related("uom").in_bulk({row["item"] for row in rows})
+        lots = Lot.objects.in_bulk({row["lot"] for row in rows if row["lot"]})
+        bins = StorageBin.objects.in_bulk({row["bin"] for row in rows if row["bin"]})
+        books = count.posted or request.user.has_perm(READS_THE_BOOKS)
+        return Response([{
+            "id": index, "item": row["item"], "item_label": f"{items[row['item']].sku} · {items[row['item']].name}",
+            "uom": items[row["item"]].uom.code, "lot": row["lot"], "lot_code": lots[row["lot"]].code if row["lot"] else "",
+            "bin": row["bin"], "bin_code": bins[row["bin"]].code if row["bin"] else "", "counted": row["counted"],
+            **({"quantity": row["quantity"]} if books else {}),
+        } for index, row in enumerate(rows)])
+
+    @action(detail=True, methods=["post"])
+    def freeze(self, request, pk=None):
+        takes_only(request.data)
+        _run(self.get_object().freeze)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def release(self, request, pk=None):
+        takes_only(request.data)
+        _run(self.get_object().release)
+        return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=True, methods=["post"])
     def scan(self, request, pk=None):
@@ -474,9 +510,10 @@ class StockCountViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, views
 
     @action(detail=True, methods=["post"])
     def post(self, request, pk=None):
-        takes_only(request.data, "memo")
+        takes_only(request.data, "memo", "uncounted_as_nil")
         count = self.get_object()
-        adjustment = _run(count.post, memo=request.data.get("memo", ""))
+        adjustment = _run(count.post, memo=request.data.get("memo", ""),
+                          uncounted_as_nil=flag(request.data, "uncounted_as_nil", False))
         return Response({
             "count": self.get_serializer(count).data,
             "adjustment": (
