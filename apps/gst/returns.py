@@ -566,7 +566,7 @@ def _documents_issued(start, end):
     return rows
 
 
-def gstr3b(start, end):
+def gstr3b(start, end, recording=False):
     """
     The monthly summary: tax on outward supplies, and input tax credit.
 
@@ -624,14 +624,20 @@ def gstr3b(start, end):
             elif line.nature == "non_gst":
                 result["5_non_gst"]["inter" if document.inter else "intra"] += sign * line.taxable
             elif claimable:
-                _add(result["4A5"], line, sign)
+                continue  # claimed through the ledger, below
             elif any(getattr(line, head) for head in HEADS):
                 result["warnings"].append(
                     f"{document.number}: the supplier's registration is "
                     f"{document.registration or 'unknown'}, so tax on its bill is not "
                     "claimed as credit."
                 )
-    result["4A5"].pop("taxable")
+    # Input credit is claimed once, in the month the ledger says (itc.py): its own month's documents, and any
+    # an earlier filed return went without; a month filed reads back what it claimed.
+    from .itc import credit, totals
+
+    found = credit(start, end, settings.state, recording=recording)
+    result["itc"], result["itc_held"] = {"claimed": found["claimed"]}, found["held"]
+    result["4A5"] = totals(result["itc"]["claimed"], "4A5")
     # Reverse charge is paid in cash, never from credit (s.2(82), s.49(4)), and its credit is taken once
     # paid (Rule 36(1)(b)): 6.1 and 4(A)(3) read the challans standing for the period, not the bills (mistake 4).
     from .reverse_charge import credit_claimed, paid_in_cash
@@ -805,7 +811,7 @@ def gstr1_json(result):
 
 COMPILERS = {"gstr1": gstr1, "gstr3b": gstr3b}
 # What a return says about itself rather than reports: left out when a filed return is compared with the books.
-_NOT_REPORTED = ("warnings", "not_built", "filed", "6.1_working")
+_NOT_REPORTED = ("warnings", "not_built", "filed", "6.1_working", "itc_held")
 
 
 def kept(value):
@@ -854,7 +860,9 @@ def keep_filed_figures(filing):
     from .models import FiledReturnFigures
 
     try:
-        figures, not_kept = kept(COMPILERS[filing.return_name](*month(filing.period))), ""
+        compile_it = COMPILERS[filing.return_name]
+        extra = {"recording": True} if filing.return_name == "gstr3b" else {}
+        figures, not_kept = kept(compile_it(*month(filing.period), **extra)), ""
     except ValidationError as exc:
         figures, not_kept = None, " ".join(exc.messages)
     FiledReturnFigures.objects.create(filing=filing, figures=figures, not_kept=not_kept,
