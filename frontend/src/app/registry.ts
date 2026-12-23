@@ -1370,6 +1370,24 @@ export const MODULES: Module[] = [
         keywords: "dead stock non moving aging", load: () => import("../modules/stores/SlowMoving"),
       },
       {
+        path: "ageing", label: "Stock ageing", permission: "inventory.view_stockmovement",
+        keywords: "aging age old stock days buckets", load: () => import("../modules/stores/StockAgeing"),
+      },
+      {
+        path: "movement-summary", label: "Movement summary", permission: "inventory.view_stock_value",
+        // The server reads these from the stock ledger too (StockReportViewSet.required_permission).
+        also: ["inventory.view_stockmovement"],
+        keywords: "movements in out by kind window", load: () => import("../modules/stores/MovementSummary"),
+      },
+      {
+        path: "batches-expiring", label: "Batches expiring", permission: "inventory.view_lot",
+        keywords: "lot batch expiry expiring shelf life", load: () => import("../modules/stores/LotsExpiring"),
+      },
+      {
+        path: "consignment", label: "Consignment on hand", permission: "purchasing.view_purchaseorder",
+        keywords: "consignment vendor stock on our shelf", load: () => import("../modules/stores/ConsignmentOnHand"),
+      },
+      {
         path: "negative", label: "Negative stock", permission: "inventory.view_stockmovement",
         keywords: "below zero errors", load: () => import("../modules/stores/Negative"),
       },
