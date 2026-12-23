@@ -222,7 +222,7 @@ class SeptemberReturnTests(GstReturnTestCase):
         self.bill = self.buy(ka_mill, "100", quantity="10", reference="KM-1")
         self.bill_note = self.bill.create_debit_note(
             quantities={self.bill.lines.get(): D("2")})
-        Bill.objects.filter(pk=self.bill_note.pk).update(bill_date=DAY)
+        Bill.objects.filter(pk=self.bill_note.pk).update(bill_date=DAY, reported_in=f"{DAY:%Y-%m}")
         self.buy(backyard, "1000", reference="BY-1")
         self.buy(ka_mill, "250", taxes=[], reference="KM-2")
 
@@ -442,7 +442,7 @@ class RefusalTests(GstReturnTestCase):
                                 unit_price=D("5000"), expense_account=prepaid)
         prepayment.post()
         note = prepayment.create_debit_note()
-        Bill.objects.filter(pk=note.pk).update(bill_date=DAY)
+        Bill.objects.filter(pk=note.pk).update(bill_date=DAY, reported_in=f"{DAY:%Y-%m}")
 
         result = gstr3b(*SEPTEMBER)
         self.assertEqual(result["5"], {"inter": D("0"), "intra": D("0")})

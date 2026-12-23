@@ -2496,6 +2496,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                                         lines__order_line__in=billed).values("pk")
         Delivery.objects.filter(pk__in=loose).update(invoice=self)
 
+    return_date_field = "invoice_date"
+
     def corrected_document(self):
         return self.credits
 

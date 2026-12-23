@@ -1216,12 +1216,71 @@ class PostedTaxDocumentMixin(models.Model):
                   "return the document is filed in.",
     )
     place_of_supply = models.CharField(max_length=2, blank=True, editable=False)
+    reported_in = models.CharField(
+        max_length=7, blank=True, editable=False,
+        help_text="YYYY-MM: the month whose GST return reports it, kept when it posted (O727). Its own date's "
+                  "month; for a bill received after that month's GSTR-3B was filed, the month it was posted in. "
+                  "Blank on one posted before this was kept, or that no return reports.")
+
+    # The field its return month is read from, and whether it may be posted late into a later month's
+    # return when its own is filed: a supplier's bill may (its date is the supplier's); a sale may not.
+    return_date_field = None
+    posts_late = False
 
     class Meta:
         abstract = True
 
     def tax_party(self):
         raise NotImplementedError
+
+    def outside_the_returns(self):
+        """
+        Reported in no GST return, as returns._invoices and _bills leave it out: an opening balance, a
+        down payment or prepayment, and the plain note on one (a note with its own GST on an old supply is in).
+        """
+        if any(getattr(self, flag, False) for flag in ("is_opening_balance", "is_down_payment", "is_prepayment")):
+            return True
+        original = self.corrected_document()
+        if original is None:
+            return False
+        if getattr(original, "is_down_payment", False) or getattr(original, "is_prepayment", False):
+            return True
+        return original.is_opening_balance and not getattr(self, "corrects_old_supply", False)
+
+    def month_reported_in(self, late=False):
+        """
+        The month whose return reports this document, refusing one whose own month's return is filed (O727).
+        A sale dated in a month whose GSTR-1 or GSTR-3B is filed is refused: the return filed would never
+        carry it. A bill dated in a month whose GSTR-3B is filed is refused too, unless posted `late`: then
+        it is reported, and its credit claimed, in this month's return, the dated correction path for a
+        supplier's invoice received after its month closed. `late` on a bill whose month is open changes
+        nothing: it is reported in its own month.
+        """
+        from django.utils import timezone
+
+        from apps.core.models import to_date
+
+        from .gst import GstReturnFiled
+
+        day = to_date(getattr(self, self.return_date_field))
+        own = f"{day:%Y-%m}"
+        names = ("gstr3b",) if self.posts_late else ("gstr1", "gstr3b")
+        filed = GstReturnFiled.objects.filter(return_name__in=names, period=own).order_by("return_name").first()
+        if filed is None:
+            return own
+        refused = (f"{self} is dated {day:%d-%m-%Y}, in {filed}, filed on {filed.filed_on:%d-%m-%Y}: a document "
+                   "is not posted into a return already filed.")
+        if not self.posts_late:
+            raise ValidationError(f"{refused} Date it in a month whose returns are open, or correct the month "
+                                  "in a later return.")
+        now = f"{timezone.localdate():%Y-%m}"
+        if not late:
+            raise ValidationError(f"{refused} A supplier's invoice received after its month's return was filed "
+                                  f"is posted as late: it is reported, and its credit claimed, in {now}.")
+        if GstReturnFiled.objects.filter(return_name="gstr3b", period=now).exists():
+            raise ValidationError(f"{refused} GSTR-3B {now} is filed as well: there is no open month to report "
+                                  "it in.")
+        return now
 
     def corrected_document(self):
         return None
@@ -1249,9 +1308,10 @@ class PostedTaxDocumentMixin(models.Model):
             lock_rows(*lines, refresh=False)
         return lines
 
-    def record_taxes(self):
+    def record_taxes(self, late=False):
         """
-        Write down what every line bore. Called last in posting, after the
+        Write down what every line bore, and the month whose return reports it (month_reported_in; `late`
+        for a bill received after its month's return was filed). Called last in posting, after the
         journal entry is built from the same figures: a posting that fails
         before this point leaves nothing that claims to be recorded. Its
         lines are held before that entry posts (hold_lines_for_their_taxes).
@@ -1259,6 +1319,8 @@ class PostedTaxDocumentMixin(models.Model):
         from .gst import GstSettings
 
         under_gst = GstSettings.active() is not None
+        # The month its return reports it, asked first: a document dated in a filed return is refused (O727).
+        reported_in = self.month_reported_in(late) if under_gst and not self.outside_the_returns() else ""
         original = self.corrected_document()
         if original is not None and original.taxes_recorded:
             self.party_gstin = original.party_gstin
@@ -1297,6 +1359,8 @@ class PostedTaxDocumentMixin(models.Model):
             type(line).objects.filter(pk=line.pk).update(
                 hsn_code=line.hsn_code, posted_net=line.posted_net)
         self.taxes_recorded = True
+        self.reported_in = reported_in
+        type(self).objects.filter(pk=self.pk).update(reported_in=reported_in)
 
 
 class SettlementDiscountTaken(models.Model):

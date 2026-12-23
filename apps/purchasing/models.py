@@ -3701,6 +3701,9 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
     def tax_party(self):
         return self.vendor
 
+    return_date_field = "bill_date"
+    posts_late = True
+
     def corrected_document(self):
         return self.debits
 
@@ -4616,7 +4619,7 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
 
     @serialised("posted", held_first="locked_before_posting")
     @takes_back(when=lambda self: self.is_debit_note())
-    def post(self, memo=None, apply_prepayments=True):
+    def post(self, memo=None, apply_prepayments=True, late=False):
         if self.posted:
             raise ValidationError("This bill is already posted.")
         # Into a day a standing restatement valued, it would be open there at its own rate (g24 review).
@@ -4755,7 +4758,8 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             entry = self._build_journal_entry(self.exchange_rate)
             entry.post(opening_balance=self.is_opening_balance)
 
-        self.record_taxes()
+        # `late`: a supplier's invoice received after its month's GSTR-3B was filed (O727, record_taxes).
+        self.record_taxes(late=late)
         self.journal_entry = entry
         self.posted = True
         self.posted_at = timezone.now()

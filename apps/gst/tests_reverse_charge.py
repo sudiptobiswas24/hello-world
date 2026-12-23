@@ -70,7 +70,7 @@ class ReverseChargeTests(GstReturnTestCase):
     def test_half_debited_back(self):
         bill = self.freight_bill()
         note = bill.create_debit_note(quantities={bill.lines.get(): D("0.5")})
-        Bill.objects.filter(pk=note.pk).update(bill_date=DAY)
+        Bill.objects.filter(pk=note.pk).update(bill_date=DAY, reported_in=f"{DAY:%Y-%m}")
         result = gstr3b(*SEPTEMBER)
         self.assertEqual((result["3.1d"]["taxable"], result["3.1d"]["igst"], result["4A3"]["igst"]),
                          (D("5000.00"), D("250.00"), D("0")))

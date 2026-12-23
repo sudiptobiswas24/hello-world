@@ -960,15 +960,19 @@ class AFiledReturnKeepsItsFiguresTests(EInvoiceTestCase):
         record.cancellation("2", "Wrong rate")
         record.record_cancellation(timezone.now())
 
-    def test_a_void_after_filing_does_not_change_the_filed_return(self):
+    def test_an_irn_is_not_cancelled_once_its_month_is_filed_and_the_return_stands(self):
+        # Its reversal would be a credit note dated into the filed month (O727): refused before anything is sent.
         record = self.registered(self.invoice(self.mh, [(self.sack, "100", "150", "0", self.pair)]))
         before = {name: self.read(name) for name in ("gstr1", "gstr3b")}
         self.assertEqual(before["gstr3b"]["3.1a"], {"taxable": "15000.00", "igst": "0", "cgst": "1350.00",
                                                     "sgst": "1350.00", "cess": "0"})
-        self.assertEqual([row["number"] for row in before["gstr1"]["b2b"]], [record.invoice.number])
         self.file("gstr1")
         self.file("gstr3b")
-        self.cancel_s2(record)
+        with self.assertRaisesMessage(ValidationError, "is in GSTR-1 2026-09, filed on 11-10-2026: its IRN is not "
+                                                       "cancelled"):
+            self.cancel_s2(record)
+        record.refresh_from_db()
+        self.assertIsNone(record.cancelled_at)
 
         after = {name: self.read(name) for name in ("gstr1", "gstr3b")}
         for name in ("gstr1", "gstr3b"):
@@ -977,20 +981,8 @@ class AFiledReturnKeepsItsFiguresTests(EInvoiceTestCase):
             warnings = after[name].pop("warnings")
             self.assertEqual({key: value for key, value in before[name].items() if key != "warnings"}, after[name])
             self.assertTrue(any("these are its figures as kept" in warning for warning in warnings), warnings)
-            self.assertTrue(any("Since it was filed the books have moved in" in warning for warning in warnings),
-                            warnings)
-        # The books did move: compiled now, September has no S2 in either.
-        from .returns import gstr3b
-
-        self.assertEqual(gstr1(*SEPTEMBER)["b2b"], [])
-        self.assertEqual(gstr3b(*SEPTEMBER)["3.1a"]["taxable"], D("0"))
-        # October, not filed, says so: the change is to be reported there.
-        october = self.read("gstr1", "2026-10")
-        self.assertNotIn("filed", october)
-        self.assertTrue(any(warning.startswith("GSTR-1 2026-09 was filed on 11-10-2026 (ARN AA27gstr1) and the "
-                                               "books for that month have moved since, in b2b")
-                            for warning in october["warnings"]), october["warnings"])
-        # The offline tool's file for September is the filed one.
+            self.assertFalse(any("Since it was filed the books have moved in" in warning for warning in warnings),
+                             warnings)
         export = self.client_.get("/api/gst/gstr1/json/", {"period": "2026-09"}).json()
         self.assertEqual([row["inv"][0]["inum"] for row in export["b2b"]], [record.invoice.number])
 
