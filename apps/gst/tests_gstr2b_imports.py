@@ -14,7 +14,7 @@ from .gstr2b import keep, reconcile
 D = Decimal
 
 
-class ImpgMatchTests(ImportPlantTestCase):
+class ImpgTestCase(ImportPlantTestCase):
     def setUp(self):
         super().setUp()
         GstSettings.objects.create(gstin="19AABCP1234E1ZT", state="19",
@@ -28,9 +28,12 @@ class ImpgMatchTests(ImportPlantTestCase):
             payable_account=self.duty_payable, duty_account=self.duty, igst_account=self.igst_in)
         return entry
 
-    def file(self, rows):
-        return json.dumps({"data": {"gstin": "19AABCP1234E1ZT", "rtnprd": "102026", "gendt": "14-11-2026",
+    def file(self, rows, period="102026"):
+        return json.dumps({"data": {"gstin": "19AABCP1234E1ZT", "rtnprd": period, "gendt": "14-11-2026",
                                     "docdata": {"impg": rows}}})
+
+
+class ImpgMatchTests(ImpgTestCase):
 
     def test_matched_by_port_number_and_date_and_the_igst_compared(self):
         entry = self.entry("4417823")
@@ -64,3 +67,51 @@ class ImpgMatchTests(ImportPlantTestCase):
         imports = reconcile("2026-10")["imports"]
         self.assertEqual([row["entry"]["be_number"] for row in imports["at_risk"]], ["4417824"])
         self.assertEqual(imports["totals"]["at_risk"], other.totals()["igst"])
+
+
+class ImportCreditIn4A1Tests(ImpgTestCase):
+    """O726: IGST paid at customs is claimed in 4(A)(1) off the bill of entry, once 2B's IMPG shows it."""
+
+    ROW = {"portcode": "INCCU1", "benum": "4417823", "bedt": "06-10-2026", "txval": 4378456.25, "igst": 853142.00,
+           "cess": 0, "isamd": "N"}
+
+    def posted(self):
+        entry = self.entry("4417823")
+        entry.clear_receipt(self.receipt_a, self.bill)
+        entry.clear_receipt(self.receipt_b, self.bill)
+        entry.post()
+        return entry
+
+    def test_import_igst_is_claimed_in_4a1_once_2b_shows_it_and_is_never_exempt(self):
+        from .returns import gstr3b, month
+
+        entry = self.posted()
+        before = gstr3b(*month("2026-10"))
+        self.assertEqual(before["5"], {"inter": D("0"), "intra": D("0")})
+        self.assertEqual(before["5_non_gst"], {"inter": D("0"), "intra": D("0")})
+        self.assertEqual(before["4A1"]["igst"], D("0"))
+        self.assertEqual([(row["table"], row["igst"], row["reason"]) for row in before["itc_held"]],
+                         [("4A1", D("853142.00"), "Not in the IMPG table of any GSTR-2B to 2026-10.")])
+
+        keep("2026-10", self.file([self.ROW]))
+        after = gstr3b(*month("2026-10"))
+        self.assertEqual(after["4A1"], {"igst": D("853142.00"), "cgst": D("0"), "sgst": D("0"), "cess": D("0")})
+        self.assertEqual(after["4A1"]["igst"], entry.totals()["igst"])
+        self.assertEqual(after["6.1_working"]["credit_of_the_period"]["igst"], D("853142.00"))
+        self.assertEqual(after["5"], {"inter": D("0"), "intra": D("0")})
+
+    def test_its_void_is_refused_once_a_filed_return_claimed_it_in_a_later_month(self):
+        from django.core.exceptions import ValidationError
+
+        from apps.accounting.gst import GstReturnFiled
+
+        from .itc import CreditClaim
+
+        entry = self.posted()
+        keep("2026-11", self.file([self.ROW], period="112026"))
+        GstReturnFiled.objects.create(return_name="gstr3b", period="2026-11", filed_on=datetime.date(2026, 12, 20))
+        claim = CreditClaim.objects.get()
+        self.assertEqual((claim.bill_id, claim.period, claim.table, claim.igst),
+                         (entry.duty_bill_id, "2026-11", "4A1", D("853142.00")))
+        with self.assertRaisesMessage(ValidationError, "its credit is claimed in GSTR-3B 2026-11"):
+            entry.void(on_date=datetime.date(2026, 12, 1), reason="Wrong port")

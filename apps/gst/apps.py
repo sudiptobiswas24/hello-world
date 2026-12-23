@@ -50,9 +50,13 @@ class GstConfig(AppConfig):
         # A filed return keeps its figures (O386).
         register_filing_follow_up(keep_filed_figures)
         # And the credit it claimed, from those figures, in the ledger (itc.py): after them, from them.
-        from .itc import record_claims
+        from .itc import record_claims, refuse_taking_back_a_claim
 
         register_filing_follow_up(record_claims)
+        # A bill of entry whose IGST a filed return claimed, in whatever month, is not voided (O726).
+        from apps.accounting.gst import register_claim_check
+
+        register_claim_check(refuse_taking_back_a_claim)
 
         # A truck goes out with a sale's goods only with its delivery, invoice and e-way bill (gate-out rule, g97).
         from apps.inventory.gate import register_departure_check

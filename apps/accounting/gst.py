@@ -705,6 +705,22 @@ class GstReturnFiled(AuditModel):
         raise ValidationError("A filed return stays filed: amend it in a later return.")
 
 
+# Whether a purchase document's input credit stands claimed in a filed GSTR-3B: the GST module keeps the
+# ledger of claims (apps/gst/itc.py) and registers its check here, without accounting importing it.
+CLAIM_CHECKS = []
+
+
+def register_claim_check(check):
+    if check not in CLAIM_CHECKS:
+        CLAIM_CHECKS.append(check)
+
+
+def refuse_taking_back_claimed_credit(bill, doing):
+    """Refuse `doing` to a bill whose credit a filed GSTR-3B claimed, in whichever month it claimed it."""
+    for check in CLAIM_CHECKS:
+        check(bill, doing)
+
+
 def refuse_in_a_filed_return(day, doing, name="gstr3b"):
     """Refuse `doing` to what `day`'s month reported in a return already filed."""
     period = f"{day:%Y-%m}"
