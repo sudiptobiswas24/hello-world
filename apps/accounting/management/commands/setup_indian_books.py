@@ -69,6 +69,23 @@ ACCOUNTS = [
     ("5010", "Cost of goods sold", X, False), ("5150", "Purchase price variance", X, False),
     ("5200", "Bad debts", X, False), ("5310", "Discount allowed", X, False), ("5910", "Exchange loss", X, False),
 ]
+# The Schedule III heading each seeded account is reported under (accounting/annual.py), set as it is made: an
+# account already there keeps whatever its accountant gave it.
+SCHEDULE_HEADINGS = {
+    "1100": "trade_receivables", "1200": "cash_and_cash_equivalents", "1210": "cash_and_cash_equivalents",
+    "1300": "inventories", "1311": "other_current_assets", "1312": "other_current_assets",
+    "1313": "other_current_assets", "1320": "other_current_assets", "1321": "other_current_assets",
+    WAITING: "other_current_assets", "1360": "other_current_assets", "1410": "short_term_loans_and_advances",
+    "2000": "trade_payables_others", "2150": "other_current_liabilities", "2201": "other_current_liabilities",
+    "2202": "other_current_liabilities", "2203": "other_current_liabilities", "2250": "other_current_liabilities",
+    "2260": "other_current_liabilities", "2300": "other_current_liabilities", "2400": "other_current_liabilities",
+    "3000": "share_capital", "3900": "reserves_and_surplus",
+    "4000": "revenue_from_operations", "4100": "revenue_from_operations", "4200": "other_income",
+    "4310": "other_income", "4900": "other_income",
+    "5000": "cost_of_materials_consumed", "5010": "cost_of_materials_consumed", "5100": "cost_of_materials_consumed",
+    "5150": "cost_of_materials_consumed", "5200": "other_expenses", "5300": "other_expenses",
+    "5310": "other_expenses", "5900": "other_expenses", "5910": "other_expenses",
+}
 # The company's defaults, each from the account seeded under its code, and the words an account already there under
 # that code must carry to be wired (a same-type account named for something else is not: a liability 2150 named
 # Rent payable is not where goods received and not billed wait).
@@ -267,7 +284,8 @@ class Command(BaseCommand):
         """
         found = Account.objects.filter(code=code).first()
         if found is None:
-            return self.one(Account, code, name=name, account_type=kind, holds_money=holds_money)
+            return self.one(Account, code, name=name, account_type=kind, holds_money=holds_money,
+                            schedule_heading=SCHEDULE_HEADINGS.get(code, ""))
         words = PURPOSES.get(code, ()) if words is None else words
         if found.account_type == kind and (not words or any(word in found.name.lower() for word in words)):
             self.kept.append(f"account {code}")
@@ -277,7 +295,8 @@ class Command(BaseCommand):
         self.collisions.append(
             f"account {code} is {found.name!r} ({found.get_account_type_display().lower()}), not {name}: left as it "
             f"is and nothing wired into it; {name} seeded as {spare}")
-        return self.one(Account, spare, name=name, account_type=kind, holds_money=holds_money)
+        return self.one(Account, spare, name=name, account_type=kind, holds_money=holds_money,
+                        schedule_heading=SCHEDULE_HEADINGS.get(code, ""))
 
     def tax(self, code, name, rate, head, group, collected, paid):
         return self.one(Tax, code, name=name, rate=rate, gst_head=head, group=group, collected_account=collected,
