@@ -19,6 +19,10 @@ class AccountingConfig(AppConfig):
 
         # A period closes with every accrual that reverses in it taken back.
         register_close_check(reversals_owed)
+        from .prepaid import releases_owed
+
+        # And with every prepaid or deferred release dated in it posted.
+        register_close_check(releases_owed)
 
         from apps.core.models import register_booked_in_base, register_company_check
 

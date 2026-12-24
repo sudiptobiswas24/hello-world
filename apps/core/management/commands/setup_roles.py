@@ -927,6 +927,12 @@ ROLES["Director"] = ["core.view_recordevent", *_reads_everything()]
 # The roles that read every record and write none: a test that names who may read something names these with it.
 READS_EVERY_RECORD = ("Auditor", "Director")
 ROLES["Controller"] = [*ROLES["Controller"], "core.view_management"]
+# Prepaid and deferred schedules (accounting.prepaid): the bookkeeper draws one, the controller starts and voids it
+# (accounting.post_journalentry, which the bookkeeper does not hold).
+ROLES["Controller"] = [*ROLES["Controller"], *crud("accounting", "prepaidschedule"),
+                       *view("accounting", "prepaidrelease")]
+ROLES["Bookkeeper"] = [*ROLES["Bookkeeper"], *crud("accounting", "prepaidschedule"),
+                       *view("accounting", "prepaidrelease")]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
