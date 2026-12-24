@@ -4,6 +4,9 @@ by the person. Written by the reviewer as a draft, submitted with a
 rating out of five, and acknowledged by the person with a comment of
 their own; submitted, the reviewer's words do not change, and the
 person's acknowledgement is theirs alone. One per person per span.
+
+Reopened (O734): a submitted appraisal goes back to its reviewer's draft, with the reason kept, until the person
+acknowledges it; acknowledged, the person's comment answers the words as they stood, and it stays.
 """
 
 from django.core.exceptions import ValidationError
@@ -35,6 +38,9 @@ class Appraisal(AuditModel):
     submitted_at = models.DateTimeField(null=True, blank=True, editable=False)
     employee_comment = models.TextField(blank=True, editable=False)
     acknowledged_at = models.DateTimeField(null=True, blank=True, editable=False)
+    reopened_at = models.DateTimeField(null=True, blank=True, editable=False)
+    reopen_reason = models.CharField(max_length=255, blank=True, editable=False,
+                                     help_text="Why it was sent back to its reviewer after it was submitted.")
 
     class Meta:
         ordering = ["-period_start", "-id"]
@@ -85,6 +91,22 @@ class Appraisal(AuditModel):
             raise ValidationError({"rating": ["Rate it out of five before submitting."]})
         self.status, self.submitted_at = AppraisalStatus.SUBMITTED, timezone.now()
         self._move(["status", "submitted_at"])
+
+    @serialised("status")
+    def reopen(self, reason):
+        """Back to the reviewer's draft (O734): before the person has acknowledged it, with the reason kept."""
+        if self.status == AppraisalStatus.ACKNOWLEDGED:
+            raise ValidationError(f"{self} was acknowledged: the person's comment answers it as it stands, so it is "
+                                  "not reopened.")
+        if self.status != AppraisalStatus.SUBMITTED:
+            raise ValidationError(f"{self} is {self.get_status_display().lower()}; only a submitted appraisal is "
+                                  "reopened.")
+        reason = " ".join((reason or "").split())
+        if not reason:
+            raise ValidationError({"reason": ["Say why it goes back to its reviewer."]})
+        self.status, self.submitted_at = AppraisalStatus.DRAFT, None
+        self.reopened_at, self.reopen_reason = timezone.now(), reason[:255]
+        self._move(["status", "submitted_at", "reopened_at", "reopen_reason"])
 
     @serialised("status")
     def acknowledge(self, comment=""):

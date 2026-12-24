@@ -1268,6 +1268,11 @@ export const MODULES: Module[] = [
         keywords: "attendance unmarked day rated pay run gaps", load: () => import("../modules/payroll/AttendanceGaps"),
       },
       {
+        path: "half-punches", label: "Half punches", permission: "hr.view_halfpunch",
+        keywords: "punch in only out only biometric reader missed punch",
+        load: () => import("../modules/payroll/HalfPunches"), detail: () => import("../modules/payroll/HalfPunchForm"),
+      },
+      {
         path: "departments", label: "Departments", permission: "hr.view_department",
         create: "hr.add_department",
         keywords: "department cost centre", load: () => import("../modules/payroll/Departments"),
