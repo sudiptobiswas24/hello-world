@@ -860,6 +860,7 @@ NOT_PAY_INPUTS = {
     "hr.LeaveYearCloseLine": "what a person's allowance carried and lapsed at a year's end; a run reads leave "
                              "taken, not the allowance (the close holds the people it reads all the same)",
     "hr.FullAndFinalSettlement": "paid on leaving after the final run, which it reads posted; no run reads it",
+    "hr.HalfPunch": "what the reader's file said of a day; a run reads the attendance day entered for it",
 }
 
 
@@ -1494,3 +1495,4 @@ from .pf_charges import PfMonthCharge  # noqa: E402,F401
 from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401
 from .settlement import FullAndFinalSettlement, SettlementRecovery  # noqa: E402,F401
 from .compoff import CompOffGrant  # noqa: E402,F401
+from .punches import HalfPunch  # noqa: E402,F401

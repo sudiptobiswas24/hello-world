@@ -13,7 +13,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import AuditModel, Party, PartyRole, PartyRoleAssignment, serialised, to_date
+from apps.core.models import AuditModel, Party, PartyRole, PartyRoleAssignment, lock_rows, serialised, to_date
 
 from .models import Employee
 
@@ -32,9 +32,12 @@ class Stage(models.TextChoices):
     OFFERED = "offered", "Offered"
     HIRED = "hired", "Hired"
     REJECTED = "rejected", "Rejected"
+    NO_SHOW = "no_show", "Did not join"
 
 
 FORWARD = [Stage.APPLIED, Stage.SCREENING, Stage.INTERVIEW, Stage.OFFERED, Stage.HIRED]
+# Where an applicant's record stands: hired, rejected, or hired and never came (O734).
+CLOSED = (Stage.HIRED, Stage.REJECTED, Stage.NO_SHOW)
 
 
 class Source(models.TextChoices):
@@ -144,12 +147,12 @@ class Applicant(AuditModel):
         return f"{self.name} for {self.opening}"
 
     def is_open(self):
-        return self.stage not in (Stage.HIRED, Stage.REJECTED)
+        return self.stage not in CLOSED
 
     def save(self, *args, **kwargs):
         if self.pk and not getattr(self, "_moving", False):
             stored = type(self).objects.filter(pk=self.pk).values_list("stage", flat=True).first()
-            if stored in (Stage.HIRED, Stage.REJECTED):
+            if stored in CLOSED:
                 raise ValidationError(f"{self} is {stored}; the record stands.")
         self.name = _text(self.name)
         if not self.name:
@@ -218,3 +221,41 @@ class Applicant(AuditModel):
             self._move(["stage", "employee"])
             self.opening._settle()
         return self.employee
+
+    @serialised("stage")
+    def no_show(self, reason):
+        """
+        Hired, and never came (O734): the hire's reverse. The employee and party the hire made are taken off, the
+        applicant kept as "did not join" with the reason, and the opening open again if it was filled by them.
+        Refused once anything was recorded against the person (a day, a leave, a salary row): they joined, and
+        their leaving is recorded instead.
+        """
+        from django.db.models import ProtectedError, RestrictedError
+
+        if self.stage != Stage.HIRED:
+            raise ValidationError(f"{self.name} is at {self.get_stage_display().lower()}; only a hire is reversed.")
+        reason = _text(reason)
+        if not reason:
+            raise ValidationError({"reason": ["Say what happened: the record keeps it."]})
+        employee = self.employee
+        with transaction.atomic():
+            self.stage, self.employee, self.rejected_reason = Stage.NO_SHOW, None, reason[:255]
+            self._move(["stage", "employee", "rejected_reason"])
+            if employee is not None:
+                if employee.user_id:
+                    raise ValidationError(f"{employee} has a login: switch it off and record their leaving instead.")
+                party = employee.party
+                try:
+                    with transaction.atomic():
+                        # The party before the person, as the lock order has them.
+                        lock_rows(party, refresh=False)
+                        employee.delete()
+                        party.delete()
+                except (ProtectedError, RestrictedError) as refused:
+                    found = next(iter(getattr(refused, "protected_objects", None) or refused.restricted_objects), None)
+                    raise ValidationError(
+                        f"{found} is recorded against {employee}: they joined. Take it off, or record their "
+                        "leaving instead.") from None
+            self.opening._settle()
+        return self
+

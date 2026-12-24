@@ -781,6 +781,8 @@ ROLES = {
         "hr.decide_timesheet", "hr.view_every_timesheet",
         # Comp-off earned by a day off worked or overtime taken as time off (L35), granted and voided.
         *crud("hr", "compoffgrant", actions=("add", "view")), "hr.void_compoffgrant",
+        # A punch with only an in or an out, followed up until the day is entered (O734).
+        *view("hr", "halfpunch"), "hr.dismiss_halfpunch",
     ],
     "Payroll Officer": [
         *view("hr", "expenseclaim", "expenseline"),
@@ -814,6 +816,8 @@ ROLES = {
         *view("hr", "fullandfinalsettlement", "settlementrecovery"),
         # Comp-off (L35): overtime taken as time off is overtime not paid, so payroll grants and voids it too.
         *crud("hr", "compoffgrant", actions=("add", "view")), "hr.void_compoffgrant",
+        # Keeps the register as HR does: a half punch is a day to enter (O734).
+        *view("hr", "halfpunch"), "hr.dismiss_halfpunch",
         # deliberately NOT hr.post_payrun: whoever works the payroll out
         # does not also put it in the ledger and pay it.
     ],

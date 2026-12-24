@@ -46,6 +46,9 @@ export default function ApplicantForm() {
           ], then: (made) => `/payroll/employees/${String(made.employee)}` },
         { label: "Reject", path: "reject", permission: "hr.change_applicant", when: open, danger: true, done: "Rejected",
           fields: [{ key: "reason", label: "Why", kind: "text" }] },
+        { label: "Did not join", path: "no-show", permission: "hr.delete_employee", when: at("hired"), danger: true,
+          done: "Hire reversed: the employee record is taken off and the opening is open again",
+          fields: [{ key: "reason", label: "What happened", kind: "text" }] },
       ]}
     />
   );

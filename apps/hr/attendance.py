@@ -263,7 +263,7 @@ def import_punches(text, commit=False):
     A punch file from the biometric reader: one row a person a day, with
     the time in and out, which makes the day present. A row with only one
     punch is somebody who forgot the other: it is not guessed at, but
-    listed to be entered by hand. The whole file or none of it: every row
+    listed to be entered by hand, and kept (punches.HalfPunch) for the morning checks. The whole file or none of it: every row
     is checked, and nothing is kept unless all are clean and `commit` is
     set. A day already entered by hand is left as entered and said so.
 
@@ -310,6 +310,11 @@ def _punch(row, number, employees, report):
         raise RowError("in", "A punch row has a time in, a time out or both.")
     if time_in is None or time_out is None:
         report["to_enter"].append((number, f"{employee} on {day} punched {'in' if time_in else 'out'} only."))
+        # Kept, so the morning checks follow it up until the day is entered (O734): listed here alone, it was
+        # read once and forgotten.
+        from .punches import keep_half_punch
+
+        keep_half_punch(employee, day, time_in, time_out)
         return
     existing = AttendanceDay.objects.filter(employee=employee, on=day).first()
     if existing is not None and existing.source == AttendanceSource.MANUAL:

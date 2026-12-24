@@ -358,8 +358,10 @@ class AppraisalSerializer(ModelSerializer):
     class Meta:
         model = Appraisal
         fields = ["id", "employee", "employee_name", "reviewer", "reviewer_name", "period_start", "period_end", "status",
-                  "rating", "strengths", "improvements", "goals", "submitted_at", "employee_comment", "acknowledged_at"]
-        read_only_fields = ["status", "submitted_at", "employee_comment", "acknowledged_at"]
+                  "rating", "strengths", "improvements", "goals", "submitted_at", "employee_comment", "acknowledged_at",
+                  "reopened_at", "reopen_reason"]
+        read_only_fields = ["status", "submitted_at", "employee_comment", "acknowledged_at", "reopened_at",
+                            "reopen_reason"]
         # Left out, the reviewer is the login (perform_create).
         extra_kwargs = {"reviewer": {"required": False, "allow_null": True}}
 
@@ -371,7 +373,8 @@ class AppraisalViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["employee__party__name", "employee__employee_number"]
     date_field = "period_start"
     ordering_fields = ["period_start", "status"]
-    action_permission_map = {"submit": "hr.change_appraisal", "acknowledge": "hr.acknowledge_appraisal"}
+    action_permission_map = {"submit": "hr.change_appraisal", "acknowledge": "hr.acknowledge_appraisal",
+                             "reopen": "hr.change_appraisal"}
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -421,6 +424,16 @@ class AppraisalViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         if not self._as_hr() and appraisal.reviewer != _me(request):
             raise DRFValidationError(["Only its reviewer submits an appraisal."])
         _run(appraisal.submit)
+        return Response(self.get_serializer(appraisal).data)
+
+    @action(detail=True, methods=["post"])
+    def reopen(self, request, pk=None):
+        """Back to its reviewer's draft before the person acknowledges it (O734): its reviewer's, or HR's."""
+        takes_only(request.data, "reason")
+        appraisal = self.get_object()
+        if not self._as_hr() and appraisal.reviewer != _me(request):
+            raise DRFValidationError(["Only its reviewer reopens an appraisal."])
+        _run(appraisal.reopen, str(request.data.get("reason", "")))
         return Response(self.get_serializer(appraisal).data)
 
     @action(detail=True, methods=["post"])
@@ -505,7 +518,8 @@ class ApplicantViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["name", "phone", "email", "opening__title"]
     date_field = "applied_on"
     ordering_fields = ["applied_on", "name", "stage"]
-    action_permission_map = {"advance": "hr.change_applicant", "reject": "hr.change_applicant", "hire": "hr.add_employee"}
+    action_permission_map = {"advance": "hr.change_applicant", "reject": "hr.change_applicant", "hire": "hr.add_employee",
+                             "no_show": "hr.delete_employee"}
 
     def _answer(self, applicant):
         return Response(self.get_serializer(self.get_queryset().get(pk=applicant.pk)).data)
@@ -534,3 +548,11 @@ class ApplicantViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         data = self.get_serializer(self.get_queryset().get(pk=applicant.pk)).data
         data["employee"] = employee.pk
         return Response(data)
+
+    @action(detail=True, methods=["post"], url_path="no-show")
+    def no_show(self, request, pk=None):
+        """{reason}: hired and never came (O734); the employee record taken off, the opening open again."""
+        takes_only(request.data, "reason")
+        applicant = self.get_object()
+        _run(applicant.no_show, str(request.data.get("reason", "")))
+        return self._answer(applicant)

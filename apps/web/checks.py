@@ -106,6 +106,12 @@ def _attendance_unmarked(day):
     return sum(len(row["days"]) for row in unmarked_report(yesterday.replace(day=1), yesterday))
 
 
+def _half_punches(day):
+    from apps.hr.punches import open_half_punches
+
+    return open_half_punches(before=day).count()
+
+
 def _deliveries_unsigned(day, user=None):
     from apps.sales.models import Delivery
 
@@ -398,6 +404,8 @@ CHECKS = [
           ("purchasing.view_bill", "purchasing.view_purchaseorder"), "/accounts/msme-payments", _msme_at_risk),
     Check("attendance_unmarked", "Attendance days unmarked, day-rated", ("hr.view_attendanceday",),
           "/payroll/attendance-gaps", _attendance_unmarked),
+    Check("half_punches", "Punches with only an in or an out, the day not entered", ("hr.view_halfpunch",),
+          "/payroll/half-punches?open=true", _half_punches),
     Check("deliveries_unsigned", "Deliveries a week out, not signed for", ("sales.view_delivery",),
           "/sales/unacknowledged", _deliveries_unsigned, scoped=True),
     Check("unbilled_freight", "Freight not yet billed",

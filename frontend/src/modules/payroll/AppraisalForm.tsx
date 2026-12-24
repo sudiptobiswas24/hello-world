@@ -31,11 +31,14 @@ export default function AppraisalForm() {
         { key: "improvements", label: "To improve", kind: "textarea", wide: true },
         { key: "goals", label: "Goals for the next span", kind: "textarea", wide: true },
         { key: "employee_comment", label: "What they said", kind: "textarea", readOnly: true, existingOnly: true, wide: true },
+        { key: "reopen_reason", label: "Reopened because", readOnly: true, existingOnly: true, wide: true },
       ]}
       actions={[
         { label: "Submit", path: "submit", permission: "hr.change_appraisal", when: is("draft"), primary: true, done: "Submitted" },
         { label: "Acknowledge", path: "acknowledge", permission: "hr.acknowledge_appraisal", when: is("submitted"), primary: true,
           done: "Acknowledged", fields: [{ key: "comment", label: "Your comment", kind: "textarea" }] },
+        { label: "Reopen", path: "reopen", permission: "hr.change_appraisal", when: is("submitted"), done: "Back to its reviewer's draft",
+          fields: [{ key: "reason", label: "Why", kind: "text" }] },
       ]}
     />
   );
