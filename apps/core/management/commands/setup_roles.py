@@ -997,3 +997,12 @@ class Command(BaseCommand):
             # the role went out a right short. Nothing is saved instead.
             raise CommandError("No such permission, so no roles were changed:\n  "
                                + "\n  ".join(missing))
+
+# The GST credit ledger's own entries (apps/gst): credit reversed and reclaimed, the monthly set-off and the
+# cash ledger's deposits. The officer books what the return claims and sets off; money from the bank is the
+# AP Manager's, as the reverse-charge challan is; the accounts they post to are the Controller's.
+for _role, _extra in (
+        ("GST Officer", [*crud("gst", "creditreversal", actions=("add", "view")), "gst.view_gstledgers"]),
+        ("AP Manager", ["gst.view_creditreversal"]),
+        ("Controller", [*crud("gst", "gstledgers", actions=("add", "change", "view")), "gst.view_creditreversal"])):
+    ROLES[_role] = [*ROLES[_role], *_extra]
