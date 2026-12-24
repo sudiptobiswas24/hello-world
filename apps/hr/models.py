@@ -1262,6 +1262,19 @@ class LeaveRequest(AuditModel):
     def _check_balance(self):
         if self.policy_id is None or self.policy.allows_negative:
             return
+        if self.policy.leave_type == "comp_off":
+            # Asked of the grants, each with its own last day (s.52(1)), not of the calendar year: a day worked
+            # in late December is taken in January, and one past its last day is not taken at all.
+            from .compoff import short_of_grants
+
+            short = short_of_grants(self.employee, adding=self)
+            if short is not None:
+                request, wanted = short
+                which = "this request" if request is self else f"the comp-off from {request.start_date:%d-%m-%Y}"
+                raise ValidationError(
+                    f"{self.employee} has no comp-off earned before and still to be taken on "
+                    f"{request.start_date:%d-%m-%Y} for {wanted} day(s) of {which}.")
+            return
         wanted = self.compute_days()
         available = leave_balance(
             self.employee, self.policy, self.start_date.year, as_of=self.start_date

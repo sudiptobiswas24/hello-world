@@ -198,6 +198,44 @@ class CompOffTests(RegistersTestCase):
         self.assertEqual(self.as_role("Employee Self Service").get("/api/hr/comp-offs/").status_code, 403)
 
 
+class CompOffIsTakenWithinItsOwnMonthsTests(RegistersTestCase):
+    """
+    Review of L35: a Sunday worked on 27 December 2026 is due by 28 February 2027 (s.52(1)), whatever the calendar
+    year. The plant's day is 4 January 2027.
+    """
+
+    def test_a_december_day_is_taken_in_january_and_not_after_its_last_day(self):
+        comp = LeavePolicy.objects.create(code="CO", name="Comp-off", leave_type="comp_off")
+        with mock.patch("django.utils.timezone.localdate", return_value=D(2027, 1, 4)):
+            self.mark(D(2026, 12, 27))
+            grant = CompOffGrant.objects.create(employee=self.worker, worked_on=D(2026, 12, 27),
+                                                earned_by=EarnedBy.HOLIDAY)
+            self.assertEqual(grant.take_by, D(2027, 2, 28))
+            january = self.leave(comp, D(2027, 1, 5), D(2027, 1, 5))
+            self.assertEqual(january.days(), M("1.00"))
+            # Used once: a second day off on it is refused.
+            with self.assertRaisesMessage(ValidationError, "for 1.00 day(s) of this request"):
+                self.refused(comp, D(2027, 1, 6), D(2027, 1, 6))
+            with self.assertRaisesMessage(ValidationError, "Cancel the leave first"):
+                grant.void()
+            january.cancel(by=self.boss, as_hr=True, may_decide=True)
+            # Past its last day it has lapsed.
+            with self.assertRaisesMessage(ValidationError, "on 01-03-2027 for 1.00 day(s) of this request"):
+                self.refused(comp, D(2027, 3, 1), D(2027, 3, 1))
+            # Nor is it taken before the day that earned it.
+            with self.assertRaisesMessage(ValidationError, "on 24-12-2026"):
+                self.refused(comp, D(2026, 12, 24), D(2026, 12, 24))
+            grant.void()
+
+    def refused(self, policy, start, end):
+        """Asked, and refused where it is decided: the request is taken off again, so it claims nothing."""
+        request = self.leave(policy, start, end, approve=False)
+        try:
+            request.approve(by=self.boss)
+        finally:
+            request.delete()
+
+
 class TheRegistersTests(RegistersTestCase):
     def test_the_muster_roll_wages_and_overtime_registers_of_november(self):
         policy = LeavePolicy.objects.create(code="EL", name="Earned", leave_type="vacation", annual_days=M("12"))
