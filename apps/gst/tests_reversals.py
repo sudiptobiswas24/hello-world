@@ -309,3 +309,67 @@ class BlockedCreditThroughTheApiTests(ReviewThroughTheApiTests):
         gone = officer.delete(f"/api/gst/blocked-credits/{made.json()['id']}/")
         self.assertEqual(gone.status_code, 400, gone.content)
         self.assertIn("GSTR-3B 2026-09 reported", str(gone.json()))
+
+
+class BlockedTaxOfALapsedBillTests(CreditLedgerTestCase):
+    """17(5) tax on a bill no return claimed: once its credit lapses it goes to the blocked-credit expense.
+    Figures from /home/user/work/calc_w1-gst/review_fixes.py (F1)."""
+
+    def test_blocked_tax_never_claimed_leaves_the_input_account_when_the_credit_lapses(self):
+        bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 3, 10))  # never in any 2B
+        BlockedCredit.objects.create(bill_line=bill.lines.get(), clause="b", reason="Meals")
+        with on(datetime.date(2026, 12, 5)):
+            self.assertEqual([row["bill"] for row in gstr3b(*month("2026-12"))["itc_lapsed"]], [bill.pk])
+            (row,) = review()
+            december = gstr3b(*month("2026-12"))
+        self.assertEqual((row.kind, row.period, row.cgst, row.sgst), ("s16_4b", "2026-12", D("900.00"), D("900.00")))
+        self.assertEqual(self.balance(self.cgst.paid_account), D("0.00"))
+        self.assertEqual(self.balance(self.sgst.paid_account), D("0.00"))
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("1800.00"))
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("0"))
+        # Never in the portal's ledger: reported in 4(D)(2), not taken back in 4(B)(1).
+        self.assertEqual((december["4D2"]["cgst"], december["4B1"]["cgst"], december["4C"]["cgst"]),
+                         (D("900.00"), D("0"), D("0")))
+        self.assertEqual(december["itc_lapsed"], [])
+        with on(datetime.date(2026, 12, 6)):
+            self.assertEqual(review(), [])
+        # The meals go back in full: the debit note takes the tax off, so the write-off is given back.
+        bill.create_debit_note(quantities={bill.lines.get(): D("1")}, on_date=datetime.date(2026, 12, 10))
+        with on(datetime.date(2026, 12, 10)):
+            (back,) = review()
+        self.assertEqual((back.kind, back.cgst, back.sgst), ("s16_4b_reclaim", D("900.00"), D("900.00")))
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("0.00"))
+        self.assertEqual(self.balance(self.cgst.paid_account), D("0.00"))
+
+    def test_a_line_flagged_after_the_write_off_moves_its_tax_to_the_blocked_expense(self):
+        from apps.purchasing.models import Bill, BillLine
+
+        from .tests import INVOICE_NUMBERS
+
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=datetime.date(2026, 3, 10), payable_account=self.ap,
+                                   reference=f"INV/{next(INVOICE_NUMBERS)}")
+        lines = [BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D(price),
+                                         expense_account=self.expense) for price in ("10000", "2000")]
+        for line in lines:
+            line.taxes.set(self.pair)
+        bill.post()
+        with on(datetime.date(2026, 12, 5)):
+            (lapsed,) = review()
+        self.assertEqual((lapsed.kind, lapsed.cgst), ("s16_4", D("1080.00")))
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("2160.00"))
+        flag = BlockedCredit.objects.create(bill_line=lines[1], clause="b", reason="Canteen meals")
+        with on(datetime.date(2026, 12, 8)):
+            done = review()
+        self.assertEqual(sorted((row.kind, row.cgst) for row in done),
+                         [("s16_4_reclaim", D("180.00")), ("s16_4b", D("180.00"))])
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("1800.00"))
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("360.00"))
+        self.assertEqual(self.balance(self.cgst.paid_account), D("0.00"))
+        # The flag taken off again (no return claimed the bill): back to the lapsed-credit expense.
+        flag.delete()
+        with on(datetime.date(2026, 12, 9)):
+            done = review()
+        self.assertEqual(sorted((row.kind, row.cgst) for row in done),
+                         [("s16_4", D("180.00")), ("s16_4b_reclaim", D("180.00"))])
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("0.00"))
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("2160.00"))

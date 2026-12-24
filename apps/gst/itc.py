@@ -251,7 +251,7 @@ def credit(start, end, state, recording=False):
             continue
         if credit_lapsed(document.date, end):
             # Lost under s.16(4): listed until the credit review writes it off (4(D)(2)), never dropped unseen.
-            if not document.is_note and not CreditReversal.objects.filter(bill=source, kind="s16_4").exists():
+            if not document.is_note and not CreditReversal.objects.filter(bill=source, kind__in=("s16_4", "s16_4b")).exists():
                 result["lapsed"].append(_row(document, figures, reason=(
                     f"Not claimed by 30 November after its GST year (s.16(4)): the credit review writes it off.")))
             continue
