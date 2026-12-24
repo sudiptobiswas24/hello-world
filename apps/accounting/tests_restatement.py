@@ -242,7 +242,10 @@ class WhatARestatementRefusesTests(RestatementTestCase):
 
     def test_a_closed_period(self):
         self.invoice()
-        self.march().close()
+        # March's close now asks for this very restatement (closing.restatement_made), so the period is marked closed
+        # directly, as one closed before that check was: make()'s own refusal is what is asked here.
+        march = self.march()
+        AccountingPeriod.objects.filter(pk=march.pk).update(closed=True)
         with self.assertRaisesMessage(ValidationError, "March 2026 is closed"):
             Restatement.make(YEAR_END)
 
