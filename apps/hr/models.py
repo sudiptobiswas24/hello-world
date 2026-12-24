@@ -1118,7 +1118,7 @@ class LeaveRequest(AuditModel):
         from .leave_year import refuse_if_closed
 
         refuse_if_closed(policy_id if year is not None else self.policy_id,
-                         year if year is not None else self.start_date.year, doing)
+                         year if year is not None else self.start_date.year, f"{doing} it")
 
     @transaction.atomic
     def delete(self, *args, **kwargs):

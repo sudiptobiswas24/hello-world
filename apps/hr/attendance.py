@@ -335,7 +335,13 @@ def _punch(row, number, employees, report):
     if time_in is None and time_out is None:
         raise RowError("in", "A punch row has a time in, a time out or both.")
     if time_in is None or time_out is None:
-        report["to_enter"].append((number, f"{employee} on {day} punched {'in' if time_in else 'out'} only."))
+        punched = f"{employee} on {day} punched {'in' if time_in else 'out'} only"
+        if AttendanceDay.objects.filter(employee=employee, on=day).exists():
+            # Entered already: listed to enter, the clerk was sent to a day that was done (hr14). Still kept below,
+            # so the morning checks take it up again if that day is deleted.
+            report["kept"].append((number, f"{punched}; the day is entered already and is kept as entered."))
+        else:
+            report["to_enter"].append((number, f"{punched}."))
         # Kept, so the morning checks follow it up until the day is entered (O734): listed here alone, it was
         # read once and forgotten.
         from .punches import keep_half_punch

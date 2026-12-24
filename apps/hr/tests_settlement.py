@@ -252,6 +252,31 @@ class LastYearsLeaveIsClosedBeforeTheSettlementTests(SettlementTestCase):
         self.assertTrue(close.lines.get(employee=person).made_entitlement)
 
 
+class TheYearOpenRefusalSaysWhatIsPaidTests(SettlementTestCase):
+    """hr8: casual leave is not paid out on leaving; its open year still holds the settlement, and says why truly."""
+
+    def test_an_open_casual_leave_year_is_named_without_claiming_it_is_paid(self):
+        from .leave_year import LeaveYearClose
+
+        casual = LeavePolicy.objects.create(code="CL", name="Casual leave", leave_type="other", annual_days=M("8"),
+                                            carry_over_limit=Decimal("5"))
+        self.el.carry_over_limit = Decimal("30")
+        self.el.save()
+        for figures in (NEW, OLD):
+            SalaryTaxSchedule.objects.create(effective_from=D(2025, 4, 1), **figures).confirm(self.controller)
+        person = self.person("J", D(2019, 6, 1), left=D(2026, 1, 10))
+        self.month(2026, 1, person)
+        LeaveYearClose.close(self.el, 2025)
+        with self.assertRaisesMessage(ValidationError, (
+                f"CL leave for 2025 is not closed. CL is not paid out on leaving, but closing 2025 writes what {person} "
+                "carries into 2026, and that close is refused once this settlement stands. Close CL 2025 first.")):
+            self.settle(person, given=D(2025, 12, 10))
+        LeaveYearClose.close(casual, 2025)
+        settlement = self.settle(person, given=D(2025, 12, 10))
+        # EL alone is paid: 15 a year, none taken in 2025, carried, and January's ten days of 2026 (calc of L34).
+        self.assertEqual(settlement.leave_days, Decimal("15.41"))
+
+
 class AClosedYearIsNotReopenedUnderASettlementTests(SettlementTestCase):
     """
     Review of L34: the close of 2025 made a 2026 row for J's carry of 15 days; J left on 10 January 2026 and was

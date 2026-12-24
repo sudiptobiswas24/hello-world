@@ -100,6 +100,16 @@ def refuse_under_a_settlement(employee_id, doing):
         raise ValidationError(f"{standing} was worked out on it, so {doing} is refused. Void the settlement first.")
 
 
+# The leave a leaver is paid for: earned leave, paid. Read by what the settlement pays (_leave) and by what its
+# refusal says (hr8): told of a casual-leave year that "is part of the leave they are paid for", the clerk was told
+# something untrue, since casual leave is never paid out.
+ENCASHED = {"leave_type": "vacation", "is_paid": True}
+
+
+def encashed(policy):
+    return all(getattr(policy, name) == value for name, value in ENCASHED.items())
+
+
 def refuse_while_the_year_before_is_open(employee, left):
     """
     Someone who leaves in a year was still here on its 1 January, so the close of the year before reads them and
@@ -122,9 +132,14 @@ def refuse_while_the_year_before_is_open(employee, left):
         carries = policy.carry_over_limit > 0 and leave_balance(
             employee, policy, year, as_of=datetime.date(year, 12, 31)) > 0
         if has_row or carries:
-            raise ValidationError({"employee": (
-                f"{policy.code} leave for {year} is not closed: what {employee} carries from it into {left.year} "
-                f"is part of the leave they are paid for on leaving. Close {policy.code} {year} first.")})
+            if encashed(policy):
+                said = (f"{policy.code} leave for {year} is not closed: what {employee} carries from it into "
+                        f"{left.year} is part of the leave they are paid for on leaving.")
+            else:
+                said = (f"{policy.code} leave for {year} is not closed. {policy.code} is not paid out on leaving, but "
+                        f"closing {year} writes what {employee} carries into {left.year}, and that close is "
+                        "refused once this settlement stands.")
+            raise ValidationError({"employee": f"{said} Close {policy.code} {year} first."})
 
 
 def _component(code):
@@ -143,7 +158,7 @@ def _leave(employee, left):
 
     refuse_while_the_year_before_is_open(employee, left)
     rows = []
-    for policy in LeavePolicy.objects.filter(leave_type="vacation", is_paid=True, is_active=True).order_by("code"):
+    for policy in LeavePolicy.objects.filter(is_active=True, **ENCASHED).order_by("code"):
         days = leave_balance(employee, policy, left.year, as_of=left)
         if days > 0:
             rows.append([policy.code, f"{days:.2f}"])
