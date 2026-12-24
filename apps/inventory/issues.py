@@ -680,8 +680,12 @@ class StoreReturnLine(AuditModel):
         back, back_value = line.returned(), line.returned_value()
         left = issued - back
         if self.quantity > left:
-            raise ValidationError(f"{fmt(issued)} {line.item.uom} of {line.item} left on {line.issue}, "
-                                  f"{fmt(back)} has come back already: no more than {fmt(left)} can.")
+            # "left on" read as what remained when it meant what was issued (the 24 December drive, inv8).
+            if left <= 0:
+                raise ValidationError(f"{line.issue} issued {fmt(issued)} {line.item.uom} of {line.item} and all of "
+                                      "it has come back; nothing is left to return.")
+            raise ValidationError(f"{line.issue} issued {fmt(issued)} {line.item.uom} of {line.item} and "
+                                  f"{fmt(back)} has come back: no more than {fmt(left)} can be returned.")
         # The issue's money, shared by quantity, the last of it taking what is left so the returns foot to the
         # issue exactly: never today's average, which would leave the cost centre charged for a difference.
         if self.quantity == left:
