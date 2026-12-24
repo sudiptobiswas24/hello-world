@@ -14,6 +14,7 @@ const KIND: Record<string, string> = {
   rule37: "Rule 37 reversal", rule37_reclaim: "Rule 37 reclaim", s17_5: "17(5) blocked", s17_5_reclaim: "17(5) given back",
   s16_4: "16(4) lapsed", s16_4_reclaim: "16(4) given back",
   s16_4b: "16(4) lapsed, 17(5) blocked", s16_4b_reclaim: "16(4) blocked given back",
+  s17_5r: "17(5) blocked, reverse charge", s17_5r_reclaim: "17(5) reverse charge given back",
 };
 
 /**

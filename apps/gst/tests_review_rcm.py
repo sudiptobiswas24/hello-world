@@ -199,3 +199,70 @@ class ReviewRcmCancelledAfterPaid(ReverseChargeCashTestCase):
         self.pay()
         made.cancel("wrong supplier", on_date=datetime.date(2026, 10, 16))
         self.assertEqual(gstr3b(*SEPTEMBER)["4A3"]["igst"], D("0.00"))
+
+
+class BlockedReverseChargeCreditTests(ReverseChargeCashTestCase):
+    """Section 17(5) on a reverse-charge supply (rent-a-cab): its 4(A)(3) credit is taken back in 4(B)(1).
+    Figures from /home/user/work/calc_w1-gst/review_fixes.py (F2)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounting.models import Account, AccountType
+
+        from .models import GstLedgers
+        from .reversals import BlockedCredit
+
+        def account(code, kind):
+            return Account.objects.create(code=code, name=code, account_type=kind)
+
+        self.blocked = account("5810", AccountType.EXPENSE)
+        self.ledgers = GstLedgers.objects.create(
+            input_igst=self.itc, input_cgst=self.itc, input_sgst=self.itc,
+            output_igst=self.igst.collected_account, output_cgst=self.cgst.collected_account,
+            output_sgst=self.sgst.collected_account, cash_ledger=self.ecl,
+            credit_on_hold=account("1396", AccountType.ASSET), blocked_credit=self.blocked,
+            lapsed_credit=account("5811", AccountType.EXPENSE), interest=account("5820", AccountType.EXPENSE),
+            late_fee=account("5821", AccountType.EXPENSE))
+        self.cab = self.bill(self.local, "10000", [self.cgst25, self.sgst25])
+        self.flag = BlockedCredit.objects.create(bill_line=self.cab.lines.get(), clause="b", reason="Rent-a-cab")
+        SelfInvoice.issue(self.cab, on_date=DAY)
+
+    def test_the_credit_a_challan_earns_is_taken_back_beside_it_and_given_back_with_it(self):
+        from .reversals import CreditReversal
+
+        challan = self.pay()
+        (row,) = CreditReversal.objects.all()
+        self.assertEqual((row.kind, row.period, row.cgst, row.sgst), ("s17_5r", "2026-09", D("250.00"), D("250.00")))
+        self.assertEqual(row.input_accounts, {"cgst": self.itc.pk, "sgst": self.itc.pk})
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual((september["4A3"]["cgst"], september["4B1"]["cgst"], september["4C"]["cgst"]),
+                         (D("250.00"), D("250.00"), D("0.00")))
+        self.assertEqual(self.ledger("5810"), D("-500.00"))  # credit-positive: 500 debited to the expense
+        self.assertEqual(self.ledger("1390"), D("0.00"))
+        # Its reverse: the challan did not go through, the credit is taken back, and the blocked share with it.
+        challan.void(on_date=datetime.date(2026, 10, 16))
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual((september["4A3"]["cgst"], september["4B1"]["cgst"]), (D("0"), D("0.00")))
+        self.assertEqual(self.ledger("5810"), D("0.00"))
+        self.assertEqual(self.ledger("1390"), D("0.00"))
+        self.assertEqual(CreditReversal.objects.filter(kind="s17_5r_reclaim").get().cgst, D("250.00"))
+
+    def test_a_flag_set_after_the_credit_was_claimed_is_taken_back_by_the_review(self):
+        from .reversals import review
+
+        self.flag.delete()
+        self.pay()
+        self.assertEqual(gstr3b(*SEPTEMBER)["4B1"]["cgst"], D("0"))
+        self.flag = type(self.flag).objects.create(bill_line=self.cab.lines.get(), clause="b", reason="Rent-a-cab")
+        with mock.patch("django.utils.timezone.localdate", return_value=datetime.date(2026, 10, 16)):
+            (row,) = review()
+        self.assertEqual((row.kind, row.period, row.cgst), ("s17_5r", "2026-09", D("250.00")))
+        self.assertEqual(self.ledger("5810"), D("-500.00"))
+
+    def test_the_flag_stays_once_a_filed_return_took_the_credit_back(self):
+        from apps.accounting.gst import GstReturnFiled
+
+        self.pay()
+        GstReturnFiled.objects.create(return_name="gstr3b", period="2026-09", filed_on=datetime.date(2026, 10, 20))
+        with self.assertRaisesMessage(ValidationError, "took back"):
+            type(self.flag).objects.get(pk=self.flag.pk).delete()
