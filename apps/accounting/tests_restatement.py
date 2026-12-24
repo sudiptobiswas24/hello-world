@@ -326,6 +326,10 @@ NEED_NOT_ASK = {
     "sales.delivery": "its entry moves stock at cost; Delivery.invoice names the invoice its truck carried, and settles nothing",
     # g39: a gratuity payout records which posted payment paid a leaver; it books no entry of its own.
     "hr.gratuitypayout": "payroll, in the base currency (save() refuses any other); its payment asks at Payment.post, and its void voids that payment",
+    # Wave 1 (L34): a leaver's settlement names the posted payment that paid its net.
+    "hr.fullandfinalsettlement": "payroll, in the base currency (pay() refuses any other); its payment asks at Payment.post, and its void is refused while that payment stands",
+    # Wave 1 (Rule 37, s.17(5), s.16(4)): a reversal of a bill's input credit.
+    "gst.creditreversal": "moves the bill's input tax between GST accounts in the base currency, on lines with no party; nothing the bill has open changes",
 }
 
 
