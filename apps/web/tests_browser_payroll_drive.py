@@ -88,5 +88,39 @@ class OvertimeNothingPaysIsSaidWhereTheRunIsMadeTests(BrowserMixin, AttendanceTe
         run = self.october()
         page = self.sign_in(self.login_for("Payroll Officer"), f"/app/payroll/runs/{run.pk}")
         page.get_by_role("button", name="Work it out").click()
-        self.toast(page, "W1 W1: overtime on the register (20-10-2026 2 h) is paid by nothing on their pay.")
+        self.toast(page, "W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip.")
+        self.assertEqual(self.problems, [])
+
+    def test_overtime_a_row_pays_nothing_for_is_said_and_the_wage_is_marked_on_screen(self):
+        # Review of hr4: an overtime row at the ordinary rate is in force and nothing of the person's is marked as
+        # ordinary wages, so it paid the 2 hours nothing and the run said nothing. The run says it now, and the
+        # Payroll Officer marks the salary as ordinary wages on its screen: 13,500 over 27 days is 500 a day, and
+        # 2 hours of a day of 8 at twice is 250.00.
+        from decimal import Decimal
+
+        from apps.hr.attendance import AttendanceStatus
+        from apps.hr.payroll import ComponentBasis, ComponentKind, EmployeeCompensation, PayComponent
+
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        doubled = PayComponent.objects.create(code="OTX", name="Overtime at twice", kind=ComponentKind.EARNING,
+                                              basis=ComponentBasis.OVERTIME_ORDINARY, expense_account=self.wages,
+                                              sequence=16)
+        self.pay(self.worker, doubled, "1")
+        self.mark(20, AttendanceStatus.PRESENT, overtime_hours=Decimal("2"))
+        run = self.october()
+        page = self.sign_in(self.login_for("Payroll Officer"), f"/app/payroll/runs/{run.pk}")
+        page.get_by_role("button", name="Work it out").click()
+        self.toast(page, "W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip.")
+        page.goto(f"{self.live_server_url}/app/payroll/pay-components/{self.salary.pk}")
+        page.get_by_label("Ordinary wages").check()
+        page.get_by_role("button", name="Save", exact=True).click()
+        self.toast(page, "Saved")
+        self.salary.refresh_from_db()
+        self.assertTrue(self.salary.is_ordinary_wages)
+        page.goto(f"{self.live_server_url}/app/payroll/runs/{run.pk}")
+        page.get_by_role("button", name="Work it out").click()
+        self.toast(page, "Worked out")
+        expect(page.locator(".toast", has_text="is paid nothing")).to_have_count(0)
+        line = run.payslips.get().lines.get(component=doubled)
+        self.assertEqual((line.amount, line.quantity), (Decimal("250.00"), Decimal("2.0000")))
         self.assertEqual(self.problems, [])

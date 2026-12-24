@@ -25,7 +25,8 @@ export default function PayComponentForm() {
         { key: "code", label: "Code" },
         { key: "name", label: "Name" },
         { key: "kind", label: "Kind", kind: "choice", choices: [["earning", "Earning"], ["deduction", "Employee deduction"], ["employer_cost", "Employer cost"]] },
-        { key: "basis", label: "Basis", kind: "choice", choices: [["fixed", "Fixed amount"], ["percent", "Percentage of its base (taxable gross unless named)"], ["per_hour", "Rate per hour"], ["per_unit", "Rate per unit produced"], ["overtime", "Rate per overtime hour on the attendance register"], ["slab", "Amount from a slab of its base"],
+        { key: "basis", label: "Basis", kind: "choice", choices: [["fixed", "Fixed amount"], ["percent", "Percentage of its base (taxable gross unless named)"], ["per_hour", "Rate per hour"], ["per_unit", "Rate per unit produced"], ["overtime", "Rate per overtime hour on the attendance register"],
+          ["ot_ordinary", "Overtime hours at the multiple of the ordinary rate of wages"], ["slab", "Amount from a slab of its base"],
           ["salary_tax", "Income tax on the year's salary, a month's share"]], initial: "fixed" },
         { key: "expense_account", label: "Expense account", kind: "pick", pick: ACCOUNT, hint: "Where an earning or an employer cost is charged" },
         { key: "liability_account", label: "Liability account", kind: "pick", pick: ACCOUNT, hint: "What a deduction or employer contribution is owed into — tax payable, pension payable" },
@@ -33,6 +34,10 @@ export default function PayComponentForm() {
         { key: "is_taxable", label: "Taxable", kind: "bool", initial: true, hint: "Counts towards the gross that percentage components are worked out from" },
         { key: "income_tax", label: "Salary for income tax", kind: "bool", initial: true,
           hint: "Counted in the year's salary the tax on salary is worked out on: every earning but a reimbursement" },
+        // Overtime at the ordinary rate is paid on what is marked here (review of hr4): a wage made on this screen could
+        // not be marked, so its overtime paid nothing.
+        { key: "is_ordinary_wages", label: "Ordinary wages", kind: "bool", initial: false,
+          hint: "Part of the ordinary rate of wages overtime is paid at: basic and dearness allowance, not bonus or overtime" },
         { key: "reduces_for_unpaid_leave", label: "Reduces for unpaid leave", kind: "bool", initial: false, hint: "Prorate this down for unpaid days in the period" },
         { key: "sequence", label: "Sequence", kind: "integer", initial: 100, hint: "Order on the payslip, and the order components are worked out in — a percentage can…" },
         { key: "is_active", label: "Active", kind: "bool", initial: true },

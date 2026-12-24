@@ -110,33 +110,86 @@ class OnThePayslipTests(AttendanceTestCase):
                                 for line in run.payslips.get().lines.filter(component=self.overtime)),
                          [(Decimal("125.0000"), Decimal("500.00")), (Decimal("150.0000"), Decimal("300.00"))])
 
+    # What the run says of overtime its slips paid nothing for (hr4): the register's hours against the hours the
+    # slip's overtime lines carry, so a row in force that pays nothing is said as well as no row at all.
+    UNPAID_ADVICE = ("Overtime is paid by an overtime component in force on the day, and one at the ordinary rate "
+                     "only while a component marked as ordinary wages is in force too.")
+
+    def worked_out_by_the_officer(self, pay_run):
+        call_command("setup_roles", verbosity=0)
+        clerk, _made = User.objects.get_or_create(username="kiran")
+        clerk.groups.add(Group.objects.get(name="Payroll Officer"))
+        api = APIClient()
+        api.force_authenticate(clerk)
+        answer = api.post(f"/api/hr/pay-runs/{pay_run.pk}/calculate/", {}, format="json")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        return answer.json()["overtime_unpaid"]
+
     def test_overtime_nothing_pays_is_said_by_the_run(self):
         # hr4: the overtime row ends on the 15th; 4 hours on the 8th are paid (500.00), 2 on the 20th by nothing.
-        from django.contrib.auth.models import Group, User
-        from django.core.management import call_command
-        from rest_framework.test import APIClient
-
         row = EmployeeCompensation.objects.get(employee=self.worker, component=self.overtime)
         row.effective_to = D(2026, 10, 15)
         row.save()
         self.mark(8, overtime_hours=Decimal("4"))
         self.mark(20, overtime_hours=Decimal("2"))
         run = self.october()
-        call_command("setup_roles", verbosity=0)
-        clerk = User.objects.create_user("kiran")
-        clerk.groups.add(Group.objects.get(name="Payroll Officer"))
-        api = APIClient()
-        api.force_authenticate(clerk)
-        answer = api.post(f"/api/hr/pay-runs/{run.pk}/calculate/", {}, format="json")
-        self.assertEqual(answer.status_code, 200, answer.content)
-        self.assertEqual(answer.json()["overtime_unpaid"], [
-            f"W1 W1: overtime on the register (20-10-2026 2 h) is paid by nothing on their pay. Add an overtime "
-            "component to their pay, or the hours go unpaid."])
-        self.assertEqual(run.payslips.get().lines.get(component=self.overtime).amount, Decimal("500.00"))
+        self.assertEqual(self.worked_out_by_the_officer(run), [
+            "W1 W1: 2 h of the overtime on the register (08-10-2026 4 h, 20-10-2026 2 h) is paid nothing on their "
+            f"payslip. {self.UNPAID_ADVICE}"])
+        line = run.payslips.get().lines.get(component=self.overtime)
+        self.assertEqual((line.amount, line.quantity), (Decimal("500.00"), Decimal("4.0000")))
         # A rate from the 16th pays it, and nothing is said.
         self.pay(self.worker, self.overtime, "150", since=D(2026, 10, 16))
-        answer = api.post(f"/api/hr/pay-runs/{run.pk}/calculate/", {}, format="json")
-        self.assertEqual(answer.json()["overtime_unpaid"], [])
+        self.assertEqual(self.worked_out_by_the_officer(run), [])
+
+    def test_overtime_a_row_in_force_pays_nothing_for_is_said_by_the_run(self):
+        # Review of hr4: an overtime row at the ordinary rate is in force, and none of the person's pay is marked
+        # as ordinary wages, so its rate is nothing: 2 hours on the 20th paid 0.00, and the run said nothing.
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        self.assertFalse(self.salary.is_ordinary_wages)
+        doubled = PayComponent.objects.create(code="OTX", name="Overtime at twice", kind=ComponentKind.EARNING,
+                                              basis=ComponentBasis.OVERTIME_ORDINARY, expense_account=self.wages,
+                                              sequence=16)
+        self.pay(self.worker, doubled, "1")
+        self.mark(20, overtime_hours=Decimal("2"))
+        run = self.october()
+        self.assertEqual(self.worked_out_by_the_officer(run), [
+            f"W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip. {self.UNPAID_ADVICE}"])
+        slip = run.payslips.get()
+        self.assertEqual((slip.gross(), [line.component.code for line in slip.lines.all()]),
+                         (Decimal("13500.00"), ["SAL"]))
+        # Salary marked as ordinary wages: 13,500 over October's 27 days is 500 a day, 2 hours of a day of 8 at
+        # twice is 250.00, and nothing is said.
+        self.salary.is_ordinary_wages = True
+        self.salary.save()
+        self.assertEqual(self.worked_out_by_the_officer(run), [])
+        line = run.payslips.get().lines.get(component=doubled)
+        self.assertEqual((line.amount, line.quantity, line.rate),
+                         (Decimal("250.00"), Decimal("2.0000"), Decimal("125.0000")))
+
+    def test_overtime_at_the_ordinary_rate_carries_only_the_hours_it_paid(self):
+        # The salary, the only ordinary wages, ends on the 15th: 2 hours on the 8th are paid at 125 an hour,
+        # 250.00, and 2 on the 20th at nothing. The line carries the 2 hours it paid, at 125, not 4 at 62.50,
+        # and the run says the other 2.
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        self.salary.is_ordinary_wages = True
+        self.salary.save()
+        row = EmployeeCompensation.objects.get(employee=self.worker, component=self.salary)
+        row.effective_to = D(2026, 10, 15)
+        row.save()
+        doubled = PayComponent.objects.create(code="OTX", name="Overtime at twice", kind=ComponentKind.EARNING,
+                                              basis=ComponentBasis.OVERTIME_ORDINARY, expense_account=self.wages,
+                                              sequence=16)
+        self.pay(self.worker, doubled, "1")
+        self.mark(8, overtime_hours=Decimal("2"))
+        self.mark(20, overtime_hours=Decimal("2"))
+        run = self.october()
+        self.assertEqual(self.worked_out_by_the_officer(run), [
+            "W1 W1: 2 h of the overtime on the register (08-10-2026 2 h, 20-10-2026 2 h) is paid nothing on their "
+            f"payslip. {self.UNPAID_ADVICE}"])
+        line = run.payslips.get().lines.get(component=doubled)
+        self.assertEqual((line.amount, line.quantity, line.rate),
+                         (Decimal("250.00"), Decimal("2.0000"), Decimal("125.0000")))
 
     def test_an_absence_on_a_sunday_costs_nothing(self):
         self.mark(4, AttendanceStatus.ABSENT)

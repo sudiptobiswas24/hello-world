@@ -86,7 +86,7 @@ export default function PayRunForm() {
   const workedOut = (result: Run) => {
     const skipped = (result as Run & { skipped?: { employee_number: string; name: string }[] }).skipped ?? [];
     // A state levy with no schedule for the state someone works in is not taken, and the run says so (O547).
-    // So is overtime on the register that nothing on the person's pay pays (hr4).
+    // So is overtime on the register that the person's slip paid nothing for (hr4).
     const notTaken = [...((result as Run & { not_taken?: string[] }).not_taken ?? []),
       ...((result as Run & { overtime_unpaid?: string[] }).overtime_unpaid ?? [])].map((line) => ` ${line}`).join("");
     return (skipped.length

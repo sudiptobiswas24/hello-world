@@ -59,3 +59,13 @@ describe("Removing a slab (O570)", () => {
     expect(page.container.textContent).toContain(why);
   });
 });
+
+// Review of hr4: overtime at the ordinary rate pays on the components marked as ordinary wages, and the run's
+// sentence says so; the screen offered neither that basis nor the mark, so a wage made here could not be marked.
+describe("the pay component form", () => {
+  it("offers overtime at the ordinary rate and the mark of ordinary wages", () => {
+    const page = opened([]);
+    expect(page.container.querySelector('option[value="ot_ordinary"]')).not.toBeNull();
+    expect(page.getByLabelText("Ordinary wages")).toBeTruthy();
+  });
+});
