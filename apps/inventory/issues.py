@@ -33,6 +33,7 @@ from apps.accounting.models import AccountType, JournalEntry, JournalLine
 from apps.core.models import (AuditModel, DocumentSequence, correction_date, lock_rows, serialised, takes_back,
                               to_date)
 
+from .adjustments import ApprovedAboveALimit, withdraw_from
 from .costing import to_paisa
 from .locking import lock_positions
 from .models import Item, MovementType, StockMovement, Warehouse
@@ -234,11 +235,19 @@ class IndentLine(AuditModel):
         super().delete(*args, **kwargs)
 
 
-class StoreIssue(AuditModel):
+class StoreIssue(ApprovedAboveALimit, AuditModel):
     """
     Stock handed over the counter to a department, for consumption. Posted is immutable; what comes back is a
     return against it (StoreReturn), at what this booked.
+
+    An issue filling an approved indent answers to the indent: somebody else approved what it takes. One with no
+    indent takes stock off the books on the issuer's word alone, to an expense account of their choosing, so it
+    is held to what a write-off is held to (the review of O735): posted only by somebody who may write stock off,
+    and above the company's limit approved first by somebody other than whoever wrote it (g105).
     """
+
+    # The header fields an approval read: a change to any takes it away.
+    APPROVED_AS = ("warehouse_id", "expense_account_id", "cost_centre_id", "indent_id")
 
     number = models.CharField(max_length=32, blank=True, editable=False)
     issue_date = models.DateField()
@@ -267,9 +276,26 @@ class StoreIssue(AuditModel):
     def __str__(self):
         return self.number or f"Draft issue {self.pk}"
 
+    def follows_its_source(self):
+        # An approved indent is its approval.
+        return bool(self.indent_id)
+
+    def worth_now(self):
+        """What posting it now would take off the shelf, as post() books it (StoreIssueLine.taking)."""
+        total = ZERO
+        for line in self.lines.select_related("item", "uom", "lot"):
+            try:
+                total += line.taking(self)[1]
+            except ValidationError:
+                pass  # post() refuses the line there, approved or not
+        return total
+
     def save(self, *args, **kwargs):
-        if self.pk and not self._state.adding and "update_fields" not in kwargs:
-            if StoreIssue.objects.filter(pk=self.pk, posted=True).exists():
+        previous = None
+        if self.pk and not self._state.adding:
+            previous = StoreIssue.objects.filter(pk=self.pk).first()
+        if previous is not None and "update_fields" not in kwargs:
+            if previous.posted:
                 raise ValidationError("A posted issue does not change; return what came back against it.")
         if self.indent_id:
             for field in ("department_id", "expense_account_id", "cost_centre_id", "warehouse_id"):
@@ -282,6 +308,8 @@ class StoreIssue(AuditModel):
         refuse_unless_an_expense(self.expense_account if self.expense_account_id else None)
         refuse_a_switched_off_centre(self.cost_centre)
         super().save(*args, **kwargs)
+        if "update_fields" not in kwargs:
+            self.withdraw_if_changed(previous)
 
     def delete(self, *args, **kwargs):
         if StoreIssue.objects.filter(pk=self.pk, posted=True).exists():
@@ -318,8 +346,9 @@ class StoreIssue(AuditModel):
                                           quantity=wanted)
         return issue
 
-    @serialised("posted")
-    def post(self):
+    @serialised("posted", "approved_at")
+    def post(self, by=None):
+        """`by`: who posts it. An issue with no indent is posted only by somebody who may write stock off."""
         if self.posted:
             raise ValidationError(f"{self} is already posted.")
         lines = list(self.lines.select_related("item", "uom", "lot", "indent_line__indent"))
@@ -330,7 +359,13 @@ class StoreIssue(AuditModel):
             if self.indent.status != IndentStatus.APPROVED:
                 raise ValidationError(f"{self.indent} is {self.indent.get_status_display().lower()}; nothing more "
                                       "is issued against it.")
+        elif by is None or not by.has_perm("inventory.add_stockadjustment"):
+            raise ValidationError("An issue with no approved indent takes stock off the books on one person's word: "
+                                  "it is posted by somebody who may write stock off. Fill an approved indent "
+                                  "instead.")
         lock_positions((line.item, self.warehouse) for line in lines)
+        # Worth asked as it would book, its shelves held (g105): an approved indent is its own approval.
+        self.refuse_unapproved()
         self.issue_date = to_date(self.issue_date)
         if not self.number:
             self.number = DocumentSequence.next_for("inventory.store_issue", self.issue_date,
@@ -407,6 +442,19 @@ class StoreIssueLine(AuditModel):
         return StoreReturnLine.objects.filter(issue_line=self, store_return__posted=True).aggregate(
             total=Sum("posted_value"))["total"] or ZERO
 
+    def taking(self, issue):
+        """
+        What this line takes off `issue`'s shelf, in the stocking unit, and the money the shelf holds it at, as
+        post() books it; asked on its own by the approval of what an issue with no indent is worth (g105), so the
+        figure approved is the figure that books.
+        """
+        from .tracking import refuse_drawing_what_is_promised
+
+        quantity = self.item.to_stock_quantity(self.quantity, self.uom).quantize(Decimal("0.0001"))
+        refuse_drawing_what_is_promised(self.lot, issue.warehouse, quantity)
+        # What the shelf holds them at, asked of the one place that knows, as a total (never a rate back up).
+        return quantity, to_paisa(self.item.cost_of_removing(issue.warehouse, quantity, lot=self.lot))
+
     def post(self, issue, occurred_at, label, drawn):
         """`drawn`: what this issue's earlier lines took against each indent line, not yet posted to read."""
         item = self.item
@@ -431,6 +479,7 @@ class StoreIssueLine(AuditModel):
                                   f"cannot issue {fmt(quantity)}.")
         from .tracking import refuse_drawing_what_is_promised
 
+        # As taking() weighs it for an approval; asked here in full, where the audit reads each removal's checks.
         refuse_drawing_what_is_promised(self.lot, issue.warehouse, quantity)
         # What the shelf holds them at, asked of the one place that knows, as a total (never a rate back up).
         money = to_paisa(item.cost_of_removing(issue.warehouse, quantity, lot=self.lot))
@@ -459,14 +508,19 @@ class StoreIssueLine(AuditModel):
         self.item.check_uom(self.uom)
         if self.item.tracking != "none" and self.lot_id is None:
             raise ValidationError({"lot": f"{self.item} is tracked; say which batch is issued."})
+        held = [document.pk for document in self.locked_before_it()]
         super().save(*args, **kwargs)
+        # An approval covered the lines it read (g105).
+        withdraw_from(StoreIssue, held)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
         from apps.core.models import answer_to_its_document
 
         answer_to_its_document(self, "issue", "A posted issue's lines do not change; return what came back.")
+        held = [document.pk for document in self.locked_before_it()]
         super().delete(*args, **kwargs)
+        withdraw_from(StoreIssue, held)
 
 
 class StoreReturn(AuditModel):

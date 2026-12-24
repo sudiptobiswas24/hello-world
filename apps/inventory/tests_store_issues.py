@@ -69,7 +69,7 @@ class StoreIssueTestCase(TestCase):
         StoreIssueLine.objects.create(issue=issue, item=self.oil, quantity=D(quantity),
                                       indent_line=fields.get("indent") and fields["indent"].lines.get())
         if post:
-            issue.post()
+            issue.post(by=self.boss)
         return issue
 
     def give_back(self, issue, quantity, on=None):
@@ -126,7 +126,7 @@ class AnIssueChargesTheCostCentreAtWhatTheShelfHolds(StoreIssueTestCase):
         empty = StoreIssue.objects.create(issue_date=TODAY, warehouse=self.store, department=self.maint,
                                           expense_account=self.lubricants, receiver=self.ganesh)
         with self.assertRaisesMessage(ValidationError, "no lines"):
-            empty.post()
+            empty.post(by=self.boss)
         with self.assertRaisesMessage(ValidationError, "Only 10"):
             self.issue("11")
         issue = self.issue("4")
@@ -266,3 +266,68 @@ class TheFlowThroughTheApiAsThePeopleWhoDoIt(StoreIssueTestCase):
         self.assertEqual((again["issued"], again["outstanding"]), ("5.0000", "5.0000"))
         # The floor raises indents; it does not take stock off the shelf.
         self.assertEqual(foreman.post(f"/api/inventory/store-issues/{filled.json()['id']}/post/").status_code, 403)
+
+
+class AnIssueWithNoIndentIsHeldAsAWriteOffIs(TheFlowThroughTheApiAsThePeopleWhoDoIt):
+    """
+    The review of O735: an issue with no indent took stock off the books to any expense account, stock shrinkage
+    included, for Warehouse Staff who hold no right to write stock off, with no approval at any value. Now it posts
+    for somebody who may write stock off, and above the company's limit after the Controller approves it (g105).
+    Numbers in /home/user/work/calc_w1-inv-fix/review_findings.py: 4 at 250 = 1,000.00 against a limit of 100.
+    """
+
+    test_raise_approve_fill_post_pass_and_return = None
+
+    def setUp(self):
+        super().setUp()
+        self.shrinkage = Account.objects.create(code="6200", name="Stock shrinkage", account_type=AccountType.EXPENSE)
+        self.receive("10", "250")
+
+    def draft(self, client, quantity="4"):
+        made = client.post("/api/inventory/store-issues/", {
+            "issue_date": str(TODAY), "warehouse": self.store.pk, "department": self.maint.pk,
+            "expense_account": self.shrinkage.pk, "receiver": self.ganesh.pk}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        line = client.post("/api/inventory/store-issue-lines/", {"issue": made.json()["id"], "item": self.oil.pk,
+                                                                 "quantity": quantity}, format="json")
+        self.assertEqual(line.status_code, 201, line.content)
+        return f"/api/inventory/store-issues/{made.json()['id']}/"
+
+    def test_warehouse_staff_do_not_post_an_issue_with_no_indent(self):
+        store = self.login("store", "Warehouse Staff")
+        url = self.draft(store)
+        refused = store.post(url + "post/")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("approved indent", str(refused.json()))
+        self.assertEqual((self.shelf()[0], self.balance(self.shrinkage)), (D("10"), D("0")))
+
+    def test_above_the_limit_the_controller_approves_first(self):
+        Company.objects.update(stock_adjustment_approval_above=D("100"))
+        manager, controller = self.login("manager", "Stores Manager"), self.login("controller", "Controller")
+        url = self.draft(manager)
+        self.assertEqual(manager.get(url).json()["approval"]["status"], "pending")
+        refused = manager.post(url + "post/")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("needs approval", str(refused.json()))
+        self.assertEqual(manager.post(url + "approve/").status_code, 403, "not the one who wrote it")
+        self.assertEqual(self.login("store", "Warehouse Staff").post(url + "approve/").status_code, 403)
+        approved = controller.post(url + "approve/")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        # A line added after the approval takes it away (the reverse of approving: what was read changed).
+        added = manager.post("/api/inventory/store-issue-lines/", {"issue": approved.json()["id"],
+                                                                   "item": self.oil.pk, "quantity": "1"},
+                             format="json")
+        self.assertEqual(added.status_code, 201, added.content)
+        self.assertEqual(manager.get(url).json()["approval"]["status"], "pending")
+        self.assertEqual(manager.post(url + "post/").status_code, 400)
+        self.assertEqual(controller.post(url + "approve/").status_code, 200)
+        posted = manager.post(url + "post/")
+        self.assertEqual(posted.status_code, 200, posted.content)
+        self.assertEqual((self.shelf()[0], self.balance(self.shrinkage)), (D("5"), D("1250.00")))
+
+    def test_within_the_limit_the_store_head_posts_alone(self):
+        Company.objects.update(stock_adjustment_approval_above=D("2000"))
+        manager = self.login("manager", "Stores Manager")
+        url = self.draft(manager)
+        self.assertEqual(manager.post(url + "post/").status_code, 200)
+        self.assertEqual(self.balance(self.shrinkage), D("1000.00"))

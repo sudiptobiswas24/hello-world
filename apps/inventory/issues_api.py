@@ -16,7 +16,8 @@ from apps.core.api import ModelSerializer, takes_only
 from apps.core.audit import AuditableViewSetMixin
 
 from .issues import Indent, IndentLine, StoreIssue, StoreIssueLine, StoreReturn, StoreReturnLine
-from .serializers import HidesStockMoney
+from .serializers import HidesStockMoney, approval_of
+from .views import ApprovedAboveALimitActions
 
 
 def _run(callable_, *args, **kwargs):
@@ -102,14 +103,22 @@ class StoreIssueSerializer(HidesStockMoney, ModelSerializer):
     receiver_name = serializers.CharField(source="receiver.party.name", read_only=True, default="")
     indent_number = serializers.CharField(source="indent.number", read_only=True, default="")
     total_value = serializers.SerializerMethodField()
+    # An issue with no indent, past the company's limit: who approved it, and what holds a draft up (g105).
+    approved_by_name = serializers.CharField(source="approved_by", read_only=True, default="")
+    approval = serializers.SerializerMethodField()
+
+    def get_approval(self, issue):
+        return approval_of(self, issue)
 
     class Meta:
         model = StoreIssue
         fields = ["id", "number", "issue_date", "warehouse", "indent", "department", "cost_centre",
                   "expense_account", "machine", "receiver", "memo", "posted", "posted_at", "journal_entry", "lines",
                   "department_name", "cost_centre_name", "warehouse_name", "expense_account_name", "receiver_name",
-                  "indent_number", "total_value"]
-        read_only_fields = ["number", "posted", "posted_at", "journal_entry"]
+                  "indent_number", "total_value", "approved_by", "approved_by_name", "approved_at", "approval_note",
+                  "approval"]
+        read_only_fields = ["number", "posted", "posted_at", "journal_entry", "approved_by", "approved_at",
+                            "approval_note"]
         # Each taken from the indent when it fills one (the model's save): required, no screen could leave
         # them out.
         extra_kwargs = {key: {"required": False} for key in ("warehouse", "department", "cost_centre",
@@ -210,7 +219,7 @@ class IndentLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     filter_fields = ["indent"]
 
 
-class StoreIssueViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class StoreIssueViewSet(ApprovedAboveALimitActions, AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = StoreIssue.objects.select_related(
         "department", "cost_centre", "warehouse", "expense_account", "receiver__party", "indent",
     ).prefetch_related("lines__item", "lines__lot", "lines__uom")
@@ -219,12 +228,13 @@ class StoreIssueViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["number", "memo", "machine"]
     date_field = "issue_date"
     ordering_fields = ["issue_date", "number"]
-    action_permission_map = {"post": "inventory.change_storeissue"}
+    action_permission_map = {"post": "inventory.change_storeissue",
+                             "approve": "inventory.approve_stockadjustment"}
 
     @action(detail=True, methods=["post"])
     def post(self, request, pk=None):
         takes_only(request.data)
-        _run(self.get_object().post)
+        _run(self.get_object().post, by=request.user)
         return Response(self.get_serializer(self.get_object()).data)
 
 
