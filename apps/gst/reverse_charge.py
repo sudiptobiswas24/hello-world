@@ -602,12 +602,21 @@ def cash_ledger(account):
     The electronic cash ledger as the books hold it: by head, what was deposited (credit to the ledger) and
     what was set off from it (debit), the voids taking both back, against the account's balance.
     """
+    from .setoff import challans_into
+
     heads = {head: {"deposited": ZERO, "set_off": ZERO} for head in HEADS}
     for payment in GstCashPayment.objects.filter(cash_ledger_account=account):
         sign = 0 if payment.voided_entry_id else 1
         for head in HEADS:
             heads[head]["deposited"] += sign * getattr(payment, head)
             heads[head]["set_off"] += sign * getattr(payment, head)
+    # The month's set-off pays its cash by its own challan (setoff.py), tax, interest and fee: deposited and set
+    # off at once. Left out, the ledger showed only reverse-charge challans (drive gst5).
+    for made, deposited in challans_into(account.pk):
+        sign = 0 if made.voided_on else 1
+        for head in HEADS:
+            heads[head]["deposited"] += sign * deposited[head]
+            heads[head]["set_off"] += sign * deposited[head]
     for totals in heads.values():
         totals["balance"] = totals["deposited"] - totals["set_off"]
     lines = JournalLine.objects.filter(account=account, entry__posted=True)
@@ -653,11 +662,16 @@ def owed_against_the_ledger():
 def ledger_accounts():
     """What the cash-ledger view may be asked about: the cash ledger accounts and the reverse-charge payables."""
     owed = BillLineTax.objects.filter(reverse_charge=True).values("owed_account")
-    return Account.objects.filter(Q(pk__in=GstCashPayment.objects.values("cash_ledger_account")) | Q(pk__in=owed))
+    return Account.objects.filter(Q(pk__in=cash_ledger_accounts()) | Q(pk__in=owed))
 
 
 def cash_ledger_accounts():
-    return Account.objects.filter(pk__in=GstCashPayment.objects.values("cash_ledger_account")).order_by("code")
+    """The accounts a challan paid into as the electronic cash ledger: a reverse-charge one's or a set-off's."""
+    from .setoff import challans_into
+
+    set_off = {made.accounts.get("cash_ledger") for made, _ in challans_into()}
+    return Account.objects.filter(Q(pk__in=GstCashPayment.objects.values("cash_ledger_account"))
+                                  | Q(pk__in=set_off - {None})).order_by("code")
 
 
 def challans_paid():
