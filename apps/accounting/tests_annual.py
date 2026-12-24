@@ -252,6 +252,56 @@ class CashFlowTests(AnnualAccountsCase):
         self.assertEqual(len(lines), 3)
 
 
+class ADisposalInTheCashFlowTests(AnnualAccountsCase):
+    """
+    Review: plant of cost 50,000 with 40,000 depreciated, sold for 16,000 paid into the bank (O729 books it so),
+    read operating +6,000 (the gain in profit) and investing +10,000 (the book value). AS 3 paras 12 and 15(b):
+    the gain comes out of operating, and the 16,000 received is shown under investing.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.a["gain"] = Account.objects.create(code="4900", name="Gain on disposal of assets", account_type=I,
+                                                schedule_heading="other_income")
+        self.sale = JournalEntry.objects.create(date=datetime.date(2027, 3, 20), reference="FA-1")
+        for account, debit, credit in (("bank", 16000, 0), ("accum", 40000, 0), ("ppe", 0, 50000),
+                                       ("gain", 0, 6000)):
+            JournalLine.objects.create(entry=self.sale, account=self.a[account], debit=D(debit), credit=D(credit))
+        self.sale.post()
+
+    def lines(self):
+        report = annual.cash_flow(end=YEAR_END)
+        self.assertTrue(report["ties"])
+        return ({s["key"]: s["current"] for s in report["sections"]},
+                {line["key"]: line["current"] for s in report["sections"] for line in s["lines"]}, report)
+
+    def test_the_gain_is_out_of_operating_and_the_proceeds_are_investing(self):
+        sections, lines, report = self.lines()
+        self.assertEqual((sections["operating"], lines["fixed_asset_disposals"], lines["fixed_assets"],
+                          lines["fixed_asset_proceeds"], sections["investing"], report["net_change"]["current"]),
+                         (D("140000"), D("-6000"), D("-100000"), D("16000"), D("-84000"), D("-12000")))
+
+    def test_reinstated_in_the_year_it_is_as_though_never_sold(self):
+        self.sale.create_reversal(entry_date=datetime.date(2027, 3, 25), memo="reinstated")
+        sections, lines, report = self.lines()
+        self.assertEqual((sections["operating"], sections["investing"], lines["fixed_assets"]),
+                         (D("140000"), D("-100000"), D("-100000")))
+        self.assertNotIn("fixed_asset_proceeds", lines)
+
+    def test_through_the_api_as_the_controller(self):
+        user = User.objects.create_user("controller-cf")
+        call_command("setup_roles", verbosity=0)
+        user.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(user)
+        reply = client.get("/api/accounting/financial-statements/cash-flow/", {"end": "2027-03-31"})
+        self.assertEqual(reply.status_code, 200, reply.content)
+        investing = next(s for s in reply.json()["sections"] if s["key"] == "investing")
+        self.assertEqual([(line["label"], line["current"]) for line in investing["lines"]], [
+            ("Purchase of property, plant and equipment and intangibles, net of disposals on credit", "-100000.00"),
+            ("Proceeds from disposal of property, plant and equipment and intangibles", "16000.00")])
+
+
 class AMoneyAccountThatIsALiabilityTests(AnnualAccountsCase):
     """
     Review: a cash credit kept as a liability that holds money (Account._check_money allows one) was read as other

@@ -444,6 +444,16 @@ class DisposalTests(AssetTestCase):
         self.assertEqual((report["difference"], report["unresolved_lines"], self.balance(self.bank)),
                          (Decimal("0"), [], Decimal("16000")))
 
+    def test_the_cash_flow_shows_the_sale_as_received_and_takes_its_gain_out_of_operating(self):
+        # Review of L30: the disposal read at book value under investing (10,000), the 6,000 gain left in operating.
+        from apps.accounting import annual
+
+        self.banked_lathe()
+        report = annual.cash_flow(start=datetime.date(2026, 4, 1), end=datetime.date(2027, 3, 31))
+        lines = {line["key"]: line["current"] for section in report["sections"] for line in section["lines"]}
+        self.assertEqual((lines["fixed_asset_disposals"], lines["fixed_asset_proceeds"]),
+                         (Decimal("-6000.00"), Decimal("16000.00")))
+
     def test_an_unmatched_sale_is_unpresented_and_reinstating_a_matched_one_is_refused(self):
         asset, september, line = self.banked_lathe()
         line.delete()
