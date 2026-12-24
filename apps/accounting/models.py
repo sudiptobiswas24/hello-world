@@ -2798,3 +2798,4 @@ class BooksOpening(AuditModel):
 
 
 from .restatement import Restatement, RestatementLine, RestatementRate  # noqa: E402,F401
+from .prepaid import PrepaidRelease, PrepaidSchedule  # noqa: E402,F401
