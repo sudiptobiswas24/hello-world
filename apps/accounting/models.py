@@ -2075,13 +2075,14 @@ class BankStatement(AuditModel):
         cut_off = reconciled_from(self.bank_account_id)
         listed = set(BankCutOffItem.objects.filter(bank_account_id=self.bank_account_id, payment__isnull=False)
                      .values_list("payment_id", flat=True))
-        unpresented, unreturned, unvoided = [], [], []
+        unpresented, unreturned, unvoided, never_shown = [], [], [], []
         for payment in payments:
             voided = payment.voided_entry_id is not None and payment.voided_entry.date <= self.end_date
             cleared = cut_off is not None and payment.pk not in listed
             seen = payment.pk in presented or (cleared and payment.payment_date < cut_off)
             seen_back = payment.pk in returned or (cleared and voided and payment.voided_entry.date < cut_off)
             if voided and not seen and not seen_back:
+                never_shown.append(payment)
                 continue
             if not seen:
                 unpresented.append(payment)
@@ -2092,6 +2093,9 @@ class BankStatement(AuditModel):
                 # return is a reconciling item until the void, the payment's own amount the books still hold.
                 unvoided.append(payment)
         self._unvoided = unvoided
+        # Voided by the statement's end and shown by no line either way: reconciling nothing, unless this
+        # statement shows both its movements (a cheque deposited and returned unpaid in the same month).
+        self._never_shown = never_shown
         return unpresented, unreturned
 
     def returned_unvoided(self):
@@ -2234,17 +2238,45 @@ class BankStatement(AuditModel):
         A match its own rules refuse (a voided payment the bank never took)
         is that line's alone (O414): one such line stopped the whole run and
         left the plain bank charges unmatched too. Each is tried in its own
-        savepoint; `not_matched`, when given, collects (line, why).
+        savepoint; `not_matched`, when given, collects (line, why), a line
+        that more than one thing fits included.
+
+        A cheque deposited and returned unpaid in one statement (drive acct6):
+        its void dropped it from what is unpresented, so neither the deposit
+        line nor the return line had a candidate, and nothing said so. Both
+        are candidates now: the return line for the void, near the day it was
+        voided, and the deposit line for the payment. The deposit is matched
+        only after its return (match() says why), so the run goes round again
+        while a round matches something, and says why only for what the last
+        round left.
         """
         matched = []
-        for line in self.lines.all():
+        while True:
+            refused = []
+            done = self._match_round(tolerance_days, refused)
+            matched += done
+            if not done:
+                break
+        if not_matched is not None:
+            not_matched.extend(refused)
+        return matched
+
+    def _match_round(self, tolerance_days, refused):
+        """One pass of auto_match over the lines still unexplained: the lines matched; refusals into `refused`."""
+        matched = []
+        near = lambda day, line: abs((to_date(day) - to_date(line.date)).days) <= tolerance_days  # noqa: E731
+        for line in self.lines.order_by("date", "pk"):
             if line.is_resolved():
                 continue
+            unpresented, unreturned = self._unseen()
+            never_shown = self._never_shown
             candidates = [
-                (line.match, payment) for payment in self.unpresented()
-                if payment.signed_base_amount() == line.amount
-                and abs((to_date(payment.payment_date) - to_date(line.date)).days)
-                <= tolerance_days
+                (line.match, payment) for payment in unpresented + never_shown
+                if payment.signed_base_amount() == line.amount and near(payment.payment_date, line)
+            ] + [
+                # The bank taking a voided payment back: its own amount the other way, near the day it was voided.
+                (line.match, payment) for payment in unreturned + never_shown
+                if -payment.signed_base_amount() == line.amount and near(payment.voided_entry.date, line)
             ] + [
                 (line.match_entry, entry) for entry, amount in self.unpresented_entries()
                 if amount == line.amount and abs((to_date(entry.date) - to_date(line.date)).days) <= tolerance_days
@@ -2252,14 +2284,16 @@ class BankStatement(AuditModel):
                 # A cheque from before the books is presented whenever its payee banks it: no date to be near.
                 (line.match_cut_off_item, item) for item in self.outstanding_at_cut_off() if item.amount == line.amount
             ]
+            if len(candidates) > 1:
+                refused.append((line, f"{len(candidates)} payments or entries of {line.amount} are near it; "
+                                      "match it by hand"))
             if len(candidates) == 1:
                 match, what = candidates[0]
                 try:
                     with transaction.atomic():
                         match(what)
                 except ValidationError as refusal:
-                    if not_matched is not None:
-                        not_matched.append((line, " ".join(refusal.messages)))
+                    refused.append((line, " ".join(refusal.messages)))
                     continue
                 matched.append(line)
         return matched
