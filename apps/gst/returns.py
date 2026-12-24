@@ -711,6 +711,12 @@ def gstr3b(start, end, recording=False):
             f"Reverse charge still to pay in cash is {footing['to_pay']} by the bills and challans, and "
             f"{footing['ledger']} in the ledger accounts it is owed into: something else moved them by "
             f"{footing['difference']}.")
+    # A month set off before it is filed, then posted into: the set-off paid other figures (setoff.py).
+    from .setoff import moved_from_the_set_off
+
+    moved = moved_from_the_set_off(f"{start:%Y-%m}", result)
+    if moved:
+        result["warnings"].append(moved)
     result["warnings"] = sorted(set(result["warnings"]))
     return result
 

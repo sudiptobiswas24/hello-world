@@ -183,3 +183,40 @@ class MonthsInTheirOrderTests(CreditLedgerTestCase):
 
         self.assertEqual((_month_before("2027-01"), _month_before("2026-12")), ("2026-12", "2026-11"))
 
+
+class SetOffAgainstTheReturnFiledTests(CreditLedgerTestCase):
+    """A month set off before its GSTR-3B is filed: the filing must report what the set-off paid.
+    Figures from /home/user/work/calc_w1-gst/review_fixes.py (F5)."""
+
+    def test_a_filing_that_moved_from_the_set_off_is_refused_until_the_set_off_is_made_again(self):
+        from apps.accounting.gst import GstReturnFiled
+
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        self.sell(customer, "100000", day=datetime.date(2026, 11, 5))
+        with on(datetime.date(2026, 12, 5)):
+            made = GstSetOff.make("2026-11", datetime.date(2026, 12, 5), bank_account=self.bank,
+                                  cpin="26120500012345")
+        self.assertEqual(working_figures(made)["liability"]["cgst"], D("9000.00"))
+        # Not filed yet, so a sale dated in November may still post into it.
+        self.sell(customer, "50000", day=datetime.date(2026, 11, 28))
+        with on(datetime.date(2026, 12, 20)):
+            self.assertIn("2026-11 is set off from other figures", " ".join(
+                __import__("apps.gst.returns", fromlist=["gstr3b"]).gstr3b(*month("2026-11"))["warnings"]))
+            with self.assertRaisesMessage(ValidationError, "set off from other figures"):
+                self.file("2026-11")
+            self.assertFalse(GstReturnFiled.objects.exists())
+            # Its reverse: void the set-off, record the filing, set off again from the figures filed.
+            GstSetOff.objects.get(pk=made.pk).void()
+            self.file("2026-11")
+            again = GstSetOff.make("2026-11", datetime.date(2026, 12, 20), bank_account=self.bank,
+                                   cpin="26122000012345")
+        self.assertEqual(working_figures(again)["liability"]["cgst"], D("13500.00"))
+        self.assertEqual(self.balance(self.cgst.collected_account), D("0.00"))
+
+    def test_a_filing_that_agrees_with_the_set_off_is_recorded(self):
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        self.sell(customer, "100000", day=datetime.date(2026, 11, 5))
+        with on(datetime.date(2026, 12, 5)):
+            GstSetOff.make("2026-11", datetime.date(2026, 12, 5), bank_account=self.bank, cpin="26120500012345")
+        with on(datetime.date(2026, 12, 20)):
+            self.file("2026-11")

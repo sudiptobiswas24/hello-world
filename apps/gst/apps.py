@@ -49,6 +49,10 @@ class GstConfig(AppConfig):
 
         # A filed return keeps its figures (O386).
         register_filing_follow_up(keep_filed_figures)
+        # And refused if a set-off made before it paid other figures than it reports (setoff.py): from them.
+        from .setoff import refuse_filing_off_the_set_off
+
+        register_filing_follow_up(refuse_filing_off_the_set_off)
         # And the credit it claimed, from those figures, in the ledger (itc.py): after them, from them.
         from .itc import record_claims, refuse_taking_back_a_claim
 
