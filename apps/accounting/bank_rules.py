@@ -127,6 +127,14 @@ def proposal(line, rule, bank_account_id):
     """What accepting `rule` for `line` would do, as words and the record it would use; nothing is changed."""
     amount = abs(line.amount)
     if rule.action == RuleAction.POST:
+        # A line the books already carry (a returned cheque's charges, booked when it was returned) is matched to that
+        # entry: posting it is refused (BankStatementLine.post_to), and a proposal that can never be accepted stayed
+        # on the panel.
+        booked = line.already_booked()
+        if booked is not None:
+            return {"does": "match_entry", "entry": booked.pk, "party": rule.party_id,
+                    "says": f"Match JE-{booked.pk} ({booked.reference or booked.memo}), which already moved {amount} "
+                            "through the bank"}
         return {"does": "post", "account": rule.account_id, "party": rule.party_id,
                 "says": f"Post {amount} to {rule.account}"}
     payment = _payment_for(rule, line, bank_account_id)
@@ -155,7 +163,7 @@ def accept(line, rule, user=None):
     Do what `rule` proposes for `line`, now that a person has said so, through the line's own doors; the line.
     Refused where the rule no longer fits the line, or the person may not do what it would do (`user`, when given).
     """
-    from .models import BankStatementLine, Payment, PaymentDirection
+    from .models import BankStatementLine, JournalEntry, Payment, PaymentDirection
 
     with transaction.atomic():
         lock_rows(line)
@@ -167,7 +175,7 @@ def accept(line, rule, user=None):
             raise ValidationError(f"The rule {rule} does not fit this line.")
         said = proposal(line, rule, bank_account_id)
         needs = {"post": "accounting.post_journalentry", "match": "accounting.change_bankstatementline",
-                 "record": "accounting.post_payment"}[said["does"]]
+                 "match_entry": "accounting.change_bankstatementline", "record": "accounting.post_payment"}[said["does"]]
         if user is not None and not user.has_perm(needs):
             raise ValidationError(f"Accepting this would {said['says'][0].lower()}{said['says'][1:]}, which is "
                                   "not yours to do.")
@@ -176,6 +184,9 @@ def accept(line, rule, user=None):
             return line
         if said["does"] == "match":
             line.match(Payment.objects.get(pk=said["payment"]))
+            return line
+        if said["does"] == "match_entry":
+            line.match_entry(JournalEntry.objects.get(pk=said["entry"]))
             return line
         receiving = line.amount > 0
         # The receivable or payable is the company's, as a payment keyed by hand takes it (Payment.save).
