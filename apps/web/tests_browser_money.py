@@ -116,3 +116,41 @@ class ALeaverPaidFromMoneyPaidTests(BrowserMixin, SettlementTestCase, StaticLive
         settlement.refresh_from_db()
         self.assertEqual(settlement.payment_id, payment.pk)
         self.assertEqual(self.problems, [])
+
+    def test_a_payment_to_staff_left_without_what_it_settles_is_refused_beside_the_box(self):
+        """
+        Review of hr0: for staff the empty box read "Net pay payable", but empty sent nothing and Payment.save booked
+        it to trade payables under the employee's name. It says to choose now, and the server refuses it empty.
+        """
+        person = self.k()
+        page = self.sign_in(self.login_for("Controller"), "/app/purchasing/payments/new")
+        page.get_by_label("Paid to").select_option("staff")
+        page.get_by_role("combobox", name="Employee").fill("K")
+        page.get_by_role("option", name=re.compile(r"^K")).first.click()
+        settles = page.get_by_role("combobox", name="Settles")
+        expect(settles).to_have_attribute("placeholder", "Choose what it settles")
+        page.get_by_label("Amount", exact=True).fill("60576.92")
+        page.get_by_role("combobox", name="From").fill("1010")
+        page.get_by_role("option", name=re.compile(r"^1010")).click()
+        page.get_by_role("button", name="Record and post").click()
+        expect(page.locator(".field-error", has_text="K is one of the staff, and owed nothing on what vendors or "
+                                                      "customers are: say what it settles")).to_be_visible()
+        self.assertFalse(Payment.objects.filter(party=person.party, amount=Decimal("60576.92")).exists())
+
+    def test_the_ap_manager_pays_vendors_against_what_they_are_owed_and_is_not_offered_staff(self):
+        """
+        Review of hr0: the AP Manager, who may not post a journal entry, was offered every account not money, and
+        paid an employee's net pay, inventory and sales from Money paid.
+        """
+        from apps.core.models import Company
+
+        payables = Account.objects.create(code="2000", name="Trade payables", account_type="liability")
+        Company.objects.update(default_payable_account=payables)
+        page = self.sign_in(self.login_for("AP Manager"), "/app/purchasing/payments/new")
+        settles = page.get_by_role("combobox", name="Settles")
+        settles.fill("2")
+        expect(page.get_by_role("option", name=re.compile(r"^2000"))).to_be_visible()
+        # One answer lists both: once 2000 is drawn, net pay payable (2300) would be too.
+        expect(page.get_by_role("option", name=re.compile(r"^2300"))).to_have_count(0)
+        expect(page.get_by_label("Paid to")).to_have_count(0)
+        self.assertEqual(self.problems, [])

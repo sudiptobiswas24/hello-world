@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.core.api import NOT_NEGATIVE, flag, number, takes_only
 from apps.core.audit import AuditableViewSetMixin
-from apps.core.models import Party, to_date
+from apps.core.models import Company, Party, to_date
 from apps.core.scoping import scoped
 
 from decimal import Decimal
@@ -187,6 +187,19 @@ class AccountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     queryset = Account.objects.select_related("parent")
     serializer_class = AccountSerializer
+    # ?settled_by_payment=true: what a payment this person records may stand against, Money paid's Settles picker
+    # (accounting.money.accounts_a_payment_may_settle); =staff, for one of the staff.
+    extra_params = ("settled_by_payment",)
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        asked = self.request.query_params.get("settled_by_payment")
+        if asked == "staff" or flag(self.request.query_params, "settled_by_payment", False):
+            from .money import accounts_a_payment_may_settle
+
+            queryset = queryset.filter(pk__in=accounts_a_payment_may_settle(
+                self.request.user, staff=asked == "staff").values("pk"))
+        return queryset
     # The chart is reference data every role reads; what was posted to an
     # account is the books, and reading it is reading journal entries.
     action_permission_map = {"ledger": "accounting.view_journalentry"}
@@ -400,10 +413,14 @@ class PaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     ordering_fields = ["payment_date", "number", "amount", "cheque_date"]
     # ?unapplied=true: posted, standing, with money applied to nothing. ?held=true: the register of cheques in hand
     # (cheques.held), soonest date first; with ?due=true, those whose date has come (cheques.due_for_deposit).
-    extra_params = ("unapplied", "held", "due")
+    # ?net_pay=true: booked against the company's net pay payable, what a leaver's settlement or a pay run is paid
+    # by (a settlement's Pay offered every payment, receipts and drafts included: review of hr0).
+    extra_params = ("unapplied", "held", "due", "net_pay")
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
+        if flag(self.request.query_params, "net_pay", False):
+            queryset = queryset.filter(counterpart_account=Company.get().net_pay_account_id)
         if flag(self.request.query_params, "held", False):
             from .cheques import held
 
