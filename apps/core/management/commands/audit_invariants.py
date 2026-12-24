@@ -4068,6 +4068,11 @@ class Command(BaseCommand):
                         ) for line in lines]
         return findings
 
+    # Reads whether an account holds money, writes an entry, and moves no money through it: why each.
+    MOVES_NO_MONEY_THROUGH_A_BANK = {
+        "accounting.Restatement": "values a foreign-currency money account at a rate; the bank shows no line for it",
+    }
+
     def bank_movements_unregistered(self, labels, sources):
         """
         A document that pays from a bank or cash account by an entry of its own, never registered.
@@ -4091,8 +4096,12 @@ class Command(BaseCommand):
             for path, text in sorted(texts.items()):
                 for cls in (node for node in ast.walk(ast.parse(text)) if isinstance(node, ast.ClassDef)):
                     body = ast.unparse(cls)
-                    if (label, cls.name) == ("accounting", "Payment") or "refuse_as_money_account(" not in body \
-                            or "JournalEntry.objects.create(" not in body:
+                    # Asked by refuse_as_money_account, or read off the account itself: a disposal paid into a bank
+                    # (assets.FixedAsset, paid_into) asked `holds_money` and was registered with nothing.
+                    takes_money = "refuse_as_money_account(" in body or ".holds_money" in body
+                    if (label, cls.name) == ("accounting", "Payment") or not takes_money \
+                            or "JournalEntry.objects.create(" not in body \
+                            or f"{label}.{cls.name}" in self.MOVES_NO_MONEY_THROUGH_A_BANK:
                         continue
                     if not re.search(rf"\b{cls.name}\b", named):
                         findings.append((

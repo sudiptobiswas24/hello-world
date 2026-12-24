@@ -973,6 +973,9 @@ class FixedAsset(Extensible, AuditModel):
 
         refuse_in_filed_year(self.disposed_on, f"{self}'s disposal is not taken back", self.tax_block)
         self._refuse_while_invoiced()
+        # Paid into a bank, the disposal is a line on its statement (disposals_banked): matched there, the money
+        # reached the bank, and taking the sale back would say it had not.
+        self.disposal_entry.refuse_reversing_what_a_statement_shows()
 
         def open_or_today(day):
             return day if AccountingPeriod.blocking(day) is None else on_date
@@ -994,6 +997,19 @@ class FixedAsset(Extensible, AuditModel):
         self.save(update_fields=["status", "disposed_on", "disposal_proceeds", "buyer", "proceeds_account",
                                  "reinstatement_entry", "updated_at"])
         return self.reinstatement_entry
+
+
+def disposals_banked():
+    """
+    The entries disposals posted and the reinstatements that took them back (accounting.register_bank_movements):
+    a sale paid into a bank or cash account (`paid_into`) moves money no Payment carries, so its statement line is
+    matched to the disposal rather than posted a second time. Kept on the asset, the entry was nobody's by hand
+    either, and the line could only be posted: the bank read 32,000 for 16,000 received. Entries through no money
+    account are never listed for one (bank_movements reads only those through the bank asked).
+    """
+    kept = FixedAsset.objects.exclude(disposal_entry=None).values("disposal_entry")
+    undone = FixedAsset.objects.exclude(reinstatement_entry=None).values("reinstatement_entry")
+    return JournalEntry.objects.filter(models.Q(pk__in=kept) | models.Q(pk__in=undone))
 
 
 class DepreciationEntry(AuditModel):
