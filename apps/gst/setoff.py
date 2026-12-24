@@ -331,3 +331,18 @@ class GstSetOff(AuditModel):
         self.voided_on, self.voided_entry = day, entry
         GstSetOff.objects.filter(pk=self.pk).update(voided_on=day, voided_entry=entry)
         return entry
+
+
+def set_offs_paid():
+    """
+    The entries set-offs paid their cash by, and the voids that took them back (accounting.register_bank_movements).
+    A set-off's challan leaves the bank by the set-off's own entry, not a Payment: unregistered, its statement line
+    could only be posted, and the bank then read twice the cash paid. A set-off with no cash moves no money, and
+    bank_movements reads only entries through the bank asked.
+    """
+    from apps.accounting.models import JournalEntry
+
+    paid = GstSetOff.objects.exclude(journal_entry=None).values("journal_entry")
+    voided = GstSetOff.objects.exclude(voided_entry=None).values("voided_entry")
+    return JournalEntry.objects.filter(models.Q(pk__in=paid) | models.Q(pk__in=voided))
+
