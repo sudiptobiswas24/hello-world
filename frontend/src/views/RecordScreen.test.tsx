@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccessProvider } from "../auth/me";
 import { DataTable } from "./DataTable";
-import { shown, type FieldDef } from "./RecordScreen";
+import { today } from "../forms/fields";
+import { blank, bodyFor, shown, type FieldDef } from "./RecordScreen";
 
 afterEach(() => {
   cleanup();
@@ -90,5 +91,42 @@ describe("a row with nowhere to go (acct3)", () => {
     );
     const links = [...container.querySelectorAll("a")].map((link) => link.textContent);
     expect(links).toEqual(["Dec 2026"]);
+  });
+});
+
+describe("what a new record starts as and sends (inv6, hr1, gst6)", () => {
+  const indent: FieldDef[] = [
+    { key: "indent_date", label: "Date", kind: "date" },
+    { key: "needed_by", label: "Needed by", kind: "date" },
+  ];
+  const attendance: FieldDef[] = [
+    { key: "on", label: "Day", kind: "date" },
+    { key: "time_in", label: "In", kind: "time" },
+    { key: "time_out", label: "Out", kind: "time" },
+    { key: "note", label: "Note" },
+  ];
+
+  it("starts an indent's and a packaging movement's own day at today, and a day still to come empty", () => {
+    expect(blank(indent)).toEqual({ id: 0, indent_date: today(), needed_by: null });
+    expect(blank([{ key: "moved_on", label: "On", kind: "date" }]).moved_on).toBe(today());
+  });
+
+  it("starts a time as no time, so one left alone is not sent as text", () => {
+    const fresh = blank(attendance);
+    expect([fresh.time_in, fresh.time_out]).toEqual([null, null]);
+    expect(bodyFor(attendance, { ...fresh, on: "2026-12-21", note: "Out at a customer all day" }, true))
+      .toEqual({ note: "Out at a customer all day", on: "2026-12-21" });
+  });
+
+  it("leaves out of a new record what was left empty, so the server's own start applies", () => {
+    const ledgers: FieldDef[] = [
+      { key: "opening_igst", label: "Opening IGST credit", kind: "money" },
+      { key: "opening_cess", label: "Opening cess credit", kind: "money" },
+    ];
+    expect(bodyFor(ledgers, { ...blank(ledgers), opening_igst: "1200.00" }, true)).toEqual({ opening_igst: "1200.00" });
+  });
+
+  it("still sends an emptied box on a saved record, where empty is the change", () => {
+    expect(bodyFor(attendance, { time_in: null }, false)).toEqual({ time_in: null });
   });
 });
