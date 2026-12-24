@@ -246,6 +246,11 @@ class StockTransfer(AuditModel):
                     f"{warehouse} holds {warehouse.owner()}'s stock, which is "
                     f"not the company's to transfer {role}."
                 )
+        for warehouse in (self.from_warehouse, self.to_warehouse, self.transit_warehouse):
+            if warehouse is not None and warehouse.is_out_for_repair:
+                # Goods go out for repair and come back on their gate pass, which says where they are (O730).
+                raise ValidationError(f"{warehouse} holds goods out for repair: they move on their gate pass, "
+                                      "not on a transfer.")
         if self.from_warehouse.is_quarantine:
             raise ValidationError(
                 f"{self.from_warehouse} holds goods awaiting inspection; accept them "

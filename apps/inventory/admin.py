@@ -30,7 +30,7 @@ class WarehouseAdmin(AuditableAdminMixin, admin.ModelAdmin):
     list_display = ("code", "name", "receipt_route", "is_quarantine", "is_transit",
                     "requires_bins", "allow_negative_stock", "consignment_vendor",
                     "is_active")
-    list_filter = ("receipt_route", "is_quarantine", "is_transit", "requires_bins",
+    list_filter = ("receipt_route", "is_quarantine", "is_transit", "is_out_for_repair", "requires_bins",
                    "is_active")
     search_fields = ("code", "name")
 

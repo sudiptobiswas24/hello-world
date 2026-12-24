@@ -8,6 +8,7 @@ holds no right to read the item master or the asset register, both of which carr
 
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from rest_framework.generics import get_object_or_404
 from rest_framework import serializers, viewsets
@@ -23,9 +24,10 @@ from apps.core.api import flag, record_or_404
 from apps.core.audit import AuditableViewSetMixin
 
 from .gate import (
-    GatePass, GatePassLine, GatePassReturn, GateVisit, Weighing, WeightSource, approved_not_out, open_too_long, overdue_passes,
+    GatePassLoss, GatePass, GatePassLine, GatePassReturn, GateVisit, Weighing, WeightSource, approved_not_out, open_too_long, overdue_passes,
 )
-from .models import Item
+from .adjustments import AdjustmentReason
+from .models import Item, Warehouse
 
 
 class WeighingSerializer(ModelSerializer):
@@ -105,8 +107,18 @@ class GateVisitSerializer(ModelSerializer):
 class GatePassReturnSerializer(ModelSerializer):
     class Meta:
         model = GatePassReturn
-        fields = ["id", "line", "quantity", "returned_on", "condition", "note", "visit", "cancelled_at",
-                  "cancel_reason"]
+        fields = ["id", "line", "quantity", "returned_on", "condition", "note", "visit", "warehouse", "reason",
+                  "out_movement", "in_movement", "adjustment", "reversal_movement", "cancelled_at", "cancel_reason"]
+        read_only_fields = fields
+
+
+class GatePassLossSerializer(ModelSerializer):
+    adjustment_number = serializers.CharField(source="adjustment.number", read_only=True, default="")
+
+    class Meta:
+        model = GatePassLoss
+        fields = ["id", "gate_pass", "adjustment", "adjustment_number", "reason", "closed_on", "note", "closed_by",
+                  "found_at", "found_reason"]
         read_only_fields = fields
 
 
@@ -118,8 +130,9 @@ class GatePassLineSerializer(ModelSerializer):
 
     class Meta:
         model = GatePassLine
-        fields = ["id", "gate_pass", "item", "asset", "description", "quantity", "value", "movement", "label",
-                  "returned", "outstanding", "returns"]
+        fields = ["id", "gate_pass", "item", "asset", "description", "quantity", "value", "movement", "lot", "bin",
+                  "away_movement", "label", "returned", "outstanding", "returns"]
+        read_only_fields = ["away_movement"]
 
     def get_fields(self):
         fields = super().get_fields()
@@ -140,6 +153,7 @@ class GatePassLineSerializer(ModelSerializer):
 
 class GatePassSerializer(ModelSerializer):
     lines = GatePassLineSerializer(many=True, read_only=True)
+    losses = GatePassLossSerializer(many=True, read_only=True)
     visit_number = serializers.CharField(source="visit.number", read_only=True, default="")
     vehicle_number = serializers.CharField(source="visit.vehicle_number", read_only=True, default="")
     approved_by_name = serializers.SerializerMethodField()
@@ -148,9 +162,9 @@ class GatePassSerializer(ModelSerializer):
     class Meta:
         model = GatePass
         fields = ["id", "number", "kind", "pass_date", "party_name", "party_address", "party_gstin", "purpose",
-                  "expected_return_date", "visit",
+                  "expected_return_date", "visit", "from_warehouse", "repair_warehouse",
                   "visit_number", "vehicle_number", "status", "approved_by", "approved_by_name", "approved_at",
-                  "out_at", "checked_out_by", "cancelled_at", "cancel_reason", "overdue", "lines"]
+                  "out_at", "checked_out_by", "cancelled_at", "cancel_reason", "overdue", "lines", "losses"]
         read_only_fields = ["number", "status", "approved_by", "approved_at", "out_at", "checked_out_by", "cancelled_at",
                             "cancel_reason"]
 
@@ -253,6 +267,8 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
         "cancel": "inventory.change_gatepass",
         "returned": "inventory.add_gatepassreturn",
         "cancel_return": "inventory.change_gatepassreturn",
+        "close_lost": "inventory.approve_gatepass",
+        "reopen": "inventory.approve_gatepass",
     }
 
     def get_queryset(self):
@@ -286,13 +302,20 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
 
     @action(detail=True, methods=["post"])
     def returned(self, request, pk=None):
-        """What came back: {line, quantity, returned_on, condition: good|damaged, note, visit}."""
-        takes_only(request.data, "condition", "line", "note", "quantity", "returned_on", "visit")
+        """
+        What came back: {line, quantity, returned_on, condition: good|damaged, note, visit, warehouse, reason}.
+        Stock out for repair lands in `warehouse` (good: a shelf, the pass's own by default; damaged: a quarantine
+        bay) or, damaged, is written off under the adjustment `reason` (O730).
+        """
+        takes_only(request.data, "condition", "line", "note", "quantity", "returned_on", "visit", "warehouse", "reason")
         gate_pass = self.get_object()
         line = get_object_or_404(GatePassLine, pk=request.data.get("line"), gate_pass=gate_pass)
         visit = record_or_404(GateVisit, request.data.get("visit"), "visit", optional=True)
+        warehouse = record_or_404(Warehouse, request.data.get("warehouse"), "warehouse", optional=True)
+        reason = record_or_404(AdjustmentReason, request.data.get("reason"), "reason", optional=True)
         gate_pass.record_return(line, request.data.get("quantity") or "0", request.data.get("returned_on") or None,
-                                request.data.get("condition") or "good", request.data.get("note") or "", visit)
+                                request.data.get("condition") or "good", request.data.get("note") or "", visit,
+                                warehouse=warehouse, reason=reason, by=request.user)
         # Read again: the returns were prefetched before this one was recorded.
         return Response(self.get_serializer(self.get_object()).data)
 
@@ -302,6 +325,27 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
         gate_pass = self.get_object()
         entry = get_object_or_404(GatePassReturn, pk=request.data.get("entry"), line__gate_pass=gate_pass)
         gate_pass.cancel_return(entry, reason=request.data.get("reason") or "")
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"], url_path="close-lost")
+    def close_lost(self, request, pk=None):
+        """Not coming back: {reason (adjustment reason), note, on_date}; what is still out is written off (O730)."""
+        takes_only(request.data, "note", "on_date", "reason")
+        gate_pass = self.get_object()
+        reason = record_or_404(AdjustmentReason, request.data.get("reason"), "reason", optional=True)
+        if reason is None:
+            raise ValidationError({"reason": "Say which adjustment reason the loss is written off under."})
+        gate_pass.close_lost(reason, note=request.data.get("note") or "", on_date=request.data.get("on_date") or None,
+                             by=request.user)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def reopen(self, request, pk=None):
+        """The goods turned up: {reason, on_date}. The lost close's write-off is voided and the pass is out again."""
+        takes_only(request.data, "on_date", "reason")
+        gate_pass = self.get_object()
+        gate_pass.reopen(reason=request.data.get("reason") or "", on_date=request.data.get("on_date") or None,
+                         by=request.user)
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=False, methods=["get"])
