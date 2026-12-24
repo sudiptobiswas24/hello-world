@@ -10,6 +10,18 @@ from django.db.models import Q, Sum
 from apps.core.models import numbering_first, Extensible, AuditModel, UnitOfMeasure, to_date
 
 
+QUANTITY_PLACES = Decimal("0.0001")
+
+
+def summed_quantity(total):
+    """
+    A Sum of movement quantities at the column's four places, whichever database summed it: SQLite sums through a
+    float (a batch read "30.7281000000000" on its screen, the 24 December drive, inv9), PostgreSQL at the column's
+    scale. Nothing summed is nought, a Decimal.
+    """
+    return (total if total is not None else Decimal("0")).quantize(QUANTITY_PLACES)
+
+
 class Warehouse(AuditModel):
     code = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=255)
@@ -592,7 +604,8 @@ class Item(Extensible, AuditModel):
         can never drift from the movement ledger that produced it.
         """
         total = self.movements.filter(warehouse=warehouse).aggregate(total=Sum("quantity"))["total"]
-        return total or 0
+        # A Decimal even when nothing is there (O758): `total or 0` answered int 0, which normalize() fails on.
+        return total if total is not None else Decimal("0")
 
     def _replay_valuation(self, warehouse=None, before_id=None, as_of=None):
         """
@@ -889,7 +902,7 @@ class StockMovement(AuditModel):
     )
     quantity = models.DecimalField(
         max_digits=18,
-        decimal_places=4,
+        decimal_places=4,  # QUANTITY_PLACES
         help_text="In the item's stocking unit. Positive for inbound movements "
                   "(receipt, transfer_in), negative for outbound.",
     )
@@ -1262,7 +1275,7 @@ class StockMovement(AuditModel):
                 wanted = -self.item.to_stock_quantity(self.quantity, self.uom)
                 if wanted > held:
                     raise ValidationError(
-                        f"Only {held} of batch {self.lot.code} at {self.warehouse}; "
+                        f"Only {format((held + 0).normalize(), 'f')} of batch {self.lot.code} at {self.warehouse}; "
                         f"cannot move {wanted}."
                     )
             return

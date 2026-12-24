@@ -41,7 +41,7 @@ def check_available(item, warehouse, wanted, lot=None, action="take"):
     if wanted > on_hand:
         subject = f"batch {lot.code}" if lot is not None else str(item)
         raise ValidationError(
-            f"Only {on_hand} {item.uom} of {subject} on hand at {warehouse}; "
+            f"Only {format((on_hand + 0).normalize(), 'f')} {item.uom} of {subject} on hand at {warehouse}; "
             f"cannot {action} {wanted}."
         )
     return Decimal(on_hand)

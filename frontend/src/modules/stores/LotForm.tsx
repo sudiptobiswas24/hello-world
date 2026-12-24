@@ -1,3 +1,4 @@
+import { quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { ITEM } from "./refs";
 
@@ -40,7 +41,8 @@ export default function LotForm() {
         { key: "expires_on", label: "Expires on", kind: "date" },
         { key: "is_active", label: "Active", kind: "bool" },
         { key: "notes", label: "Notes", kind: "textarea" },
-        { key: "on_hand", label: "On hand", readOnly: true },
+        { key: "on_hand", label: "On hand", readOnly: true, existingOnly: true,
+          show: (row) => (row.on_hand === undefined || row.on_hand === null ? "" : quantity(row.on_hand as string)) },
       ]}
       panels={[{
         title: "Made from", permission: "inventory.view_lot", endpoint: "", query: () => ({}),
