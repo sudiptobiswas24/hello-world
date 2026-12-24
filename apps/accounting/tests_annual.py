@@ -226,6 +226,32 @@ class CashFlowTests(AnnualAccountsCase):
         self.assertEqual(len(lines), 3)
 
 
+class AMoneyAccountThatIsALiabilityTests(AnnualAccountsCase):
+    """
+    Review: a cash credit kept as a liability that holds money (Account._check_money allows one) was read as other
+    current liabilities. Its drawings showed as a working-capital inflow, so salaries paid from it moved no cash.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.a["cc"] = Account.objects.create(code="2450", name="Cash credit (liability)", account_type=L,
+                                              holds_money=True)
+        self.post(datetime.date(2027, 3, 20), "salaries", 90000, "cc")
+
+    def test_drawn_on_it_is_a_borrowing(self):
+        row = heading(annual.balance_sheet(as_of=YEAR_END)["equity_and_liabilities"], "short_term_borrowings")
+        self.assertEqual([(a["code"], a["current"]) for a in row["accounts"]], [("1250", D("90000")),
+                                                                               ("2450", D("90000"))])
+        self.assertTrue(annual.balance_sheet(as_of=YEAR_END)["balanced"])
+
+    def test_its_drawings_are_a_fall_in_cash_not_working_capital(self):
+        report = annual.cash_flow(end=YEAR_END)
+        sections = {s["key"]: s["current"] for s in report["sections"]}
+        self.assertEqual((sections["operating"], report["net_change"]["current"], report["closing_cash"]["current"]),
+                         (D("50000"), D("-118000"), D("310000")))
+        self.assertTrue(report["ties"])
+
+
 class DayBookTests(AnnualAccountsCase):
     def test_every_posted_entry_in_date_order(self):
         self.post(YEAR_END, "ar", 5000, "revenue", posted=False)

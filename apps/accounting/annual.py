@@ -186,7 +186,9 @@ class Classification:
                 return node.schedule_heading
             node = self.accounts.get(node.parent_id)
         self.inferred.add(account.pk)
-        if account.holds_money and account.account_type == AccountType.ASSET:
+        if account.holds_money:
+            # A liability may hold money too (Account._check_money: a card, a cash credit): drawn on, it is an
+            # overdraft, which balance_sheet moves to short-term borrowings and the cash flow nets from cash.
             return CASH
         hint = self.hints.get(account.pk)
         if hint and SIDE[hint] in SIDE_OF_TYPE.get(account.account_type, set()):
@@ -195,7 +197,7 @@ class Classification:
 
     def is_cash(self, account_id):
         account = self.accounts[account_id]
-        return (account.holds_money and account.account_type == AccountType.ASSET) or self.heading[account_id] == CASH
+        return account.holds_money or self.heading[account_id] == CASH
 
     def inferred_rows(self, used):
         return [{"account_id": pk, "code": self.accounts[pk].code, "name": self.accounts[pk].name,
@@ -272,6 +274,8 @@ def balance_sheet(as_of=None, previous=None):
                 continue
             if classified.is_cash(account_id) and balance < 0:
                 heading = "short_term_borrowings"  # an overdraft, repayable on demand
+            elif classified.is_cash(account_id) and SIDE[heading] != ASSETS:
+                heading = CASH  # a card or cash credit paid beyond what is owed on it is money in hand
             if not balance:
                 continue
             used.add(account_id)
