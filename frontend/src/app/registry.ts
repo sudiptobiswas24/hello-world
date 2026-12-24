@@ -860,6 +860,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/accounts/RecurringJournalForm"),
       },
       {
+        path: "prepaids", label: "Prepaid and deferred", permission: "accounting.view_prepaidschedule",
+        create: "accounting.add_prepaidschedule", also: ["accounting.view_prepaidrelease"],
+        keywords: "prepaid deferred insurance amc premium amortise release monthly", load: () => import("../modules/accounts/Prepaids"),
+        detail: () => import("../modules/accounts/PrepaidForm"),
+      },
+      {
         path: "periods", label: "Accounting periods", permission: "accounting.view_accountingperiod",
         create: "accounting.add_accountingperiod",
         keywords: "period close month lock books closed reopen", load: () => import("../modules/accounts/Periods"),
