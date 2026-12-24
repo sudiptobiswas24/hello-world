@@ -1273,6 +1273,29 @@ export const MODULES: Module[] = [
         load: () => import("../modules/payroll/HalfPunches"), detail: () => import("../modules/payroll/HalfPunchForm"),
       },
       {
+        path: "employee-documents", label: "Employee papers", permission: "hr.view_employeedocument",
+        create: "hr.add_employeedocument", keywords: "documents id aadhaar pan passport driving licence medical fitness certificate expiry",
+        load: () => import("../modules/payroll/EmployeeDocuments"), detail: () => import("../modules/payroll/EmployeeDocumentForm"),
+      },
+      {
+        path: "papers-due", label: "Papers and training lapsing", permission: "hr.view_employeedocument",
+        keywords: "expiry expiring lapsed documents training renew", load: () => import("../modules/payroll/PapersDue"),
+      },
+      {
+        path: "training", label: "Training", permission: "hr.view_trainingrecord", create: "hr.add_trainingrecord",
+        keywords: "training course induction safety first aid forklift",
+        load: () => import("../modules/payroll/TrainingRecords"), detail: () => import("../modules/payroll/TrainingForm"),
+      },
+      {
+        path: "accidents", label: "Accidents", permission: "hr.view_accident", create: "hr.add_accident",
+        keywords: "accident injury dangerous occurrence form 18 factories act inspector",
+        load: () => import("../modules/payroll/Accidents"), detail: () => import("../modules/payroll/AccidentForm"),
+      },
+      {
+        path: "accident-register", label: "Register of accidents", permission: "hr.view_accident",
+        keywords: "accident register dangerous occurrences form 26 days lost", load: () => import("../modules/payroll/AccidentRegister"),
+      },
+      {
         path: "departments", label: "Departments", permission: "hr.view_department",
         create: "hr.add_department",
         keywords: "department cost centre", load: () => import("../modules/payroll/Departments"),

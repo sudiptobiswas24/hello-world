@@ -23,6 +23,7 @@ from .payroll_views import (
 from .leave_api import LeaveEntitlementViewSet, LeavePolicyViewSet, LeaveYearCloseViewSet, PayRevisionViewSet
 from .labour_api import CompOffViewSet, LabourRegistersView
 from .punches_api import HalfPunchViewSet
+from .records_api import AccidentRegisterView, AccidentViewSet, EmployeeDocumentViewSet, TrainingRecordViewSet
 from .settlement_api import SettlementViewSet
 from .views import DepartmentViewSet, EmployeeViewSet, LeaveRequestViewSet
 
@@ -47,6 +48,10 @@ router.register("gratuity-payouts", GratuityPayoutViewSet)
 router.register("final-settlements", SettlementViewSet)
 router.register("comp-offs", CompOffViewSet)
 router.register("half-punches", HalfPunchViewSet)
+router.register("employee-documents", EmployeeDocumentViewSet)
+router.register("training", TrainingRecordViewSet)
+router.register("accidents", AccidentViewSet)
+router.register("accident-register", AccidentRegisterView, basename="accident-register")
 router.register("labour-registers", LabourRegistersView, basename="labour-registers")
 router.register("bonus-statement", BonusStatementView, basename="bonus-statement")
 router.register("pay-details", PayDetailsViewSet)
