@@ -92,6 +92,11 @@ class ComponentBasis(models.TextChoices):
     SALARY_TAX = "salary_tax", "Income tax on the year's salary, a month's share"
 
 
+# The bases that pay the attendance register's overtime. A line of either carries the hours it paid (quantity), which
+# the run compares with the register (PayRun.overtime_unpaid, hr4).
+OVERTIME_BASES = (ComponentBasis.PER_OVERTIME_HOUR, ComponentBasis.OVERTIME_ORDINARY)
+
+
 class Rounding(models.TextChoices):
     PAISA = "paisa", "To the paisa"
     RUPEE = "rupee", "To the nearest rupee"
@@ -870,17 +875,30 @@ class PayRun(AuditModel):
 
     def overtime_unpaid(self):
         """
-        Overtime on the register for people on this run that no pay row of theirs pays, in words (hr4): the run
-        paid nothing for it and passed in silence while the overtime register listed the hours as worked.
+        Overtime on the register for people on this run that their slip paid nothing for, in words (hr4): the run
+        passed it in silence while the overtime register listed the hours as worked. What was paid is what the
+        slip's overtime lines carry (their quantity, the hours each paid), not whether a row was in force: a row at
+        the ordinary rate with nothing of the person's marked as ordinary wages is in force and pays nothing.
+        Derived, so it is true after any recalculation; the calculate action answers with it.
         """
-        from .attendance import overtime_nothing_pays
+        from .attendance import paid_overtime
 
-        people = Employee.objects.filter(payslips__run=self)
-        return [
-            f"{person.employee_number} {person.party.name}: overtime on the register ("
-            + ", ".join(f"{day:%d-%m-%Y} {format(hours.normalize(), 'f')} h" for day, hours in days)
-            + ") is paid by nothing on their pay. Add an overtime component to their pay, or the hours go unpaid."
-            for person, days in overtime_nothing_pays(self.period_start, self.period_end, employees=people)]
+        said = []
+        for slip in self.payslips.select_related("employee__party").prefetch_related("lines").order_by(
+                "employee__employee_number"):
+            register = paid_overtime(slip.employee, self.period_start, self.period_end)
+            owed = sum((hours for _day, hours in register), Decimal("0"))
+            paid = sum((line.quantity or Decimal("0") for line in slip.lines.all()
+                        if line.kind == ComponentKind.EARNING and line.basis in OVERTIME_BASES), Decimal("0"))
+            if paid >= owed:
+                continue
+            short = "" if not paid else f"{format((owed - paid).normalize(), 'f')} h of the "
+            said.append(
+                f"{slip.employee.employee_number} {slip.employee.party.name}: {short}overtime on the register ("
+                + ", ".join(f"{day:%d-%m-%Y} {format(hours.normalize(), 'f')} h" for day, hours in register)
+                + ") is paid nothing on their payslip. Overtime is paid by an overtime component in force on the "
+                "day, and one at the ordinary rate only while a component marked as ordinary wages is in force too.")
+        return said
 
     def levies_not_taken(self):
         """
@@ -1628,7 +1646,7 @@ class Payslip(AuditModel):
         """
         proportion = self.paid_proportion()
         # The dated figures each component was worked out at, kept on its lines (kept_terms), and the
-        # overtime hours each rate row paid for.
+        # overtime hours each rate row paid for (its line's quantity).
         self._kept, self._hours, self._bonus_wages = {}, {}, {}
         self._arrears = []
         self.kept_coverage = None
@@ -1712,9 +1730,11 @@ class Payslip(AuditModel):
             for row, amount, quantity in owed:
                 amount, kind = component.round(amount), component.kind
                 rate = self.__dict__.get("_rates", {}).get(row.pk, row.amount)
-                if component.basis == ComponentBasis.OVERTIME_ORDINARY and amount > 0:
+                if component.basis in OVERTIME_BASES and amount > 0:
+                    # The hours the line paid, which the run compares with the register (hr4).
                     quantity = self._hours.get(row.pk)
-                    rate = (amount / quantity).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+                    if component.basis == ComponentBasis.OVERTIME_ORDINARY:
+                        rate = (amount / quantity).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
                 if amount < 0 and component.basis == ComponentBasis.PER_UNIT:
                     # A roll voided after it was paid is taken back from the
                     # wages it was charged to, within the deduction cap
@@ -2121,7 +2141,10 @@ class Payslip(AuditModel):
 
         # Less hours taken as time off (compoff.py, L35).
         worked = paid_overtime(self.employee, start, end)
-        self.__dict__.setdefault("_hours", {})[row.pk] = sum((hours for _day, hours in worked), Decimal("0"))
+        # The hours this row paid: those of days some ordinary wages of the person's were in force. A day with
+        # none is paid nothing, and its hours are not the line's (the run says them, hr4).
+        paid = self.__dict__.setdefault("_hours", {})
+        paid[row.pk] = Decimal("0")
         if not worked:
             return Decimal("0")
         multiplier, term = read_figure("Overtime", FigureKind.OVERTIME_MULTIPLIER, self.run.period_end,
@@ -2152,6 +2175,8 @@ class Payslip(AuditModel):
                     per_day += rate.amount * hours_a_day
                 elif full > 0:
                     per_day += rate.amount / full
+            if per_day > 0:
+                paid[row.pk] += hours
             wages += hours * per_day
         if averages:
             kept["piece_days_of"] = ",".join(sorted({month for _a, month in averages.values()}))
@@ -2415,7 +2440,10 @@ class Payslip(AuditModel):
         if component.basis == ComponentBasis.PER_OVERTIME_HOUR:
             from .attendance import overtime_hours
 
-            return overtime_hours(self.employee, start, end) * row.amount
+            # The hours this row paid, its line's quantity (hr4).
+            worked = overtime_hours(self.employee, start, end)
+            self.__dict__.setdefault("_hours", {})[row.pk] = worked
+            return worked * row.amount
         if component.basis == ComponentBasis.PER_HOUR:
             worked = Decimal(hours) if hours is not None else self.worked_hours()
             if not worked:
