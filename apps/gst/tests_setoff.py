@@ -147,3 +147,17 @@ class SetOffThroughTheApiTests(ReviewThroughTheApiTests):
             voided = payer.post(f"/api/gst/set-offs/{made.json()['id']}/void/", {}, format="json")
             self.assertEqual(voided.status_code, 200, voided.content)
             self.assertTrue(voided.json()["voided"])
+
+
+class NilReturnFeeTests(CreditLedgerTestCase):
+    """Notifications 76/2018-CT and 19/2021-CT: a return whose tax payable is nil, credit claimed or not.
+    Figures from /home/user/work/calc_w1-gst/review_fixes.py (F6)."""
+
+    def test_credit_claimed_with_nothing_payable_is_still_a_nil_return(self):
+        self.show_in_2b("2026-10", self.bill_on(self.vendor, "10000", datetime.date(2026, 10, 8)))
+        with on(datetime.date(2026, 11, 30)):
+            found = working("2026-10", datetime.date(2026, 11, 30))
+        self.assertEqual(found["added"]["cgst"], D("900.00"))
+        self.assertEqual(found["days_late"], 10)
+        self.assertEqual(found["late_fee"], {"cgst": D("100"), "sgst": D("100")})
+
