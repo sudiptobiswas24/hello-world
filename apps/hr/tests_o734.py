@@ -156,6 +156,42 @@ class AHireIsReversedForANoShowTests(PeopleTestCase):
         bala.advance(Stage.OFFERED)
         bala.hire("E101", hire_date=D(2026, 7, 8))
 
+    def test_a_salary_row_or_a_leave_recorded_for_them_is_not_taken_off_with_them(self):
+        """Review of O734: these cascade with the person, and only a protected row refused."""
+        from decimal import Decimal
+
+        from .models import EmployeeCompensation, LeavePolicy, LeaveRequest
+        from .payroll import ComponentBasis, ComponentKind, PayComponent
+
+        from apps.accounting.models import Account, AccountType
+
+        wages = Account.objects.create(code="6990", name="Wages, no-show test", account_type=AccountType.EXPENSE)
+        basic = PayComponent.objects.create(code="BASIC-N", name="Basic", kind=ComponentKind.EARNING,
+                                            basis=ComponentBasis.FIXED, expense_account=wages)
+        casual = LeavePolicy.objects.create(code="CL-N", name="Casual", leave_type="other", annual_days=12,
+                                            allows_negative=True)
+        for record in ("salary", "leave"):
+            with self.subTest(record):
+                opening, asha, employee = self.hired() if record == "salary" else self.hired_again()
+                if record == "salary":
+                    row = EmployeeCompensation.objects.create(employee=employee, component=basic,
+                                                              amount=Decimal("12000"), effective_from=D(2026, 7, 1))
+                else:
+                    row = LeaveRequest.objects.create(employee=employee, policy=casual, start_date=D(2026, 7, 10),
+                                                      end_date=D(2026, 7, 10))
+                row.refresh_from_db()
+                with self.assertRaisesMessage(ValidationError, f"{row} is recorded against {employee}: they joined"):
+                    asha.no_show("Did not come")
+                self.assertTrue(type(row).objects.filter(pk=row.pk).exists())
+                asha.refresh_from_db()
+                self.assertEqual(asha.stage, Stage.HIRED)
+
+    def hired_again(self):
+        opening = JobOpening.objects.create(title="Doffer", department=self.weaving, openings=1, opened_on=JUNE_1)
+        bala = Applicant.objects.create(opening=opening, name="Bala", phone="98766", applied_on=JUNE_1)
+        bala.advance(Stage.OFFERED)
+        return opening, bala, bala.hire("E102", hire_date=D(2026, 7, 1))
+
     def test_someone_who_came_is_not_reversed(self):
         opening, asha, employee = self.hired()
         AttendanceDay.objects.create(employee=employee, on=D(2026, 7, 1), status=AttendanceStatus.PRESENT)
