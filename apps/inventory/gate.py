@@ -54,6 +54,12 @@ from .models import Item, MovementType, StockMovement, Warehouse
 from .transfers import move_stock
 
 
+def _shown(quantity):
+    """A quantity in a sentence. Item.on_hand_at answers a bare 0 when the shelf is empty, which has no normalize():
+    the refusal meant for an emptied shelf was a 500 instead."""
+    return format((Decimal(quantity) + 0).normalize(), "f")
+
+
 def _vehicle(number):
     """MH 12 AB 1234, mh12ab1234 and MH-12-AB-1234 are one lorry."""
     return "".join(ch for ch in (number or "").upper() if ch.isalnum())
@@ -718,7 +724,7 @@ class GatePass(AuditModel):
         lock_positions([(line.item, away), (line.item, destination)])
         on_hand = line.lot.on_hand_at(away) if line.lot_id else line.item.on_hand_at(away)
         if quantity > on_hand:
-            raise ValidationError(f"Only {format(on_hand.normalize(), 'f')} of {line.label()} is at {away}.")
+            raise ValidationError(f"Only {_shown(on_hand)} of {line.label()} is at {away}.")
         to_bin = line.bin if line.bin_id and destination.pk == self.from_warehouse_id else None
         made.out_movement, made.in_movement = move_stock(
             line.item, away, destination, quantity, reference=self.number, occurred_at=timezone.now(),
@@ -751,7 +757,8 @@ class GatePass(AuditModel):
         A return recorded against the wrong pass or line: kept, marked cancelled, and out again. What it moved goes
         back to the out-for-repair warehouse, at what its new shelf holds it at; what it wrote off is voided (O730).
         """
-        entry = GatePassReturn.objects.select_related("line__item", "line__lot", "warehouse").get(pk=entry.pk)
+        entry = GatePassReturn.objects.select_related("line__item", "line__lot", "warehouse", "cleared_to").get(
+            pk=entry.pk)
         if entry.line.gate_pass_id != self.pk:
             raise ValidationError("That return is on another pass.")
         if entry.cancelled_at is not None:
@@ -763,16 +770,19 @@ class GatePass(AuditModel):
             raise ValidationError({"reason": "Say why the return is cancelled."})
         fields = ["cancelled_at", "cancel_reason", "updated_at"]
         if entry.in_movement_id:
-            line, away, there = entry.line, self.repair_warehouse, entry.warehouse
+            # From where the goods are now: the shelf they were cleared to out of quarantine, else where they landed.
+            line, away = entry.line, self.repair_warehouse
+            there = entry.cleared_to if entry.cleared_to_id else entry.warehouse
+            landed = entry.cleared_movement if entry.cleared_movement_id else entry.in_movement
             lock_positions([(line.item, there), (line.item, away)])
             on_hand = line.lot.on_hand_at(there) if line.lot_id else line.item.on_hand_at(there)
             if entry.quantity > on_hand:
-                raise ValidationError(f"Only {format(on_hand.normalize(), 'f')} of {line.label()} is at {there} "
+                raise ValidationError(f"Only {_shown(on_hand)} of {line.label()} is at {there} "
                                       "now; what has been used from it cannot go back out.")
             _out, entry.reversal_movement = move_stock(
                 line.item, there, away, entry.quantity, reference=self.number, occurred_at=timezone.now(),
                 notes=f"Return on {self.number} cancelled: {reason.strip()}"[:255], lot=line.lot,
-                from_bin=entry.in_movement.bin)
+                from_bin=landed.bin)
             fields.append("reversal_movement")
         if entry.adjustment_id:
             entry.adjustment.void(memo=f"Return on {self.number} cancelled"[:255], through=GATE_PASS)
@@ -780,6 +790,39 @@ class GatePass(AuditModel):
         entry.cancel_reason = reason.strip()[:255]
         entry.save(update_fields=fields)
         self._settle_status()
+        return entry
+
+    @serialised("status")
+    def clear_from_quarantine(self, entry, warehouse=None, by=None):
+        """
+        Damaged goods that came back to a quarantine bay, looked at and found fit: moved to `warehouse` (a shelf;
+        the one they left by default) at what the bay holds them at. Without it nothing took them out of
+        quarantine: a transfer refuses it, and acceptance is a receipt's. The reverse is cancel_return, which takes
+        them from the shelf back out on the pass; found unfit, they are written off the bay by a stock adjustment.
+        """
+        if by is None or not by.has_perm("inventory.add_stockadjustment"):
+            raise ValidationError("Clearing goods out of quarantine is for the store's head.")
+        entry = GatePassReturn.objects.select_related("line__item", "line__lot", "warehouse").get(pk=entry.pk)
+        if entry.line.gate_pass_id != self.pk:
+            raise ValidationError("That return is on another pass.")
+        if entry.cancelled_at is not None or entry.cleared_to_id is not None:
+            raise ValidationError("That return is cancelled or cleared already.")
+        if entry.condition != ReturnCondition.DAMAGED or entry.warehouse is None or not entry.warehouse.is_quarantine:
+            raise ValidationError("Only damaged goods that came back to a quarantine bay are cleared out of it.")
+        destination = warehouse or self.from_warehouse
+        if destination is None or destination.nobody_picks_from() or not destination.is_active:
+            raise ValidationError({"warehouse": f"{destination} is not a shelf goods are cleared to."})
+        line, bay = entry.line, entry.warehouse
+        lock_positions([(line.item, bay), (line.item, destination)])
+        on_hand = line.lot.on_hand_at(bay) if line.lot_id else line.item.on_hand_at(bay)
+        if entry.quantity > on_hand:
+            raise ValidationError(f"Only {_shown(on_hand)} of {line.label()} is at {bay} now.")
+        to_bin = line.bin if line.bin_id and destination.pk == self.from_warehouse_id else None
+        _out, entry.cleared_movement = move_stock(
+            line.item, bay, destination, entry.quantity, reference=self.number, occurred_at=timezone.now(),
+            notes=f"Cleared out of quarantine on {self.number}"[:255], lot=line.lot, to_bin=to_bin)
+        entry.cleared_to = destination
+        entry.save(update_fields=["cleared_to", "cleared_movement", "updated_at"])
         return entry
 
     @serialised("status")
@@ -955,7 +998,7 @@ class GatePassLine(AuditModel):
         on_hand = (self.bin.on_hand(item) if self.bin_id else
                    self.lot.on_hand_at(source) if self.lot_id else item.on_hand_at(source))
         if self.quantity > on_hand:
-            raise ValidationError(f"{gate_pass.number}: only {format(on_hand.normalize(), 'f')} of {self.label()} "
+            raise ValidationError(f"{gate_pass.number}: only {_shown(on_hand)} of {self.label()} "
                                   f"is at {source} to go out.")
         _out, into = move_stock(item, source, away, self.quantity, reference=gate_pass.number, occurred_at=at,
                                 notes=f"Out on {gate_pass.number} to {gate_pass.party_name}"[:255], lot=self.lot,
@@ -1001,7 +1044,7 @@ class GatePassLine(AuditModel):
                 on_hand = (self.bin.on_hand(item) if self.bin_id else
                            self.lot.on_hand_at(source) if self.lot_id else item.on_hand_at(source))
                 if quantity > on_hand:
-                    raise ValidationError(f"{self.label()}: only {format(on_hand.normalize(), 'f')} at {source}.")
+                    raise ValidationError(f"{self.label()}: only {_shown(on_hand)} at {source}.")
             return
         # Leaving for good: through a stock path, never on the pass alone.
         if not self.movement_id:
@@ -1089,6 +1132,12 @@ class GatePassReturn(AuditModel):
     reversal_movement = models.ForeignKey(
         StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
         help_text="Cancelled: the goods' arrival back at the out-for-repair warehouse.")
+    cleared_to = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Damaged goods sent to quarantine, looked at and found fit: the shelf they were cleared to.")
+    cleared_movement = models.ForeignKey(
+        StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Their arrival on that shelf, out of quarantine.")
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=255, blank=True)
 
@@ -1101,8 +1150,14 @@ class GatePassReturn(AuditModel):
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            if set(kwargs.get("update_fields") or ()) - {"reversal_movement"} != {"cancelled_at", "cancel_reason",
-                                                                                 "updated_at"}:
+            fields = set(kwargs.get("update_fields") or ())
+            if fields == {"cleared_to", "cleared_movement", "updated_at"}:
+                # Cleared out of quarantine, once (GatePass.clear_from_quarantine).
+                if GatePassReturn.objects.filter(pk=self.pk).filter(
+                        Q(cleared_to__isnull=False) | Q(cancelled_at__isnull=False)).exists():
+                    raise ValidationError("That return is cleared or cancelled already.")
+                return super().save(*args, **kwargs)
+            if fields - {"reversal_movement"} != {"cancelled_at", "cancel_reason", "updated_at"}:
                 raise ValidationError("What came back stands; cancel the entry if it was wrong.")
             # Its cancellation is written once: the same three fields saved again rewrote why (O637).
             if GatePassReturn.objects.filter(pk=self.pk, cancelled_at__isnull=False).exists():

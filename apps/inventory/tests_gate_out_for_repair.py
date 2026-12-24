@@ -156,3 +156,36 @@ class GoodsOutForRepairAreOffTheShelf(GateTestCase):
         refused = self.stores.post(f"/api/inventory/gate-passes/{made.pk}/reopen/", {"reason": "found"}, format="json")
         self.assertEqual(refused.status_code, 400)
         self.assertIn("reverse the disposal", str(refused.data))
+
+    def test_damaged_goods_in_quarantine_are_cleared_to_a_shelf_and_back_out(self):
+        made, line = self.out_on_foot()
+        back = self.ok(self.back(self.guard, made, line, "1", condition="damaged", note="dented",
+                                 warehouse=self.qc.pk))
+        entry = back["lines"][0]["returns"][0]["id"]
+        url = f"/api/inventory/gate-passes/{made.pk}/clear/"
+        self.assertEqual(self.guard.post(url, {"entry": entry}, format="json").status_code, 403,
+                         "the guard does not release quarantine")
+        refused = self.stores.post(url, {"entry": entry, "warehouse": self.away.pk}, format="json")
+        self.assertIn("not a shelf goods are cleared to", str(refused.data))
+        self.ok(self.stores.post(url, {"entry": entry}, format="json"))
+        self.assertEqual((self.shelf(self.rm), self.shelf(self.qc)), ((D("15"), D("1503.00")), (D("0"), D("0.00"))))
+        self.assertEqual(self.stores.post(url, {"entry": entry}, format="json").status_code, 400, "cleared once")
+        # The reverse: the return cancelled takes them from the shelf they were cleared to, back out on the pass.
+        self.ok(self.guard.post(f"/api/inventory/gate-passes/{made.pk}/cancel-return/",
+                                {"entry": entry, "reason": "not ours"}, format="json"))
+        self.assertEqual((self.shelf(self.rm), self.shelf(self.away)), ((D("14"), D("1402.80")), (D("6"), D("601.20"))))
+
+    def test_a_return_whose_goods_were_used_since_is_refused_in_words(self):
+        made, line = self.out_on_foot("20")
+        back = self.ok(self.back(self.guard, made, line, "2"))
+        from .adjustments import StockAdjustment, StockAdjustmentLine
+
+        used = StockAdjustment.objects.create(adjustment_date=timezone.localdate(), warehouse=self.rm,
+                                              reason=self.reason, memo="burst bags")
+        StockAdjustmentLine.objects.create(adjustment=used, item=self.polymer, uom=self.kg, quantity=D("-2"))
+        used.post()
+        refused = self.guard.post(f"/api/inventory/gate-passes/{made.pk}/cancel-return/",
+                                  {"entry": back["lines"][0]["returns"][0]["id"], "reason": "wrong pass"},
+                                  format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Only 0 of", str(refused.data))
