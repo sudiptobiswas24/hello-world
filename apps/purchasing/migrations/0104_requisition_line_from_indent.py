@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("inventory", "0054_store_issues_and_indents"),
-        ("purchasing", "0102_tds_year_to_date"),
+        ("purchasing", "0103_bill_reported_in"),
     ]
 
     operations = [
