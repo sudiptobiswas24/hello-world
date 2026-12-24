@@ -1002,7 +1002,8 @@ class Command(BaseCommand):
 # cash ledger's deposits. The officer books what the return claims and sets off; money from the bank is the
 # AP Manager's, as the reverse-charge challan is; the accounts they post to are the Controller's.
 for _role, _extra in (
-        ("GST Officer", [*crud("gst", "creditreversal", actions=("add", "view")), "gst.view_gstledgers"]),
-        ("AP Manager", ["gst.view_creditreversal"]),
+        ("GST Officer", [*crud("gst", "creditreversal", actions=("add", "view")), "gst.view_gstledgers",
+                         *crud("gst", "blockedcredit")]),
+        ("AP Manager", ["gst.view_creditreversal", "gst.view_blockedcredit"]),
         ("Controller", [*crud("gst", "gstledgers", actions=("add", "change", "view")), "gst.view_creditreversal"])):
     ROLES[_role] = [*ROLES[_role], *_extra]

@@ -6,7 +6,7 @@ from .einvoice import EInvoice
 from .ewaybill import EwayBill
 from .gstr2b import Gstr2bStatement
 from .models import GstLedgers
-from .reversals import CreditReversal
+from .reversals import BlockedCredit, CreditReversal
 
 
 class EInvoiceSerializer(ModelSerializer):
@@ -116,3 +116,17 @@ class CreditReversalSerializer(ModelSerializer):
                   "period", "igst", "cgst", "sgst", "cess", "account", "input_accounts", "journal_entry",
                   "created_at", "updated_at"]
         read_only_fields = fields
+
+
+class BlockedCreditSerializer(ModelSerializer):
+    bill = serializers.IntegerField(source="bill_line.bill_id", read_only=True)
+    bill_number = serializers.CharField(source="bill_line.bill.number", read_only=True)
+    vendor_name = serializers.CharField(source="bill_line.bill.vendor.name", read_only=True)
+    line_description = serializers.CharField(source="bill_line.description", read_only=True)
+    clause_label = serializers.CharField(source="get_clause_display", read_only=True)
+
+    class Meta:
+        model = BlockedCredit
+        fields = ["id", "bill_line", "bill", "bill_number", "vendor_name", "line_description", "clause",
+                  "clause_label", "reason", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]

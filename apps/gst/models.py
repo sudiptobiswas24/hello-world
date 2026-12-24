@@ -177,4 +177,4 @@ class GstLedgers(AuditModel):
         super().save(*args, **kwargs)
 
 
-from .reversals import CreditReversal  # noqa: E402,F401
+from .reversals import BlockedCredit, CreditReversal  # noqa: E402,F401

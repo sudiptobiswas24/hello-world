@@ -53,6 +53,10 @@ class GstConfig(AppConfig):
         from .itc import record_claims, refuse_taking_back_a_claim
 
         register_filing_follow_up(record_claims)
+        # And the 17(5) tax it took back beside those claims, booked from the same figures (reversals.py).
+        from .reversals import record_blocked
+
+        register_filing_follow_up(record_blocked)
         # A bill of entry whose IGST a filed return claimed, in whatever month, is not voided (O726).
         from apps.accounting.gst import register_claim_check
 

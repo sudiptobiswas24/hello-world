@@ -656,6 +656,7 @@ def gstr3b(start, end, recording=False):
 
     found = credit(start, end, settings.state, recording=recording)
     result["itc"], result["itc_held"] = {"claimed": found["claimed"]}, found["held"]
+    result["itc_lapsed"] = found.get("lapsed", [])
     result["4A1"] = totals(result["itc"]["claimed"], "4A1")
     result["4A5"] = totals(result["itc"]["claimed"], "4A5")
     if found["held"]:
@@ -725,7 +726,13 @@ def _reversals(result, start, recording):
     period = f"{start:%Y-%m}"
     tables, rows = reversals_reported(period)
     for table in ("4B1", "4B2", "4D1", "4D2"):
-        result[table] = tables.get(table, {head: ZERO for head in HEADS})
+        result[table] = dict(tables.get(table, {head: ZERO for head in HEADS}))
+    # 17(5) tax claimed in this compile and not booked yet: taken back beside its claim. A row the ledger
+    # reads back (claimed_in) was booked as its filing was recorded, and is in the events already.
+    for row in result["itc"]["claimed"]:
+        if "claimed_in" not in row and row.get("blocked"):
+            for head in HEADS:
+                result["4B1"][head] += row["blocked"][head]
     for head in HEADS:
         result["4A5"][head] += result["4D1"][head]
     result["itc_reversals"] = rows
@@ -900,7 +907,7 @@ def gstr1_json(result):
 
 COMPILERS = {"gstr1": gstr1, "gstr3b": gstr3b}
 # What a return says about itself rather than reports: left out when a filed return is compared with the books.
-_NOT_REPORTED = ("warnings", "not_built", "filed", "6.1_working", "itc_held")
+_NOT_REPORTED = ("warnings", "not_built", "filed", "6.1_working", "itc_held", "itc_lapsed")
 
 
 def kept(value):
