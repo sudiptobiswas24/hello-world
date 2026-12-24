@@ -814,7 +814,11 @@ class StockReportViewSet(viewsets.ViewSet):
         end = request.query_params.get("end")
         if not (start and end):
             raise DRFValidationError("start and end are required, as dates.")
-        report = _run(movement_summary, start, end)
+        # One warehouse or one item, where asked: the screen offers both (inv10).
+        params = request.query_params
+        report = _run(movement_summary, start, end,
+                      warehouse=get_object_or_404(Warehouse, pk=params["warehouse"]) if params.get("warehouse") else None,
+                      item=get_object_or_404(Item, pk=params["item"]) if params.get("item") else None)
         return Response(report)
 
 
