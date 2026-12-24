@@ -128,12 +128,25 @@ class Indent(AuditModel):
     def issued_anything(self):
         return StoreIssueLine.objects.filter(indent_line__indent=self, issue__posted=True).exists()
 
+    def raised_by(self):
+        """Who wrote it or its lines, and the person it asks for: nobody approves their own request (O754)."""
+        from apps.core.approvals import authors
+
+        found = authors(self, "lines")
+        if self.requested_by_id and self.requested_by.user_id:
+            found.add(self.requested_by.user_id)
+        return found
+
     @serialised("status")
     def approve(self, by):
+        from apps.core.approvals import check_not_raised_by
+
         if self.status != IndentStatus.DRAFT:
             raise ValidationError(f"{self} is {self.get_status_display().lower()}; only a draft is approved.")
         if by is None or not by.has_perm("inventory.approve_indent"):
             raise ValidationError("Approving an indent takes the right to approve indents.")
+        # The one rule core keeps for every approval (apps/core/approvals.py), as purchasing's requisition asks it.
+        check_not_raised_by(by, self.raised_by(), self)
         if not self.lines.exists():
             raise ValidationError("An indent with no lines asks for nothing.")
         if not self.number:

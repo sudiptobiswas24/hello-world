@@ -417,3 +417,43 @@ class AnIssueFillingAnIndentIsHeldToWhatItApproved(TheFlowThroughTheApiAsThePeop
                                                            quantity=D("2"))])
         with self.assertRaisesMessage(ValidationError, "did not ask for the line of THREAD-PE"):
             StoreIssue.objects.get(pk=issue.pk).post(by=self.boss)
+
+
+class NobodyApprovesTheirOwnIndent(TheFlowThroughTheApiAsThePeopleWhoDoIt):
+    """
+    O754, the 24 December drive (inv1): suresh, a Line Manager, raised an indent and approved it himself, and its
+    issue then posted with no approval at all. Now the indent asks core's one rule (check_not_raised_by), counting
+    the person it asks for, as purchasing's requisition does.
+    """
+
+    test_raise_approve_fill_post_pass_and_return = None
+
+    def raise_one(self, client):
+        made = client.post("/api/inventory/indents/", {
+            "indent_date": str(TODAY), "department": self.maint.pk, "warehouse": self.store.pk,
+            "expense_account": self.lubricants.pk, "machine": "LOOM-03"}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        line = client.post("/api/inventory/indent-lines/", {"indent": made.json()["id"], "item": self.oil.pk,
+                                                            "quantity": "1"}, format="json")
+        self.assertEqual(line.status_code, 201, line.content)
+        return f"/api/inventory/indents/{made.json()['id']}/"
+
+    def test_the_raiser_does_not_approve_it(self):
+        suresh, other = self.login("suresh", "Line Manager"), self.login("other", "Line Manager")
+        url = self.raise_one(suresh)
+        refused = suresh.post(url + "approve/")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("suresh raised or changed", str(refused.json()))
+        self.assertEqual(suresh.get(url).json()["status"], "draft")
+        approved = other.post(url + "approve/")
+        self.assertEqual(approved.json()["status"], "approved", approved.content)
+
+    def test_nor_the_person_it_asks_for(self):
+        foreman, head = self.login("foreman", "Maintenance"), self.login("head", "Line Manager")
+        self.ganesh.user = User.objects.get(username="head")
+        self.ganesh.save()
+        url = self.raise_one(foreman)
+        self.assertEqual(foreman.patch(url, {"requested_by": self.ganesh.pk}, format="json").status_code, 200)
+        refused = head.post(url + "approve/")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("head raised or changed", str(refused.json()))
