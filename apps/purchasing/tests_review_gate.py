@@ -15,6 +15,23 @@ from apps.manufacturing.station_scale import post_reading, weigh_from_bridge
 from .tests_weight_claims import DAY, D, WeighedReceiptTestCase
 
 
+def on_a_shelf(case, item, quantity="100"):
+    """
+    O730: stock on a returnable pass leaves a shelf for the out-for-repair warehouse. These probes were written
+    before it and sent stock out from no shelf, which was the defect; each pass now names where its stock leaves.
+    """
+    from django.utils import timezone
+
+    from apps.inventory.models import MovementType, StockMovement, Warehouse
+
+    if not Warehouse.objects.filter(is_out_for_repair=True).exists():
+        Warehouse.objects.create(code="REPAIR", name="Out for repair", is_out_for_repair=True)
+    StockMovement.objects.create(item=item, warehouse=case.warehouse, uom=item.uom, quantity=D(quantity),
+                                 movement_type=MovementType.RECEIPT, unit_cost=D("10"), value=D(quantity) * 10,
+                                 occurred_at=timezone.now())
+    return case.warehouse
+
+
 class ClaimProbes(WeighedReceiptTestCase, TestCase):
     def settle(self, claim, **body):
         return self.manager.post(f"/api/purchasing/weight-claims/{claim['id']}/settle/", body, format="json")
@@ -177,7 +194,8 @@ class PassProbes(WeighedReceiptTestCase, TestCase):
         v = GateVisit.objects.create(vehicle_number="MH12AB1", driver_name="R", purpose="gate_pass")
         item = Item.objects.create(sku="R1", name="Roller", uom=self.kg)
         gp = GatePass.objects.create(kind="returnable", party_name="Rewinders", visit=v,
-                                     expected_return_date=datetime.date(2099, 1, 1), created_by=maker)
+                                     expected_return_date=datetime.date(2099, 1, 1), created_by=maker,
+                                     from_warehouse=on_a_shelf(self, item))
         GatePassLine.objects.create(gate_pass=gp, item=item, quantity=D("3"))
         with self.assertRaises(ValidationError):
             gp.approve(maker)
@@ -185,7 +203,8 @@ class PassProbes(WeighedReceiptTestCase, TestCase):
     def test_p2_an_approved_pass_without_a_vehicle_cannot_be_approved(self):
         item = Item.objects.create(sku="R1", name="Roller", uom=self.kg)
         gp = GatePass.objects.create(kind="returnable", party_name="Rewinders",
-                                     expected_return_date=datetime.date(2099, 1, 1))
+                                     expected_return_date=datetime.date(2099, 1, 1),
+                                     from_warehouse=on_a_shelf(self, item))
         GatePassLine.objects.create(gate_pass=gp, item=item, quantity=D("3"))
         su = User.objects.create_superuser("s", "s@x.com", "p")
         # Decided (coordinator, g25 review F2): approving sends nothing out; a pass with no vehicle is carried out
@@ -335,7 +354,8 @@ class MoreProbes(WeighedReceiptTestCase, TestCase):
         su = User.objects.create_superuser("s", "s@x.com", "p")
         item = Item.objects.create(sku="R1", name="Roller", uom=self.kg)
         v = GateVisit.objects.create(vehicle_number="MH12AB1", driver_name="R", purpose="gate_pass")
-        gp = GatePass.objects.create(kind="returnable", party_name="X", visit=v, pass_date=DAY, expected_return_date=DAY)
+        gp = GatePass.objects.create(kind="returnable", party_name="X", visit=v, pass_date=DAY, expected_return_date=DAY,
+                                     from_warehouse=on_a_shelf(self, item))
         ln = GatePassLine.objects.create(gate_pass=gp, item=item, quantity=D("10"))
         gp.approve(su); GateVisit.objects.get(pk=v.pk).check_out()
         gp = GatePass.objects.get(pk=gp.pk)
@@ -343,7 +363,11 @@ class MoreProbes(WeighedReceiptTestCase, TestCase):
         self.assertEqual(gp.status, "out")
         with self.assertRaises(ValidationError):
             gp.record_return(ln, "6.0001")
-        gp.record_return(ln, "6", condition="damaged", note="bent shaft")
+        # O730: damaged goods come back to quarantine, not to the shelf they left.
+        from apps.inventory.models import Warehouse
+
+        qc = Warehouse.objects.create(code="QC", name="Quarantine", is_quarantine=True)
+        gp.record_return(ln, "6", condition="damaged", note="bent shaft", warehouse=qc)
         self.assertEqual(GatePass.objects.get(pk=gp.pk).status, "returned")
 
 
@@ -354,7 +378,7 @@ class LineProbes(WeighedReceiptTestCase, TestCase):
         item = Item.objects.create(sku="R1", name="Roller", uom=self.kg)
         v = GateVisit.objects.create(vehicle_number="MH12AB1", driver_name="R", purpose="gate_pass")
         out = GatePass.objects.create(kind="returnable", party_name="X", visit=v, pass_date=DAY,
-                                      expected_return_date=DAY)
+                                      expected_return_date=DAY, from_warehouse=on_a_shelf(self, item))
         ln = GatePassLine.objects.create(gate_pass=out, item=item, quantity=D("10"))
         out.approve(su); GateVisit.objects.get(pk=v.pk).check_out()
         draft = GatePass.objects.create(kind="returnable", party_name="Y", pass_date=DAY, expected_return_date=DAY)
@@ -367,7 +391,8 @@ class LineProbes(WeighedReceiptTestCase, TestCase):
         c = APIClient(); c.force_authenticate(su)
         item = Item.objects.create(sku="R1", name="Roller", uom=self.kg)
         v = GateVisit.objects.create(vehicle_number="MH12AB1", driver_name="R", purpose="gate_pass")
-        gp = GatePass.objects.create(kind="returnable", party_name="X", visit=v, pass_date=DAY, expected_return_date=DAY)
+        gp = GatePass.objects.create(kind="returnable", party_name="X", visit=v, pass_date=DAY, expected_return_date=DAY,
+                                     from_warehouse=on_a_shelf(self, item))
         ln = GatePassLine.objects.create(gate_pass=gp, item=item, quantity=D("10"))
         gp.approve(su)
         c.patch(f"/api/inventory/gate-pass-lines/{ln.pk}/", {"quantity": "99"}, format="json")

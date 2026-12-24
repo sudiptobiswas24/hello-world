@@ -62,10 +62,18 @@ class TheGateInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveServerTestC
         made = GatePass.objects.create(kind="returnable", party_name="Shree Rewinding Works", visit=visit,
                                        expected_return_date=timezone.localdate() + datetime.timedelta(days=7))
         line = GatePassLine.objects.create(gate_pass=made, item=self.polymer, quantity=Decimal("3"))
-        manager = self.sign_in(self.person("Stores Manager"), f"/app/stores/gate-passes/{made.pk}")
+        # O730: the guard who writes the pass names the shelf its stock leaves; whoever changed a pass does not
+        # approve it, so the manager could not name it and then approve.
+        the_guard = self.person("Security Guard")
+        writer = self.sign_in(the_guard, f"/app/stores/gate-passes/{made.pk}")
+        writer.get_by_label("Leaves from").select_option(str(self.store.pk))
+        writer.get_by_role("button", name="Save", exact=True).click()
+        expect(writer.get_by_role("button", name="Save", exact=True)).to_have_count(0)
+        expect(writer.get_by_role("button", name="Approve")).to_have_count(0)
+        manager = self.sign_in(self.person("Stores Manager"), f"/app/stores/gate-passes/{made.pk}", page=self.new_page())
         manager.get_by_role("button", name="Approve").click()
         self.toast(manager, "Approved")
-        guard = self.sign_in(self.person("Security Guard"), f"/app/stores/gate/{visit.pk}", page=self.new_page())
+        guard = self.sign_in(the_guard, f"/app/stores/gate/{visit.pk}", page=self.new_page())
         expect(guard.get_by_role("button", name="Approve")).to_have_count(0)
         guard.get_by_role("button", name="Out", exact=True).click()
         self.toast(guard, "Left")
@@ -76,10 +84,14 @@ class TheGateInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveServerTestC
         form.get_by_label("How many").fill("3")
         form.get_by_label("Condition").select_option("damaged")
         form.get_by_label("Note").fill("bearing seized")
+        # O730: damaged goods wait in quarantine, where nobody picks them.
+        form.get_by_label("Back to").select_option(str(self.qc.pk))
         form.get_by_role("button", name="Back in").click()
         self.toast(guard, "Recorded")
         made.refresh_from_db()
         self.assertEqual(made.status, PassStatus.RETURNED)
+        self.assertEqual((made.from_warehouse_id, made.repair_warehouse_id), (self.store.pk, self.repair.pk))
+        self.assertEqual((self.polymer.on_hand_at(self.store), self.polymer.on_hand_at(self.qc)), (Decimal("97"), Decimal("3")))
         self.assertEqual(self.problems, [])
 
 
