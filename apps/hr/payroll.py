@@ -622,12 +622,14 @@ class EmployeeCompensation(AuditModel):
                 f"from {clash.effective_from}; close that off before opening another."
             )
 
-    def paid_to(self):
+    def paid_to(self, besides=()):
         """
         The last day a posted pay run paid on this rate, or None.
 
         Asked of the row as stored: what somebody has since typed into
-        this object is not what was paid on.
+        this object is not what was paid on. `besides`: slips known to
+        have paid another rate over these dates (the months a back-dated
+        revision keeps, paid at the rate it replaced, O720).
         """
         stored = EmployeeCompensation.objects.filter(pk=self.pk).first() if self.pk else None
         if stored is None:
@@ -639,6 +641,8 @@ class EmployeeCompensation(AuditModel):
         )
         if stored.effective_to is not None:
             runs = runs.filter(period_start__lte=stored.effective_to)
+        if besides:
+            runs = runs.exclude(pk__in=Payslip.objects.filter(pk__in=besides).values("run_id"))
         last = runs.order_by("-period_end").values_list("period_end", flat=True).first()
         if last is not None and stored.effective_to is not None:
             # A rate that ended inside a run's period was paid on to its own
@@ -678,8 +682,11 @@ class EmployeeCompensation(AuditModel):
     @transaction.atomic
     def delete(self, *args, **kwargs):
         hold_the_employee(*self.locked_before_it())
-        paid = self.paid_to()
-        if paid is not None and paid[0] is not None and not getattr(self, "_revision", None):
+        # A revision's new rate, withdrawn: the months it keeps were paid at the rate it replaced, not on this
+        # one; any other posted run over its dates paid on it, and it stays (review of O720).
+        revision = getattr(self, "_revision", None)
+        paid = self.paid_to(besides=list(revision.months.values_list("source_id", flat=True)) if revision else ())
+        if paid is not None and paid[0] is not None:
             raise ValidationError(f"{paid[1]} has been paid on, to {paid[0]}; it stays.")
         return super().delete(*args, **kwargs)
 
