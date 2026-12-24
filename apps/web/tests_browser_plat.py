@@ -1,0 +1,44 @@
+"""
+What every record screen does, driven as the people who use them: a new form sends no time for a time left alone,
+and a deleted record is not read again on the way back to its list.
+"""
+
+import datetime
+import re
+
+try:
+    from playwright.sync_api import expect
+except ImportError:  # pragma: no cover - the base class skips, saying why
+    expect = None
+
+from apps.core.models import Party, PartyRole, PartyRoleAssignment
+from apps.hr.attendance import AttendanceDay
+from apps.hr.models import Employee
+
+from .tests_browser import BrowserTestCase
+
+
+class RecordScreenInTheBrowserTests(BrowserTestCase):
+    def setUp(self):
+        super().setUp()
+        party = Party.objects.create(code="P-W1", name="Rohit Bhosale")
+        PartyRoleAssignment.objects.create(party=party, role=PartyRole.EMPLOYEE)
+        self.worker = Employee.objects.create(party=party, employee_number="W1", hire_date=datetime.date(2020, 1, 1),
+                                              working_days="123456", paid_by_attendance=True)
+
+    def test_a_day_with_no_times_is_entered_from_the_form(self):
+        # hr1: an untouched In and Out went as "", which DRF reads as a time written wrongly, so an absent day (which
+        # may carry no time) could never be entered from the form.
+        page = self.sign_in(self.person("HR Admin"), "/app/payroll/attendance/new")
+        page.get_by_role("combobox", name="Who").fill("W1")
+        page.get_by_role("option", name=re.compile("Rohit Bhosale")).click()
+        page.get_by_label("Day").fill("2026-10-05")
+        page.get_by_label("Came in").select_option(label="Absent")
+        page.get_by_label("Note").fill("Out at a customer all day")
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.wait_for_url(re.compile(r"/payroll/attendance/\d+$"))
+        expect(page.locator("main")).to_contain_text("Out at a customer all day")
+        day = AttendanceDay.objects.get()
+        self.assertEqual((day.on, day.status, day.time_in, day.time_out),
+                         (datetime.date(2026, 10, 5), "absent", None, None))
+        self.assertEqual(self.problems, [])

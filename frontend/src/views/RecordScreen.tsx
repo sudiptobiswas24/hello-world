@@ -184,12 +184,16 @@ export interface RecordScreenProps {
 /**
  * A record's own date, which starts at today as an order's does (O407): 83 of 144 New forms opened with every date
  * blank, an adjustment's and a count's own among them. Not a window (valid from, to), a due date, or a "done on",
- * where blank means "not yet".
+ * where blank means "not yet". Named one by one, because a day wrongly started at today is kept without a word (a
+ * "returned on" would say it came back), where one left out is only asked for. One the server fills itself when it
+ * is not sent (a packaging movement's, a gate pass's) is filled there even when it is not named here: a new record
+ * sends nothing for what was left empty (bodyFor).
  */
 const OWN_DATE = new Set([
   "date", "adjustment_date", "count_date", "transfer_date", "receipt_date", "delivery_date", "bill_date",
   "invoice_date", "payment_date", "order_date", "request_date", "issue_date", "shift_date", "loss_date",
   "received_on", "spent_on", "reported_on", "inspected_on", "worked_on", "visit_date", "claim_date",
+  "indent_date", "moved_on",
 ]);
 
 /**
@@ -207,7 +211,10 @@ export function blank(fields: FieldDef[]): Row {
     row[field.key] = field.initial !== undefined ? field.initial
       : field.kind === "bool" ? false
       : field.kind === "date" && field.initial === undefined ? (OWN_DATE.has(field.key) ? today() : null)
-      : field.kind === "ref" || field.kind === "pick" || field.kind === "decimal" || field.kind === "money" || field.kind === "integer" ? null
+      // A time left alone is no time, not "" (hr1): DRF reads "" as a time written wrongly, so a day with no punch and
+      // an accident nobody stopped work for could not be entered.
+      : field.kind === "ref" || field.kind === "pick" || field.kind === "decimal" || field.kind === "money" || field.kind === "integer"
+        || field.kind === "time" ? null
       : field.kind === "refs" ? []
       : field.kind === "choice" ? field.choices?.[0]?.[0] ?? ""
       : "";
@@ -220,11 +227,17 @@ export function onNewSheet(field: FieldDef): boolean {
   return !field.existingOnly && !(field.readOnly && field.initial === undefined);
 }
 
-/** What a save sends: the fields a person fills in from `source`, never one the server sets or a saved record's own. */
+/**
+ * What a save sends: the fields a person fills in from `source`, never one the server sets or a saved record's own.
+ * A new record leaves out what was left empty, so the server's own start applies (inv6, gst6): a packaging movement
+ * the server dates today, and a cess opening it starts at 0, were refused "may not be null" for the null sent. Where
+ * the server has none, it asks for the field in words.
+ */
 export function bodyFor(fields: FieldDef[], source: Record<string, unknown>, isNew: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   for (const field of fields) {
     if (field.readOnly || (isNew && field.existingOnly)) continue;
+    if (isNew && source[field.key] === null) continue;
     if (field.key in source) body[field.key] = source[field.key];
   }
   return body;
