@@ -461,6 +461,15 @@ class JournalEntry(AuditModel):
         "accounting.RecurringJournal", null=True, blank=True, on_delete=models.PROTECT, related_name="entries",
         help_text="The schedule this entry was taken from (recurring.py), if any.",
     )
+    auto_reverse = models.BooleanField(
+        default=False,
+        help_text="An accrual: the entry takes itself back on the first day of the next period (accruals.py).")
+    reverses_on = models.DateField(
+        null=True, blank=True, editable=False,
+        help_text="The day an accrual takes itself back, kept as it was posted: the periods may be redrawn later.")
+    accrual = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="automatic_reversal",
+        editable=False, help_text="On an automatic reversal: the accrual it takes back on its day.")
 
     class Meta:
         verbose_name_plural = "journal entries"
@@ -509,8 +518,12 @@ class JournalEntry(AuditModel):
 
     @serialised("posted")
     @takes_back
-    def reverse_by_hand(self, memo=""):
-        """A person's reversal, from the journal: only of an entry no document keeps, and never of a reversal."""
+    def reverse_by_hand(self, memo="", on_date=None):
+        """
+        A person's reversal, from the journal: only of an entry no document keeps, and never of a reversal.
+        `on_date`: the day it is dated, from the entry's own day to today (correction_date); blank is today.
+        An accrual is voided with its automatic reversal (accruals.void_accrual).
+        """
         document = self.recorded_by()
         if document is not None:
             raise ValidationError(
@@ -525,6 +538,23 @@ class JournalEntry(AuditModel):
                 f"JE-{self.pk} reverses JE-{self.reverses_id}. To stand again, JE-{self.reverses_id} is "
                 "posted again as an entry of its own, not by reversing its reversal."
             )
+        # An accrual's automatic reversal is taken back with its accrual, never alone: alone, the accrual would
+        # stand twice over in the next period (accruals.py).
+        if self.accrual_id is not None:
+            raise ValidationError(
+                f"JE-{self.pk} is the automatic reversal of the accrual JE-{self.accrual_id}. Void JE-{self.accrual_id}"
+                ", which takes back both.")
+        if self.auto_reverse:
+            from .accruals import void_accrual
+
+            return void_accrual(self, memo=memo, on_date=on_date)
+        self.refuse_reversing_what_a_statement_shows()
+        return self.create_reversal(
+            entry_date=None if on_date is None else correction_date(
+                on_date, self.date, f"JE-{self.pk} is not reversed on", "it is dated"),
+            memo=memo)
+
+    def refuse_reversing_what_a_statement_shows(self):
         # A bank's statement line says it showed this entry (O614): reversed, the line would say the bank moved
         # money the books no longer hold, and the reversal would wait for a statement that never shows it.
         shown = BankStatementLine.objects.filter(booked_entry=self).select_related("statement").first()
@@ -535,7 +565,6 @@ class JournalEntry(AuditModel):
         if cancels is not None:
             raise ValidationError(f"JE-{self.pk} cancels {cancels}, outstanding at the cut-off; take the "
                                   "cancellation back there before reversing it.")
-        return self.create_reversal(memo=memo)
 
     def total_debit(self):
         return self.lines.aggregate(total=Sum("debit"))["total"] or Decimal("0")
@@ -563,6 +592,8 @@ class JournalEntry(AuditModel):
         """
         if self.posted:
             raise ValidationError("This journal entry is already posted.")
+        if self.auto_reverse and (self.reverses_id or self.accrual_id):
+            raise ValidationError("A reversal does not take itself back again; only an accrual reverses itself.")
         # The one chokepoint every module posts through, so the period
         # lock only has to be enforced here. A guard per document type
         # would be six guards, and the seventh would be forgotten. What
@@ -596,7 +627,19 @@ class JournalEntry(AuditModel):
             )
         self.posted = True
         self.posted_at = timezone.now()
-        super(JournalEntry, self).save(update_fields=["posted", "posted_at", "updated_at"])
+        fields = ["posted", "posted_at", "updated_at"]
+        if self.auto_reverse:
+            # Kept as posted (mistake 4): a period redrawn later does not move the day an accrual said it reverses.
+            from .accruals import next_period_start
+
+            self.reverses_on = next_period_start(self.date)
+            fields.append("reverses_on")
+        super(JournalEntry, self).save(update_fields=fields)
+        if self.auto_reverse and self.reverses_on <= timezone.localdate():
+            # An accrual posted late, its reversal's day already come: taken back now, not at tomorrow's run.
+            from .accruals import take_back_on_its_day
+
+            take_back_on_its_day(self)
 
     def refuse_accounts_in_another_currency(self, keyed_by_hand=True):
         """

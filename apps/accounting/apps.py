@@ -14,6 +14,12 @@ class AccountingConfig(AppConfig):
         register_dated_draft(Payment, "payment_date", lambda payment: (
             "receipt" if payment.direction == PaymentDirection.RECEIPT else "payment"))
 
+        from .accruals import reversals_owed
+        from .models import register_close_check
+
+        # A period closes with every accrual that reverses in it taken back.
+        register_close_check(reversals_owed)
+
         from apps.core.models import register_booked_in_base, register_company_check
 
         from .money import refuse_as_money_account, refuse_money_kept_as, settings_fields

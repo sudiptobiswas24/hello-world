@@ -35,6 +35,12 @@ interface Entry {
   memo: string;
   posted: boolean;
   reverses: number | null;
+  /** An accrual: it takes itself back on the next period's first day, kept as `reverses_on` when posted. */
+  auto_reverse?: boolean;
+  reverses_on?: string | null;
+  /** On an automatic reversal: the accrual it takes back. */
+  accrual?: number | null;
+  automatic_reversal?: number | null;
   /** The document that posted it and keeps it, on the entry's own page: corrected there, not here. */
   posted_by?: string | null;
   lines: Line[];
@@ -63,7 +69,7 @@ export default function JournalForm() {
   const { can } = useAccess();
   const record = useRecord<Entry>(ENDPOINT, id);
   const entry = record.data;
-  const draft = useDraft<Entry>(isNew ? ({ date: today(), reference: "", memo: "" } as unknown as Entry) : entry);
+  const draft = useDraft<Entry>(isNew ? ({ date: today(), reference: "", memo: "", auto_reverse: false } as unknown as Entry) : entry);
   const act = useAct<Entry>();
   const { ask, dialog } = useAsk();
   const [account, setAccount] = useState<number | null>(null);
@@ -83,7 +89,7 @@ export default function JournalForm() {
 
   const save = async () => {
     const outcome = isNew
-      ? await act.run("POST", ENDPOINT, { date: value.date, reference: value.reference, memo: value.memo }, { done: "Entry started" })
+      ? await act.run("POST", ENDPOINT, { date: value.date, reference: value.reference, memo: value.memo, auto_reverse: Boolean(value.auto_reverse) }, { done: "Entry started" })
       : await act.run("PATCH", `${ENDPOINT}${entry!.id}/`, draft.changes, { done: "Saved" });
     if (!outcome.ok) return draft.failed(outcome.error);
     draft.reset();
@@ -103,17 +109,19 @@ export default function JournalForm() {
     <article className="doc">
       <DocHeader back="/accounts/journals" backLabel="Journal entries" title="New journal entry"
         number={entry ? entry.reference || `Entry ${entry.id}` : undefined}
-        state={entry ? (entry.reverses ? "Reversal" : entry.posted ? "Posted" : "Draft") : undefined}
+        state={entry ? (entry.reverses || entry.accrual ? "Reversal" : entry.posted ? "Posted" : "Draft") : undefined}
         tone={entry?.posted ? "done" : "draft"}>
         {editable && (draft.dirty || isNew) && <ActionButton primary pending={act.pending} onClick={() => void save()}>{isNew ? "Start entry" : "Save"}</ActionButton>}
         {entry && !entry.posted && !draft.dirty && can("accounting.post_journalentry") && (
           <ActionButton primary pending={act.pending} disabled={entry.lines.length < 2 || positive(out) || positive(minus("0", out))}
             onClick={() => void act.run("POST", `${ENDPOINT}${entry.id}/post_entry/`, {}, { done: "Posted" })}>Post</ActionButton>
         )}
-        {entry?.posted && !entry.reverses && !entry.posted_by && can("accounting.post_journalentry") && (
+        {entry?.posted && !entry.reverses && !entry.accrual && !entry.posted_by && can("accounting.post_journalentry") && (
           <ActionButton danger pending={act.pending} onClick={async () => {
-            const said = await ask({ title: "Reverse the entry", submit: "Reverse", danger: true,
-              fields: [{ key: "memo", label: "Why it is reversed" }] });
+            const said = await ask({
+              title: entry.auto_reverse ? "Void the accrual" : "Reverse the entry", submit: entry.auto_reverse ? "Void" : "Reverse", danger: true,
+              note: entry.auto_reverse ? "Its automatic reversal is taken back with it. Dated on the accrual's own day, neither period keeps any of it." : undefined,
+              fields: [{ key: "date", label: "Dated", kind: "date", initial: today() }, { key: "memo", label: "Why it is reversed" }] });
             if (said === null) return;
             const outcome = await act.run("POST", `${ENDPOINT}${entry.id}/reverse/`, said, { done: "Reversed" });
             if (outcome.ok) navigate(`/accounts/journals/${outcome.data.id}`);
@@ -140,6 +148,13 @@ export default function JournalForm() {
               : <output id={fid}>{entry?.memo || "—"}</output>}
           </Field>
           {entry?.posted_by && <Field label="Posted by" hint="Corrected there: a credit note, a void, a return">{(fid) => <output id={fid}>{entry.posted_by}</output>}</Field>}
+          <Field label="Reverses itself" hint="An accrual: taken back on the first day of the next period">
+            {(fid) => editable
+              ? <input id={fid} type="checkbox" checked={Boolean(value.auto_reverse)} onChange={(e) => draft.set("auto_reverse", e.target.checked as never)} />
+              : <output id={fid}>{entry?.auto_reverse ? (entry.reverses_on ? `On ${date(entry.reverses_on)}` : "Yes") : "No"}</output>}
+          </Field>
+          {entry?.automatic_reversal && <Field label="Taken back by">{(fid) => <output id={fid}><Link to={`/accounts/journals/${entry.automatic_reversal}`}>Its automatic reversal</Link></output>}</Field>}
+          {entry?.accrual && <Field label="Automatic reversal of">{(fid) => <output id={fid}><Link to={`/accounts/journals/${entry.accrual}`}>The accrual</Link></output>}</Field>}
           {entry?.reverses && <Field label="Reverses">{(fid) => <output id={fid}><Link to={`/accounts/journals/${entry.reverses}`}>The original entry</Link></output>}</Field>}
         </div>
         {draft.errors.non_field_errors && <p className="form-error" role="alert">{draft.errors.non_field_errors.join(" ")}</p>}
