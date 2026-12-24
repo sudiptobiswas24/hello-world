@@ -35,14 +35,23 @@ class Job:
     command: str
     at: datetime.time
     does: str
+    # A job run once a month, on this day of it (from 1 to 28); 0 runs every day. As a daily job, it runs late the same
+    # day when the scheduler was down at its time, and a day missed whole is not made up: the Health screen names it.
+    monthly_on: int = 0
 
 
 JOBS = (
+    Job("plan_nightly", datetime.time(1, 30),
+        "runs the material plan for each warehouse; its orders are proposed for the planner to firm, never firmed"),
     Job("prune_api_key_uses", datetime.time(3, 15), "keeps 18 months of what each API key did"),
     Job("generate_recurring", datetime.time(5, 50),
         "issues the recurring invoices and journal entries that fall due, takes back the accruals whose day "
         "has come and releases the prepaid and deferred months that have ended, before the morning mail counts them"),
     Job("morning_checks", datetime.time(6, 0), "mails each person what waits for them, and the figures"),
+    Job("send_payment_reminders", datetime.time(10, 15),
+        "mails the payment reminders now due, where mail is set up; the morning checks say so where it is not"),
+    Job("send_customer_statements", datetime.time(10, 30),
+        "mails each customer who owes their statement on the 1st, where mail is set up", monthly_on=1),
 )
 
 
@@ -71,7 +80,9 @@ class ScheduledRun(models.Model):
 
 
 def due(job, now):
-    """Whether `job`'s time has come on the plant's day `now` falls in."""
+    """Whether `job`'s time has come on the plant's day `now` falls in: a monthly job's only on its day of the month."""
+    if job.monthly_on and to_date(now).day != job.monthly_on:
+        return False
     return timezone.localtime(now).time() >= job.at
 
 
@@ -109,6 +120,13 @@ def last_due_on(job, now):
     """The last plant's day `job` should have run by: today once its time and the grace have passed, else yesterday."""
     local = timezone.localtime(now)
     today = to_date(now)
+    if job.monthly_on:
+        day = today.replace(day=job.monthly_on)
+        when = timezone.make_aware(datetime.datetime.combine(day, job.at), timezone.get_current_timezone())
+        if day <= today and local >= when + GRACE:
+            return day
+        before = day.replace(day=1) - datetime.timedelta(days=1)
+        return before.replace(day=job.monthly_on)
     when = timezone.make_aware(datetime.datetime.combine(today, job.at), timezone.get_current_timezone())
     return today if local >= when + GRACE else today - datetime.timedelta(days=1)
 
