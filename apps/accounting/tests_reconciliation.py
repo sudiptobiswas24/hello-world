@@ -246,6 +246,88 @@ class AutoMatchTests(ReconciliationTestCase):
         self.assertEqual((deposit.payment_id, back.returned_payment_id), (bounced.pk, bounced.pk))
         self.assertEqual(statement.unresolved_lines(), [])
 
+    def test_two_lines_the_books_never_had_are_not_explained_by_a_receipt_voided_as_keyed_twice(self):
+        """
+        Review of acct6: a receipt keyed twice and voided on the 6th never reached the bank. A withdrawal of 1,000 on
+        the 8th and a customer's transfer of 1,000 on the 9th, neither in the books, were matched as its return and
+        its deposit, and the statement closed over an unrecorded receipt and an unrecorded withdrawal. A bank returns
+        nothing before it has credited it, and the books' void came before the bank showed any deposit at all.
+        """
+        mistake = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        mistake.void(memo="Keyed twice", on_date=datetime.date(2026, 1, 6))
+        statement = self.statement("0", "0")
+        withdrawal = self.line(statement, "-1000", on=datetime.date(2026, 1, 8), description="ATM WDL")
+        transfer = self.line(statement, "1000", on=datetime.date(2026, 1, 9), description="NEFT OTHER CUSTOMER")
+
+        not_matched = []
+        self.assertEqual(statement.auto_match(not_matched=not_matched), [])
+
+        self.assertEqual(not_matched, [])
+        self.assertEqual(sorted(line.pk for line in statement.unresolved_lines()),
+                         sorted([withdrawal.pk, transfer.pk]))
+        with self.assertRaisesMessage(ValidationError, "2 statement line(s) are still unexplained"):
+            statement.close()
+
+    def test_a_payment_voided_before_the_bank_showed_any_deposit_was_not_sent_back_by_it(self):
+        """The same two lines the other way round, the credit first: the void on the 6th still came before it."""
+        mistake = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        mistake.void(memo="Keyed twice", on_date=datetime.date(2026, 1, 6))
+        statement = self.statement("0", "0")
+        self.line(statement, "1000", on=datetime.date(2026, 1, 8), description="NEFT OTHER CUSTOMER")
+        self.line(statement, "-1000", on=datetime.date(2026, 1, 9), description="ATM WDL")
+
+        self.assertEqual(statement.auto_match(), [])
+        self.assertEqual(len(statement.unresolved_lines()), 2)
+
+    def test_the_return_of_a_payment_the_bank_never_showed_is_not_matched_on_its_own(self):
+        """
+        Review of acct6: a voided payment the bank showed neither way is a candidate only for the pair of lines
+        that shows both its movements. A debit of its amount near the void's day, with no deposit, is something
+        else the books do not have.
+        """
+        never_banked = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        never_banked.void(memo="Customer stopped it", on_date=datetime.date(2026, 1, 9))
+        statement = self.statement("0", "-1000")
+        debit = self.line(statement, "-1000", on=datetime.date(2026, 1, 9))
+
+        self.assertEqual(statement.auto_match(), [])
+
+        debit.refresh_from_db()
+        self.assertIsNone(debit.returned_payment_id)
+
+    def test_a_genuine_deposit_is_matched_beside_its_voided_duplicate(self):
+        """
+        Review of acct6: the duplicate of a receipt, voided the same day, counted as a second candidate for the
+        genuine deposit, and the line that used to be matched was left with '2 payments or entries ... by hand'.
+        """
+        genuine = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        duplicate = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        duplicate.void(memo="Keyed twice", on_date=datetime.date(2026, 1, 5))
+        statement = self.statement("0", "1000")
+        deposit = self.line(statement, "1000", on=datetime.date(2026, 1, 6))
+
+        not_matched = []
+        self.assertEqual(statement.auto_match(not_matched=not_matched), [deposit])
+
+        deposit.refresh_from_db()
+        self.assertEqual((deposit.payment_id, not_matched), (genuine.pk, []))
+
+    def test_a_bounced_pair_whose_deposit_another_receipt_fits_is_left_with_why(self):
+        """The deposit line fits a live receipt as well as the bounced cheque: neither line is matched, and it says so."""
+        bounced = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        bounced.void(memo="Funds insufficient", on_date=datetime.date(2026, 1, 9))
+        self.receipt("1000", on=datetime.date(2026, 1, 6))
+        statement = self.statement("0", "0")
+        deposit = self.line(statement, "1000", on=datetime.date(2026, 1, 6))
+        back = self.line(statement, "-1000", on=datetime.date(2026, 1, 9))
+
+        not_matched = []
+        self.assertEqual(statement.auto_match(not_matched=not_matched), [])
+
+        self.assertEqual([line for line, _why in not_matched], [deposit, back])
+        self.assertEqual(not_matched[0][1], "2 payments or entries of 1000.00 are near it; match it by hand")
+        self.assertIn(bounced.number, not_matched[1][1])
+
     def test_a_line_more_than_one_thing_fits_is_said_with_why(self):
         self.receipt("500", on=datetime.date(2026, 1, 5))
         self.receipt("500", on=datetime.date(2026, 1, 6))
