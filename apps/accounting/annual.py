@@ -424,6 +424,48 @@ def profit_and_loss(start=None, end=None):
     }
 
 
+TAX_HEADINGS = ("current_tax", "deferred_tax")
+
+
+def _accounts_settling(expense_headings, classified, end, leaving=frozenset()):
+    """
+    The working-capital accounts that hold what the expenses under `expense_headings` owe until it is paid: the
+    provision for tax, deferred tax, advance tax set off against the provision; interest accrued.
+
+    AS 3 (paras 30-31, 34) shows the cash paid for interest and for income taxes, not the expense: the part unpaid
+    at the year end sits on these accounts, and was read as working capital, so 'Income taxes paid' read the
+    35,000 provided and not the 20,000 paid. Read from the ledger, as everything here is: every account that
+    shares a posted entry with such an expense, or with an account found so, whose every posted entry is made of
+    nothing but these accounts, the expense, and cash. An account that also takes anything else (a trade payable
+    a vendor's interest is booked to, a TDS account salaries are deducted to) is left as working capital, and an
+    account under a borrowing or a fixed-asset heading is never one: it stays in its own section.
+    """
+    expense = {pk for pk, heading in classified.heading.items() if heading in expense_headings}
+    if not expense:
+        return set()
+    candidates = {pk for pk, heading in classified.heading.items()
+                  if SIDE[heading] in (ASSETS, EQUITY_AND_LIABILITIES) and heading != CASH
+                  and heading not in FIXED_ASSETS | INVESTING | FINANCING and not classified.is_cash(pk)
+                  and pk not in leaving}
+    posted = JournalLine.objects.filter(entry__posted=True, entry__date__lte=end)
+    entries = defaultdict(set)
+    found, asked = set(), set(expense)
+    while asked:
+        for entry_id, account_id in posted.filter(entry__in=posted.filter(account__in=asked).values("entry")) \
+                .values_list("entry_id", "account_id"):
+            entries[entry_id].add(account_id)
+        reached = {pk for accounts in entries.values() for pk in accounts} & candidates
+        asked, found = reached - found, found | reached
+    allowed = lambda pk: pk in expense or classified.is_cash(pk)  # noqa: E731
+    while True:
+        outside = {pk for accounts in entries.values() if accounts & found
+                   for pk in accounts if pk in found and any(not allowed(other) and other not in found
+                                                             for other in accounts)}
+        if not outside:
+            return found
+        found -= outside
+
+
 def _cash_flow_year(start, end, classified):
     """One column of the cash-flow statement, as {line key: figure}, with the cash at each end."""
     opening = _balances(end=start - datetime.timedelta(days=1))
@@ -438,7 +480,10 @@ def _cash_flow_year(start, end, classified):
     depreciation = pl_total("depreciation_and_amortisation")
     finance = pl_total("finance_costs")
 
+    taxes = _accounts_settling(TAX_HEADINGS, classified, end)
+    interest = _accounts_settling(("finance_costs",), classified, end, leaving=taxes)
     change = defaultdict(lambda: ZERO)  # debit-positive change per balance-sheet heading, cash left out
+    owed = defaultdict(lambda: ZERO)  # the same, of what tax and interest owe until paid
     cash_open = cash_close = ZERO
     for pk in set(opening) | set(closing):
         heading = classified.heading[pk]
@@ -448,7 +493,11 @@ def _cash_flow_year(start, end, classified):
             cash_open += opening.get(pk, ZERO)
             cash_close += closing.get(pk, ZERO)
             continue
-        change[heading] += closing.get(pk, ZERO) - opening.get(pk, ZERO)
+        moved = closing.get(pk, ZERO) - opening.get(pk, ZERO)
+        if pk in taxes or pk in interest:
+            owed["tax" if pk in taxes else "interest"] += moved
+            continue
+        change[heading] += moved
 
     lines = {
         "profit_before_tax": profit + tax,
@@ -458,13 +507,13 @@ def _cash_flow_year(start, end, classified):
     for key, _label, side, _group in HEADINGS:
         if side in (ASSETS, EQUITY_AND_LIABILITIES) and key != CASH and key not in FIXED_ASSETS | INVESTING | FINANCING:
             lines[f"working_capital:{key}"] = -change[key]
-    lines["income_taxes_paid"] = -tax
+    lines["income_taxes_paid"] = -(tax + owed["tax"])
     lines["fixed_assets"] = -(sum((change[key] for key in FIXED_ASSETS), ZERO) + depreciation)
     for key in sorted(INVESTING, key=[h[0] for h in HEADINGS].index):
         lines[f"investing:{key}"] = -change[key]
     for key in sorted(FINANCING, key=[h[0] for h in HEADINGS].index):
         lines[f"financing:{key}"] = -change[key]
-    lines["interest_paid"] = -finance
+    lines["interest_paid"] = -(finance + owed["interest"])
     return lines, cash_open, cash_close
 
 

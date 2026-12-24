@@ -206,14 +206,40 @@ class CashFlowTests(AnnualAccountsCase):
         self.assertTrue(report["ties"])
 
     def test_the_working_capital_lines(self):
+        # Review: this read 'Income taxes paid -35,000' (the expense) and +15,000 for the provision's rise, as
+        # working capital. Of the 35,000 provided 20,000 was paid (last year's provision, from the bank): AS 3
+        # para 34 shows that, and the provision is not working capital.
         operating = next(s for s in annual.cash_flow(end=YEAR_END)["sections"] if s["key"] == "operating")
         lines = {line["key"]: line["current"] for line in operating["lines"]}
         self.assertEqual(lines, {
             "profit_before_tax": D("172000"), "depreciation_and_amortisation": D("30000"),
             "finance_costs": D("18000"), "working_capital:trade_payables_others": D("50000"),
-            "working_capital:short_term_provisions": D("15000"), "working_capital:inventories": D("-60000"),
-            "working_capital:trade_receivables": D("-50000"), "income_taxes_paid": D("-35000"),
+            "working_capital:inventories": D("-60000"),
+            "working_capital:trade_receivables": D("-50000"), "income_taxes_paid": D("-20000"),
         })
+        previous = {line["key"]: line["previous"] for line in operating["lines"]}
+        self.assertEqual(previous["income_taxes_paid"], D("0"))  # 20,000 provided, none of it paid
+
+    def test_interest_paid_is_what_was_paid_and_the_accrual_is_not_working_capital(self):
+        # Review: 'Interest paid' read the finance cost, and the 40,000 accrued at the year end was an operating
+        # inflow under other current liabilities.
+        self.a["accrued"] = Account.objects.create(code="2550", name="Interest accrued", account_type=L)
+        self.post(YEAR_END, "interest", 40000, "accrued")
+        sections = {s["key"]: s for s in annual.cash_flow(end=YEAR_END)["sections"]}
+        financing = {line["key"]: line["current"] for line in sections["financing"]["lines"]}
+        operating = {line["key"]: line["current"] for line in sections["operating"]["lines"]}
+        self.assertEqual((financing["interest_paid"], sections["financing"]["current"], sections["operating"]["current"],
+                          operating["finance_costs"]), (D("-18000"), D("-68000"), D("140000"), D("58000")))
+        self.assertNotIn("working_capital:other_current_liabilities", operating)
+
+    def test_an_account_that_takes_more_than_interest_stays_working_capital(self):
+        # A vendor's interest booked to the trade payable: the payable is not interest owed, so its payments are
+        # not interest paid.
+        self.post(YEAR_END, "interest", 5000, "ap")
+        financing = {line["key"]: line["current"]
+                     for line in next(s for s in annual.cash_flow(end=YEAR_END)["sections"]
+                                      if s["key"] == "financing")["lines"]}
+        self.assertEqual(financing["interest_paid"], D("-23000"))
 
     def test_every_balance_sheet_heading_but_cash_has_one_line(self):
         # The sections add up to the change in cash only if no heading is left out or counted twice.
