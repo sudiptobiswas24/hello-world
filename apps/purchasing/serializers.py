@@ -95,13 +95,17 @@ class BillLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
     # What the line is called: its description, else its charge or item.
     label = serializers.CharField(read_only=True)
     cost_centre_name = serializers.CharField(source="cost_centre.name", read_only=True, default="")
+    # Which bill, as a person knows it: a picker of lines showed only the bill's id (drive gst2).
+    bill_number = serializers.CharField(source="bill.number", read_only=True, default="")
+    bill_date = serializers.DateField(source="bill.bill_date", read_only=True, default=None)
+    vendor_name = serializers.CharField(source="bill.vendor.name", read_only=True, default="")
 
     class Meta:
         model = BillLine
         fields = [
             "id", "bill", "order_line", "item", "description", "quantity", "unit_price",
             "discount_percent", "taxes", "expense_account", "cost_centre", "cost_centre_name",
-            "charge", "label",
+            "charge", "label", "bill_number", "bill_date", "vendor_name",
             "gross_amount", "discount_amount", "net_amount", "tax_total", "total",
         ]
 
@@ -155,6 +159,26 @@ class BillSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSerial
     # The MSME Act's day for a micro or small vendor's posted bill (O483). due_date is the day it must be paid
     # by, the earlier of the two (O498); terms_due_date the terms' alone.
     act_pay_by = serializers.DateField(read_only=True)
+    late_into = serializers.SerializerMethodField(help_text=(
+        "For a draft dated in a month whose GSTR-3B is filed: the month a late post reports it in, and claims its "
+        "credit in (post_bill with late, O727); else empty. The bill screen offers that post from it (drive gst1)."))
+
+    def get_late_into(self, bill):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from apps.accounting.gst import GstSettings
+
+        if bill.posted or not bill.pk or not bill.bill_date or bill.outside_the_returns() or GstSettings.active() is None:
+            return ""
+        try:
+            bill.month_reported_in(late=False)
+            return ""  # its own month is open: posted plainly
+        except DjangoValidationError:
+            pass
+        try:
+            return bill.month_reported_in(late=True)
+        except DjangoValidationError:
+            return ""  # no open month to report it in: Post says why
 
     def get_carried(self, bill):
         return [{"id": row.pk, "delivery": row.delivery_id, "number": row.delivery.number,
@@ -205,9 +229,11 @@ class BillSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSerial
             "is_opening_balance",
             "corrects_old_supply",
             "old_bill_value", "extra", "taxes_taken_under",
+            # The month whose GSTR-3B reports it, kept as it posted (O727); late_into, a draft's if posted late.
+            "reported_in", "late_into",
         ]
         read_only_fields = [
-            "taxes_taken_under",
+            "taxes_taken_under", "reported_in",
             "number", "due_date", "terms_due_date", "accepted_on", "debits", "journal_entry", "posted", "posted_at",
             "exchange_rate", "is_prepayment", "is_opening_balance", "corrects_old_supply",
             "old_bill_value",
