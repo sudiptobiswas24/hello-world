@@ -1,4 +1,4 @@
-import { money } from "../../lib/format";
+import { date, money } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 
 const CLAUSES: [string, string][] = [
@@ -31,8 +31,9 @@ export default function BlockedCreditForm() {
       fields={[
         { key: "bill_line", label: "Bill line", kind: "pick", pick: {
           endpoint: "/api/purchasing/bill-lines/", permission: "purchasing.view_billline",
-          label: (row) => `Bill ${String(row.bill ?? "")}: ${String(row.label ?? "")}`,
-          detail: (row) => `tax ${money(row.tax_total as string)} on ${money(row.net_amount as string)}`,
+          // Found by bill number, supplier or what it bought (BillLineViewSet.search_fields), named as people know it.
+          label: (row) => `${String(row.bill_number || "Draft bill")} · ${String(row.vendor_name ?? "")}: ${String(row.label ?? "")}`,
+          detail: (row) => `${date(row.bill_date as string)} · tax ${money(row.tax_total as string)} on ${money(row.net_amount as string)}`,
         } },
         { key: "clause", label: "Blocked by", kind: "choice", choices: CLAUSES },
         { key: "reason", label: "Why", kind: "textarea" },

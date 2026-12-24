@@ -508,6 +508,12 @@ class BillLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "bill__vendor__tax_profile", "item", "debits_line"
     ).prefetch_related("taxes", "recorded_taxes__tax")
     serializer_class = BillLineSerializer
+    # A line is found by its bill, its supplier or what it bought (drive gst2): the blocked-credit picker searched
+    # and every term listed the same first lines, so a later bill's line could never be flagged.
+    search_fields = ["bill__number", "bill__reference", "bill__vendor__code", "bill__vendor__name", "description",
+                     "item__sku", "item__name", "charge__name"]
+    filter_fields = ["bill", "bill__posted", "bill__vendor"]
+    ordering_fields = ["bill__bill_date", "bill__number", "id"]
 
 
 class GoodsReceiptViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewSet):

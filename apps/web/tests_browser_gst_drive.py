@@ -1,12 +1,14 @@
 """
 What driving the GST screens found (drive gst0 to gst8), each driven again as the person who does it:
-every table 4 row of GSTR-3B and the credit held, a month whose 4(C) is below nil set off, and the set-off's
-challan in the cash ledger and in 6.1.
+a bill dated in a filed month posted late from its screen, a draft deleted, a later bill's line found by the
+blocked-credit picker, every table 4 row of GSTR-3B and the credit held, a month whose 4(C) is below nil set off,
+and the set-off's challan in the cash ledger and in 6.1.
 """
 
 import datetime
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.utils import timezone
 
 try:
     from playwright.sync_api import expect
@@ -15,9 +17,67 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 
 from apps.gst.reversals import review
 from apps.gst.setoff import GstSetOff
+from apps.gst.tests import D
+from apps.gst.tests_itc import LedgerTestCase
 from apps.gst.tests_reversals import CreditLedgerTestCase, on
 
 from .tests_browser import BrowserMixin
+
+
+class BillsInTheBrowserTests(BrowserMixin, LedgerTestCase, StaticLiveServerTestCase):
+    def draft(self, day, price, reference):
+        from apps.purchasing.models import Bill, BillLine
+
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=day, payable_account=self.ap, reference=reference)
+        line = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D(price),
+                                       expense_account=self.expense)
+        line.taxes.set(self.pair)
+        return bill
+
+    def test_a_bill_dated_in_a_filed_month_is_posted_late_from_its_screen(self):
+        # Drive gst1: Post sent {} and the refusal named a late post no screen could send.
+        from apps.purchasing.models import Bill
+
+        bill = self.draft(datetime.date(2026, 10, 28), "5760", "SPAR/2610/031")
+        self.file("2026-10")
+        now = f"{timezone.localdate():%Y-%m}"
+        page = self.sign_in(self.person("AP Manager"), f"/app/purchasing/bills/{bill.pk}")
+        expect(page.locator("main")).to_contain_text(f"Its month's GSTR-3B is filed: posted late, it is reported in {now}.")
+        with self.answering(page, "") as asked:
+            page.get_by_role("button", name=f"Post late, into {now}").click()
+            self.toast(page, f"posted, reported in {now}")
+        self.assertIn(f"reported, and its credit claimed, in GSTR-3B {now}", asked[0])
+        self.assertEqual(Bill.objects.get(pk=bill.pk).reported_in, now)
+        expect(page.locator("main")).to_contain_text(f"Posted late: reported in GSTR-3B {now}.")
+        self.assertEqual(self.problems, [])
+
+    def test_a_draft_made_by_mistake_is_deleted_and_a_posted_bill_offers_no_delete(self):
+        # Drive gst8: the bill screen had no Delete, so a draft stayed in the list holding its supplier's number.
+        from apps.purchasing.models import Bill
+
+        bill = self.draft(datetime.date(2026, 11, 5), "1000", "MISTAKE/1")
+        posted = self.bill_on(self.vendor, "2000", datetime.date(2026, 11, 6))
+        page = self.sign_in(self.person("Purchasing Clerk"), f"/app/purchasing/bills/{posted.pk}")
+        expect(page.locator("main")).to_contain_text(posted.number)  # the posted bill is drawn: then ask what is absent
+        expect(page.get_by_role("button", name="Delete draft")).to_have_count(0)
+        page.goto(f"{self.live_server_url}/app/purchasing/bills/{bill.pk}")
+        with self.answering(page, "") as asked:
+            page.get_by_role("button", name="Delete draft").click()
+            self.toast(page, "Draft deleted")
+        self.assertIn("It was never posted", asked[0])
+        page.wait_for_url(f"{self.live_server_url}/app/purchasing/bills")
+        self.assertFalse(Bill.objects.filter(pk=bill.pk).exists())
+        self.assertEqual(self.problems, [])
+
+    def test_the_blocked_credit_picker_finds_a_later_bill_s_line_by_its_number(self):
+        # Drive gst2: whatever was typed, the picker listed the same first eight lines.
+        bills = [self.bill_on(self.vendor, str(1000 + n), datetime.date(2026, 11, 1 + n)) for n in range(10)]
+        page = self.sign_in(self.person("GST Officer"), "/app/accounts/blocked-credits/new")
+        page.get_by_label("Bill line").fill(bills[-1].number)
+        options = page.get_by_role("listbox").get_by_role("option")  # the clause <select> has options too
+        expect(options).to_have_count(1)
+        expect(options.first).to_contain_text(f"{bills[-1].number} · {self.vendor.name}")
+        self.assertEqual(self.problems, [])
 
 
 class Gstr3bInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiveServerTestCase):
