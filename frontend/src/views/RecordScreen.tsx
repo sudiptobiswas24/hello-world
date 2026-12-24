@@ -229,15 +229,19 @@ export function onNewSheet(field: FieldDef): boolean {
 
 /**
  * What a save sends: the fields a person fills in from `source`, never one the server sets or a saved record's own.
- * A new record leaves out what was left empty, so the server's own start applies (inv6, gst6): a packaging movement
- * the server dates today, and a cess opening it starts at 0, were refused "may not be null" for the null sent. Where
- * the server has none, it asks for the field in words.
+ * A new record leaves out a box that started empty and was left empty, so the server's own start applies (inv6,
+ * gst6): a packaging movement the server dates today, and a cess opening it starts at 0, were refused "may not be
+ * null" for the null sent. Where the server has none, it asks for the field in words. A box that started with a
+ * figure (`initial`, or an own date at today) and was cleared is sent empty, so the server refuses it in words rather
+ * than putting its own default back without a word: a bill of entry's surcharge cleared for an exempt consignment was
+ * saved at the model's 10%.
  */
 export function bodyFor(fields: FieldDef[], source: Record<string, unknown>, isNew: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = {};
+  const start: Record<string, unknown> = isNew ? blank(fields) : {};
   for (const field of fields) {
     if (field.readOnly || (isNew && field.existingOnly)) continue;
-    if (isNew && source[field.key] === null) continue;
+    if (isNew && source[field.key] === null && (start[field.key] ?? null) === null) continue;
     if (field.key in source) body[field.key] = source[field.key];
   }
   return body;
