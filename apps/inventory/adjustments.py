@@ -391,6 +391,49 @@ class ApprovedAboveALimit(ApprovableMixin):
             self.withdraw_approval()
 
 
+def losses_raised():
+    """The documents whose raised adjustment is a loss, asked the limit as any write-off is (the review of O730/O731)."""
+    from .gate import GATE_PASS
+    from .transfers import TRANSFER_SHORT
+
+    return frozenset({GATE_PASS, TRANSFER_SHORT})
+
+
+def raise_write_off(raised_by, warehouse, reason, day, memo, rows, by, waiting=None):
+    """
+    The write-off a document raises for what it lost (`rows`: [(line with item and lot, quantity)]): posted at once
+    within the company's limit; above it, left a draft for somebody who may approve stock adjustments, other than
+    `by`, to approve (g105), and returned unposted. The raiser keeps the draft (`waiting`) and asks again: a draft
+    still saying what is to be written off now is posted once approved; one that no longer does (more arrived, the
+    reason changed) is deleted and a fresh one raised, which needs approving again. The caller holds the shelves.
+    """
+    wanted = sorted((line.item_id, line.lot_id, -quantity) for line, quantity in rows)
+    if waiting is not None:
+        waiting = StockAdjustment.objects.filter(pk=waiting.pk, posted=False).first()
+    if waiting is not None:
+        have = sorted((line.item_id, line.lot_id, line.quantity) for line in waiting.lines.all())
+        if waiting.raised_by != raised_by or waiting.warehouse_id != warehouse.pk or \
+                waiting.reason_id != reason.pk or have != wanted:
+            waiting.delete()
+            waiting = None
+    if waiting is None:
+        adjustment = StockAdjustment.objects.create(adjustment_date=day, warehouse=warehouse, reason=reason,
+                                                    memo=memo[:255], raised_by=raised_by, created_by=by)
+        for line, quantity in rows:
+            StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.item, uom=line.item.uom,
+                                               quantity=-quantity, lot=line.lot, created_by=by)
+    else:
+        adjustment = waiting
+        adjustment.adjustment_date, adjustment.memo = day, memo[:255]
+        adjustment.save(update_fields=["adjustment_date", "memo", "updated_at"])
+    # Worth is read off the shelves: held first, as post() holds them (the callers hold them already).
+    lock_positions((line.item, warehouse) for line, _quantity in rows)
+    if adjustment.approved_at is None and adjustment.approval_reasons():
+        return adjustment
+    adjustment.post(through=raised_by)
+    return adjustment
+
+
 def withdraw_from(model, ids):
     """Each of these documents' approval taken away: a line it covered was added, changed or removed (g105)."""
     for document in model._base_manager.filter(pk__in=ids):
@@ -465,8 +508,11 @@ class StockAdjustment(ApprovedAboveALimit, AuditModel):
 
     def follows_its_source(self):
         # A count's sheet is approved, a job's issue and a bale's packing answer to their own documents, and a
-        # standard's change is the standard's consequence.
-        return bool(self.count_id or self.raised_by or self.from_standard_change)
+        # standard's change is the standard's consequence. A loss a document raises (a transfer closed short, a
+        # pass lost, damaged goods written off) answers to the limit like any write-off: no document of its own
+        # approved it.
+        raised = bool(self.raised_by) and self.raised_by not in losses_raised()
+        return bool(self.count_id or raised or self.from_standard_change)
 
     def total_value(self):
         """Signed: positive when the adjustment adds value to the shelf."""
@@ -475,13 +521,20 @@ class StockAdjustment(ApprovedAboveALimit, AuditModel):
         ).quantize(Decimal("0.01"))
 
     @serialised("posted", "approved_at")
-    def post(self, memo="", opening_stock=False):
+    def post(self, memo="", opening_stock=False, through=""):
         """
         `opening_stock`: the position brought in at cut-over (imports.importer.opening_stock), tied to the trial
         balance it opens; asked no approval. Only code says so: the API's post takes a memo alone.
+
+        `through`: an adjustment a document raised posts only through that document, as it voids only through it.
+        Posted on its own, a transfer's write-off waiting for approval would leave the transfer in transit with
+        what it wrote off still outstanding, and the close would write it off again.
         """
         if self.posted:
             raise ValidationError("This adjustment is already posted.")
+        if self.raised_by and through != self.raised_by:
+            raise ValidationError(f"{self} was raised by a {self.raised_by}; it posts there, where the rules for "
+                                  "posting it are.")
         lines = list(self.lines.select_related("item", "uom"))
         if not lines:
             raise ValidationError("Cannot post an adjustment with no lines.")

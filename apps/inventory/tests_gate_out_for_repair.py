@@ -189,3 +189,66 @@ class GoodsOutForRepairAreOffTheShelf(GateTestCase):
                                   format="json")
         self.assertEqual(refused.status_code, 400)
         self.assertIn("Only 0 of", str(refused.data))
+
+
+class AGatePassLossAboveTheLimitWaitsForApproval(GoodsOutForRepairAreOffTheShelf):
+    """
+    The review of O730: a pass closed as lost, and damaged goods written off as they came back, skipped the
+    company's approval limit (g105), and closing as lost took only the right to approve a pass. Numbers in
+    /home/user/work/calc_w1-inv-fix/review_findings.py: 6 out at an average of 100.20 = 601.20; 1 = 100.20.
+    """
+
+    def setUp(self):
+        super().setUp()
+        Company.objects.update(stock_adjustment_approval_above=D("100"))
+
+    def test_lost_above_the_limit_waits_for_the_controller_and_a_return_withdraws_it(self):
+        made, line = self.out_on_foot()
+        url = f"/api/inventory/gate-passes/{made.pk}/close-lost/"
+        body = {"reason": self.reason.pk, "note": "repairer shut"}
+        waiting = self.ok(self.stores.post(url, body, format="json"), 202)
+        self.assertEqual(waiting["status"], "out")
+        draft = StockAdjustment.objects.get(pk=waiting["write_off_waiting"])
+        self.assertEqual((draft.posted, draft.worth_now()), (False, D("601.20")))
+        self.assertEqual((self.shelf(self.away), self.balance(self.scrap)), ((D("6"), D("601.20")), D("0")))
+        # One comes back: the request is withdrawn, and five need approving afresh.
+        self.ok(self.back(self.guard, made, line, "1"))
+        self.assertIsNone(GatePass.objects.get(pk=made.pk).write_off_waiting_id)
+        self.assertFalse(StockAdjustment.objects.filter(pk=draft.pk).exists())
+        draft = self.ok(self.stores.post(url, body, format="json"), 202)["write_off_waiting"]
+        controller = self.client_as("Controller")
+        self.ok(controller.post(f"/api/inventory/stock-adjustments/{draft}/approve/"))
+        closed = self.ok(self.stores.post(url, body, format="json"))
+        self.assertEqual((closed["status"], closed["write_off_waiting"]), ("lost", None))
+        self.assertEqual((self.balance(self.scrap), self.balance(self.inventory)), (D("501.00"), D("-501.00")))
+        # The reverse: found, the approved write-off is voided.
+        self.ok(self.stores.post(f"/api/inventory/gate-passes/{made.pk}/reopen/", {"reason": "found"},
+                                 format="json"))
+        self.assertEqual(self.balance(self.scrap), D("0.00"))
+
+    def test_damaged_above_the_limit_goes_to_quarantine_not_written_off_alone(self):
+        made, line = self.out_on_foot()
+        refused = self.back(self.stores, made, line, "2", condition="damaged", note="cracked", reason=self.reason.pk)
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertIn("quarantine warehouse", str(refused.data))
+        self.assertEqual((self.shelf(self.away), self.balance(self.scrap)), ((D("6"), D("601.20")), D("0")))
+        self.assertFalse(StockAdjustment.objects.exists(), "refused, nothing is left behind")
+        # Within the limit (one at 100.20 is above 100: raise the limit) it is written off as before.
+        Company.objects.update(stock_adjustment_approval_above=D("150"))
+        self.ok(self.back(self.stores, made, line, "1", condition="damaged", note="cracked", reason=self.reason.pk))
+        self.assertEqual(self.balance(self.scrap), D("100.20"))
+
+    def test_closing_as_lost_needs_the_right_to_write_stock_off(self):
+        from django.contrib.auth.models import Permission, User
+
+        made, _line = self.out_on_foot()
+        signer = User.objects.create_user("signs_passes_only")
+        signer.user_permissions.add(Permission.objects.get(codename="approve_gatepass"))
+        signer = User.objects.get(pk=signer.pk)
+        with self.assertRaisesMessage(ValidationError, "write stock off"):
+            GatePass.objects.get(pk=made.pk).close_lost(self.reason, note="gone", by=signer)
+
+
+# The parent's tests run once, under it, with no limit.
+for _name in [name for name in vars(GoodsOutForRepairAreOffTheShelf) if name.startswith("test")]:
+    setattr(AGatePassLossAboveTheLimitWaitsForApproval, _name, None)

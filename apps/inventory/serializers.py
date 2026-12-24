@@ -496,9 +496,10 @@ class StockTransferSerializer(ModelSerializer):
             "id", "number", "transfer_date", "from_warehouse", "to_warehouse",
             "transit_warehouse", "status", "reference", "memo",
             "dispatched_at", "received_at", "cancelled_at", "lines", "from_name", "to_name", "short_closes",
+            "write_off_waiting",
         ]
         read_only_fields = [
-            "number", "status", "dispatched_at", "received_at", "cancelled_at",
+            "number", "status", "dispatched_at", "received_at", "cancelled_at", "write_off_waiting",
         ]
 
 
