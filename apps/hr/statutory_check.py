@@ -176,4 +176,9 @@ def statutory_gaps(day):
     # The ceiling the payout and the report read (O551), asked as every engine's figures are.
     found.append(("Gratuity", bool(provision), _figures(ENGINE_FIGURES["Gratuity"], day, states)
                   + _not_given(provision, day)))
+    from .settlement import LEAVE_CODE
+
+    # The leaver's settlement (L34): the tax exemption of leave encashed, wherever leave is encashed.
+    found.append(("Settlement", active.filter(code=LEAVE_CODE).exists(),
+                  _figures(ENGINE_FIGURES["Settlement"], day, states)))
     return found

@@ -1177,6 +1177,16 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/AdvanceForm"),
       },
       {
+        path: "final-settlements", label: "Full and final settlements", permission: "hr.view_fullandfinalsettlement",
+        create: "hr.add_fullandfinalsettlement",
+        keywords: "full and final settlement f&f leaver leave encashment notice pay gratuity",
+        load: () => import("../modules/payroll/Settlements"), detail: () => import("../modules/payroll/SettlementForm"),
+      },
+      {
+        path: "settlement-worksheet", label: "Settlement worksheet", permission: "hr.view_fullandfinalsettlement",
+        keywords: "full and final settlement preview leaver dues", load: () => import("../modules/payroll/SettlementWorksheet"),
+      },
+      {
         path: "owed-back", label: "Owed back by former employees", permission: "hr.view_shortfallsettlement",
         create: "hr.add_shortfallsettlement",
         keywords: "leaver shortfall receivable paid back write off", load: () => import("../modules/payroll/ShortfallSettlements"),

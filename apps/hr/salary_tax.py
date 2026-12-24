@@ -318,11 +318,9 @@ def posted_tax_lines(employee_id, year_start):
 
 def _salary_of(slip):
     """What a slip paid that is salary for income tax: its earnings that count, less earnings taken back."""
-    from .payroll import ComponentKind
+    from .payroll import income_tax_earnings
 
-    return sum((line.amount if line.kind == ComponentKind.EARNING else -line.amount for line in slip.lines.all()
-                if line.income_tax and (line.kind == ComponentKind.EARNING
-                                        or line.component.kind == ComponentKind.EARNING)), Decimal("0"))
+    return income_tax_earnings(slip.lines.all())
 
 
 def salary_tds_return(start, end):
@@ -352,6 +350,25 @@ def salary_tds_return(start, end):
             "pan": (details.pan if details is not None and details.pan else "PANNOTAVBL"),
             "month": f"{month:%Y-%m}", "paid_on": slip.run.pay_date, "salary": _salary_of(slip),
             "tax": line.amount,
+            "challan": f"{paid.bsr_code}/{paid.challan_serial}" if paid is not None and paid.bsr_code else "",
+            "challan_date": paid.challan_date if paid is not None else None,
+        })
+    # And each leaver's full-and-final settlement dated in the quarter that deducted tax (L34): its taxable part is
+    # the salary it paid.
+    from .settlement import FullAndFinalSettlement
+
+    for settlement in FullAndFinalSettlement.objects.filter(
+            voided_at__isnull=True, tds__gt=0, date__gte=start, date__lte=end).select_related(
+            "employee__party").order_by("date", "pk"):
+        person, month = settlement.employee, settlement.date.replace(day=1)
+        paid = StatutoryRemittance.objects.filter(liability_account_id=settlement.tds_account_id,
+                                                  period=month).order_by("pk").first()
+        details = getattr(person, "pay_details", None)
+        rows.append({
+            "line": None, "settlement": settlement.pk, "employee": person.employee_number, "name": person.party.name,
+            "pan": (details.pan if details is not None and details.pan else "PANNOTAVBL"),
+            "month": f"{month:%Y-%m}", "paid_on": settlement.date, "salary": settlement.taxable,
+            "tax": settlement.tds,
             "challan": f"{paid.bsr_code}/{paid.challan_serial}" if paid is not None and paid.bsr_code else "",
             "challan_date": paid.challan_date if paid is not None else None,
         })
@@ -385,7 +402,14 @@ def salary_tax_year(year_start, employee=None):
         declared = EmployeeTaxYear.objects.filter(employee=person, year_start=year_start).first()
         regime = declared.regime if declared else Regime.NEW
         schedule = schedule_for(regime, end)
-        here = sum((_salary_of(slip) for slip in mine), Decimal("0"))
+        from .settlement import FullAndFinalSettlement
+
+        # A leaver's settlement of the year paid salary and deducted tax as well (L34).
+        settled = list(FullAndFinalSettlement.objects.filter(
+            employee=person, voided_at__isnull=True, date__gte=year_start,
+            date__lt=year_start.replace(year=year_start.year + 1)))
+        here = sum((_salary_of(slip) for slip in mine), Decimal("0")) + sum(
+            (settlement.taxable for settlement in settled), Decimal("0"))
         outside = (declared.previous_salary + declared.brought_salary) if declared else Decimal("0")
         deductions = declared.deductions if declared and regime == Regime.OLD else Decimal("0")
         income = max(Decimal("0"), here + outside - schedule.standard_deduction - deductions)
@@ -402,7 +426,8 @@ def salary_tax_year(year_start, employee=None):
             "standard_deduction": schedule.standard_deduction.quantize(paisa),
             "deductions": deductions.quantize(paisa), "income": income.quantize(paisa),
             "tax": schedule.tax_on(income, without_pan=not (details is not None and details.pan)).quantize(paisa),
-            "deducted_here": (deducted["total"] or Decimal("0")).quantize(paisa),
+            "deducted_here": ((deducted["total"] or Decimal("0"))
+                              + sum((settlement.tds for settlement in settled), Decimal("0"))).quantize(paisa),
             "deducted_outside": ((declared.previous_tax + declared.brought_tax) if declared
                                  else Decimal("0")).quantize(paisa),
         })

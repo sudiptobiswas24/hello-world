@@ -441,9 +441,14 @@ class Employee(Extensible, AuditModel):
         # probe created records the way the rest of the codebase does.
         self.clean()
         self._check_nothing_dangling()
-        self._check_not_paid_on()
         before = Employee.objects.filter(pk=self.pk).values_list("termination_date", flat=True).first() \
             if self.pk else None
+        if self.pk and before != to_date(self.termination_date):
+            # The settlement was worked out on the leaving day (L34): asked first, since it names what to undo first.
+            from .settlement import refuse_under_a_settlement
+
+            refuse_under_a_settlement(self.pk, "moving their leaving date")
+        self._check_not_paid_on()
         super().save(*args, **kwargs)
         self._switch_login(before)
 
@@ -738,6 +743,11 @@ class LeaveEntitlement(AuditModel):
             same_carry = kept is not None and kept[:3] == (self.employee_id, self.policy_id, self.year)
             if not getattr(self, "_by_close", False):
                 self._check_years_open(kept)
+            # A leaver's unused leave was encashed on this allowance (L34). A close reads no leaver.
+            from .settlement import refuse_under_a_settlement
+
+            for person in {self.employee_id, *(kept[:1] if kept else ())}:
+                refuse_under_a_settlement(person, "a change to their leave allowance")
             limit = self.policy.carry_over_limit
             if (self.carried_over is not None and self.carried_over > limit
                     and not (same_carry and self.carried_over <= kept[3])):
@@ -773,6 +783,9 @@ class LeaveEntitlement(AuditModel):
         refuse_if_closed(self.policy_id, self.year, "change its allowances")
         if self.carried_over:
             refuse_if_closed(self.policy_id, self.year - 1, "change the carry")
+        from .settlement import refuse_under_a_settlement
+
+        refuse_under_a_settlement(self.employee_id, "a change to their leave allowance")
         return super().delete(*args, **kwargs)
 
 
@@ -826,6 +839,7 @@ NOT_PAY_INPUTS = {
     "hr.GratuityPayout": "paid on leaving by its own payment, after the last run; no run reads it",
     "hr.LeaveYearCloseLine": "what a person's allowance carried and lapsed at a year's end; a run reads leave "
                              "taken, not the allowance (the close holds the people it reads all the same)",
+    "hr.FullAndFinalSettlement": "paid on leaving after the final run, which it reads posted; no run reads it",
 }
 
 
@@ -1022,6 +1036,10 @@ class LeaveRequest(AuditModel):
             if previous is not None:
                 self._check_year_open(previous["policy_id"], previous["start_date"].year)
             self._check_year_open(self.policy_id, self.start_date.year)
+            # The leaver's unused leave was encashed on what was taken (L34): a change under it is refused.
+            from .settlement import refuse_under_a_settlement
+
+            refuse_under_a_settlement(self.employee_id, "a change to their leave")
         super().save(*args, **kwargs)
 
     def _check_year_open(self, policy_id=None, year=None, doing="change leave in"):
@@ -1400,3 +1418,4 @@ from .arrears import ArrearsMonth, PayRevision  # noqa: E402,F401
 from .bank_file import SalaryTransfer, SalaryTransferFile  # noqa: E402,F401
 from .pf_charges import PfMonthCharge  # noqa: E402,F401
 from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401
+from .settlement import FullAndFinalSettlement, SettlementRecovery  # noqa: E402,F401

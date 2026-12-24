@@ -221,6 +221,9 @@ ROLES = {
         "hr.void_bonusdeclaration",
         # Gratuity paid to a leaver: recorded against the payment that paid it, as an advance is.
         *crud("hr", "gratuitypayout", actions=("add", "view")), "hr.void_gratuitypayout",
+        # A leaver's full-and-final settlement (L34): posted, paid and voided, as the gratuity payout is.
+        *crud("hr", "fullandfinalsettlement", actions=("add", "view")), "hr.void_fullandfinalsettlement",
+        "hr.pay_fullandfinalsettlement", *view("hr", "settlementrecovery"),
         "hr.write_off_shortfall",
         "hr.void_shortfallsettlement",
         *crud("assets", "assetcategory"),
@@ -805,6 +808,8 @@ ROLES = {
         # Reads the year's bonus declaration and puts its payout on a month's pay (their compensation rows);
         # declaring it posts, which is the Controller's.
         *view("hr", "bonusdeclaration", "bonusdeclarationline", "gratuitypayout"),
+        # Works a leaver's settlement out and reads it (L34); posting it is the Controller's.
+        *view("hr", "fullandfinalsettlement", "settlementrecovery"),
         # deliberately NOT hr.post_payrun: whoever works the payroll out
         # does not also put it in the ledger and pay it.
     ],

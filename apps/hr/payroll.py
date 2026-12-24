@@ -1123,6 +1123,12 @@ class PayRun(AuditModel):
         if settled is not None:
             raise ValidationError(f"{settled.paid_on.run} paid the arrears of a revision on this run's months; "
                                   "void that run first.")
+        # A leaver's full-and-final settlement was worked on this run's final slip, its tax on what it paid (L34).
+        from .settlement import FullAndFinalSettlement
+
+        settled = FullAndFinalSettlement.objects.filter(last_payslip__run=self, voided_at__isnull=True).first()
+        if settled is not None:
+            raise ValidationError(f"{settled} was worked out on this run's final slip. Void it first.")
         paid = next((slip for slip in self.payslips.all() if slip.is_paid()), None)
         if paid is not None:
             raise ValidationError(
@@ -1267,6 +1273,17 @@ def pay_runs_owed(period):
 
 
 MONTHLY_RATE, WAGES_SO_FAR = "monthly rate", "wages so far"
+
+
+def income_tax_earnings(rows):
+    """
+    Salary for income tax among slip lines: earnings that count, less earnings taken back (a voided roll's piece
+    work). The month's tax (Payslip._salary_tax) and the leaver's settlement (settlement._tax) both read it.
+    """
+    return sum((line.amount if line.kind == ComponentKind.EARNING else -line.amount for line in rows
+                if line.income_tax and (line.kind == ComponentKind.EARNING
+                                        or line.component.kind == ComponentKind.EARNING)),
+               Decimal("0"))
 
 
 class Payslip(AuditModel):
@@ -1770,13 +1787,6 @@ class Payslip(AuditModel):
             payslip__employee=self.employee, payslip__run__status=PayRunStatus.POSTED,
             payslip__run__period_end__gte=year, payslip__run__period_end__lte=end).exclude(payslip__run=self.run)
 
-        def taxable(rows):
-            # Earnings that count, less earnings taken back (a voided roll's piece work).
-            return sum((line.amount if line.kind == ComponentKind.EARNING else -line.amount for line in rows
-                        if line.income_tax and (line.kind == ComponentKind.EARNING
-                                                or line.component.kind == ComponentKind.EARNING)),
-                       Decimal("0"))
-
         before = list(posted.filter(payslip__run__period_end__lt=month).select_related("component"))
         earlier = list(posted.filter(payslip__run__period_end__gte=month).select_related("component"))
         deducted_before = sum((line.amount for line in before if line.kept_statutory == Statutory.TDS),
@@ -1794,8 +1804,8 @@ class Payslip(AuditModel):
         outside = (declared.previous_salary + declared.brought_salary) if declared else Decimal("0")
         outside_tax = (declared.previous_tax + declared.brought_tax) if declared else Decimal("0")
         deductions = declared.deductions if declared and regime == Regime.OLD else Decimal("0")
-        paid = taxable(before) + outside
-        this_month = taxable(earlier) + taxable(lines)
+        paid = income_tax_earnings(before) + outside
+        this_month = income_tax_earnings(earlier) + income_tax_earnings(lines)
         income = paid + this_month + regular - schedule.standard_deduction - deductions
         details = getattr(self.employee, "pay_details", None)
         without_pan = not (details is not None and details.pan)
@@ -2624,12 +2634,16 @@ def _deducted(account, period):
     """What posted runs for `period` owe into `account`, with the month's EPF administration charge and EDLI."""
     from .pf_charges import charged_into
 
+    from .settlement import settlement_tds
+
     period = _month_of(period)
     following = (period + datetime.timedelta(days=32)).replace(day=1)
+    # And what a leaver's full-and-final settlement dated in the month deducted (L34).
     return (PayslipLine.objects.filter(
         posted_liability_account=account, payslip__run__status=PayRunStatus.POSTED,
         payslip__run__period_end__gte=period, payslip__run__period_end__lt=following,
-    ).aggregate(total=Sum("amount"))["total"] or Decimal("0")) + charged_into(account, period)
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0")) + charged_into(account, period) + settlement_tds(
+        account, period)
 
 
 class StatutoryRemittance(AuditModel):

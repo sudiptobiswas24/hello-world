@@ -39,7 +39,8 @@ class SetupPayrollTests(TestCase):
         self.assertEqual(marked, {
             "BASIC": "", "DA": "", "HRA": "", "PF": Statutory.PF, "PF-ER": Statutory.PF_EMPLOYER,
             "ESI": Statutory.ESI, "ESI-ER": Statutory.ESI_EMPLOYER, "PT": Statutory.PT, "LWF": Statutory.LWF,
-            "LWF-ER": Statutory.LWF_EMPLOYER, "BONUS": "", "BONUS-PAID": "", "GRATUITY": "", "TDS": Statutory.TDS})
+            "LWF-ER": Statutory.LWF_EMPLOYER, "BONUS": "", "BONUS-PAID": "", "GRATUITY": "", "TDS": Statutory.TDS,
+            "LEAVE-ENC": "", "NOTICE-PAY": "", "NOTICE-REC": ""})
         pf = PayComponent.objects.get(code="PF-ER")
         self.assertEqual((pf.kind, pf.basis, pf.ceiling_figure, pf.expense_account.code, pf.liability_account.code),
                          (ComponentKind.EMPLOYER_COST, ComponentBasis.PERCENT_OF_GROSS, FigureKind.EPF_WAGE_CEILING,
@@ -48,7 +49,7 @@ class SetupPayrollTests(TestCase):
         self.assertEqual(sorted(PayComponent.objects.get(code="ESI").coverage_components.values_list("code", flat=True)),
                          ["BASIC", "DA", "HRA"])
         # Each for the accountant to review.
-        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 14)
+        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 17)
         self.assertIn("seeded, to review: pay component PT Professional tax", seeded)
 
         loaded = said("setup_statutory")
@@ -61,11 +62,12 @@ class SetupPayrollTests(TestCase):
         said("setup_indian_books")
         said("setup_payroll")
         again = said("setup_payroll")
-        # Eleven accounts and fourteen components: the bonus's two of each, gratuity's two accounts and one
-        # component, and the tax on salary's account and component (O716) among them (known limit 19).
-        self.assertIn("0 seeded for the accountant to review, 25 kept.", again)
-        self.assertEqual(PayComponent.objects.count(), 14)
-        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 14)
+        # Twelve accounts and seventeen components: the bonus's two of each, gratuity's two accounts and one
+        # component, the tax on salary's account and component (O716), and the settlement's account and three
+        # components (L34) among them (known limit 19).
+        self.assertIn("0 seeded for the accountant to review, 29 kept.", again)
+        self.assertEqual(PayComponent.objects.count(), 17)
+        self.assertEqual(SeededDefault.objects.filter(model="hr.paycomponent").count(), 17)
 
     def test_what_is_there_is_never_overwritten(self):
         rent = Account.objects.create(code="2410", name="Rent payable", account_type=AccountType.LIABILITY)

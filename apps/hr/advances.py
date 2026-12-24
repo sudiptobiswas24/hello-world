@@ -113,7 +113,10 @@ class SalaryAdvance(AuditModel):
         """What is still owed: nothing once the advance, or its payment on its own, is voided (review RP8)."""
         if not self.stands():
             return Decimal("0.00")
-        return self.amount - self.recovered() - self.settled()
+        from .settlement import recovered_by_settlements
+
+        # And what a leaver's full-and-final settlement took back of it (L34).
+        return self.amount - self.recovered() - self.settled() - recovered_by_settlements(self)
 
     def stands(self):
         return self.voided_at is None and not self.payment.is_voided()
@@ -203,6 +206,9 @@ class SalaryAdvance(AuditModel):
         settled = self.standing_settlement()
         if settled is not None:
             raise ValidationError(f"{settled} settles what was left of {self}. Void it first.")
+        recovery = self.final_recoveries.filter(settlement__voided_at__isnull=True).select_related("settlement").first()
+        if recovery is not None:
+            raise ValidationError(f"{recovery.settlement} recovered {recovery.amount} of {self}. Void it first.")
         self.voided_at = timezone.now()
         super().save(update_fields=["voided_at", "updated_at"])
         if not self.payment.is_voided():
