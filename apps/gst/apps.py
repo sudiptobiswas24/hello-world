@@ -49,8 +49,10 @@ class GstConfig(AppConfig):
 
         from apps.accounting.gst import register_filing_follow_up
 
-        from .returns import keep_filed_figures
+        from .returns import keep_filed_figures, refuse_filing_out_of_order
 
+        # A month's return after the month before's, as the portal takes them (s.37(4), s.39(10)): asked first.
+        register_filing_follow_up(refuse_filing_out_of_order)
         # A filed return keeps its figures (O386).
         register_filing_follow_up(keep_filed_figures)
         # And refused if a set-off made before it paid other figures than it reports (setoff.py): from them.

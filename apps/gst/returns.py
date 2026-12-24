@@ -226,12 +226,12 @@ def _refuse_unrecorded(queryset, what):
         )
 
 
-def _invoices(start, end, state):
+def _invoice_queryset(start, end):
     # Down payments carry no GST — none is due on an advance for goods —
     # and neither do the credit notes that give one back.
     # Nor do opening balances brought in at go-live: the old system
     # reported those supplies, in returns already filed.
-    queryset = Invoice.objects.filter(
+    return Invoice.objects.filter(
         posted=True, is_down_payment=False, is_opening_balance=False,
         invoice_date__gte=start, invoice_date__lte=end,
     ).exclude(credits__is_down_payment=True).exclude(
@@ -241,6 +241,10 @@ def _invoices(start, end, state):
         # An invoice whose IRN the portal cancelled is off GSTR-1 there, and the note the books
         # reverse it by was never issued (einvoice.record_cancellation): neither is reported here.
         einvoice__cancelled_at__isnull=False).exclude(cancels_irn_of__isnull=False)
+
+
+def _invoices(start, end, state):
+    queryset = _invoice_queryset(start, end)
     _refuse_unrecorded(queryset, "invoices and credit notes")
     queryset = queryset.select_related("credits", "debits").prefetch_related(
         "lines__recorded_taxes__tax", "lines__item__uom__gst_uqc",
@@ -258,7 +262,7 @@ def _note_or_invoice(invoice, state):
     return document
 
 
-def _bills(start, end, state, reported=False):
+def _bill_queryset(start, end, reported=False):
     # The mirror of _invoices: a prepayment is no inward supply, and
     # neither is the debit note that gives one back. Counted, its lines
     # carry no tax and read as exempt purchases, netted out of table 5.
@@ -267,10 +271,14 @@ def _bills(start, end, state, reported=False):
     dated = Q(bill_date__gte=start, bill_date__lte=end)
     if reported:
         dated = (Q(reported_in="") & dated) | Q(reported_in__gte=f"{start:%Y-%m}", reported_in__lte=f"{end:%Y-%m}")
-    queryset = Bill.objects.filter(dated,
+    return Bill.objects.filter(dated,
         posted=True, is_prepayment=False, is_opening_balance=False,
     ).exclude(debits__is_prepayment=True).exclude(
         debits__is_opening_balance=True, corrects_old_supply=False)
+
+
+def _bills(start, end, state, reported=False):
+    queryset = _bill_queryset(start, end, reported)
     _refuse_unrecorded(queryset, "bills and debit notes")
     queryset = queryset.prefetch_related("lines__recorded_taxes__tax").order_by("bill_date", "number")
     return [_document(bill, bill.bill_date, state, bill.is_debit_note()) for bill in queryset]
@@ -967,6 +975,43 @@ def revived(value):
                 return tuple(revived(part) for part in item)
         return {key: revived(item) for key, item in value.items()}
     return value
+
+
+def _month_before(period):
+    year, number = int(period[:4]), int(period[5:])
+    return f"{year - (number == 1)}-{12 if number == 1 else number - 1:02d}"
+
+
+# The section that keeps a later month's return out until the earlier month's is furnished.
+_IN_ORDER = {"gstr1": "s.37(4)", "gstr3b": "s.39(10)"}
+
+
+def refuse_filing_out_of_order(filing):
+    """
+    Registered with accounting before keep_filed_figures (GstConfig.ready): a return is recorded filed only once the
+    month before's return of the same kind is, as the portal takes it (CGST Act s.37(4) for GSTR-1, s.39(10) for
+    GSTR-3B). The first filing recorded here may be any month whose month before reports nothing in these books:
+    the returns before the books began were filed elsewhere. Left unasked, a month was recorded filed while the
+    month before stood open, and documents dated in that month still posted into a return the portal already held.
+    """
+    from apps.accounting.gst import GstReturnFiled
+
+    name, before = filing.return_name, _month_before(filing.period)
+    if GstReturnFiled.objects.filter(return_name=name, period=before).exists():
+        return
+    started = GstReturnFiled.objects.filter(return_name=name, period__lt=filing.period).order_by("-period").first()
+    start, end = month(before)
+    documents = _invoice_queryset(start, end).count()
+    if name == "gstr3b":
+        documents += _bill_queryset(start, end, reported=True).count()
+    if started is None and not documents:
+        return
+    label = dict(GstReturnFiled.RETURNS)[name]
+    why = (f"{documents} posted document(s) are reported in it" if documents else
+           f"{label} {started.period} is recorded, so the months since are filed here too")
+    raise ValidationError(f"{label} {before} is not recorded as filed, and {why}: the portal takes a month's {label} "
+                          f"only once the month before's is filed (CGST Act {_IN_ORDER[name]}). Record {label} "
+                          f"{before} first.")
 
 
 def keep_filed_figures(filing):

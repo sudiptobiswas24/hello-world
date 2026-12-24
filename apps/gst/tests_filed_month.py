@@ -77,7 +77,15 @@ class APostIntoAFiledReturnIsRefusedTests(LedgerTestCase):
         self.file("2026-09")
         from apps.accounting.gst import GstReturnFiled
 
-        GstReturnFiled.objects.create(return_name="gstr3b", period=this_month(), filed_on=timezone.localdate())
+        # Every month to this one, in their order: the portal takes none before the month before's (s.39(10)).
+        from .returns import _month_before
+
+        between, period = [], this_month()
+        while _month_before(period) > "2026-09":
+            period = _month_before(period)
+            between.insert(0, period)
+        for period in [*between, this_month()]:
+            GstReturnFiled.objects.create(return_name="gstr3b", period=period, filed_on=timezone.localdate())
         with self.assertRaisesMessage(ValidationError, f"GSTR-3B {this_month()} is filed as well"):
             self.bill_on(self.vendor, "2000", LATE_DAY, late=True)
 
