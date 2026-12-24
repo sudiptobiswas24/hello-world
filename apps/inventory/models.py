@@ -1439,3 +1439,7 @@ from .packaging import (  # noqa: E402,F401
     PackagingMovement,
     PackagingType,
 )
+from .classification import (  # noqa: E402,F401
+    ClassificationRun,
+    ItemClassification,
+)

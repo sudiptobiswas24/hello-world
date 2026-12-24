@@ -1484,6 +1484,17 @@ export const MODULES: Module[] = [
         keywords: "pallet jumbo bag core balance owed deposit", load: () => import("../modules/stores/PackagingBalances"),
       },
       {
+        path: "classification", label: "ABC/XYZ classification", permission: "inventory.view_classificationrun",
+        create: "inventory.add_classificationrun",
+        keywords: "abc xyz pareto consumption value variability cycle count frequency",
+        load: () => import("../modules/stores/Classifications"),
+        detail: () => import("../modules/stores/ClassificationForm"),
+      },
+      {
+        path: "cycle-count-due", label: "Due for counting", permission: "inventory.view_classificationrun",
+        keywords: "cycle count due abc frequency overdue", load: () => import("../modules/stores/CycleCountDue"),
+      },
+      {
         path: "job-work", label: "Job-work challans", permission: "manufacturing.view_jobworkchallan",
         create: "manufacturing.add_jobworkchallan",
         keywords: "job worker challan itc-04 outside", load: () => import("../modules/stores/JobWork"),

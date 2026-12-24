@@ -76,12 +76,13 @@ export const GROUPS: Record<string, [string, string[]][]> = {
   stores: [
     ["Stock", ["on-hand", "movements", "reserved", "batches"]],
     ["Operations", ["scan", "picking", "transfers", "adjustments", "counts", "job-work", "customer-material",
-      "customer-material-back", "indents", "issues", "issue-returns", "packaging-movements"]],
+      "customer-material-back", "indents", "issues", "issue-returns", "packaging-movements",
+      "cycle-count-due"]],
     ["Gate", ["gate", "gate-passes", "weighings"]],
     ["Items", ["items", "item-templates", "item-attributes"]],
     ["Reporting", ["value", "against-books", "slow-moving", "negative", "ageing", "movement-summary",
       "batches-expiring", "consignment", "packaging-balances"]],
-    ["Configuration", ["warehouses", "bins", "reasons", "packaging-types"]],
+    ["Configuration", ["warehouses", "bins", "reasons", "packaging-types", "classification"]],
   ],
   settings: [
     ["People", ["logins", "role-proposals"]],
