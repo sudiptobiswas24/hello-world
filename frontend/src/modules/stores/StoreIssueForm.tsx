@@ -31,8 +31,10 @@ export default function StoreIssueForm() {
         { key: "machine", label: "Machine", kind: "text", hint: "Its code, where it is for one" },
         { key: "indent_number", label: "Indent", readOnly: true, existingOnly: true },
         { key: "memo", label: "Memo", kind: "text", wide: true },
+        // A draft reads what posting it now would take, at what the shelf holds it at today.
         { key: "total_value", label: "Value", readOnly: true, existingOnly: true,
-          show: (row) => (row.total_value === undefined ? "" : money(row.total_value as string)) },
+          show: (row) => (row.total_value === undefined || row.total_value === null ? ""
+            : row.posted ? money(row.total_value as string) : `${money(row.total_value as string)} if posted now`) },
         // With no indent, past the company's limit: approved by somebody other than whoever wrote it (g105).
         APPROVAL_FIELD,
       ]}

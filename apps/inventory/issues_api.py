@@ -125,6 +125,10 @@ class StoreIssueSerializer(HidesStockMoney, ModelSerializer):
                                                              "expense_account")}
 
     def get_total_value(self, issue):
+        """Posted, what it booked; a draft, what posting it now would take (worth_now), never the 0.00 its unposted
+        lines added up to (the 24 December drive, inv14)."""
+        if not issue.posted:
+            return issue.worth_now()
         return sum((line.posted_value or Decimal("0") for line in issue.lines.all()), Decimal("0.00"))
 
 

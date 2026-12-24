@@ -367,6 +367,12 @@ class AnIssueFillingAnIndentIsHeldToWhatItApproved(TheFlowThroughTheApiAsThePeop
         self.assertEqual(filled.status_code, 200, filled.content)
         return filled.json()
 
+    def test_a_draft_reads_what_posting_it_would_take(self):
+        """The 24 December drive (inv14): a draft filled from an indent read Value 0.00; 10 L at 100 is 1,000.00."""
+        issue = self.fill()
+        manager = self.login("manager", "Stores Manager")
+        self.assertEqual(manager.get(f"/api/inventory/store-issues/{issue['id']}/").json()["total_value"], "1000.00")
+
     def test_its_charge_does_not_change(self):
         issue = self.fill()
         url = f"/api/inventory/store-issues/{issue['id']}/"
