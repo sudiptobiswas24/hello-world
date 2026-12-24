@@ -117,6 +117,10 @@ class AnIssueChargesTheCostCentreAtWhatTheShelfHolds(StoreIssueTestCase):
         values = [self.give_back(issue, "1").lines.get().posted_value for _ in range(3)]
         self.assertEqual(values, [D("3.33"), D("3.33"), D("3.34")])
         self.assertEqual(self.balance(self.lubricants), D("0.00"))
+        # All of it back, the refusal says so (the 24 December drive, inv8), not "no more than 0 can".
+        with self.assertRaisesMessage(ValidationError, f"{issue.number} issued 3 L of OIL-68 - Loom oil 68 and all of "
+                                                       "it has come back; nothing is left to return."):
+            self.give_back(issue, "1")
 
     def test_refusals(self):
         self.receive("10", "100")
@@ -130,7 +134,8 @@ class AnIssueChargesTheCostCentreAtWhatTheShelfHolds(StoreIssueTestCase):
         with self.assertRaisesMessage(ValidationError, "Only 10"):
             self.issue("11")
         issue = self.issue("4")
-        with self.assertRaisesMessage(ValidationError, "no more than 4"):
+        with self.assertRaisesMessage(ValidationError, "issued 4 L of OIL-68 - Loom oil 68 and 0 has come back: no "
+                                                       "more than 4 can be returned."):
             self.give_back(issue, "5")
         with self.assertRaisesMessage(ValidationError, "is not dated"):
             self.give_back(issue, "1", on=TODAY - datetime.timedelta(days=1))
