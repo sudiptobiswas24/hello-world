@@ -156,3 +156,47 @@ class ClassifiedByConsumptionAndCountedByClass(TestCase):
         self.assertEqual(ClassificationRun.in_force().pk, first["id"])
         again = self.stores.post(f"/api/inventory/classification-runs/{second['id']}/apply/")
         self.assertIn("withdrawn", str(again.data))
+
+
+class ConsumptionIsNetOfWhatCameBackToStores(ClassifiedByConsumptionAndCountedByClass):
+    """
+    O761, the 24 December drive (inv4): a store issue returned in full still counted as consumed, because a return
+    to stores books a receipt and consumption read issues alone. Here 3 bearings go out on a store issue on 15
+    November at 250 and 1 comes back on the 20th at the issue's money: BEARING reads 6 used, 1,500.00, not 7 and
+    1,750.00. Numbers: /home/user/work/calc_w1f-inv/inv4.py.
+    """
+
+    test_classes_worked_out_as_run_and_kept = test_the_cycle_count_counts_what_its_class_says_is_due = None
+
+    def test_a_return_to_stores_is_not_consumed(self):
+        from apps.accounting.analytic import CostCentre
+        from apps.core.models import Party, PartyRole, PartyRoleAssignment
+        from apps.hr.models import Department, Employee
+
+        from .issues import StoreIssue, StoreIssueLine, StoreReturn, StoreReturnLine
+
+        maint = Department.objects.create(code="MAINT", name="Maintenance",
+                                          centre=CostCentre.objects.create(code="LOOM", name="Loom shed"))
+        person = Party.objects.create(code="E-1", name="Ganesh")
+        PartyRoleAssignment.objects.create(party=person, role=PartyRole.EMPLOYEE)
+        ganesh = Employee.objects.create(party=person, employee_number="E-1", hire_date=datetime.date(2025, 1, 1),
+                                         department=maint)
+        spares = Account.objects.create(code="6310", name="Spares consumed", account_type=AccountType.EXPENSE)
+        if not Company.objects.exists():
+            from apps.core.models import Currency
+
+            Company.objects.create(name="Plant", base_currency=Currency.objects.create(code="INR", name="Rupee",
+                                                                                      is_base=True),
+                                   default_inventory_account=self.inventory)
+        issue = StoreIssue.objects.create(issue_date=datetime.date(2026, 11, 15), warehouse=self.store,
+                                          department=maint, expense_account=spares, receiver=ganesh)
+        StoreIssueLine.objects.create(issue=issue, item=self.items["BEARING"], quantity=D("3"))
+        issue.post(by=User.objects.create_superuser("boss"))
+        back = StoreReturn.objects.create(issue=issue, return_date=datetime.date(2026, 11, 20))
+        StoreReturnLine.objects.create(store_return=back, issue_line=issue.lines.get(), quantity=D("1"))
+        back.post()
+        run = self.run_it()
+        self.assertEqual(run["total_value"], "48500.00")
+        bearing = next(row for row in run["rows"] if row["item_label"].startswith("BEARING"))
+        self.assertEqual((bearing["consumption_quantity"], bearing["consumption_value"], bearing["variation"]),
+                         ("6.0000", "1500.00", "1.4142"))
