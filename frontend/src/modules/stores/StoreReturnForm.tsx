@@ -12,8 +12,8 @@ export default function StoreReturnForm() {
   return (
     <RecordScreen
       endpoint="/api/inventory/store-returns/"
-      back="/stores/issues"
-      backLabel="Store issues"
+      back="/stores/issue-returns"
+      backLabel="Returns to stores"
       newTitle="New return to stores"
       heading={(row) => String(row.number || "Return to stores")}
       state={(row) => (row.posted ? { label: "Posted", tone: "done" } : { label: "Draft", tone: "open" })}
