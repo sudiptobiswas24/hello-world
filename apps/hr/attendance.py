@@ -135,6 +135,13 @@ class AttendanceDay(AuditModel):
             raise ValidationError({"shift": f"No shift {self.shift!r}."})
         if starts is not None and self.time_in:
             self.late_minutes = minutes_late(starts, self.time_in)
+        # The hours the law allows, and what a comp-off grant earned on the day (L35).
+        from .compoff import refuse_a_day_under_a_grant
+        from .labour_registers import check_hours
+
+        check_hours(self)
+        if not self._state.adding:
+            refuse_a_day_under_a_grant(self, self.status, self.overtime_hours)
         super().save(*args, **kwargs)
 
     @transaction.atomic
@@ -143,6 +150,9 @@ class AttendanceDay(AuditModel):
         # unlocked, a day was deleted as the run that paid on it posted.
         hold_the_employee(*self.locked_before_it())
         _refuse_if_paid(self.employee, self.on)
+        from .compoff import refuse_a_day_under_a_grant
+
+        refuse_a_day_under_a_grant(self, None, Decimal("0"))
         return super().delete(*args, **kwargs)
 
 
@@ -231,9 +241,18 @@ def unmarked_report(start, end):
     return rows
 
 
+def paid_overtime(employee, start, end):
+    """[(day, hours)] of overtime to pay from `start` to `end`: the register's, less hours taken as time off (L35)."""
+    from .compoff import hours_taken_off
+
+    off = hours_taken_off(employee, start, end)
+    worked = AttendanceDay.objects.filter(employee=employee, on__range=(start, end), overtime_hours__gt=0).order_by(
+        "on").values_list("on", "overtime_hours")
+    return [(day, hours - off.get(day, Decimal("0"))) for day, hours in worked if hours > off.get(day, Decimal("0"))]
+
+
 def overtime_hours(employee, start, end):
-    return AttendanceDay.objects.filter(employee=employee, on__range=(start, end)).aggregate(
-        hours=Sum("overtime_hours"))["hours"] or Decimal("0")
+    return sum((hours for _day, hours in paid_overtime(employee, start, end)), Decimal("0"))
 
 
 PUNCH_COLUMNS = ["employee_number", "date", "shift", "in", "out"]

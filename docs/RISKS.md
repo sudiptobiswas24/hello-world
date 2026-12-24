@@ -722,9 +722,10 @@ on the owner's answer.
 - ~~L34 Full-and-final settlement and leave encashment~~ — done: hr/settlement.py, posted on one entry with
   leave encashed, notice pay either way, gratuity, advances, bonus so far and TDS on the whole, due two working
   days after leaving, paid against net pay, voided.
-- **L35 The statutory registers** (muster roll, wages, overtime) from
-  payroll; India's sandwich leave, comp-off for overtime, biometric
-  device import.
+- ~~L35 The statutory registers~~ — done: hr/labour_registers.py (muster roll, wages and overtime registers read
+  off attendance and posted runs; the day's, week's and quarter's hours held to the dated figures), the sandwich
+  rule per policy, hr/compoff.py (earned by a day off worked or overtime taken off, spent as leave, voided); the
+  biometric reader's file was already read (attendance.import_punches).
 - **L36 Attachments in offsite storage,** with the backup (O221).
 - **L37 Export incentives and duty-free imports** (not used yet; the
   owner plans to start soon, 14 October: build before the first claim): RoDTEP or duty drawback receivable on each shipping bill, and

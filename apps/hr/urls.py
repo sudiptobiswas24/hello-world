@@ -21,6 +21,7 @@ from .payroll_views import (
     StatutoryLiabilitiesView,
 )
 from .leave_api import LeaveEntitlementViewSet, LeavePolicyViewSet, LeaveYearCloseViewSet, PayRevisionViewSet
+from .labour_api import CompOffViewSet, LabourRegistersView
 from .settlement_api import SettlementViewSet
 from .views import DepartmentViewSet, EmployeeViewSet, LeaveRequestViewSet
 
@@ -43,6 +44,8 @@ router.register("gratuity", GratuityView, basename="gratuity")
 router.register("bonus-declarations", BonusDeclarationViewSet)
 router.register("gratuity-payouts", GratuityPayoutViewSet)
 router.register("final-settlements", SettlementViewSet)
+router.register("comp-offs", CompOffViewSet)
+router.register("labour-registers", LabourRegistersView, basename="labour-registers")
 router.register("bonus-statement", BonusStatementView, basename="bonus-statement")
 router.register("pay-details", PayDetailsViewSet)
 router.register("statutory-figures", FigureViewSet)

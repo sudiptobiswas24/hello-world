@@ -779,6 +779,8 @@ ROLES = {
         # Hours worked: anyone's recorded, decided and sent back, as HR.
         *crud("hr", "timesheet"), *crud("hr", "timesheetentry"),
         "hr.decide_timesheet", "hr.view_every_timesheet",
+        # Comp-off earned by a day off worked or overtime taken as time off (L35), granted and voided.
+        *crud("hr", "compoffgrant", actions=("add", "view")), "hr.void_compoffgrant",
     ],
     "Payroll Officer": [
         *view("hr", "expenseclaim", "expenseline"),
@@ -810,6 +812,8 @@ ROLES = {
         *view("hr", "bonusdeclaration", "bonusdeclarationline", "gratuitypayout"),
         # Works a leaver's settlement out and reads it (L34); posting it is the Controller's.
         *view("hr", "fullandfinalsettlement", "settlementrecovery"),
+        # Comp-off (L35): overtime taken as time off is overtime not paid, so payroll grants and voids it too.
+        *crud("hr", "compoffgrant", actions=("add", "view")), "hr.void_compoffgrant",
         # deliberately NOT hr.post_payrun: whoever works the payroll out
         # does not also put it in the ledger and pay it.
     ],

@@ -563,9 +563,9 @@ class LeavePolicy(AuditModel):
     name = models.CharField(max_length=255)
     leave_type = models.CharField(max_length=16, choices=[
         ("vacation", "Vacation"), ("sick", "Sick"), ("unpaid", "Unpaid"), ("other", "Other"),
-        ("maternity", "Maternity"), ("esi", "ESI benefit"), ("half_pay", "Half pay"),
+        ("maternity", "Maternity"), ("esi", "ESI benefit"), ("half_pay", "Half pay"), ("comp_off", "Comp-off"),
     ], help_text="Half pay pays half of each day taken; ESI benefit is paid by ESIC, not the plant, so its "
-                 "policy pays nothing.")
+                 "policy pays nothing. Comp-off grants what comp-off grants earned, not annual days.")
     annual_days = models.DecimalField(
         max_digits=6, decimal_places=2, default=Decimal("0"),
         help_text="Working days a full year grants.",
@@ -586,6 +586,10 @@ class LeavePolicy(AuditModel):
                   "earned, and for companies that let holiday go overdrawn.",
     )
     is_paid = models.BooleanField(default=True)
+    sandwich = models.BooleanField(
+        default=False,
+        help_text="Weekly offs and holidays between days of leave count as leave: inside one request, and between "
+                  "a request and the one before it that ends on the last working day before it (L35).")
     # No requires_approval (O223): it was stored and never read, so a policy said
     # "no approval needed" while every request under it still waited for a manager.
     # Leave here is a manager's decision about a colleague, always (check_approver).
@@ -608,6 +612,11 @@ class LeavePolicy(AuditModel):
         """
         if self.leave_type == "half_pay" and not self.is_paid:
             raise ValidationError({"is_paid": ["Half-pay leave pays half of each day; mark it paid."]})
+        if self.sandwich and (not self.is_paid or self.leave_type in ("half_pay", "esi", "unpaid")):
+            raise ValidationError({"sandwich": [
+                "The sandwich rule is for paid leave: the run pays a weekly off whatever the leave around it."]})
+        if self.leave_type == "comp_off" and not self.is_paid:
+            raise ValidationError({"is_paid": ["Comp-off is time off already earned; mark it paid."]})
         if self.leave_type == "esi" and self.is_paid:
             raise ValidationError({"is_paid": [
                 "ESI benefit is paid by ESIC, not the plant: the policy pays nothing, or the day is paid twice."]})
@@ -637,6 +646,14 @@ class LeavePolicy(AuditModel):
         the year, so the balance is what has been earned rather than what
         will eventually be earned.
         """
+        if self.leave_type == "comp_off":
+            # What the year's standing grants earned (compoff.py, L35), by `as_of` where given.
+            from .compoff import CompOffGrant
+
+            grants = CompOffGrant.objects.filter(employee=employee, voided_at__isnull=True, worked_on__year=year)
+            if as_of is not None:
+                grants = grants.filter(worked_on__lte=to_date(as_of))
+            return (grants.aggregate(days=models.Sum("days"))["days"] or Decimal("0")).quantize(Decimal("0.01"))
         override = LeaveEntitlement.objects.filter(
             employee=employee, policy=self, year=year
         ).first()
@@ -806,6 +823,7 @@ class LeaveType(models.TextChoices):
     MATERNITY = "maternity", "Maternity"
     ESI = "esi", "ESI benefit"
     HALF_PAY = "half_pay", "Half pay"
+    COMP_OFF = "comp_off", "Comp-off"
 
 
 
@@ -824,6 +842,8 @@ PAY_INPUTS = {
     "hr.EmployeePayDetails": "employee",
     "hr.EmployeeTaxYear": "employee",
     "hr.PayRevision": "employee",
+    # Overtime hours taken as time off are not paid as overtime (L35).
+    "hr.CompOffGrant": "employee",
 }
 NOT_PAY_INPUTS = {
     "hr.Appraisal": "a review of the person; no run reads it",
@@ -882,6 +902,9 @@ class LeaveRequest(AuditModel):
         Employee, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     decided_at = models.DateTimeField(null=True, blank=True)
+    sandwiched_with = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="sandwiched_by", editable=False,
+        help_text="The request before it whose last day, with the days off between, this one counts from (L35).")
     days_taken = models.DecimalField(
         max_digits=6, decimal_places=2, null=True, blank=True, editable=False,
         help_text="Working days this cost, frozen when it was approved. The working "
@@ -931,7 +954,48 @@ class LeaveRequest(AuditModel):
         ))
         if self.half_day and self.start_date == self.end_date and total:
             total = total / 2
+        elif total and self.policy_id and self.policy.sandwich:
+            total += self._sandwiched_days()
         return total.quantize(Decimal("0.01"))
+
+    def _calendar(self):
+        from .calendars import WorkingCalendar
+
+        return WorkingCalendar(pattern=self.employee.working_days, region=self.employee.holiday_region or "")
+
+    def _sandwiched_days(self):
+        """
+        The sandwich rule (L35): days off between the request's first and last working days, and between it and an
+        open request of the same policy ending on the last working day before it (sandwiched_before).
+        """
+        calendar = self._calendar()
+        first = calendar.next_working(self.start_date)
+        last = calendar.next_working(self.end_date, forwards=False)
+        inside = sum(1 for n in range((last - first).days + 1)
+                     if not calendar.is_working(first + datetime.timedelta(days=n))) if last >= first else 0
+        before = self.sandwiched_before()
+        between = (first - before.end_date).days - 1 if before is not None else 0
+        return Decimal(inside + between)
+
+    def sandwiched_before(self):
+        """The open request of the same sandwich policy whose last day is the last working day before this one."""
+        if not (self.policy_id and self.policy.sandwich):
+            return None
+        calendar = self._calendar()
+        first = calendar.next_working(self.start_date)
+        previous = calendar.next_working(first - datetime.timedelta(days=1), forwards=False)
+        if (first - previous).days <= 1:
+            return None
+        return LeaveRequest.objects.filter(
+            employee_id=self.employee_id, policy_id=self.policy_id, end_date=previous,
+            status__in=(LeaveStatus.PENDING, LeaveStatus.APPROVED)).exclude(pk=self.pk).first()
+
+    def refuse_if_sandwiching(self, doing):
+        """An earlier request a later open one counted the days off from is not taken away under it (L35)."""
+        later = self.sandwiched_by.filter(status__in=(LeaveStatus.PENDING, LeaveStatus.APPROVED)).first()
+        if later is not None:
+            raise ValidationError(f"{later} counted the days off between it and this one: cancel it before you "
+                                  f"{doing} this.")
 
     def clean(self):
         self.start_date = to_date(self.start_date)
@@ -1063,6 +1127,7 @@ class LeaveRequest(AuditModel):
                 "This leave has been approved: cancel it rather than delete it, and what it took "
                 "is given back as far as it can be."
             )
+        self.refuse_if_sandwiching("delete")
         return super().delete(*args, **kwargs)
 
     # -- the decision, and its reverse ----------------------------------
@@ -1115,13 +1180,16 @@ class LeaveRequest(AuditModel):
         # Freeze what it cost. The working pattern and the public holiday
         # list both change, and what an approved holiday cost does not.
         self.days_taken = self.compute_days()
+        # The request before it whose days off it counted (the sandwich rule, L35): kept, so that one is not
+        # taken away under it.
+        self.sandwiched_with = self.sandwiched_before()
         self.status = LeaveStatus.APPROVED
         self.decided_by = by
         self.decided_at = timezone.now()
         if note:
             self.reason = note
         super().save(update_fields=[
-            "status", "decided_by", "decided_at", "days_taken", "reason", "updated_at",
+            "status", "decided_by", "decided_at", "days_taken", "sandwiched_with", "reason", "updated_at",
         ])
         return self
 
@@ -1232,6 +1300,8 @@ class LeaveRequest(AuditModel):
                 f"This leave began on {self.start_date}, and the days taken since stay taken. Cancel it "
                 "from today instead, and the rest is given back."
             )
+        self.refuse_if_sandwiching("send back")
+        self.sandwiched_with = None
         self.status = LeaveStatus.PENDING
         self.decided_by = None
         self.decided_at = None
@@ -1239,7 +1309,7 @@ class LeaveRequest(AuditModel):
         if note:
             self.reason = note
         super().save(update_fields=[
-            "status", "decided_by", "decided_at", "days_taken", "reason", "updated_at",
+            "status", "decided_by", "decided_at", "days_taken", "sandwiched_with", "reason", "updated_at",
         ])
         return self
 
@@ -1248,6 +1318,7 @@ class LeaveRequest(AuditModel):
         if self.status != LeaveStatus.PENDING:
             raise ValidationError("Only a pending leave request can be rejected.")
         self.check_approver(by, as_hr)
+        self.refuse_if_sandwiching("reject")
         self._check_year_open(doing="reject leave in")
         self.status = LeaveStatus.REJECTED
         self.decided_by = by
@@ -1301,6 +1372,8 @@ class LeaveRequest(AuditModel):
         if self.status in (LeaveStatus.CANCELLED, LeaveStatus.REJECTED):
             raise ValidationError("This leave request is already closed.")
         self._check_year_open(doing="cancel leave in")
+        # Shortened or cancelled, its last day moves: a later request that counted the days off after it stays.
+        self.refuse_if_sandwiching("cancel")
         if leaving:
             on_date = to_date(on_date)
         else:
@@ -1326,7 +1399,8 @@ class LeaveRequest(AuditModel):
             return self
         self.status = LeaveStatus.CANCELLED
         self.days_taken = None
-        super().save(update_fields=["status", "days_taken", "updated_at"])
+        self.sandwiched_with = None
+        super().save(update_fields=["status", "days_taken", "sandwiched_with", "updated_at"])
         return self
 
 
@@ -1419,3 +1493,4 @@ from .bank_file import SalaryTransfer, SalaryTransferFile  # noqa: E402,F401
 from .pf_charges import PfMonthCharge  # noqa: E402,F401
 from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401
 from .settlement import FullAndFinalSettlement, SettlementRecovery  # noqa: E402,F401
+from .compoff import CompOffGrant  # noqa: E402,F401

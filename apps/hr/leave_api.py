@@ -18,7 +18,7 @@ class LeavePolicySerializer(ModelSerializer):
     class Meta:
         model = LeavePolicy
         fields = ["id", "code", "name", "leave_type", "annual_days", "accrues_monthly", "carry_over_limit",
-                  "allows_negative", "is_paid", "is_active"]
+                  "allows_negative", "is_paid", "sandwich", "is_active"]
 
 
 class LeavePolicyViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
