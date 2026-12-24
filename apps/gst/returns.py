@@ -46,6 +46,8 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.documents import grouped
+
 from apps.accounting.gst import GstSettings
 from apps.accounting.models import round_money
 from apps.purchasing.models import Bill
@@ -58,10 +60,9 @@ HEADS = ("igst", "cgst", "sgst", "cess")
 ZERO_RATED = ("sez", "overseas")
 NOT_BUILT = [
     "4(A)(2): import of services",
+    "4(A)(4): inward supplies from an Input Service Distributor",
     "Amendments to earlier periods",
     "Supplies through e-commerce operators",
-    "GSTR-3B table 6.1 (A): how much of the tax other than reverse charge the credit ledger pays (the "
-    "portal keeps that ledger and applies it); interest and late fee",
 ]
 # The portal refuses a document number longer than this.
 NUMBER_LIMIT = 16
@@ -662,8 +663,9 @@ def gstr3b(start, end, recording=False):
     if found["held"]:
         waiting = sum((row[head] for row in found["held"] for head in HEADS), ZERO)
         result["warnings"].append(
-            f"{len(found['held'])} purchase document(s) carry {waiting} of input credit not claimed this month: "
-            "credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)). See itc_held.")
+            f"{len(found['held'])} purchase document(s) carry {grouped(waiting)} of input credit not claimed this "
+            "month: credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)). Each is listed "
+            "under Credit held, with its reason.")
     # Reverse charge is paid in cash, never from credit (s.2(82), s.49(4)), and its credit is taken once
     # paid (Rule 36(1)(b)): 6.1 and 4(A)(3) read the challans standing for the period, not the bills (mistake 4).
     from .reverse_charge import credit_claimed, paid_in_cash
@@ -694,17 +696,24 @@ def gstr3b(start, end, recording=False):
     # portal applies (s.49(5), s.49A, Rule 88A) against a credit ledger the portal keeps, not these books.
     from .reverse_charge import owed_against_the_ledger
 
-    output = {head: result["3.1a"][head] + result["3.1b"][head] for head in HEADS}
+    # A 4(C) below nil is tax payable other than reverse charge, added to 6.1 as the portal does (setoff.py).
+    from .setoff import paid_by
+
+    taken_back = {head: max(-result["4C"][head], ZERO) for head in HEADS}
+    output = {head: result["3.1a"][head] + result["3.1b"][head] + taken_back[head] for head in HEADS}
     credit = dict(result["4C"])
     footing = owed_against_the_ledger()
     result["6.1_working"] = {
         "payable": {head: output[head] + payable[head] for head in HEADS},
         "credit_may_set_off": output,
+        "taken_back": taken_back,
         "credit_of_the_period": credit,
         "cash_only": payable,
         "paid_in_cash": dict(paid),
         "still_to_pay_in_cash": {head: payable[head] - paid[head] for head in HEADS},
         "ledger": footing,
+        # What the month's standing set-off paid of the rest, from credit and by its challan (drive gst5).
+        "set_off": paid_by(f"{start:%Y-%m}"),
     }
     if not footing["agrees"]:
         result["warnings"].append(

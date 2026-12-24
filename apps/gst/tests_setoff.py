@@ -9,7 +9,7 @@ from django.test import SimpleTestCase
 
 from apps.accounting.models import JournalLine
 
-from .returns import month
+from .returns import gstr3b, month
 from .reversals import review
 from .setoff import GstSetOff, interest, late_fee, utilise, working
 from .tests import D, gstin
@@ -89,6 +89,32 @@ class SetOffTests(CreditLedgerTestCase):
                                    cpin="26112700012346")
         self.assertEqual(working_figures(again)["days_late"], 6)
 
+    def test_its_challan_is_in_the_cash_ledger_and_in_6_1_and_its_void_takes_it_out(self):
+        # Drive gst5: the cash ledger and the 6.1 working read only reverse-charge challans, so a month paid by its
+        # set-off's challan read "No challan has been paid yet" and "paid in cash 0.00". Figures from
+        # /home/user/work/calc_w1f-gst/cash_ledger_6_1.py.
+        from .returns import gstr3b
+        from .reverse_charge import cash_ledger, cash_ledger_accounts
+
+        self.assertIsNone(gstr3b(*month("2026-10"))["6.1_working"]["set_off"])
+        with on(datetime.date(2026, 11, 25)):
+            made = GstSetOff.make("2026-10", datetime.date(2026, 11, 25), bank_account=self.bank,
+                                  cpin="26112700012345")
+        self.assertEqual(list(cash_ledger_accounts()), [self.ledgers.cash_ledger])
+        ledger = cash_ledger(self.ledgers.cash_ledger)
+        self.assertEqual({head: money["deposited"] for head, money in ledger["heads"].items()},
+                         heads("0", "7242.51", "8244.97"))
+        self.assertEqual((ledger["heads"]["sgst"]["set_off"], ledger["balance"], ledger["difference"]),
+                         (D("8244.97"), D("0"), D("0.00")))
+        paid = gstr3b(*month("2026-10"))["6.1_working"]["set_off"]
+        self.assertEqual((paid["paid_through_itc"], paid["paid_in_cash"]),
+                         (heads("0", "1900", "900.00"), heads("0", "7100.00", "8100.00")))
+        self.assertEqual((paid["interest"]["cgst"], paid["late_fee"]["sgst"]), (D("17.51"), D("125")))
+        with on(datetime.date(2026, 11, 26)):
+            made.void()
+        self.assertEqual(cash_ledger(self.ledgers.cash_ledger)["heads"]["cgst"]["deposited"], D("0"))
+        self.assertIsNone(gstr3b(*month("2026-10"))["6.1_working"]["set_off"])
+
     def test_the_challan_paid_from_the_bank_is_matched_on_its_statement(self):
         # Found on the wave-1 merge: the set-off's cash left the bank by its own entry, registered with nothing, so
         # its statement line could only be posted and the bank read twice the 15,200 paid.
@@ -162,6 +188,10 @@ class SetOffThroughTheApiTests(ReviewThroughTheApiTests):
                               format="json")
             self.assertEqual(made.status_code, 201, made.content)
             self.assertEqual(made.json()["cash_total"], "18000.00")
+            # The officer finds the challan in the GST cash ledger (drive gst5).
+            ledgers = officer.get("/api/gst/cash-payments/cash_ledger/")
+            self.assertEqual(ledgers.status_code, 200, ledgers.content)
+            self.assertEqual([ledger["heads"]["cgst"]["deposited"] for ledger in ledgers.json()], ["9000.00"])
             self.assertEqual(officer.get(f"/api/gst/set-offs/{made.json()['id']}/").status_code, 200)
             voided = payer.post(f"/api/gst/set-offs/{made.json()['id']}/void/", {}, format="json")
             self.assertEqual(voided.status_code, 200, voided.content)
@@ -283,6 +313,13 @@ class CreditTakenBackBeyondTheLedgerTests(CreditLedgerTestCase):
                                   cpin="26122000012345")
         self.assertEqual(made.cash_total(), D("1800.00"))
         self.assertEqual(self.balance(self.bank), D("-1800.00"))
+        # Table 6.1 adds it to the tax payable other than reverse charge, and reads what the set-off paid of it.
+        with on(datetime.date(2026, 12, 20)):
+            six = gstr3b(*month("2026-11"))["6.1_working"]
+        self.assertEqual((six["taken_back"], six["credit_may_set_off"], six["payable"]),
+                         (heads("0", "900.00", "900.00"),) * 3)
+        self.assertEqual((six["set_off"]["cpin"], six["set_off"]["paid_in_cash"]),
+                         ("26122000012345", heads("0", "900.00", "900.00")))
         self.assertEqual(self.balance(self.ledgers.cash_ledger), D("0.00"))
         # The input account the review took 900 out of is paid back up: the entry is Dr input / Cr cash ledger.
         self.assertEqual(self.balance(self.cgst.paid_account) - cgst_before, D("900.00"))
