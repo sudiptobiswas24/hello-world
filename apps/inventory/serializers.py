@@ -25,6 +25,7 @@ from .models import (
     StockTransferLine,
     StorageBin,
     Warehouse,
+    summed_quantity,
 )
 from apps.core.customfields import ExtensibleSerializerMixin
 
@@ -261,7 +262,7 @@ class LotListSerializer(serializers.ListSerializer):
         # And what each has on hand, in one sum for the page rather than one a row.
         totals = dict(StockMovement.objects.filter(lot__in=lots).values("lot_id")
                       .annotate(total=Sum("quantity")).values_list("lot_id", "total"))
-        self.child.context["on_hand"] = {lot.pk: totals.get(lot.pk) or Decimal("0") for lot in lots}
+        self.child.context["on_hand"] = {lot.pk: summed_quantity(totals.get(lot.pk)) for lot in lots}
         return super().to_representation(lots)
 
 
