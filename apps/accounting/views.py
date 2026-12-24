@@ -394,7 +394,8 @@ class PartyTaxProfileViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 class PaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["number", "reference", "memo", "party__code", "party__name"]
-    filter_fields = ["party", "direction", "posted", "bank_account", "instrument"]
+    # counterpart_account: what a settlement's Pay may be paid by, net pay payable's alone (hr0).
+    filter_fields = ["party", "direction", "posted", "bank_account", "instrument", "counterpart_account"]
     date_field = "payment_date"
     ordering_fields = ["payment_date", "number", "amount", "cheque_date"]
     # ?unapplied=true: posted, standing, with money applied to nothing. ?held=true: the register of cheques in hand

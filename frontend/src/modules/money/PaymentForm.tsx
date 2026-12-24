@@ -66,6 +66,10 @@ interface OpenInvoice {
 const ENDPOINT = "/api/accounting/payments/";
 /** Where money is: the server refuses any other account, and a closed one. */
 const MONEY = { holds_money: "true", is_active: "true" };
+/** What money out can settle besides a vendor's bill: net pay payable, staff advances, any liability not money. */
+const SETTLES = { holds_money: "false", is_active: "true" };
+/** Staff are paid as parties in the employee role: a leaver's settlement, a salary, an advance (hr0). */
+const STAFF = { role_assignments__role: "employee", is_active: "true" };
 const EXPENSE = { account_type: "expense", is_active: "true" };
 
 /** Which way the money went, and what it is put against. */
@@ -99,14 +103,23 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
   const isNew = id === "new";
   const navigate = useNavigate();
   const { can } = useAccess();
-  const record = useRecord<Payment>(ENDPOINT, id);
+  // Being deleted: nothing on the page reads it again, or every panel asked for it after it was gone (404s).
+  const [deleting, setDeleting] = useState(false);
+  const record = useRecord<Payment>(ENDPOINT, deleting ? undefined : id);
   const payment = record.data;
-  const presetParty = Number(params.get(config.role)) || null;
-  const draft = useDraft<Payment>(isNew ? ({ party: presetParty, payment_date: today(), amount: "", reference: "" } as unknown as Payment) : payment);
+  // Money out goes to a vendor, or to one of the staff against what payroll owes them (hr0): Money paid picked
+  // vendors only and sent no account, so a leaver's settlement could never be paid from a screen.
+  const [toStaff, setToStaff] = useState(config.direction === "disbursement" && Boolean(params.get("employee")));
+  const presetParty = Number(params.get(toStaff ? "employee" : config.role)) || null;
+  const draft = useDraft<Payment>(isNew ? ({
+    party: presetParty, payment_date: today(), amount: params.get("amount") ?? "", reference: "",
+    counterpart_account: Number(params.get("counterpart_account")) || null,
+  } as unknown as Payment) : payment);
   const act = useAct<Payment>();
   const { ask, dialog } = useAsk();
   const [chargesAccount, setChargesAccount] = useState<number | null>(null);
 
+  if (deleting) return <div className="loading">Deleting…</div>;
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
   if (!isNew && !payment) return <div className="loading">Opening…</div>;
 
@@ -121,8 +134,9 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
           amount: value.amount, reference: value.reference, instrument: value.instrument ?? "",
           ...(value.instrument === "cheque" ? { cheque_number: value.cheque_number ?? "", cheque_date: value.cheque_date || null,
             drawn_on: value.drawn_on ?? "", received_on: value.received_on || null } : {}),
-          // Left out, the company's bank.
+          // Left out, the company's bank, and what the company's customers or vendors are owed.
           ...(value.bank_account ? { bank_account: value.bank_account } : {}),
+          ...(value.counterpart_account ? { counterpart_account: value.counterpart_account } : {}),
         }, { done: `${config.noun[0]!.toUpperCase()}${config.noun.slice(1)} recorded` })
       : await act.run("PATCH", `${ENDPOINT}${payment!.id}/`, draft.changes, { done: "Saved" });
     if (!outcome.ok) {
@@ -139,6 +153,13 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
   };
 
   const cheque = payment?.instrument === "cheque";
+  const receipt = config.direction === "receipt";
+  // A cheque has two days of its own besides the date on it: the payment's date, which deposit moves to the day the
+  // money moves, and the day the cheque changed hands. Both read "Received on" on a receipt, and nobody could tell
+  // which was which.
+  const showsCheque = value.instrument === "cheque" || cheque;
+  const dateLabel = !showsCheque ? config.dateLabel : payment?.posted ? (receipt ? "Deposited on" : "Presented on") : "Recorded on";
+  const dateHint = showsCheque && editable ? `It moves to the day the cheque is ${receipt ? "deposited" : "presented"}` : undefined;
   const state = payment ? (payment.bounced_on ? "Returned unpaid" : payment.voided ? "Void" : payment.posted ? "Posted" : cheque ? "Cheque held" : "Draft") : undefined;
   return (
     <article className="doc">
@@ -160,6 +181,21 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
               fields: [{ key: "date", label: "Deposited on", kind: "date" }] });
             if (said) void act.run("POST", `${ENDPOINT}${payment.id}/deposit/`, said, { done: "Deposited: posted to the bank" });
           }}>Deposit</ActionButton>
+        )}
+        {payment && !payment.posted && !draft.dirty && can("accounting.delete_payment") && (
+          // A draft, or a cheque held and handed back or replaced before it was deposited: nothing was posted, so it
+          // goes. Without this a held cheque left the register only by being deposited.
+          <ActionButton danger pending={act.pending} onClick={async () => {
+            const said = await ask({ title: cheque ? "Delete the held cheque" : `Delete the draft ${config.noun}`, submit: "Delete", danger: true,
+              note: cheque
+                ? `Cheque ${payment.cheque_number || ""} for ${money(payment.amount)} leaves the register. Nothing was posted, so the books do not change.`
+                : `Nothing was posted, so the books do not change.`, fields: [] });
+            if (said === null) return;
+            setDeleting(true);
+            const outcome = await act.run("DELETE", `${ENDPOINT}${payment.id}/`, undefined, { done: cheque ? "Cheque deleted from the register" : "Draft deleted" });
+            if (outcome.ok) navigate(config.base, { replace: true });
+            else setDeleting(false);
+          }}>Delete</ActionButton>
         )}
         {payment?.posted && !payment.voided && cheque && can("accounting.post_payment") && (
           <ActionButton danger pending={act.pending} onClick={async () => {
@@ -199,14 +235,41 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
       {dialog}
       <Sheet>
         <div className="field-grid">
-          <Field label={config.role === "customer" ? "Customer" : "Vendor"} errors={draft.errors.party}>
-            {(fid) => editable
-              ? <PartyPicker role={config.role} id={fid} value={(value.party as number | null) ?? null} invalid={!!draft.errors.party} onChange={(v) => draft.set("party", v as never)} />
-              : <output id={fid}>{payment?.party_name}</output>}
+          {isNew && config.direction === "disbursement" && (
+            <Field label="Paid to">
+              {(fid) => <select id={fid} value={toStaff ? "staff" : "vendor"} onChange={(e) => {
+                setToStaff(e.target.value === "staff");
+                draft.set("party", null as never);
+              }}>
+                <option value="vendor">A vendor</option>
+                <option value="staff">One of the staff</option>
+              </select>}
+            </Field>
+          )}
+          <Field label={config.role === "customer" ? "Customer" : toStaff ? "Employee" : isNew ? "Vendor" : "Paid to"} errors={draft.errors.party}>
+            {(fid) => !editable
+              ? <output id={fid}>{payment?.party_name}</output>
+              : toStaff
+                ? <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/core/parties/" fixed={STAFF}
+                    value={(value.party as number | null) ?? null} onChange={(v) => draft.set("party", v as never)}
+                    label={(row) => row.name} detail={(row) => row.code} placeholder="Type their name or code" invalid={!!draft.errors.party} />
+                : <PartyPicker role={config.role} id={fid} value={(value.party as number | null) ?? null} invalid={!!draft.errors.party} onChange={(v) => draft.set("party", v as never)} />}
           </Field>
-          <Field label={config.dateLabel} errors={draft.errors.payment_date}>
-            {(fid) => editable
-              ? <input id={fid} type="date" value={String(value.payment_date ?? "")} onChange={(e) => draft.set("payment_date", e.target.value as never)} />
+          {config.direction === "disbursement" && readsAccounts && (
+
+            <Field label="Settles" errors={draft.errors.counterpart_account}
+              hint={isNew ? (toStaff ? "Net pay payable for pay or a leaver's settlement; staff advances for an advance" : "Empty: what vendors are owed") : undefined}>
+              {(fid) => isNew
+                ? <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/accounting/accounts/" fixed={SETTLES}
+                    value={(value.counterpart_account as number | null) ?? null} onChange={(next) => draft.set("counterpart_account", next as never)}
+                    label={(row) => `${row.code} · ${row.name}`} placeholder={toStaff ? "Net pay payable" : "Trade payables"}
+                    invalid={!!draft.errors.counterpart_account} />
+                : <output id={fid}>{String(payment?.counterpart_account_name ?? "")}</output>}
+            </Field>
+          )}
+          <Field label={dateLabel} hint={dateHint} errors={draft.errors.payment_date}>
+            {(fid, described) => editable
+              ? <input id={fid} aria-describedby={described} type="date" value={String(value.payment_date ?? "")} onChange={(e) => draft.set("payment_date", e.target.value as never)} />
               : <output id={fid}>{date(payment?.payment_date)}</output>}
           </Field>
           <Field label="Amount" errors={draft.errors.amount}>
@@ -228,7 +291,7 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
                   ? <input id={fid} value={String(value.cheque_number ?? "")} onChange={(e) => draft.set("cheque_number", e.target.value as never)} />
                   : <output id={fid}>{payment?.cheque_number}</output>}
               </Field>
-              <Field label="Date on the cheque" hint="Dated ahead, it is held until then" errors={draft.errors.cheque_date}>
+              <Field label="Date on the cheque" hint={editable ? "Dated ahead, it is held until then" : undefined} errors={draft.errors.cheque_date}>
                 {(fid) => editable
                   ? <input id={fid} type="date" value={String(value.cheque_date ?? "")} onChange={(e) => draft.set("cheque_date", e.target.value as never)} />
                   : <output id={fid}>{date(payment?.cheque_date ?? "")}</output>}
@@ -238,7 +301,7 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
                   ? <input id={fid} value={String(value.drawn_on ?? "")} onChange={(e) => draft.set("drawn_on", e.target.value as never)} />
                   : <output id={fid}>{payment?.drawn_on || "—"}</output>}
               </Field>
-              <Field label="Received on" errors={draft.errors.received_on}>
+              <Field label={receipt ? "Cheque in hand since" : "Cheque handed over on"} errors={draft.errors.received_on}>
                 {(fid) => editable
                   ? <input id={fid} type="date" value={String(value.received_on ?? "")} onChange={(e) => draft.set("received_on", e.target.value as never)} />
                   : <output id={fid}>{date(payment?.received_on ?? "")}</output>}
@@ -277,7 +340,7 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
             </Field>
           ) : null}
         </div>
-        {[...(readsAccounts ? [] : ["bank_account"]), "counterpart_account", "non_field_errors"].map((key) => draft.errors[key] && (
+        {[...(readsAccounts ? [] : ["bank_account"]), ...(readsAccounts && isNew && config.direction === "disbursement" ? [] : ["counterpart_account"]), "non_field_errors"].map((key) => draft.errors[key] && (
           <p key={key} className="form-error" role="alert">{draft.errors[key]!.join(" ")}</p>
         ))}
       </Sheet>
