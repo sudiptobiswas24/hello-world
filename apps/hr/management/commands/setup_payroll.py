@@ -20,6 +20,8 @@ professional tax and the welfare fund into it.
     BONUS-PAID                     the bonus paid out: an earning that debits Bonus payable, put on a month's pay
                                    by the year's bonus declaration
 
+LEAVE-ENC, NOTICE-PAY           leave encashed and pay in lieu of notice on a leaver's full-and-final settlement
+NOTICE-REC                     notice short by the employee, recovered into 4950 Notice pay recovered
 GRATUITY                       the gratuity provision, 4.81% of BASIC and DA a month into 2470, drawn down by
                                the payout on leaving
 
@@ -62,6 +64,7 @@ ACCOUNTS = [
     ("6110", "Bonus", X, ("bonus",)),
     ("2470", "Gratuity provision", L, ("gratuity",)),
     ("6120", "Gratuity", X, ("gratuity",)),
+    ("4950", "Notice pay recovered", AccountType.INCOME, ("notice",)),
 ]
 EARNED = dict(kind=ComponentKind.EARNING, basis=ComponentBasis.FIXED, reduces_for_unpaid_leave=True)
 PF_TERMS = dict(basis=ComponentBasis.PERCENT_OF_GROSS, ceiling_figure=FigureKind.EPF_WAGE_CEILING,
@@ -115,6 +118,14 @@ COMPONENTS = [
      "6120", "2470", ("BASIC", "DA"), ()),
     # Income tax on salary (O716; section 392 of the 2025 Act): everyone's, worked out on the year's salary at the
     # confirmed schedule of the regime each chose (People > Salary tax), after every other line; paid over by the 7th.
+    # The leaver's full-and-final settlement books through these (L34): leave encashed and notice pay are wages;
+    # notice short by the employee is recovered into an income account. No run pays them: nobody has a row.
+    ("LEAVE-ENC", "Leave encashed on leaving", dict(kind=ComponentKind.EARNING, basis=ComponentBasis.FIXED,
+                                                    sequence=45), "6000", None, (), ()),
+    ("NOTICE-PAY", "Pay in lieu of notice", dict(kind=ComponentKind.EARNING, basis=ComponentBasis.FIXED,
+                                                 sequence=46), "6000", None, (), ()),
+    ("NOTICE-REC", "Notice short, recovered", dict(kind=ComponentKind.DEDUCTION, basis=ComponentBasis.FIXED,
+                                                   sequence=850), None, "4950", (), ()),
     ("TDS", "Income tax on salary (TDS)",
      dict(kind=ComponentKind.DEDUCTION, basis=ComponentBasis.SALARY_TAX, statutory=Statutory.TDS,
           rounding=Rounding.RUPEE, sequence=900, remit_by_day=7),

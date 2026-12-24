@@ -1,6 +1,6 @@
 import { ReportView, type ParamDef } from "../../views/ReportView";
 
-type Row = Record<string, unknown> & { line: number };
+type Row = Record<string, unknown> & { line: number | null; settlement?: number };
 type YearRow = Record<string, unknown> & { employee: string };
 /** The statement as the API makes it: the TAN and the names standing at the quarter's end, its rows, and the year's at March. */
 type Statement = { tan: string; act: string; form: string; challan_form: string; rows: Row[]; year?: YearRow[] };
@@ -23,7 +23,7 @@ export default function SalaryTaxReturn() {
           {data.year ? `; the year's figures for each person are in the tax year statements` : ""}
         </p>
       )}
-      rows={(data) => data.rows.map((row) => ({ ...row, id: row.line }))}
+      rows={(data) => data.rows.map((row) => ({ ...row, id: row.line ?? `settlement-${String(row.settlement)}` }))}
       columns={[
         { key: "month", label: "Month", width: "7rem" },
         { key: "employee", label: "Employee", width: "7rem" },

@@ -730,8 +730,9 @@ on the owner's answer.
 - **L32 Year-end closing checklist and the tax-return lock.**
 - **L33 Minimum wages** by schedule, zone and skill, with the
   twice-yearly dearness revision, checked against every wage.
-- **L34 Full-and-final settlement and leave encashment** (due within two
-  working days of leaving under the Labour Codes).
+- ~~L34 Full-and-final settlement and leave encashment~~ — done: hr/settlement.py, posted on one entry with
+  leave encashed, notice pay either way, gratuity, advances, bonus so far and TDS on the whole, due two working
+  days after leaving, paid against net pay, voided.
 - **L35 The statutory registers** (muster roll, wages, overtime) from
   payroll; India's sandwich leave, comp-off for overtime, biometric
   device import.
