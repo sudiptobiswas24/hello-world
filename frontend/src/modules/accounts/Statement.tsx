@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { money } from "../../lib/format";
@@ -14,16 +14,38 @@ export interface Row {
   credit?: string;
 }
 
-/** A date or a period kept in the address, so a statement can be sent on. */
-export function usePeriod(keys: string[], defaults: Record<string, string>) {
-  const [params, setParams] = useSearchParams();
-  const values = Object.fromEntries(keys.map((key) => [key, params.get(key) ?? defaults[key] ?? ""]));
-  const set = (key: string, value: string) => setParams((current) => {
-    const next = new URLSearchParams(current);
+/** The address after some of its keys change; an empty value takes the key off. */
+export function withChanges(current: URLSearchParams, changes: Record<string, string>): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const [key, value] of Object.entries(changes)) {
     if (value) next.set(key, value);
     else next.delete(key);
-    return next;
-  }, { replace: true });
+  }
+  return next;
+}
+
+/**
+ * A date or a period kept in the address, so a statement can be sent on.
+ *
+ * `set` takes one key and its value, or several at once. React Router hands
+ * a functional update the address as this render read it, so two writes in
+ * one tick each started from the same address and the second undid the
+ * first: the day book's From and To snapped back to today, because each
+ * change also cleared the page. Every write here starts from the last one
+ * this hook made, so two in a row both land.
+ */
+export function usePeriod(keys: string[], defaults: Record<string, string>) {
+  const [params, setParams] = useSearchParams();
+  const written = useRef<{ from: URLSearchParams; to: URLSearchParams } | null>(null);
+  const values = Object.fromEntries(keys.map((key) => [key, params.get(key) ?? defaults[key] ?? ""]));
+  const set = (key: string | Record<string, string>, value = "") => {
+    // A write not yet rendered is the address to build on; once the address
+    // has moved on from the one it was built from, it is the address again.
+    const base = written.current && written.current.from === params ? written.current.to : params;
+    const next = withChanges(base, typeof key === "string" ? { [key]: value } : key);
+    written.current = { from: params, to: next };
+    setParams(next, { replace: true });
+  };
   return { values, set };
 }
 

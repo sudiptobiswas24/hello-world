@@ -32,7 +32,8 @@ export default function DayBook() {
   const data = book.data?.body;
   const total = book.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / SIZE));
-  const move = (key: string, value: string) => { set(key, value); if (key !== "page") set("page", ""); };
+  // One write: a new window starts again at its first page.
+  const move = (key: string, value: string) => set({ [key]: value, page: "" });
   return (
     <section className="report">
       <StatementHead title="Day book" verdict={data && (
