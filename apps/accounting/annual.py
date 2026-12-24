@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from apps.core.models import Company, to_date
 
-from .models import Account, AccountType, JournalEntry, JournalLine
+from .models import Account, AccountType, JournalEntry, JournalLine, PartyTaxProfile
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -205,6 +205,35 @@ class Classification:
                 for pk in sorted(self.inferred & set(used), key=lambda pk: self.accounts[pk].code)]
 
 
+# Udyam categories Schedule III Division I (as amended on 24 March 2021) splits trade payables by: dues of micro
+# and small enterprises, apart from dues of others. A medium enterprise is among the others.
+MICRO_AND_SMALL = ("micro", "small")
+
+
+def _micro_and_small_dues(classified, end):
+    """
+    {account: debit-positive balance at `end`} of what micro and small vendors are owed on each account reported
+    as trade payables (others).
+
+    Every vendor posts to the one payable control account, which is classified as others, so the heading for
+    micro and small dues could never be reached and a micro vendor's 50,000 read among the others. Each line on a
+    payable carries its vendor, and the vendor's Udyam category is its tax profile's: read as it stands, as
+    purchasing's MSME report reads it for a payment still owed.
+    """
+    accounts = [pk for pk, heading in classified.heading.items() if heading == "trade_payables_others"]
+    vendors = PartyTaxProfile.objects.filter(msme_category__in=MICRO_AND_SMALL).values("party")
+    lines = JournalLine.objects.filter(entry__posted=True, entry__date__lte=end, account__in=accounts,
+                                       party__in=vendors)
+    return {row["account"]: money((row["debit"] or ZERO) - (row["credit"] or ZERO))
+            for row in lines.values("account").annotate(debit=Sum("debit"), credit=Sum("credit"))}
+
+
+def _split_by_vendor(heading, account_id, balance, dues):
+    """[(heading, balance)]: a trade payable split into micro and small enterprises' dues and the others'."""
+    owed = dues.get(account_id, ZERO) if heading == "trade_payables_others" else ZERO
+    return [("trade_payables_msme", owed), (heading, balance - owed)] if owed else [(heading, balance)]
+
+
 def _balances(start=None, end=None):
     """Debits less credits per account over a window of posted lines (either end open)."""
     lines = JournalLine.objects.filter(entry__posted=True)
@@ -263,6 +292,7 @@ def balance_sheet(as_of=None, previous=None):
     classified = Classification()
     dates = (as_of, previous)
     balances = [_balances(end=day) for day in dates]
+    dues = [_micro_and_small_dues(classified, day) for day in dates]
 
     per_heading = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))
     used = set()
@@ -276,11 +306,12 @@ def balance_sheet(as_of=None, previous=None):
                 heading = "short_term_borrowings"  # an overdraft, repayable on demand
             elif classified.is_cash(account_id) and SIDE[heading] != ASSETS:
                 heading = CASH  # a card or cash credit paid beyond what is owed on it is money in hand
-            if not balance:
-                continue
-            used.add(account_id)
-            presented = balance if SIDE[heading] == ASSETS else -balance
-            per_heading[heading][account_id][column] += presented
+            for heading, part in _split_by_vendor(heading, account_id, balance, dues[column]):
+                if not part:
+                    continue
+                used.add(account_id)
+                presented = part if SIDE[heading] == ASSETS else -part
+                per_heading[heading][account_id][column] += presented
 
     profit = [_profit(None, day) for day in dates]
     surplus = "Surplus in the statement of profit and loss"
@@ -533,6 +564,8 @@ def _cash_flow_year(start, end, classified):
 
     taxes = _accounts_settling(TAX_HEADINGS, classified, end)
     interest = _accounts_settling(("finance_costs",), classified, end, leaving=taxes)
+    dues_opening = _micro_and_small_dues(classified, start - datetime.timedelta(days=1))
+    dues_closing = _micro_and_small_dues(classified, end)
     change = defaultdict(lambda: ZERO)  # debit-positive change per balance-sheet heading, cash left out
     owed = defaultdict(lambda: ZERO)  # the same, of what tax and interest owe until paid
     cash_open = cash_close = ZERO
@@ -548,7 +581,9 @@ def _cash_flow_year(start, end, classified):
         if pk in taxes or pk in interest:
             owed["tax" if pk in taxes else "interest"] += moved
             continue
-        change[heading] += moved
+        dues_moved = dues_closing.get(pk, ZERO) - dues_opening.get(pk, ZERO)
+        for part_heading, part in _split_by_vendor(heading, pk, moved, {pk: dues_moved}):
+            change[part_heading] += part
 
     disposal_loss, disposal_proceeds = _disposals(start, end, classified)
     lines = {
