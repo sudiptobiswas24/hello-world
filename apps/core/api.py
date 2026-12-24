@@ -12,6 +12,7 @@ One handler rather than a try/except at every write, because the rules
 live in save() and there is no list of the places that call it.
 """
 
+import datetime
 import logging
 import re
 from decimal import Decimal
@@ -28,7 +29,7 @@ from django.db.models import (
     UniqueConstraint,
 )
 from rest_framework import serializers
-from rest_framework.exceptions import ParseError
+from rest_framework.exceptions import ErrorDetail, ParseError
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.filters import BaseFilterBackend, OrderingFilter, SearchFilter
 from rest_framework.pagination import PageNumberPagination
@@ -77,7 +78,115 @@ def exception_handler(exc, context):
         # because a posting of our own breaking one is a bug to find.
         logger.warning("The database refused a write: %s", exc)
         exc = DRFValidationError(refused_by_database(exc))
+    if isinstance(exc, DRFValidationError):
+        exc.detail = in_plain_words(exc.detail, context)
     return drf_exception_handler(exc, context)
+
+
+# DRF's own refusals, written for a programmer ("This field may not be null.", "The fields employee, on must make a
+# unique set.", "hh:mm[:ss[.uuuuuu]]"), reached the clerk beside the box and in the toast (inv6, gst6, hr6, hr1).
+# Each is said again in words; a sentence of the codebase's own is left as it is. The form puts its own label before
+# each (api/client.ts), so none names its field.
+EMPTY = "This cannot be left empty."
+PLAIN_WORDS = [
+    (re.compile(r"This field may not be null\.|This field is required\.|This field may not be blank\."), lambda m: EMPTY),
+    (re.compile(r"This list may not be empty\."), lambda m: "Add at least one."),
+    (re.compile(r"Time has wrong format\. .*"), lambda m: "Write a time as hours and minutes, like 09:30."),
+    (re.compile(r"Date has wrong format\. .*"), lambda m: "Write a date as year, month and day, like 2026-12-24."),
+    (re.compile(r"Datetime has wrong format\. .*"), lambda m: "Write a date and a time, like 2026-12-24 09:30."),
+    (re.compile(r"A valid number is required\."), lambda m: "Write a number, like 12.50."),
+    (re.compile(r"A valid integer is required\."), lambda m: "Write a whole number."),
+    (re.compile(r"Must be a valid boolean\."), lambda m: "Answer yes or no."),
+    (re.compile(r"Ensure that there are no more than (\d+) decimal places\."),
+     lambda m: f"Write at most {m[1]} places after the point."),
+    (re.compile(r"Ensure that there are no more than (\d+) digits in total\."),
+     lambda m: f"That is too large: at most {m[1]} digits in all."),
+    (re.compile(r"Ensure that there are no more than (\d+) digits before the decimal point\."),
+     lambda m: f"That is too large: at most {m[1]} digits before the point."),
+    (re.compile(r"Ensure this value is greater than or equal to (.+)\."), lambda m: f"It must be at least {m[1]}."),
+    (re.compile(r"Ensure this value is less than or equal to (.+)\."), lambda m: f"It must be at most {m[1]}."),
+    (re.compile(r"Ensure this field has no more than (\d+) characters\."),
+     lambda m: f"Write at most {m[1]} characters."),
+    (re.compile(r'"(.*)" is not a valid choice\.'), lambda m: f"{m[1] or 'That'} is not one of the choices."),
+    (re.compile(r'Invalid pk "(.*)" - object does not exist\.'),
+     lambda m: "No such record: it may have been deleted. Choose it again."),
+    (re.compile(r"Incorrect type\. Expected pk value, received \w+\."), lambda m: "Choose one from the list."),
+    (re.compile(r"(.+) with this (.+) already exists\."),
+     lambda m: f"Another {_lower_first(m[1])} already has this {_lower_first(m[2])}."),
+]
+UNIQUE_SET = re.compile(r"The fields (.+) must make a unique set\.")
+
+
+def _lower_first(words):
+    """A name said mid-sentence: "Leave policy" as "leave policy", "GSTIN" as it is."""
+    return words[:1].lower() + words[1:] if words[1:2].islower() else words
+
+
+def in_plain_words(detail, context):
+    """`detail` with each of DRF's own sentences said in words (PLAIN_WORDS); anything else as it was."""
+    if isinstance(detail, dict):
+        return {key: in_plain_words(value, context) for key, value in detail.items()}
+    if isinstance(detail, list):
+        return [in_plain_words(value, context) for value in detail]
+    if not isinstance(detail, str):
+        return detail
+    code = getattr(detail, "code", None)
+    together = UNIQUE_SET.fullmatch(detail)
+    if together:
+        return ErrorDetail(already_entered([name.strip() for name in together[1].split(",")], context), code=code)
+    for pattern, words in PLAIN_WORDS:
+        match = pattern.fullmatch(detail)
+        if match:
+            return ErrorDetail(words(match), code=code)
+    return detail
+
+
+def already_entered(names, context):
+    """
+    A second record of what may be entered once (an employee's day, an allowance for a year), told by what it was
+    entered for: "Already entered for 304 - Ganesh More, 22 Dec 2026: open that one to change it." By the fields'
+    names where what was sent cannot be read back.
+    """
+    view = context.get("view")
+    request = context.get("request")
+    try:
+        model = view.get_queryset().model
+    except Exception:  # noqa: BLE001 - a view with no queryset: said by the fields' names
+        model = None
+    data = getattr(request, "data", None)
+    said = []
+    for name in names:
+        value = data.get(name) if hasattr(data, "get") else None
+        told = _value_in_words(model, name, value) if model is not None and value not in (None, "") else None
+        if told is None:
+            labels = [(_label(model, one) if model is not None else one.replace("_", " ")) for one in names]
+            both = ", ".join(labels[:-1]) + f" and {labels[-1]}" if len(labels) > 1 else labels[0]
+            return f"Another record already has this {both}: open that one to change it."
+        said.append(told)
+    return f"Already entered for {', '.join(said)}: open that one to change it."
+
+
+def _value_in_words(model, name, value):
+    """What `value`, sent for `name`, names: the record it points at, a date as the screens write it, a choice's words."""
+    try:
+        field = model._meta.get_field(name)
+    except FieldDoesNotExist:
+        return None
+    if field.is_relation and field.related_model is not None:
+        try:
+            found = field.related_model._default_manager.filter(pk=value).first()
+        except (TypeError, ValueError, DjangoValidationError):
+            return None
+        return str(found) if found is not None else None
+    if field.get_internal_type() == "DateField":
+        try:
+            day = datetime.date.fromisoformat(str(value))
+        except ValueError:
+            return None
+        return day.strftime("%d %b %Y")
+    if field.choices:
+        return str(dict(field.flatchoices).get(value, value))
+    return str(value)
 
 
 COMPARISONS = {"gt": "more than", "gte": "at least", "lt": "less than", "lte": "at most"}
