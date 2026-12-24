@@ -21,10 +21,14 @@ from apps.core.api import flag, takes_only
 
 from . import einvoice, ewaybill
 from .gstr2b import Gstr2bStatement, keep, reconcile
-from .serializers import EInvoiceSerializer, EwayBillSerializer, Gstr2bStatementSerializer
+from .serializers import (
+    CreditReversalSerializer, EInvoiceSerializer, EwayBillSerializer, GstLedgersSerializer,
+    Gstr2bStatementSerializer)
 
+from .models import GstLedgers
+from .reversals import CreditReversal
 from .returns import gstr1_json, gstr1_json_text, month, reported
-from apps.core.audit import RowHeldViewSetMixin
+from apps.core.audit import AuditableViewSetMixin, RowHeldViewSetMixin
 
 
 class CanCompileReturns(BasePermission):
@@ -499,3 +503,39 @@ class GstCashPaymentViewSet(viewsets.ReadOnlyModelViewSet):
         ledger = reverse_charge.cash_ledger(account)
         ledger["account"] = account.pk
         return Response(ledger)
+
+
+class GstLedgersViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """The accounts the credit ledger's entries post to: set up once, changed, never deleted."""
+
+    queryset = GstLedgers.objects.all()
+    serializer_class = GstLedgersSerializer
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+
+class CreditReversalViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    The credit taken back and given back (reversals.py). due/ GET: what a review today would book; review/
+    POST: book it. Each event is booked by the review, never typed: the law and the payments decide it.
+    """
+
+    queryset = CreditReversal.objects.select_related("bill__vendor")
+    serializer_class = CreditReversalSerializer
+    filter_fields = ["bill", "kind", "period"]
+    search_fields = ["bill__number", "bill__reference"]
+    date_field = "date"
+    action_permission_map = {"review": "gst.add_creditreversal", "due": "gst.view_creditreversal"}
+
+    @action(detail=False, methods=["get"])
+    def due(self, request):
+        from .reversals import review
+
+        return Response(review(dry_run=True))
+
+    @action(detail=False, methods=["post"])
+    def review(self, request):
+        from .reversals import review
+
+        takes_only(request.data)
+        done = review()
+        return Response(self.get_serializer(done, many=True).data, status=201 if done else 200)

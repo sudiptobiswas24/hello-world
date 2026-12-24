@@ -3,6 +3,8 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     CreditLedgerView,
+    CreditReversalViewSet,
+    GstLedgersViewSet,
     EInvoiceViewSet,
     EwayBillViewSet,
     GstCashPaymentViewSet,
@@ -23,6 +25,8 @@ router.register("gstr2b", Gstr2bStatementViewSet)
 router.register("self-invoices", SelfInvoiceViewSet)
 router.register("payment-vouchers", PaymentVoucherViewSet)
 router.register("cash-payments", GstCashPaymentViewSet)
+router.register("ledger-accounts", GstLedgersViewSet)
+router.register("credit-reversals", CreditReversalViewSet)
 
 urlpatterns = [
     path("gstr1/", Gstr1View.as_view()),
