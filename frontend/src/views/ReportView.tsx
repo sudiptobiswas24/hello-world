@@ -40,6 +40,15 @@ function startingAt(initial: string | undefined): string {
   return initial;
 }
 
+/**
+ * What a choice offers: its own choices, after "All" where it may be left open and none of its own already means
+ * that. A settlement's "By" offered "All" and "No notice short", both sending nothing (hr12).
+ */
+export function choiceOptions(param: ParamDef): [string, string][] {
+  const own = param.choices ?? [];
+  return !param.required && !own.some(([key]) => key === "") ? [["", "All"], ...own] : own;
+}
+
 function RefChoice({ param, value, set }: { param: ParamDef; value: string; set: (v: string) => void }) {
   const { can } = useAccess();
   const rows = useReference<Row & { id: number }>(param.ref!.endpoint, undefined, !param.ref!.permission || can(param.ref!.permission));
@@ -102,8 +111,7 @@ export function ReportView<D, T extends Row>(props: {
         ) : param.kind === "choice" ? (
           <label key={param.key} className="inline">{param.label}{" "}
             <select value={values[param.key]} onChange={(e) => set(param.key, e.target.value)}>
-              {!param.required && <option value="">All</option>}
-              {param.choices!.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {choiceOptions(param).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
         ) : (
