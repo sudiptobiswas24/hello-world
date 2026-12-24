@@ -113,6 +113,14 @@ class Warehouse(AuditModel):
         Active warehouses goods can be received into as stock: not a quarantine bay, not transit, and not a
         vendor's or customer's stock. A main store with an inspection bay beside it has one, and it is the default.
         """
+        return cls.shelves()
+
+    @classmethod
+    def shelves(cls):
+        """
+        Active warehouses somebody may pick from: nobody_picks_from(), asked of the table. What a gate pass's
+        goods leave from is offered from these, as its approval asks (the 24 December drive, inv16).
+        """
         return cls.objects.filter(is_active=True, is_quarantine=False, is_transit=False, is_out_for_repair=False,
                                   consignment_vendor__isnull=True, held_for__isnull=True)
 
