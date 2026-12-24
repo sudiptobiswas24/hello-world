@@ -1,8 +1,12 @@
 import { RecordScreen } from "../../views/RecordScreen";
-import { ITEM, LOT, WAREHOUSE } from "./refs";
+import { ITEM, LOT, REASON, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
 const draft = (row: Row) => row.status === "draft";
+const inTransit = (row: Row) => row.status === "in_transit";
+// What a lorry brought, line by line (O731): a box for each line still to arrive, sent as {line id: quantity}.
+// Exact text from the server: a line is still to arrive when its figure has a digit other than nought.
+const stillToArrive = (row: Row) => ((row.lines as Row[]) ?? []).filter((line) => /[1-9]/.test(String(line.outstanding)));
 
 /**
  * A transfer: lines while a draft; then posted in one step, or dispatched
@@ -18,7 +22,7 @@ export default function TransferForm() {
       newTitle="New transfer"
       heading={(row) => String(row.number || "Transfer")}
       state={(row) => ({ label: String(row.status).replace(/_/g, " "),
-        tone: row.status === "received" || row.status === "posted" ? "done" : row.status === "cancelled" ? "draft" : "open" })}
+        tone: row.status === "received" || row.status === "posted" || row.status === "closed_short" ? "done" : row.status === "cancelled" ? "draft" : "open" })}
       permissions={{ add: "inventory.add_stocktransfer", change: "inventory.change_stocktransfer", delete: "inventory.delete_stocktransfer" }}
       editable={draft}
       fields={[
@@ -36,6 +40,24 @@ export default function TransferForm() {
           when: (row) => draft(row) && Boolean(row.transit_warehouse), done: "On its way" },
         { label: "Receive all", path: "receive", permission: "inventory.change_stocktransfer", primary: true,
           when: (row) => row.status === "in_transit", done: "Received" },
+        { label: "Receive part", path: "receive", permission: "inventory.change_stocktransfer", when: inTransit,
+          done: "Received",
+          fields: (row) => stillToArrive(row).map((line) => ({ key: `line_${String(line.id)}`, kind: "decimal" as const,
+            label: `${String(line.item_label)}${line.lot_code ? ` (${String(line.lot_code)})` : ""}`,
+            hint: `Still to arrive: ${String(line.outstanding)}` })),
+          body: (values) => ({ quantities: Object.fromEntries(Object.entries(values)
+            .filter(([, value]) => value !== undefined && value !== null && value !== "")
+            .map(([key, value]) => [key.replace("line_", ""), value])) }) },
+        { label: "Close short", path: "close-short", permission: "inventory.add_stockadjustment", danger: true,
+          when: inTransit, done: "Closed short",
+          fields: [
+            { key: "reason", label: "Written off as", kind: "ref", ref: REASON },
+            { key: "note", label: "What happened to the rest", kind: "text" },
+            { key: "on_date", label: "On", kind: "date" },
+          ] },
+        { label: "Reopen", path: "reopen-short", permission: "inventory.add_stockadjustment",
+          when: (row) => row.status === "closed_short", done: "In transit again",
+          fields: [{ key: "reason", label: "Why", kind: "text" }, { key: "on_date", label: "On", kind: "date" }] },
         { label: "Cancel", path: "cancel", permission: "inventory.change_stocktransfer", danger: true,
           when: (row) => draft(row) || row.status === "in_transit", done: "Cancelled",
           fields: [{ key: "memo", label: "Why", kind: "text" }] },
@@ -59,6 +81,15 @@ export default function TransferForm() {
           body: (values, record) => ({ transfer: record.id, item: values.item, quantity: values.quantity, lot: values.lot }) },
         remover: { permission: "inventory.delete_stocktransferline", when: draft,
           url: (row) => `/api/inventory/stock-transfer-lines/${row.id}/` },
+      }, {
+        title: "Closed short", permission: "inventory.view_stocktransfer", endpoint: "", query: () => ({}),
+        rows: (record) => (record.short_closes as Row[]) ?? [],
+        columns: [
+          { key: "closed_on", label: "On", kind: "date", width: "8rem" },
+          { key: "adjustment_number", label: "Written off by", width: "10rem" },
+          { key: "note", label: "What happened" },
+          { key: "reopened_reason", label: "Reopened because" },
+        ],
       }]}
     />
   );
