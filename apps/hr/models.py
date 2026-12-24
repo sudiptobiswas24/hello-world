@@ -796,15 +796,16 @@ class LeaveEntitlement(AuditModel):
     @transaction.atomic
     def delete(self, *args, **kwargs):
         from .leave_year import refuse_if_closed
+        from .settlement import refuse_under_a_settlement
 
+        # Asked of the close's reverse too, as save() asks it (review of L34): a reopened year took back a carry
+        # row a standing settlement had encashed.
+        refuse_under_a_settlement(self.employee_id, "a change to their leave allowance")
         if getattr(self, "_by_close", False):  # the close's reverse, taking back the row it made
             return super().delete(*args, **kwargs)
         refuse_if_closed(self.policy_id, self.year, "change its allowances")
         if self.carried_over:
             refuse_if_closed(self.policy_id, self.year - 1, "change the carry")
-        from .settlement import refuse_under_a_settlement
-
-        refuse_under_a_settlement(self.employee_id, "a change to their leave allowance")
         return super().delete(*args, **kwargs)
 
 
