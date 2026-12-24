@@ -1403,6 +1403,22 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/stores/ReasonForm"),
       },
       {
+        path: "packaging-types", label: "Returnable packaging", permission: "inventory.view_packagingtype",
+        create: "inventory.add_packagingtype",
+        keywords: "pallet jumbo bag core crate deposit returnable", load: () => import("../modules/stores/PackagingTypes"),
+        detail: () => import("../modules/stores/PackagingTypeForm"),
+      },
+      {
+        path: "packaging-movements", label: "Packaging movements", permission: "inventory.view_packagingmovement",
+        create: "inventory.add_packagingmovement",
+        keywords: "pallet jumbo bag core out back returnable", load: () => import("../modules/stores/PackagingMovements"),
+        detail: () => import("../modules/stores/PackagingMovementForm"),
+      },
+      {
+        path: "packaging-balances", label: "Packaging with parties", permission: "inventory.view_packagingmovement",
+        keywords: "pallet jumbo bag core balance owed deposit", load: () => import("../modules/stores/PackagingBalances"),
+      },
+      {
         path: "job-work", label: "Job-work challans", permission: "manufacturing.view_jobworkchallan",
         create: "manufacturing.add_jobworkchallan",
         keywords: "job worker challan itc-04 outside", load: () => import("../modules/stores/JobWork"),
