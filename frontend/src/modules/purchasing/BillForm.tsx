@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
 import { Trail } from "../../views/Trail";
 
@@ -75,6 +77,10 @@ interface Bill {
   amount_debited: string;
   amount_due: string;
   settlement_status: string;
+  /** The month whose GSTR-3B reports it, kept as it posted (O727). */
+  reported_in: string;
+  /** A draft dated in a month whose GSTR-3B is filed: the month a late post reports it in; else empty. */
+  late_into: string;
   [key: string]: unknown;
 }
 
@@ -98,7 +104,10 @@ export default function BillForm() {
   const isNew = id === "new";
   const navigate = useNavigate();
   const { can } = useAccess();
-  const record = useRecord<Bill>(ENDPOINT, id);
+  // Deleting, the record is not read again: every write reads the screen's queries again, and a deleted draft's
+  // record and trail would answer 404 before the list was shown.
+  const [gone, setGone] = useState(false);
+  const record = useRecord<Bill>(ENDPOINT, gone ? undefined : id);
   const bill = record.data;
   const draft = useDraft<Bill>(isNew ? ({ vendor: null, bill_date: today(), reference: "" } as unknown as Bill) : bill);
   const act = useAct<Bill>();
@@ -107,7 +116,7 @@ export default function BillForm() {
   const allocations = useRows<Allocation>("/api/purchasing/bill-payments/", { bill: bill?.id }, Boolean(bill?.posted) && seesPayments);
 
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
-  if (!isNew && !bill) return <div className="loading">Opening…</div>;
+  if (!isNew && !bill) return <div className="loading">{gone ? "Deleting…" : "Opening…"}</div>;
 
   const editable = isNew || (!bill!.posted && can("purchasing.change_bill"));
   const value = draft.value;
@@ -134,9 +143,26 @@ export default function BillForm() {
     else draft.failed(outcome.error);
   };
 
-  const post = () => act.run("POST", `${ENDPOINT}${bill!.id}/post_bill/`, {}, {
-    done: (result) => `${(result as Bill).number} posted`,
-  });
+  // A supplier's invoice dated in a month whose GSTR-3B is filed is posted late: reported, and its credit claimed,
+  // in the month the server names (Bill.post late, O727). Post sent {} only, so it could never be posted (drive gst1).
+  const post = () => {
+    const late = bill!.late_into;
+    if (late && !window.confirm(`${date(bill!.bill_date)} is in a month whose GSTR-3B is filed. Post it late: reported, `
+      + `and its credit claimed, in GSTR-3B ${late}?`)) return;
+    void act.run("POST", `${ENDPOINT}${bill!.id}/post_bill/`, late ? { late: true } : {}, {
+      done: (result) => `${(result as Bill).number} posted${late ? `, reported in ${late}` : ""}`,
+    });
+  };
+  // A draft made by mistake is deleted (Bill.delete refuses a posted one), freeing its supplier's invoice number.
+  const remove = async () => {
+    if (!window.confirm(`Delete this draft ${title.toLowerCase()}? It was never posted; nothing else changes.`)) return;
+    // Drawn as gone before the request leaves: closing the question refocuses the window, which reads the
+    // screen's live queries again, and the record's read would race the delete into a 404.
+    flushSync(() => setGone(true));
+    const outcome = await act.run("DELETE", `${ENDPOINT}${bill!.id}/`, undefined, { done: "Draft deleted" });
+    if (outcome.ok) navigate("/purchasing/bills", { replace: true });
+    else setGone(false);
+  };
   const debit = async () => {
     // A prepayment is taken back by amount: part of what is left, or all of it.
     let body: Record<string, string> = {};
@@ -166,7 +192,12 @@ export default function BillForm() {
           <ActionButton primary pending={act.pending} onClick={() => void save()}>{isNew ? "Create" : "Save"}</ActionButton>
         )}
         {bill && !bill.posted && !draft.dirty && can("purchasing.post_bill") && (
-          <ActionButton primary pending={act.pending} disabled={bill.lines.length === 0} onClick={() => void post()}>Post</ActionButton>
+          <ActionButton primary pending={act.pending} disabled={bill.lines.length === 0} onClick={post}>
+            {bill.late_into ? `Post late, into ${bill.late_into}` : "Post"}
+          </ActionButton>
+        )}
+        {bill && !bill.posted && can("purchasing.delete_bill") && (
+          <ActionButton pending={act.pending} onClick={() => void remove()}>Delete draft</ActionButton>
         )}
         {bill?.posted && !bill.debits && can("purchasing.post_bill") && positive(minus(bill.total, bill.amount_debited)) && (
           <ActionButton pending={act.pending} onClick={() => void debit()}>Debit note</ActionButton>
@@ -187,7 +218,10 @@ export default function BillForm() {
               ? <PartyPicker role="vendor" id={fid} value={(value.vendor as number | null) ?? null} invalid={!!draft.errors.vendor} onChange={(v) => draft.set("vendor", v as never)} />
               : <output id={fid}>{bill?.vendor_name}</output>}
           </Field>
-          <Field label="Date" errors={draft.errors.bill_date}>
+          <Field label="Date" errors={draft.errors.bill_date}
+            hint={bill?.late_into ? `Its month's GSTR-3B is filed: posted late, it is reported in ${bill.late_into}.`
+              : bill?.posted && bill.reported_in && bill.reported_in !== bill.bill_date.slice(0, 7)
+                ? `Posted late: reported in GSTR-3B ${bill.reported_in}.` : undefined}>
             {(fid) => editable
               ? <input id={fid} type="date" value={String(value.bill_date ?? "")} onChange={(e) => draft.set("bill_date", e.target.value as never)} />
               : <output id={fid}>{date(bill?.bill_date)}</output>}
