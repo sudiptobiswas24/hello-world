@@ -72,6 +72,13 @@ class SalaryAdvance(AuditModel):
     def __str__(self):
         return f"{self.get_kind_display()} {self.pk} to {self.employee} {self.amount}"
 
+    def label(self):
+        """What a clerk knows it by, its amount and when its recovery began: "Salary advance 1 ... 12000.00" was its
+        database id and an ungrouped figure (hr12)."""
+        from apps.core.documents import grouped
+
+        return f"{self.get_kind_display()} of {grouped(self.amount)}, recovered from {self.recover_from:%d-%m-%Y}"
+
     @property
     def receivable_account(self):
         """

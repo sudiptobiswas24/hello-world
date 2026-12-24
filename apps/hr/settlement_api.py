@@ -16,7 +16,7 @@ from .settlement import FullAndFinalSettlement, SettlementRecovery, figures, wor
 
 
 class SettlementRecoverySerializer(ModelSerializer):
-    advance_label = serializers.CharField(source="advance.__str__", read_only=True)
+    advance_label = serializers.CharField(source="advance.label", read_only=True)
 
     class Meta:
         model = SettlementRecovery

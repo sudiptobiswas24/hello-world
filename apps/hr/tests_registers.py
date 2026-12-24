@@ -214,13 +214,16 @@ class CompOffIsTakenWithinItsOwnMonthsTests(RegistersTestCase):
             january = self.leave(comp, D(2027, 1, 5), D(2027, 1, 5))
             self.assertEqual(january.days(), M("1.00"))
             # Used once: a second day off on it is refused.
-            with self.assertRaisesMessage(ValidationError, "for 1.00 day(s) of this request"):
+            # hr13: "1 day", not "1.00 day(s)".
+            with self.assertRaisesMessage(ValidationError, "for 1 day of this request"):
                 self.refused(comp, D(2027, 1, 6), D(2027, 1, 6))
-            with self.assertRaisesMessage(ValidationError, "Cancel the leave first"):
+            with self.assertRaisesMessage(ValidationError, f"{self.worker}'s comp-off from 05-01-2027 would be 1 day short of "
+                                                           "the grants that can be taken then without this one."):
                 grant.void()
+            self.assertEqual(str(grant), f"Comp-off of 1 day for {self.worker}, worked 27-12-2026")
             january.cancel(by=self.boss, as_hr=True, may_decide=True)
             # Past its last day it has lapsed.
-            with self.assertRaisesMessage(ValidationError, "on 01-03-2027 for 1.00 day(s) of this request"):
+            with self.assertRaisesMessage(ValidationError, "on 01-03-2027 for 1 day of this request"):
                 self.refused(comp, D(2027, 3, 1), D(2027, 3, 1))
             # Nor is it taken before the day that earned it.
             with self.assertRaisesMessage(ValidationError, "on 24-12-2026"):
@@ -258,9 +261,6 @@ class TheRegistersTests(RegistersTestCase):
         row = next(row for row in wages["rows"] if row["employee"] == "W1")
         self.assertEqual(row["earnings"]["OT"], M("375.00"))  # 3 hours at 125
         self.assertEqual(overtime_register(D(2026, 11, 1))["paid"], [{"employee": "W1", "amount": M("375.00")}])
-        payroll = self.as_role("Payroll Officer")
-        for kind in ("muster", "wages", "overtime"):
-            got = payroll.get("/api/hr/labour-registers/", {"kind": kind, "month": "2026-11"})
         # hr11: each register ends in its totals, to set beside the run. B1 marked nothing: W1's figures are the month's.
         self.assertEqual({key: roll["totals"][key] for key in ("present", "absent", "leave")},
                          {"present": M("2.5"), "absent": M("1.5"), "leave": M("1")})
@@ -268,6 +268,9 @@ class TheRegistersTests(RegistersTestCase):
                          {"hours": M("3"), "taken_off": M("0"), "paid": M("375.00")})
         self.assertEqual((wages["totals"]["gross"], wages["totals"]["net"], wages["totals"]["earnings"]["OT"]),
                          (run.gross(), run.net(), M("375.00")))
+        payroll = self.as_role("Payroll Officer")
+        for kind in ("muster", "wages", "overtime"):
+            got = payroll.get("/api/hr/labour-registers/", {"kind": kind, "month": "2026-11"})
             self.assertEqual(got.status_code, 200, got.content)
         self.assertEqual(self.as_role("Employee Self Service").get(
             "/api/hr/labour-registers/", {"kind": "muster", "month": "2026-11"}).status_code, 403)

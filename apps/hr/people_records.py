@@ -353,21 +353,21 @@ class Accident(AuditModel):
 
         company = Company.get()
         person = self.employee
-        details = getattr(person, "pay_details", None) if person else None
         return {
             "factory": company.name, "status": self.status,
             "injured": self.who(), "employee_number": person.employee_number if person else "",
             "job_title": person.job_title if person else "",
             "department": str(person.department) if person and person.department_id else "",
-            "esi_number": (details.esi_number if details is not None and getattr(details, "esi_number", "") else ""),
+            # The employee's own: read off their bank details, which hold no such field, it was always blank (hr13).
+            "esi_number": (person.esi_number or "") if person else "",
             "occurred_on": self.occurred_on, "occurred_at": self.occurred_time.strftime("%H:%M"), "place": self.place,
             "cause": self.cause, "injury": self.injury, "fatal": self.fatal,
             "dangerous_occurrence": self.dangerous_occurrence,
             "stopped_work_on": self.stopped_work_on,
             "stopped_work_at": self.stopped_work_time.strftime("%H:%M") if self.stopped_work_time else "",
             "first_aid": self.first_aid, "witnesses": self.witnesses,
-            "report_due_at": timezone.localtime(self.report_due_at).strftime("%Y-%m-%d %H:%M")
-            if self.report_due_at else "",
+            # A moment, which the screen writes in the plant's own time and the app's form (hr13).
+            "report_due_at": self.report_due_at,
             "reported_on": self.reported_on, "reported_to": self.reported_to,
         }
 

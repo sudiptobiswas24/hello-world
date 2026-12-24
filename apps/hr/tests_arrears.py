@@ -118,6 +118,14 @@ class ThePayrollOfficerRevisesThroughTheApiTests(ArrearsTestCase):
         user.groups.add(Group.objects.get(name="Payroll Officer"))
         client = APIClient()
         client.force_authenticate(user)
+        # hr10: the form's component list is what a revision can revise, an open rate somebody is paid. BON is a
+        # fixed earning nobody is paid; offered, it was refused once chosen ("has no open BON rate").
+        offered = client.get("/api/hr/pay-components/", {"basis": "fixed", "kind": "earning", "revisable": "true"})
+        self.assertEqual([row["code"] for row in offered.json()], ["SAL"])
+        answer = client.post("/api/hr/pay-revisions/", {
+            "employee": self.person.pk, "component": self.bonus.pk, "amount": "500", "effective_from": "2026-03-01"},
+            format="json")
+        self.assertEqual(answer.status_code, 400)
         answer = client.post("/api/hr/pay-revisions/", {
             "employee": self.person.pk, "component": self.salary.pk, "amount": "5500",
             "effective_from": "2026-03-01"}, format="json")

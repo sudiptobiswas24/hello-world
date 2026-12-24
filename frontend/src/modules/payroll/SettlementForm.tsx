@@ -1,4 +1,4 @@
-import { money } from "../../lib/format";
+import { date, money } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
@@ -25,7 +25,7 @@ export default function SettlementForm() {
       permissions={{ add: "hr.add_fullandfinalsettlement" }}
       editable={() => false}
       state={(row) => (row.voided_at ? { label: "Voided", tone: "bad" } : row.paid ? { label: `Paid by ${String(row.payment_number)}`, tone: "good" }
-        : Number(row.days_late) > 0 ? { label: `${String(row.days_late)} days late`, tone: "bad" } : { label: `Due ${String(row.due_on)}`, tone: "info" })}
+        : Number(row.days_late) > 0 ? { label: `${String(row.days_late)} days late`, tone: "bad" } : { label: `Due ${date(row.due_on as string)}`, tone: "info" })}
       note={(row) => (row ? <p>The last salary, {money(row.last_salary as string)}, is paid by the final pay run; this pays {money(row.net as string)} besides.</p>
         : <p>Work the figures out first under Payroll &gt; Settlement worksheet. Posting refuses until the last salary's run is posted.</p>)}
       actions={[

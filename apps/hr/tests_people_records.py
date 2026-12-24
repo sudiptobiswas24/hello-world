@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.web.checks import CHECKS
 
+from .models import Employee
 from .people_records import (Accident, AccidentStatus, DocumentKind, EmployeeDocument, TrainingKind, TrainingRecord,
                              accident_register, papers_due)
 from .tests_people import PeopleTestCase
@@ -121,9 +122,13 @@ class AccidentTests(RecordsTestCase):
         self.assertEqual(accident.days_lost(), 3)
         row = accident_register(D(2026, 11, 1), D(2026, 11, 30))[0]
         self.assertEqual((row["late"], row["days_lost"], row["status"]), (True, 3, AccidentStatus.REPORTED))
+        Employee.objects.filter(pk=self.riley.pk).update(esi_number="3110045672")
+        accident = Accident.objects.get(pk=accident.pk)
         form = accident.form_18()
         self.assertEqual((form["injured"], form["occurred_at"], form["stopped_work_at"], form["reported_to"]),
                          (str(self.riley), "10:00", "10:05", "Inspector of Factories, Silvassa"))
+        # hr13: the employee's ESI number, which Form 18 asks for; read off the bank details, it was always blank.
+        self.assertEqual(form["esi_number"], "3110045672")
         with self.assertRaisesMessage(ValidationError, "take it off first"):
             accident.void("Entered against the wrong person")
         accident.returned(None)

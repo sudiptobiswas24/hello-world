@@ -204,6 +204,18 @@ class PayComponentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     filter_fields = ["kind", "basis", "is_active"]
     search_fields = ["code", "name"]
     action_permission_map = {"relink": "hr.relink_paycomponent"}
+    # ?revisable=true: those somebody is paid now, at an open rate. A pay revision revises an open rate, and the
+    # form offered the settlement's own components too (LEAVE-ENC, NOTICE-PAY), each then refused (hr10).
+    extra_params = ["revisable"]
+
+    def get_queryset(self):
+        from apps.core.api import flag
+
+        found = super().get_queryset()
+        if self.action == "list" and flag(self.request.query_params, "revisable", False):
+            found = found.filter(pk__in=EmployeeCompensation.objects.filter(effective_to__isnull=True).values(
+                "component_id"))
+        return found
 
     @action(detail=True, methods=["post"])
     def relink(self, request, pk=None):

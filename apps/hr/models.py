@@ -818,6 +818,13 @@ class LeaveStatus(models.TextChoices):
 
 # Kept as a plain list of choices for the requests that predate policies,
 # so a company can run leave without configuring one.
+def days_said(days):
+    """A count of days in words, as a person writes it: "1 day", "1.5 days"; "1.00 day(s)" read as a form (hr13)."""
+    days = Decimal(days)
+    figure = format(days.normalize(), "f")
+    return f"{figure} day" if days == 1 else f"{figure} days"
+
+
 class LeaveType(models.TextChoices):
     VACATION = "vacation", "Vacation"
     SICK = "sick", "Sick"
@@ -1273,7 +1280,7 @@ class LeaveRequest(AuditModel):
                 which = "this request" if request is self else f"the comp-off from {request.start_date:%d-%m-%Y}"
                 raise ValidationError(
                     f"{self.employee} has no comp-off earned before and still to be taken on "
-                    f"{request.start_date:%d-%m-%Y} for {wanted} day(s) of {which}.")
+                    f"{request.start_date:%d-%m-%Y} for {days_said(wanted)} of {which}.")
             return
         wanted = self.compute_days()
         available = leave_balance(

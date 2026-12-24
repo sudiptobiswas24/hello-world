@@ -1,4 +1,6 @@
+import { date } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { daysSaid } from "./words";
 
 type Row = Record<string, unknown>;
 
@@ -12,10 +14,10 @@ export default function CompOffForm() {
       back="/payroll/comp-offs"
       backLabel="Comp-off"
       newTitle="New comp-off"
-      heading={(row) => `Comp-off · ${String(row.employee_number ?? "")} ${String(row.worked_on ?? "")}`}
+      heading={(row) => `Comp-off · ${String(row.employee_number ?? "")} ${date(row.worked_on as string)}`}
       permissions={{ add: "hr.add_compoffgrant" }}
       editable={() => false}
-      state={(row) => (row.voided_at ? { label: "Voided", tone: "bad" } : { label: `${String(row.days)} day(s), take by ${String(row.take_by)}`, tone: "info" })}
+      state={(row) => (row.voided_at ? { label: "Voided", tone: "bad" } : { label: `${daysSaid(row.days as string)}, take by ${date(row.take_by as string)}`, tone: "info" })}
       actions={[
         { label: "Void", path: "void", permission: "hr.void_compoffgrant", danger: true, when: (row) => !row.voided_at, done: "Voided" },
       ]}
