@@ -15,6 +15,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
     expect = None
 
 from apps.hr.tests_arrears import ArrearsTestCase
+from apps.hr.tests_attendance import AttendanceTestCase
 
 from .tests_browser import BrowserMixin
 
@@ -72,3 +73,20 @@ class TheNewButtonOnTheLeaveAndRevisionListsTests(BrowserMixin, ArrearsTestCase,
         expect(self.links(payroll, "New")).to_have_count(0)
         self.assertEqual(self.problems, [])
 
+
+class OvertimeNothingPaysIsSaidWhereTheRunIsMadeTests(BrowserMixin, AttendanceTestCase, StaticLiveServerTestCase):
+    """hr4: 2 hours of overtime on the register, no overtime row on the person's pay: the run paid nothing, silently."""
+
+    def test_work_it_out_names_the_overtime_nothing_pays(self):
+        from decimal import Decimal
+
+        from apps.hr.attendance import AttendanceStatus
+        from apps.hr.payroll import EmployeeCompensation
+
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        self.mark(20, AttendanceStatus.PRESENT, overtime_hours=Decimal("2"))
+        run = self.october()
+        page = self.sign_in(self.login_for("Payroll Officer"), f"/app/payroll/runs/{run.pk}")
+        page.get_by_role("button", name="Work it out").click()
+        self.toast(page, "W1 W1: overtime on the register (20-10-2026 2 h) is paid by nothing on their pay.")
+        self.assertEqual(self.problems, [])
