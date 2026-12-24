@@ -10,6 +10,16 @@ const TITLES: Record<string, string> = {
   "signed-out": "Signing you in again",
 };
 
+/**
+ * Whether asking again could answer differently: the network, a fault on the server, or someone else's change. Not
+ * a refusal of what was asked, nor a record that is not there, nor what this person may not do: "Try again" was
+ * offered under a settlement's refusal that only opening the year could change (hr12).
+ */
+export function mayTryAgain(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.kind === "offline" || error.kind === "server" || error.kind === "conflict";
+}
+
 /** What went wrong, in the server's own words where it gave them, and a way on. */
 export function ErrorPanel({ error, retry }: { error: unknown; retry?: () => void }) {
   const api = error instanceof ApiError ? error : null;
@@ -21,7 +31,7 @@ export function ErrorPanel({ error, retry }: { error: unknown; retry?: () => voi
     <div className="error-panel" role="alert">
       <h2>{title}</h2>
       {messages.map((message) => <p key={message}>{message}</p>)}
-      {retry && api?.kind !== "signed-out" && api?.kind !== "forbidden" && (
+      {retry && mayTryAgain(error) && (
         <button type="button" onClick={retry}>Try again</button>
       )}
     </div>
