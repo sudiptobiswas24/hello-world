@@ -2,7 +2,8 @@
 What driving the GST screens found (drive gst0 to gst8), each driven again as the person who does it:
 a bill dated in a filed month posted late from its screen, a draft deleted, a later bill's line found by the
 blocked-credit picker, every table 4 row of GSTR-3B and the credit held, a month whose 4(C) is below nil set off,
-and the set-off's challan in the cash ledger and in 6.1.
+and the set-off's challan in the cash ledger and in 6.1. Since review: a month whose output tax is below nil under
+a head worked, its excess carried.
 """
 
 import datetime
@@ -123,3 +124,28 @@ class Gstr3bInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiveServ
         six = page.get_by_role("table", name="6.1 Payment of tax")
         expect(six.locator("tr", has_text="4(C) below nil")).to_contain_text("900.00")
         self.assertEqual(self.problems, [])
+
+    def test_a_month_whose_output_tax_is_below_nil_is_worked_and_carries_the_excess(self):
+        # Review of gst4: the working refused such a month for good ("take it to the tax adviser"), so it could
+        # be neither set off nor, after gst4, recorded filed, nor could any month after it.
+        customer = self.party("CINTRA", gstin=self.cintra_gstin(), gst_registration="regular")
+        with on(datetime.date(2026, 10, 5)):
+            invoice = self.sell(customer, "100000", day=datetime.date(2026, 10, 5))
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            self.file("2026-10")
+        with on(datetime.date(2026, 11, 10)):
+            invoice.create_credit_note(on_date=datetime.date(2026, 11, 10))  # the goods come back, in full
+        page = self.sign_in(self.person("AP Manager"), "/app/accounts/gst-set-off-working?month=2026-11-01&date=2026-12-20")
+        expect(page.locator("main")).to_contain_text("Output below nil, carried")
+        cgst = page.locator("tbody tr", has_text="CGST").first
+        expect(cgst).to_contain_text("-9,000.00")
+        expect(page.locator("main")).not_to_contain_text("tax adviser")
+        self.assertEqual(self.problems, [])
+
+    @staticmethod
+    def cintra_gstin():
+        from apps.gst.tests import gstin
+
+        return gstin("27AABCC1234F1Z")
+
