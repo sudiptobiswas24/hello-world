@@ -96,6 +96,11 @@ def late_fee(period, day, nil, band):
     return {"cgst": fee, "sgst": fee}
 
 
+def _month_before(period):
+    year, month = int(period[:4]), int(period[5:])
+    return f"{year - (month == 1)}-{12 if month == 1 else month - 1:02d}"
+
+
 def previous(period):
     """The latest standing set-off before `period`, or None."""
     return GstSetOff.objects.filter(period__lt=period, voided_on__isnull=True).order_by("-period").first()
@@ -115,9 +120,14 @@ def working(period, day):
     if later is not None:
         raise ValidationError({"period": f"{later.period} is set off already, from the credit {period} would "
                                          "leave: a month is set off in its order."})
+    last = previous(period)
+    if last is not None and last.period != _month_before(period):
+        # Skipped, a month's 4(C) and its output tax would fall out of the ledger carried forward, and the month
+        # could never be set off after (a later one stands). The first set-off made here may be any month.
+        raise ValidationError({"period": f"{_month_before(period)} is not set off, and {last.period} is: a month "
+                                         "is set off in its order, each from the credit the one before left."})
     ledgers = GstLedgers.get()
     figures = reported("gstr3b", period)
-    last = previous(period)
     opening = last.closing() if last is not None else ledgers.opening()
     added = {head: figures["4C"][head] for head in HEADS}
     liability = {head: figures["3.1a"][head] + figures["3.1b"][head] for head in HEADS}

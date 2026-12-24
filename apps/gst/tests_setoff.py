@@ -161,3 +161,25 @@ class NilReturnFeeTests(CreditLedgerTestCase):
         self.assertEqual(found["days_late"], 10)
         self.assertEqual(found["late_fee"], {"cgst": D("100"), "sgst": D("100")})
 
+
+class MonthsInTheirOrderTests(CreditLedgerTestCase):
+    """A month is not skipped: its credit and its output tax would fall out of the ledger carried forward."""
+
+    def test_a_month_after_a_gap_is_refused_and_the_gap_may_be_set_off(self):
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20))  # nothing owed: carries the ledger forward
+        with on(datetime.date(2027, 1, 20)):
+            with self.assertRaisesMessage(ValidationError, "2026-11 is not set off"):
+                working("2026-12", datetime.date(2027, 1, 20))
+            with self.assertRaisesMessage(ValidationError, "2026-11 is not set off"):
+                GstSetOff.make("2026-12", datetime.date(2027, 1, 20))
+            # November is late now: a nil return's fee, 10 a day to 250 a head.
+            late = GstSetOff.make("2026-11", datetime.date(2027, 1, 20), bank_account=self.bank, cpin="27012000012345")
+            self.assertEqual(late.cash_total(), D("500"))
+            GstSetOff.make("2026-12", datetime.date(2027, 1, 20))
+        # The first set-off made here may be any month: it opens from the portal's balance.
+        self.assertEqual(GstSetOff.objects.filter(voided_on__isnull=True).count(), 3)
+        from .setoff import _month_before
+
+        self.assertEqual((_month_before("2027-01"), _month_before("2026-12")), ("2026-12", "2026-11"))
+
