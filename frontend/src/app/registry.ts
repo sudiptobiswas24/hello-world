@@ -932,6 +932,36 @@ export const MODULES: Module[] = [
         keywords: "gstr2b 2b itc input tax credit reconcile match supplier filed", load: () => import("../modules/accounts/Gstr2b"),
       },
       {
+        path: "itc-ledger", label: "Input credit ledger", permission: "gst.compile_returns",
+        keywords: "itc input tax credit claimed ledger rule 37 review 4a 4b 4d",
+        load: () => import("../modules/gst/ItcLedger"),
+      },
+      {
+        path: "credit-reversals", label: "Credit reversals", permission: "gst.view_creditreversal",
+        keywords: "rule 37 180 days reversal reclaim 17(5) blocked 16(4) lapsed 4b 4d itc",
+        load: () => import("../modules/gst/CreditReversals"),
+      },
+      {
+        path: "blocked-credits", label: "Blocked credit (s.17(5))", permission: "gst.view_blockedcredit",
+        create: "gst.add_blockedcredit", keywords: "17(5) blocked ineligible itc motor vehicle food 4b1",
+        load: () => import("../modules/gst/BlockedCredits"), detail: () => import("../modules/gst/BlockedCreditForm"),
+      },
+      {
+        path: "gst-set-off-working", label: "GST set-off working", permission: "gst.view_gstsetoff",
+        keywords: "set off utilisation credit ledger rule 88a section 49 cash interest late fee",
+        load: () => import("../modules/gst/GstSetOffWorking"),
+      },
+      {
+        path: "gst-set-offs", label: "GST set-offs", permission: "gst.view_gstsetoff", create: "gst.add_gstsetoff",
+        keywords: "set off challan pmt-06 cpin cash ledger interest section 50 late fee 47 table 6.1",
+        load: () => import("../modules/gst/GstSetOffs"), detail: () => import("../modules/gst/GstSetOffForm"),
+      },
+      {
+        path: "gst-ledger-accounts", label: "GST ledger accounts", permission: "gst.view_gstledgers",
+        create: "gst.add_gstledgers", keywords: "gst input output tax account cash ledger blocked lapsed interest late fee opening credit",
+        load: () => import("../modules/gst/GstLedgerAccounts"), detail: () => import("../modules/gst/GstLedgerAccountsForm"),
+      },
+      {
         path: "assets", label: "Fixed assets", permission: "assets.view_fixedasset",
         create: "assets.add_fixedasset",
         keywords: "machine building vehicle depreciation capital", load: () => import("../modules/accounts/Assets"),

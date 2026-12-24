@@ -1,0 +1,29 @@
+import { ListView, type Column } from "../../views/ListView";
+
+type Row = Record<string, unknown> & { id: number };
+
+const columns: Column<Row>[] = [
+  { key: "date", label: "Booked", kind: "date", width: "8rem" },
+  { key: "period", label: "Return", width: "6rem" },
+  { key: "kind_label", label: "What" },
+  { key: "bill_number", label: "Bill", width: "9rem" },
+  { key: "vendor_name", label: "Supplier" },
+  { key: "igst", label: "IGST", kind: "money", width: "8rem" },
+  { key: "cgst", label: "CGST", kind: "money", width: "8rem" },
+  { key: "sgst", label: "SGST", kind: "money", width: "8rem" },
+  { key: "cess", label: "Cess", kind: "money", width: "7rem" },
+];
+
+/** Credit taken back and given back, each with its entry and the GSTR-3B that reports it (4(B), 4(D)). */
+export default function CreditReversals() {
+  return (
+    <ListView<Row>
+      title="Credit reversals"
+      noun={["reversal", "reversals"]}
+      endpoint="/api/gst/credit-reversals/"
+      columns={columns}
+      rowKey={(row) => row.id}
+      searchHint="Bill or supplier's invoice"
+    />
+  );
+}

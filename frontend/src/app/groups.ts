@@ -54,7 +54,8 @@ export const GROUPS: Record<string, [string, string[]][]> = {
   accounts: [
     ["Ledger", ["journals", "chart", "recurring-journals", "bank-statements", "bank-cut-off", "bank-import", "cost-centres"]],
     ["GST", ["gst", "gstr2b", "e-invoices", "eway-bills", "where-goods-went", "ports", "self-invoices", "payment-vouchers", "gst-challans",
-      "gst-cash-ledger"]],
+      "gst-cash-ledger", "itc-ledger", "credit-reversals", "blocked-credits", "gst-set-off-working", "gst-set-offs",
+      "gst-ledger-accounts"]],
     ["TDS and TCS", ["tds-deducted", "tds-challans", "tds-return", "customer-tds", "tcs-collected", "tcs-challans",
       "tcs-return", "tcs-declarations", "tcs-certificates"]],
     ["Assets", ["assets", "asset-register", "tax-depreciation", "asset-categories"]],
