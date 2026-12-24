@@ -213,6 +213,33 @@ class PaymentSerializer(ModelSerializer):
     def get_counterpart_account_name(self, obj):
         return str(obj.counterpart_account) if obj.counterpart_account_id else ""
 
+    def validate(self, attrs):
+        """Who may book a payment to whom against what (review of hr0): accounting.money, one rule for the picker too."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from .defaults import default_account
+        from .money import refuse_what_a_payment_may_not_settle
+
+        request = self.context.get("request")
+        instance = self.instance
+        refused = {}
+        if instance is None and not attrs.get("bank_account"):
+            # Said beside it too, as Payment.save() would, rather than hidden behind what it settles.
+            try:
+                default_account("bank", "bank_account")
+            except DjangoValidationError as refusal:
+                refused.update(refusal.message_dict)
+        if request is not None and (instance is None or {"party", "counterpart_account"} & set(attrs)):
+            party = attrs.get("party", getattr(instance, "party", None))
+            account = attrs.get("counterpart_account", getattr(instance, "counterpart_account", None))
+            try:
+                refuse_what_a_payment_may_not_settle(request.user, party, account)
+            except DjangoValidationError as refusal:
+                refused.update(refusal.message_dict)
+        if refused:
+            raise serializers.ValidationError(refused)
+        return super().validate(attrs)
+
     def get_reconciled(self, obj):
         known = getattr(obj, "statement_matched", None)
         return obj.is_reconciled() if known is None else bool(known)

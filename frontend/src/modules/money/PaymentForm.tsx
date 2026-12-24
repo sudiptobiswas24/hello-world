@@ -66,8 +66,15 @@ interface OpenInvoice {
 const ENDPOINT = "/api/accounting/payments/";
 /** Where money is: the server refuses any other account, and a closed one. */
 const MONEY = { holds_money: "true", is_active: "true" };
-/** What money out can settle besides a vendor's bill: net pay payable, staff advances, any liability not money. */
-const SETTLES = { holds_money: "false", is_active: "true" };
+/**
+ * What a payment this person records may stand against, as the server works it out and refuses the rest
+ * (accounting.money.accounts_a_payment_may_settle): what vendors and customers are owed for anyone; what payroll owes
+ * and any other account but income, expense and the books' opening only for whoever may post a journal entry.
+ * The picker offered any account not money, and the AP Manager booked inventory, sales and net pay from here.
+ */
+const SETTLES = { settled_by_payment: "true", is_active: "true" };
+/** For one of the staff, who are owed nothing on a trade account. */
+const SETTLES_FOR_STAFF = { settled_by_payment: "staff", is_active: "true" };
 /** Staff are paid as parties in the employee role: a leaver's settlement, a salary, an advance (hr0). */
 const STAFF = { role_assignments__role: "employee", is_active: "true" };
 const EXPENSE = { account_type: "expense", is_active: "true" };
@@ -109,7 +116,10 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
   const payment = record.data;
   // Money out goes to a vendor, or to one of the staff against what payroll owes them (hr0): Money paid picked
   // vendors only and sent no account, so a leaver's settlement could never be paid from a screen.
-  const [toStaff, setToStaff] = useState(config.direction === "disbursement" && Boolean(params.get("employee")));
+  // Paying staff is booked against what payroll owes them, which the server lets only whoever may post a journal entry
+  // book (the Controller, who posts the pay run and pays a leaver's settlement): nobody else is offered it.
+  const paysStaff = config.direction === "disbursement" && can("accounting.post_journalentry");
+  const [toStaff, setToStaff] = useState(paysStaff && Boolean(params.get("employee")));
   const presetParty = Number(params.get(toStaff ? "employee" : config.role)) || null;
   const draft = useDraft<Payment>(isNew ? ({
     party: presetParty, payment_date: today(), amount: params.get("amount") ?? "", reference: "",
@@ -235,11 +245,12 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
       {dialog}
       <Sheet>
         <div className="field-grid">
-          {isNew && config.direction === "disbursement" && (
+          {isNew && paysStaff && (
             <Field label="Paid to">
               {(fid) => <select id={fid} value={toStaff ? "staff" : "vendor"} onChange={(e) => {
                 setToStaff(e.target.value === "staff");
                 draft.set("party", null as never);
+                draft.set("counterpart_account", null as never);
               }}>
                 <option value="vendor">A vendor</option>
                 <option value="staff">One of the staff</option>
@@ -260,9 +271,11 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
             <Field label="Settles" errors={draft.errors.counterpart_account}
               hint={isNew ? (toStaff ? "Net pay payable for pay or a leaver's settlement; staff advances for an advance" : "Empty: what vendors are owed") : undefined}>
               {(fid) => isNew
-                ? <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/accounting/accounts/" fixed={SETTLES}
+                ? <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/accounting/accounts/" fixed={toStaff ? SETTLES_FOR_STAFF : SETTLES}
                     value={(value.counterpart_account as number | null) ?? null} onChange={(next) => draft.set("counterpart_account", next as never)}
-                    label={(row) => `${row.code} · ${row.name}`} placeholder={toStaff ? "Net pay payable" : "Trade payables"}
+                    // Empty is trade payables for a vendor (Payment.save), and refused for staff: the box said "Net pay
+                    // payable" while empty sent nothing, and a salary posted to trade payables under the employee's name.
+                    label={(row) => `${row.code} · ${row.name}`} placeholder={toStaff ? "Choose what it settles" : "Trade payables"}
                     invalid={!!draft.errors.counterpart_account} />
                 : <output id={fid}>{String(payment?.counterpart_account_name ?? "")}</output>}
             </Field>

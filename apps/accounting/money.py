@@ -131,3 +131,101 @@ def purposes_kept_on(account):
             if named is not None:
                 return f"{model._meta.get_field(name).verbose_name} of {named}"
     return ""
+
+
+# The company's settings naming an account a customer or vendor owes or is owed on, besides each side's control
+# accounts: money paid or taken up front, and what a transporter owes for goods short on the weighbridge.
+TRADE_SETTINGS = ("default_receivable_account", "default_payable_account", "vendor_prepayment_account",
+                  "customer_deposit_account", "claims_recoverable_account")
+
+
+def trade_accounts():
+    """
+    The ids of the accounts customers and vendors owe or are owed on: every account a posted invoice or bill sits
+    on and the company's defaults (each registered balance side's control accounts, so accounting imports neither
+    trading module), and the company's accounts for money paid or taken up front.
+    """
+    from apps.core.models import Company
+
+    from .balances import SIDES
+
+    ids = set()
+    for side in SIDES.values():
+        ids |= set(side.control_accounts().values_list("pk", flat=True))
+    company = Company.objects.order_by("pk").first()
+    if company is not None:
+        ids |= {getattr(company, f"{name}_id") for name in TRADE_SETTINGS} - {None}
+    return ids
+
+
+def accounts_a_payment_may_settle(user, staff=False):
+    """
+    The accounts a payment `user` books may stand against: what Money paid's Settles picker offers, and what
+    refuse_what_a_payment_may_not_settle() accepts, from this one place (review of hr0).
+
+    A payment settles what somebody owes or is owed. Never income or expense, which it neither earns nor spends,
+    nor the books' opening account, the position the books started from (money paid against it in the year was
+    read as part of that position by the cash flow, and never as an outflow), nor money. What customers and
+    vendors owe or are owed is anyone's who may record a payment. Anything else, net pay payable, staff advances,
+    a statutory due, a provision, is a journal entry through the bank by another name: booked by whoever may post
+    journal entries, as payroll is posted and a leaver's settlement paid. The AP Manager, who may not post a
+    journal, could book Dr Inventory or Dr Sales / Cr Bank, and pay any employee's net pay, from Money paid.
+
+    `staff`: for one of the staff (in the employee role and no other), who are owed nothing on a trade account.
+    """
+    from .models import Account, AccountType, BooksOpening
+
+    accounts = Account.objects.filter(is_active=True, holds_money=False).exclude(
+        account_type__in=[AccountType.INCOME, AccountType.EXPENSE])
+    books = BooksOpening.get()
+    if books is not None:
+        accounts = accounts.exclude(pk=books.opening_account_id)
+    trade = trade_accounts()
+    if staff:
+        accounts = accounts.exclude(pk__in=trade)
+    if not user.has_perm("accounting.post_journalentry"):
+        accounts = accounts.filter(pk__in=trade)
+    return accounts
+
+
+def staff_only(party):
+    """In the employee role and neither customer nor vendor: one of the staff, and nothing else to the company."""
+    from apps.core.models import PartyRole
+
+    roles = set(party.role_assignments.values_list("role", flat=True))
+    return PartyRole.EMPLOYEE in roles and not roles & {PartyRole.CUSTOMER, PartyRole.VENDOR}
+
+
+def refuse_what_a_payment_may_not_settle(user, party, account):
+    """
+    Refused, beside counterpart_account, unless `user` may book a payment to `party` against `account` (None: the
+    company's receivable or payable, which Payment.save() fills in). Asked by the payments API as a draft is made
+    or changed; the server's own payments (payroll's, a bank rule's) name their accounts themselves.
+    """
+    from .models import AccountType, BooksOpening
+
+    staff = party is not None and staff_only(party)
+    if account is None:
+        if staff:
+            raise ValidationError({"counterpart_account": [
+                f"{party.name} is one of the staff, and owed nothing on what vendors or customers are: say what it "
+                "settles (net pay payable for pay or a leaver's settlement, staff advances for an advance)."]})
+        return
+    if accounts_a_payment_may_settle(user, staff=staff).filter(pk=account.pk).exists():
+        return
+    books = BooksOpening.get()
+    if account.account_type in (AccountType.INCOME, AccountType.EXPENSE):
+        why = (f"{account} is {'income' if account.account_type == AccountType.INCOME else 'an expense'}: a "
+               "payment settles what somebody owes or is owed. Post a journal entry for anything else.")
+    elif books is not None and account.pk == books.opening_account_id:
+        why = (f"{account} holds the position the books opened on; money paid or received in the year is not "
+               "part of it.")
+    elif account.holds_money or not account.is_active:
+        why = f"{account} is money, or no longer in use: a payment settles what somebody owes or is owed."
+    elif staff and account.pk in trade_accounts():
+        why = (f"{party.name} is one of the staff, and owed nothing on {account}: net pay payable for pay or a "
+               "leaver's settlement, staff advances for an advance.")
+    else:
+        why = (f"Booked against {account}, a payment is a journal entry through the bank, and is booked by "
+               "whoever may post journal entries. Customers and vendors are paid against what they owe or are owed.")
+    raise ValidationError({"counterpart_account": [why]})
