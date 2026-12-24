@@ -245,6 +245,11 @@ class Applicant(AuditModel):
                 if employee.user_id:
                     raise ValidationError(f"{employee} has a login: switch it off and record their leaving instead.")
                 party = employee.party
+                recorded = recorded_against(employee)
+                if recorded is not None:
+                    raise ValidationError(
+                        f"{recorded} is recorded against {employee}: they joined. Take it off, or record their "
+                        "leaving instead.")
                 try:
                     with transaction.atomic():
                         # The party before the person, as the lock order has them.
@@ -259,3 +264,15 @@ class Applicant(AuditModel):
             self.opening._settle()
         return self
 
+
+def recorded_against(employee):
+    """
+    The first row anything recorded against `employee`, or None (review of O734). Deleting the person cascades
+    to their salary rows, leave, allowances, pay details and timesheets without a word, and only a protected
+    row refused; every related row is asked, cascaded or protected alike.
+    """
+    for relation in employee._meta.related_objects:
+        found = relation.related_model._base_manager.filter(**{relation.field.name: employee}).first()
+        if found is not None:
+            return found
+    return None
