@@ -100,6 +100,23 @@ export default function GatePassForm() {
         remover: { permission: "inventory.delete_gatepassline", when: draft,
           url: (row) => `/api/inventory/gate-pass-lines/${row.id}/` },
       }, {
+        title: "Came back", permission: "inventory.view_gatepass", endpoint: "", query: () => ({}),
+        rows: (record) => ((record.lines as Row[]) ?? []).flatMap((line) => ((line.returns as Row[]) ?? [])
+          .map((entry) => ({ ...entry, label: line.label }))),
+        columns: [
+          { key: "returned_on", label: "On", kind: "date", width: "8rem" },
+          { key: "label", label: "What" },
+          { key: "quantity", label: "Quantity", kind: "quantity", width: "8rem" },
+          { key: "condition", label: "Condition", width: "7rem" },
+          { key: "note", label: "Note" },
+          { key: "cancelled_at", label: "Cancelled", kind: "date", width: "8rem" },
+        ],
+        rowAction: { label: "Clear to its shelf", permission: "inventory.add_stockadjustment", done: "Cleared",
+          // Damaged goods in a quarantine bay, looked at and found fit (O730): back to the shelf they left.
+          when: (row) => row.condition === "damaged" && Boolean(row.warehouse) && !row.cleared_to && !row.cancelled_at,
+          url: (_row, record) => `/api/inventory/gate-passes/${String(record.id)}/clear/`,
+          body: (row) => ({ entry: row.id }) },
+      }, {
         title: "Closed as lost", permission: "inventory.view_gatepass", endpoint: "", query: () => ({}),
         rows: (record) => (record.losses as Row[]) ?? [],
         columns: [
