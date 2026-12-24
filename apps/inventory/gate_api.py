@@ -108,7 +108,8 @@ class GatePassReturnSerializer(ModelSerializer):
     class Meta:
         model = GatePassReturn
         fields = ["id", "line", "quantity", "returned_on", "condition", "note", "visit", "warehouse", "reason",
-                  "out_movement", "in_movement", "adjustment", "reversal_movement", "cancelled_at", "cancel_reason"]
+                  "out_movement", "in_movement", "adjustment", "reversal_movement", "cleared_to", "cleared_movement",
+                  "cancelled_at", "cancel_reason"]
         read_only_fields = fields
 
 
@@ -267,6 +268,7 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
         "cancel": "inventory.change_gatepass",
         "returned": "inventory.add_gatepassreturn",
         "cancel_return": "inventory.change_gatepassreturn",
+        "clear": "inventory.add_stockadjustment",
         "close_lost": "inventory.approve_gatepass",
         "reopen": "inventory.approve_gatepass",
     }
@@ -325,6 +327,16 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
         gate_pass = self.get_object()
         entry = get_object_or_404(GatePassReturn, pk=request.data.get("entry"), line__gate_pass=gate_pass)
         gate_pass.cancel_return(entry, reason=request.data.get("reason") or "")
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def clear(self, request, pk=None):
+        """Damaged goods back in quarantine found fit: {entry, warehouse (a shelf; blank, the one they left)}."""
+        takes_only(request.data, "entry", "warehouse")
+        gate_pass = self.get_object()
+        entry = get_object_or_404(GatePassReturn, pk=request.data.get("entry"), line__gate_pass=gate_pass)
+        warehouse = record_or_404(Warehouse, request.data.get("warehouse"), "warehouse", optional=True)
+        gate_pass.clear_from_quarantine(entry, warehouse=warehouse, by=request.user)
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=True, methods=["post"], url_path="close-lost")
