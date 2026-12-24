@@ -142,7 +142,23 @@ def muster_roll(month):
                      "present": counts[PRESENT] + counts[HALF] / 2 + counts[HOLIDAY_WORKED],
                      "leave": counts[LEAVE], "absent": counts[ABSENT] + counts[HALF] / 2, "off": counts[OFF],
                      "unmarked": counts[UNMARKED]})
-    return {"days": [day.isoformat() for day in days], "rows": rows}
+    return {"days": [day.isoformat() for day in days], "rows": rows,
+            "totals": _totals(rows, ("present", "leave", "absent", "unmarked"))}
+
+
+def _totals(rows, keys, by_code=()):
+    """
+    The register's last row, to set beside the pay run without adding every row by hand (hr11): each of `keys`
+    summed, and each of `by_code` (a {code: amount} column) summed code by code.
+    """
+    totals = {key: sum((row[key] or Decimal("0") for row in rows), Decimal("0")) for key in keys}
+    for key in by_code:
+        column = defaultdict(Decimal)
+        for row in rows:
+            for code, amount in row[key].items():
+                column[code] += amount
+        totals[key] = dict(sorted(column.items()))
+    return totals
 
 
 def wages_register(month):
@@ -166,7 +182,7 @@ def wages_register(month):
             "earnings": dict(sorted(earnings.items())), "gross": slip.gross(),
             "deductions": dict(sorted(deductions.items())), "net": slip.net(),
             "paid_on": slip.payment.payment_date if slip.is_paid() else None})
-    return {"rows": rows}
+    return {"rows": rows, "totals": _totals(rows, ("gross", "net"), by_code=("earnings", "deductions"))}
 
 
 def overtime_register(month):
@@ -197,4 +213,5 @@ def overtime_register(month):
             basis__in=(ComponentBasis.OVERTIME_ORDINARY, ComponentBasis.PER_OVERTIME_HOUR)).select_related(
             "payslip__employee"):
         paid[line.payslip.employee.employee_number] += line.amount
-    return {"rows": rows, "paid": [{"employee": number, "amount": amount} for number, amount in sorted(paid.items())]}
+    return {"rows": rows, "paid": [{"employee": number, "amount": amount} for number, amount in sorted(paid.items())],
+            "totals": {**_totals(rows, ("hours", "taken_off")), "paid": sum(paid.values(), Decimal("0"))}}

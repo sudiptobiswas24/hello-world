@@ -261,6 +261,13 @@ class TheRegistersTests(RegistersTestCase):
         payroll = self.as_role("Payroll Officer")
         for kind in ("muster", "wages", "overtime"):
             got = payroll.get("/api/hr/labour-registers/", {"kind": kind, "month": "2026-11"})
+        # hr11: each register ends in its totals, to set beside the run. B1 marked nothing: W1's figures are the month's.
+        self.assertEqual({key: roll["totals"][key] for key in ("present", "absent", "leave")},
+                         {"present": M("2.5"), "absent": M("1.5"), "leave": M("1")})
+        self.assertEqual(overtime_register(D(2026, 11, 1))["totals"],
+                         {"hours": M("3"), "taken_off": M("0"), "paid": M("375.00")})
+        self.assertEqual((wages["totals"]["gross"], wages["totals"]["net"], wages["totals"]["earnings"]["OT"]),
+                         (run.gross(), run.net(), M("375.00")))
             self.assertEqual(got.status_code, 200, got.content)
         self.assertEqual(self.as_role("Employee Self Service").get(
             "/api/hr/labour-registers/", {"kind": "muster", "month": "2026-11"}).status_code, 403)
