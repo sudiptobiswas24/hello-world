@@ -141,6 +141,29 @@ class BatchQuantityTests(TrackingTestCase):
         self.assertEqual(first.on_hand_at(self.north), Decimal("40"))
         self.assertEqual(second.on_hand_at(self.north), Decimal("60"))
 
+    def test_a_batchs_stock_reads_at_the_columns_places(self):
+        """
+        The 24 December drive (inv9): batch FR-261223-A-LOOM05-02 read On hand "30.7281000000000", SQLite's sum
+        through a float, on its screen and in the API. A batch's stock reads at the column's four places now, and
+        an item's empty shelf answers a Decimal, not int 0, which normalize() fails on (O758).
+        """
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+
+        lot = self.lot("FR-02")
+        self.receive(lot, "10.1")
+        self.receive(lot, "20.6281")
+        self.assertEqual(str(lot.on_hand_at()), "30.7281")
+        client = APIClient()
+        client.force_authenticate(User.objects.create_superuser("reader"))
+        self.assertEqual(client.get(f"/api/inventory/lots/{lot.pk}/").json()["on_hand"], "30.7281")
+        listed = client.get("/api/inventory/lots/").json()
+        rows = listed["results"] if isinstance(listed, dict) else listed
+        self.assertEqual([row["on_hand"] for row in rows if row["id"] == lot.pk], ["30.7281"])
+        empty = self.plain.on_hand_at(self.south)
+        self.assertIsInstance(empty, Decimal)
+        self.assertEqual(format(empty.normalize(), "f"), "0")
+
     def test_a_batch_knows_where_it_is(self):
         lot = self.lot("L1")
         self.receive(lot, "40")

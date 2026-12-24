@@ -30,7 +30,7 @@ from django.utils import timezone
 
 from apps.core.models import AuditModel, to_date
 
-from .models import Item, StockMovement, Warehouse
+from .models import Item, StockMovement, Warehouse, summed_quantity
 
 
 class TrackingMode(models.TextChoices):
@@ -85,7 +85,7 @@ class Lot(AuditModel):
         movements = self.movements.all()
         if warehouse is not None:
             movements = movements.filter(warehouse=warehouse)
-        return movements.aggregate(total=Sum("quantity"))["total"] or Decimal("0")
+        return summed_quantity(movements.aggregate(total=Sum("quantity"))["total"])
 
     def warehouses(self):
         """Where this lot currently is, and how much of it is there."""
