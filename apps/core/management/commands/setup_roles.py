@@ -944,6 +944,8 @@ ROLES["Stores Manager"] = [*ROLES["Stores Manager"], *_ISSUES,
                            *crud("purchasing", "purchaserequisition", actions=("add", "view")),
                            *view("purchasing", "purchaserequisitionline")]
 ROLES["Purchasing Clerk"] = [*ROLES["Purchasing Clerk"], *view("inventory", "indent", "indentline")]
+# An issue with no indent past the company's limit is approved by the Controller, who reads it, lines and all (g105).
+ROLES["Controller"] = [*ROLES["Controller"], *view("inventory", "storeissue", "storeissueline")]
 # O730: the store's head records what came back for repair damaged beyond use and writes it off there.
 ROLES["Stores Manager"] = [*ROLES["Stores Manager"], "inventory.add_gatepassreturn"]
 # O730: the guard names the shelf a returnable pass's goods leave and the bay damaged ones come back to.
