@@ -165,9 +165,10 @@ class GatePassSerializer(ModelSerializer):
         fields = ["id", "number", "kind", "pass_date", "party_name", "party_address", "party_gstin", "purpose",
                   "expected_return_date", "visit", "from_warehouse", "repair_warehouse",
                   "visit_number", "vehicle_number", "status", "approved_by", "approved_by_name", "approved_at",
-                  "out_at", "checked_out_by", "cancelled_at", "cancel_reason", "overdue", "lines", "losses"]
+                  "out_at", "checked_out_by", "cancelled_at", "cancel_reason", "overdue", "lines", "losses",
+                  "write_off_waiting"]
         read_only_fields = ["number", "status", "approved_by", "approved_at", "out_at", "checked_out_by", "cancelled_at",
-                            "cancel_reason"]
+                            "cancel_reason", "write_off_waiting"]
 
     def get_approved_by_name(self, gate_pass):
         return gate_pass.approved_by.get_username() if gate_pass.approved_by_id else ""
@@ -347,9 +348,10 @@ class GatePassViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelViewS
         reason = record_or_404(AdjustmentReason, request.data.get("reason"), "reason", optional=True)
         if reason is None:
             raise ValidationError({"reason": "Say which adjustment reason the loss is written off under."})
-        gate_pass.close_lost(reason, note=request.data.get("note") or "", on_date=request.data.get("on_date") or None,
-                             by=request.user)
-        return Response(self.get_serializer(self.get_object()).data)
+        loss = gate_pass.close_lost(reason, note=request.data.get("note") or "",
+                                    on_date=request.data.get("on_date") or None, by=request.user)
+        # None: the write-off waits for approval (write_off_waiting), and the pass is still out.
+        return Response(self.get_serializer(self.get_object()).data, status=202 if loss is None else 200)
 
     @action(detail=True, methods=["post"])
     def reopen(self, request, pk=None):

@@ -62,7 +62,8 @@ export default function GatePassForm() {
             { key: "reason", label: "Or written off as", kind: "ref", ref: REASON, hint: "Damaged beyond use" },
           ] },
         { label: "Close as lost", path: "close-lost", permission: "inventory.approve_gatepass", danger: true, when: out,
-          done: "Closed as lost",
+          // Above the company's limit the write-off waits for the Controller's approval; asked again once approved.
+          done: (row) => row.write_off_waiting ? "Waiting: the write-off needs approval before the pass closes" : "Closed as lost",
           fields: [
             { key: "reason", label: "Written off as", kind: "ref", ref: REASON },
             { key: "note", label: "Why it is not coming back", kind: "text" },

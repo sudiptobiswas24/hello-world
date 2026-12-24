@@ -506,6 +506,10 @@ class GatePass(AuditModel):
                                        related_name="+", editable=False, help_text="The guard who let it out.")
     cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
     cancel_reason = models.CharField(max_length=255, blank=True, editable=False)
+    write_off_waiting = models.ForeignKey(
+        "StockAdjustment", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False,
+        help_text="Closing as lost asked to write off more than one person posts alone: the draft write-off "
+                  "waiting for approval. Deleted, the request is withdrawn.")
 
     class Meta:
         ordering = ["-pass_date", "-id"]
@@ -683,6 +687,8 @@ class GatePass(AuditModel):
         if condition == ReturnCondition.DAMAGED and not (note or "").strip():
             raise ValidationError({"note": "Say what the damage is."})
         day = correction_date(returned_on, to_date(self.out_at), f"{self.number} is not returned on", "it went out")
+        # What comes back is not lost: a close as lost waiting for approval is withdrawn.
+        self._withdraw_write_off()
         made = GatePassReturn(line=line, quantity=quantity, returned_on=day, condition=condition,
                               note=(note or "").strip()[:255], visit=visit)
         if line.away_movement_id:
@@ -717,8 +723,20 @@ class GatePass(AuditModel):
                 raise ValidationError({"reason": "Writing damaged goods off is for somebody who may write stock off; "
                                                  "send them to quarantine instead."})
             made.reason = reason
+            lock_positions([(line.item, away)])
             made.adjustment = self._write_off(away, [(line, quantity)], reason, made.returned_on,
-                                              f"Damaged back on {self.number}: {made.note}")
+                                              f"Damaged back on {self.number}: {made.note}", by)
+            if not made.adjustment.posted:
+                # Above the company's limit a write-off is approved by somebody else first (g105). A return is
+                # recorded as the goods come in, so it does not wait: they go to quarantine, and are written off
+                # the bay by a stock adjustment, which asks the approval.
+                from apps.core.approvals import PolicyRefusal, joined
+
+                raise PolicyRefusal(
+                    f"Writing {line.label()} off as it comes back needs approval: ",
+                    *joined(made.adjustment.approval_reasons()),
+                    " Send it to a quarantine warehouse, and write it off there by a stock adjustment, which "
+                    "somebody who may approves.")
             return
         made.warehouse = destination
         lock_positions([(line.item, away), (line.item, destination)])
@@ -730,25 +748,28 @@ class GatePass(AuditModel):
             line.item, away, destination, quantity, reference=self.number, occurred_at=timezone.now(),
             notes=f"Back on {self.number} from {self.party_name}"[:255], lot=line.lot, to_bin=to_bin)
 
-    def _write_off(self, warehouse, rows, reason, day, memo):
+    def _write_off(self, warehouse, rows, reason, day, memo, by, waiting=None):
         """
         Stock out on this pass written off at the out-for-repair shelf, under `reason`: a StockAdjustment raised by
-        the pass, so it posts as every write-off posts (cost_of_removing, the reason's account) and is voided only
-        through the pass.
+        the pass, so it posts as every write-off posts (cost_of_removing, the reason's account, the company's
+        approval limit) and is voided only through the pass. Returned unposted when it waits for approval.
         """
-        from .adjustments import StockAdjustment, StockAdjustmentLine
+        from .adjustments import raise_write_off
 
         if reason is None:
             raise ValidationError({"reason": "Say which adjustment reason the loss is written off under."})
         if not reason.is_active or not reason.permits(Decimal("-1")):
             raise ValidationError({"reason": f"{reason} does not write stock off."})
-        adjustment = StockAdjustment.objects.create(
-            adjustment_date=day, warehouse=warehouse, reason=reason, memo=memo[:255], raised_by=GATE_PASS)
-        for line, quantity in rows:
-            StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.item, uom=line.item.uom,
-                                               quantity=-quantity, lot=line.lot)
-        adjustment.post()
-        return adjustment
+        return raise_write_off(GATE_PASS, warehouse, reason, day, memo, rows, by, waiting=waiting)
+
+    def _withdraw_write_off(self):
+        """A close as lost waiting for approval, withdrawn: what is still out has changed."""
+        waiting = self.write_off_waiting
+        if waiting is not None:
+            self.write_off_waiting = None
+            super().save(update_fields=["write_off_waiting", "updated_at"])
+            if not waiting.posted:
+                waiting.delete()
 
     @serialised("status")
     @takes_back
@@ -768,6 +789,7 @@ class GatePass(AuditModel):
                                   "cancelling what came back on it.")
         if not (reason or "").strip():
             raise ValidationError({"reason": "Say why the return is cancelled."})
+        self._withdraw_write_off()
         fields = ["cancelled_at", "cancel_reason", "updated_at"]
         if entry.in_movement_id:
             # From where the goods are now: the shelf they were cleared to out of quarantine, else where they landed.
@@ -832,8 +854,10 @@ class GatePass(AuditModel):
         warehouse under `reason` (an adjustment reason) at cost_of_removing, in one adjustment the pass raised. An
         asset on it is closed with it; its loss is the asset register's disposal, which the pass no longer stops.
         """
-        if by is None or not by.has_perm("inventory.approve_gatepass"):
-            raise ValidationError("Closing a gate pass as lost needs somebody who may approve one.")
+        if by is None or not by.has_perm("inventory.approve_gatepass") or not by.has_perm(
+                "inventory.add_stockadjustment"):
+            raise ValidationError("Closing a gate pass as lost writes stock off: it needs somebody who may approve "
+                                  "a pass and write stock off.")
         if self.kind != PassKind.RETURNABLE or self.status != PassStatus.OUT:
             raise ValidationError(f"{self.number} is {self.get_status_display().lower()}; only a returnable pass "
                                   "still out is closed as lost.")
@@ -854,20 +878,32 @@ class GatePass(AuditModel):
         adjustment = None
         if rows:
             lock_positions((line.item, self.repair_warehouse) for line, _ in rows)
+            # Above the company's limit the write-off waits for somebody who may approve it, other than `by`
+            # (g105): kept as a draft, the pass stays out, and closing it as lost again once approved posts it.
+            # The draft deleted, or anything returned or a return cancelled, withdraws the request.
             adjustment = self._write_off(self.repair_warehouse, rows, reason, day,
-                                         f"Lost on {self.number} with {self.party_name}: {note.strip()}")
+                                         f"Lost on {self.number} with {self.party_name}: {note.strip()}", by,
+                                         waiting=self.write_off_waiting)
+            if not adjustment.posted:
+                self.write_off_waiting = adjustment
+                super().save(update_fields=["write_off_waiting", "updated_at"])
+                return None
+        else:
+            self._withdraw_write_off()
         loss = GatePassLoss.objects.create(gate_pass=self, adjustment=adjustment, reason=reason, closed_on=day,
                                            note=note.strip()[:255], closed_by=by)
-        self.status = PassStatus.LOST
-        super().save(update_fields=["status", "updated_at"])
+        self.status, self.write_off_waiting = PassStatus.LOST, None
+        super().save(update_fields=["status", "write_off_waiting", "updated_at"])
         return loss
 
     @serialised("status")
     @takes_back
     def reopen(self, reason="", on_date=None, by=None):
         """The reverse of close_lost: the goods turned up. Its write-off is voided and the pass is out again."""
-        if by is None or not by.has_perm("inventory.approve_gatepass"):
-            raise ValidationError("Reopening a pass closed as lost needs somebody who may approve one.")
+        if by is None or not by.has_perm("inventory.approve_gatepass") or not by.has_perm(
+                "inventory.add_stockadjustment"):
+            raise ValidationError("Reopening a pass closed as lost voids its write-off: it needs somebody who may "
+                                  "approve a pass and write stock off.")
         if self.status != PassStatus.LOST:
             raise ValidationError(f"{self.number} is {self.get_status_display().lower()}, not closed as lost.")
         if not (reason or "").strip():
