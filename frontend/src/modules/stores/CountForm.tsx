@@ -36,6 +36,9 @@ export default function CountForm() {
         { key: "counted_by", label: "Counted by", kind: "text" },
         { key: "whole_warehouse", label: "Whole warehouse", kind: "bool",
           hint: "Posts only once everything the books hold there is counted" },
+        { key: "cycle_items", label: "Cycle count of", readOnly: true, existingOnly: true,
+          show: (row) => { const raised = ((row.cycle_items as unknown[]) ?? []).length;
+            return raised ? `${raised} item${raised === 1 ? "" : "s"} due by class: all must be counted` : "Not a cycle count"; } },
         { key: "frozen_at", label: "Frozen since", readOnly: true, existingOnly: true,
           show: (row) => (row.frozen_at ? dateTime(row.frozen_at as string) : "Not frozen") },
         { key: "memo", label: "Memo", kind: "text", wide: true },
@@ -43,7 +46,7 @@ export default function CountForm() {
       ]}
       actions={[approveAction(counting), { label: "Post the differences", path: "post", permission: "inventory.change_stockcount",
         when: counting, primary: true, done: "Posted", fields: (row) => [{ key: "memo", label: "Memo", kind: "text" },
-          ...(row.whole_warehouse ? [{ key: "uncounted_as_nil", label: "What was not counted was not found", kind: "bool" as const,
+          ...(row.whole_warehouse || ((row.cycle_items as unknown[]) ?? []).length ? [{ key: "uncounted_as_nil", label: "What was not counted was not found", kind: "bool" as const,
             hint: "Writes off everything still on the Not counted list" }] : [])] },
         { label: "Freeze the warehouse", path: "freeze", permission: "inventory.change_stockcount",
           when: (row) => counting(row) && !row.frozen_at, done: "Frozen: nothing moves in or out" },

@@ -1079,6 +1079,11 @@ class StockCount(ApprovedAboveALimit, AuditModel):
         null=True, blank=True, editable=False,
         help_text="Set while the warehouse is frozen for this count: nothing moves in or out of it until the "
                   "count posts or the freeze is released.")
+    cycle_items = models.ManyToManyField(
+        Item, blank=True, related_name="+", editable=False,
+        help_text="A cycle count: the items it was raised for, due under the classification in force "
+                  "(classification.start_cycle_count). Like a whole-warehouse sheet, it posts only once each is "
+                  "counted, or with what nobody counted taken as found nil.")
     posted = models.BooleanField(default=False)
     posted_at = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -1107,11 +1112,27 @@ class StockCount(ApprovedAboveALimit, AuditModel):
         """The adjustment this count raised, if it raised one."""
         return self.adjustments.first()
 
+    def raised_for(self):
+        """A cycle count's items, by key; empty for any other sheet."""
+        if self.pk is None or self.whole_warehouse:
+            return set()
+        return set(self.cycle_items.values_list("pk", flat=True))
+
+    def must_count_all(self):
+        """Posts only once all it covers is counted: a whole warehouse, or the items a cycle count was raised for."""
+        return self.whole_warehouse or bool(self.raised_for())
+
     def sheet(self):
-        """Every place the books hold stock in the warehouse, each saying whether a line of this sheet counts it."""
+        """
+        Every place the books hold stock in the warehouse, each saying whether a line of this sheet counts it; a
+        cycle count's, only the items it was raised for.
+        """
         lines = list(self.lines.select_related("bin"))
-        return [{**position, "counted": any(_covers(line, position) for line in lines)}
-                for position in stock_positions(self.warehouse)]
+        positions = stock_positions(self.warehouse)
+        wanted = self.raised_for()
+        if wanted:
+            positions = [position for position in positions if position["item"] in wanted]
+        return [{**position, "counted": any(_covers(line, position) for line in lines)} for position in positions]
 
     def uncounted(self):
         """What the books hold in the warehouse that no line of this sheet counted (O732)."""
@@ -1201,11 +1222,13 @@ class StockCount(ApprovedAboveALimit, AuditModel):
         """
         if self.posted:
             raise ValidationError("This count is already posted.")
-        if self.whole_warehouse:
+        if self.must_count_all():
             if self.frozen_at is None:
                 # Read with the shelves still, or what moves between this question and the post is not asked.
-                lock_positions((item, self.warehouse) for item in Item.objects.filter(
-                    pk__in=StockMovement.objects.filter(warehouse=self.warehouse).values("item")).order_by("pk"))
+                held = Item.objects.filter(pk__in=StockMovement.objects.filter(warehouse=self.warehouse).values("item"))
+                if not self.whole_warehouse:
+                    held = held.filter(pk__in=self.raised_for())
+                lock_positions((item, self.warehouse) for item in held.order_by("pk"))
             missing = self.uncounted()
             if missing and not uncounted_as_nil:
                 items = Item.objects.in_bulk({row["item"] for row in missing})

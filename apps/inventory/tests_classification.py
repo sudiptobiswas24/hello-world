@@ -1,0 +1,158 @@
+"""
+ABC by consumption value and XYZ by monthly variation (depth), and the cycle count it drives: what is due, a sheet
+raised for it that posts only once each item is counted, and each step's reverse. Driven through the API as the
+Stores Manager and Warehouse Staff. Numbers worked in /home/user/work/calc_w1-inv/abc_xyz.py.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounting.models import Account, AccountType
+from apps.core.models import Company, UnitOfMeasure
+
+from .adjustments import AdjustmentReason, StockCount
+from .classification import ClassificationRun
+from .models import Item, MovementType, StockMovement, Warehouse
+
+D = Decimal
+AT = datetime.time(10, 0)
+
+
+class ClassifiedByConsumptionAndCountedByClass(TestCase):
+    USED = {"PP-RAFFIA": ([100, 100, 100], "100"), "MB-WHITE": ([10, 0, 20], "500"),
+            "THREAD": ([5, 5, 0], "200"), "BEARING": ([0, 0, 4], "250"), "OIL": ([0, 0, 0], "120")}
+
+    def setUp(self):
+        call_command("setup_roles", verbosity=0)
+        self.inventory = Account.objects.create(code="1200", name="Stores", account_type=AccountType.ASSET)
+        self.shrink = Account.objects.create(code="6400", name="Shrinkage", account_type=AccountType.EXPENSE)
+        Company.objects.update(default_inventory_account=self.inventory)
+        self.reason = AdjustmentReason.objects.create(code="COUNT", name="Count difference", account=self.shrink)
+        kg = UnitOfMeasure.objects.create(code="kg", name="Kilogram", category="weight")
+        self.store = Warehouse.objects.create(code="ST", name="General store")
+        self.items = {}
+        for sku, (monthly, cost) in self.USED.items():
+            item = self.items[sku] = Item.objects.create(sku=sku, name=sku.title(), uom=kg)
+            self.move(item, "1000", cost, datetime.date(2026, 8, 3), MovementType.RECEIPT)
+            for month, quantity in zip((9, 10, 11), monthly):
+                if quantity:
+                    self.move(item, -quantity, cost, datetime.date(2026, month, 10), MovementType.ISSUE)
+        # Moved but not consumed: a transfer and a write-off count for nothing.
+        self.move(self.items["OIL"], "-5", "120", datetime.date(2026, 10, 4), MovementType.ADJUSTMENT)
+        self.stores = self.client_as("Stores Manager")
+        self.staff = self.client_as("Warehouse Staff")
+
+    def move(self, item, quantity, cost, day, kind):
+        quantity = D(quantity)
+        moment = timezone.make_aware(datetime.datetime.combine(day, AT))
+        StockMovement.objects.create(item=item, warehouse=self.store, uom=item.uom, quantity=quantity,
+                                     movement_type=kind, unit_cost=D(cost), value=quantity * D(cost),
+                                     occurred_at=moment)
+
+    def client_as(self, role):
+        user = User.objects.create_user("api_" + role.replace(" ", "_").lower())
+        user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(user)
+        client.user = user
+        return client
+
+    def ok(self, response, status=200):
+        self.assertEqual(response.status_code, status, getattr(response, "data", response))
+        return response.data
+
+    def run_it(self, client=None):
+        return self.ok((client or self.stores).post("/api/inventory/classification-runs/", {
+            "period_from": "2026-09-01", "period_to": "2026-11-30"}, format="json"), 201)
+
+    def test_classes_worked_out_as_run_and_kept(self):
+        self.assertEqual(self.staff.post("/api/inventory/classification-runs/", {
+            "period_from": "2026-09-01", "period_to": "2026-11-30"}, format="json").status_code, 403)
+        run = self.run_it()
+        self.assertEqual(run["total_value"], "48000.00")
+        got = {row["item_label"].split(" · ")[0]: (row["consumption_value"], row["abc"], row["variation"], row["xyz"],
+                                                  row["cumulative_share"]) for row in run["rows"]}
+        self.assertEqual(got, {
+            "PP-RAFFIA": ("30000.00", "A", "0.0000", "X", "62.5000"),
+            "MB-WHITE": ("15000.00", "A", "0.8165", "Y", "93.7500"),
+            "THREAD": ("2000.00", "B", "0.7071", "Y", "97.9167"),
+            "BEARING": ("1000.00", "C", "1.4142", "Z", "100.0000"),
+            "OIL": ("0.00", "C", None, "Z", "100.0000"),
+        })
+        # The counter reads the classes, not the money (O331).
+        seen = self.ok(self.staff.get(f"/api/inventory/classification-runs/{run['id']}/"))
+        self.assertNotIn("consumption_value", seen["rows"][0])
+        self.assertNotIn("total_value", seen)
+        # Kept as run: a correction afterwards changes the next run, not this one.
+        self.move(self.items["THREAD"], "-100", "200", datetime.date(2026, 11, 20), MovementType.ISSUE)
+        again = self.ok(self.stores.get(f"/api/inventory/classification-runs/{run['id']}/"))
+        self.assertEqual(again["total_value"], "48000.00")
+        url = f"/api/inventory/classification-runs/{run['id']}/"
+        self.assertEqual(self.stores.patch(url, {"a_share": "70"}, format="json").status_code, 405)
+        self.assertIn(self.stores.delete(url).status_code, (403, 405))
+        self.assertTrue(ClassificationRun.objects.filter(pk=run["id"]).exists())
+        for body, words in (({"period_from": "2026-11-30", "period_to": "2026-09-01"}, "ends after it starts"),
+                            ({"period_from": "2026-09-01", "period_to": "2099-01-31"}, "still to come"),
+                            ({"period_from": "2026-09-01", "period_to": "2026-11-30", "a_share": "96"},
+                             "at least A")):
+            with self.subTest(words):
+                refused = self.stores.post("/api/inventory/classification-runs/", body, format="json")
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn(words, str(refused.data))
+
+    def test_the_cycle_count_counts_what_its_class_says_is_due(self):
+        due = "/api/inventory/classification-runs/due/"
+        refused = self.staff.get(due, {"warehouse": self.store.pk})
+        self.assertIn("No classification is in force", str(refused.data))
+        first = self.run_it()
+        self.assertEqual(self.staff.post(f"/api/inventory/classification-runs/{first['id']}/apply/").status_code, 403)
+        self.ok(self.stores.post(f"/api/inventory/classification-runs/{first['id']}/apply/"))
+        rows = self.ok(self.staff.get(due, {"warehouse": self.store.pk}))
+        self.assertEqual({row["item_label"].split(" · ")[0]: row["interval_days"] for row in rows},
+                         {"PP-RAFFIA": 30, "MB-WHITE": 30, "THREAD": 90, "BEARING": 90, "OIL": 90},
+                         "never counted, every item is due; a Z item at half its class's interval")
+
+        made = self.ok(self.staff.post("/api/inventory/classification-runs/start-count/", {
+            "warehouse": self.store.pk, "reason": self.reason.pk, "classes": "A"}, format="json"), 201)
+        self.assertEqual(made["items"], 2)
+        count = StockCount.objects.get(pk=made["id"])
+        sheet = self.ok(self.staff.get(f"/api/inventory/stock-counts/{count.pk}/sheet/", {"uncounted": "true"}))
+        self.assertEqual(sorted(row["item_label"].split(" · ")[0] for row in sheet), ["MB-WHITE", "PP-RAFFIA"])
+        self.ok(self.staff.post(f"/api/inventory/stock-counts/{count.pk}/add/",
+                                {"item": self.items["PP-RAFFIA"].pk, "counted_quantity": "700"}, format="json"))
+        refused = self.stores.post(f"/api/inventory/stock-counts/{count.pk}/post/", format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("not on this sheet", str(refused.data))
+        self.ok(self.staff.post(f"/api/inventory/stock-counts/{count.pk}/add/",
+                                {"item": self.items["MB-WHITE"].pk, "counted_quantity": "970"}, format="json"))
+        self.ok(self.stores.post(f"/api/inventory/stock-counts/{count.pk}/post/", format="json"))
+        rows = self.ok(self.staff.get(due, {"warehouse": self.store.pk}))
+        self.assertEqual(sorted(row["item_label"].split(" · ")[0] for row in rows), ["BEARING", "OIL", "THREAD"])
+        later = timezone.localdate() + datetime.timedelta(days=30)
+        rows = self.ok(self.staff.get(due, {"warehouse": self.store.pk, "on": str(later)}))
+        self.assertIn("PP-RAFFIA", {row["item_label"].split(" · ")[0] for row in rows}, "30 days on, A is due again")
+
+        # A draft raised and deleted: its items are due again (worked out, never stored).
+        made = self.ok(self.stores.post("/api/inventory/classification-runs/start-count/", {
+            "warehouse": self.store.pk, "reason": self.reason.pk, "classes": "B"}, format="json"), 201)
+        self.ok(self.stores.delete(f"/api/inventory/stock-counts/{made['id']}/"), 204)
+        self.assertIn("THREAD", {row["item_label"].split(" · ")[0]
+                                 for row in self.ok(self.staff.get(due, {"warehouse": self.store.pk}))})
+
+        # Withdrawn, the run applied before it is in force again; withdrawing the last leaves none.
+        second = self.run_it()
+        self.ok(self.stores.post(f"/api/inventory/classification-runs/{second['id']}/apply/"))
+        self.assertEqual(ClassificationRun.in_force().pk, second["id"])
+        refused = self.stores.post(f"/api/inventory/classification-runs/{second['id']}/withdraw/", format="json")
+        self.assertIn("Say why", str(refused.data))
+        self.ok(self.stores.post(f"/api/inventory/classification-runs/{second['id']}/withdraw/",
+                                 {"reason": "period chosen wrongly"}, format="json"))
+        self.assertEqual(ClassificationRun.in_force().pk, first["id"])
+        again = self.stores.post(f"/api/inventory/classification-runs/{second['id']}/apply/")
+        self.assertIn("withdrawn", str(again.data))
