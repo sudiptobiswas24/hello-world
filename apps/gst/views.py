@@ -75,7 +75,15 @@ class Gstr1JsonView(ReturnView):
     def compile(self, period):
         # Written here, not by the API's renderer: that sends a Decimal as a string, and the tool reads numbers;
         # json would send a float. Each amount goes out as the exact number it is (O728).
-        return HttpResponse(gstr1_json_text(gstr1_json(reported(self.name, period))), content_type="application/json")
+        # And only a file in the tool's shape (gstr1_schema, O535): one the tool would refuse is said here, where
+        # the month can still be corrected, not at the portal.
+        from .gstr1_schema import problems
+
+        payload = gstr1_json(reported(self.name, period))
+        found = problems(payload)
+        if found:
+            raise DjangoValidationError(["The file would leave the offline tool's shape:", *found[:20]])
+        return HttpResponse(gstr1_json_text(payload), content_type="application/json")
 
 
 class Gstr3bView(ReturnView):

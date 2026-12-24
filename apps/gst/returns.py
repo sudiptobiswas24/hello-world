@@ -833,10 +833,12 @@ def gstr1_json(result):
         })
     exp = defaultdict(list)
     for entry in result["exp"]:
+        # Export items are flat in the tool's file, not numbered as num/itm_det (O535). The shipping bill
+        # (sbpcode, sbnum, sbdt) is optional there and not kept here: it is added in the tool once known.
         exp["WPAY" if entry["type"] == "with_payment" else "WOPAY"].append({
             "inum": entry["number"], "idt": _gstn_date(entry["date"]),
             "val": _amount(entry["value"]),
-            "itms": _gstn_items(entry["items"], heads=("iamt", "csamt")),
+            "itms": [item["itm_det"] for item in _gstn_items(entry["items"], heads=("iamt", "csamt"))],
         })
     cdnr = defaultdict(list)
     for entry in result["cdnr"]:
@@ -851,11 +853,13 @@ def gstr1_json(result):
         "b2b": [{"ctin": gstin, "inv": invoices} for gstin, invoices in b2b.items()],
         "b2cl": [{"pos": pos, "inv": invoices} for pos, invoices in b2cl.items()],
         "exp": [{"exp_typ": kind, "inv": invoices} for kind, invoices in exp.items()],
+        # An inter-state row carries IGST, an intra-state one CGST and SGST: never the other heads (O535).
         "b2cs": [
             {"sply_ty": row["supply"].upper(), "pos": row["place_of_supply"], "typ": "OE",
-             "rt": _number(row["rate"]), "txval": _amount(row["taxable"]),
-             "iamt": _amount(row["igst"]), "camt": _amount(row["cgst"]),
-             "samt": _amount(row["sgst"]), "csamt": _amount(row["cess"])}
+             "rt": _number(row["rate"]), "txval": _amount(row["taxable"])}
+            | ({"iamt": _amount(row["igst"])} if row["supply"].upper() == "INTER"
+               else {"camt": _amount(row["cgst"]), "samt": _amount(row["sgst"])})
+            | {"csamt": _amount(row["cess"])}
             for row in result["b2cs"]
         ],
         "cdnr": [{"ctin": gstin, "nt": notes} for gstin, notes in cdnr.items()],
@@ -865,7 +869,9 @@ def gstr1_json(result):
             {"typ": {"b2cl": "B2CL", "exp_with_payment": "EXPWP",
                      "exp_without_payment": "EXPWOP"}[entry["type"]],
              "ntty": entry["note_type"], "nt_num": entry["number"], "nt_dt": _gstn_date(entry["date"]),
-             "val": _amount(entry["value"]), "pos": entry["place_of_supply"],
+             "val": _amount(entry["value"]),
+             # The place is given for a B2CL note only (O535).
+             **({"pos": entry["place_of_supply"]} if entry["type"] == "b2cl" else {}),
              "itms": _gstn_items(entry["items"], heads=("iamt", "csamt"))}
             for entry in result["cdnur"]
         ],
@@ -877,8 +883,9 @@ def gstr1_json(result):
              "ngsup_amt": _amount(totals["non_gst"])}
             for key, totals in result["nil"].items()
         ]},
+        # Table 12 in two parts since GSTN's 2025 advisory: hsn_b2b and hsn_b2c (O535).
         "hsn": {
-            table: [
+            f"hsn_{table}": [
                 {"num": index, "hsn_sc": row["hsn"], "uqc": row["uqc"],
                  "qty": _number(row["quantity"]), "rt": _number(row["rate"]),
                  "txval": _amount(row["taxable"]), "iamt": _amount(row["igst"]),
