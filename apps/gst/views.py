@@ -22,11 +22,11 @@ from apps.core.api import flag, takes_only
 from . import einvoice, ewaybill
 from .gstr2b import Gstr2bStatement, keep, reconcile
 from .serializers import (
-    CreditReversalSerializer, EInvoiceSerializer, EwayBillSerializer, GstLedgersSerializer,
+    BlockedCreditSerializer, CreditReversalSerializer, EInvoiceSerializer, EwayBillSerializer, GstLedgersSerializer,
     Gstr2bStatementSerializer)
 
 from .models import GstLedgers
-from .reversals import CreditReversal
+from .reversals import BlockedCredit, CreditReversal
 from .returns import gstr1_json, gstr1_json_text, month, reported
 from apps.core.audit import AuditableViewSetMixin, RowHeldViewSetMixin
 
@@ -539,3 +539,15 @@ class CreditReversalViewSet(viewsets.ReadOnlyModelViewSet):
         takes_only(request.data)
         done = review()
         return Response(self.get_serializer(done, many=True).data, status=201 if done else 200)
+
+
+class BlockedCreditViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """
+    Bill lines whose tax section 17(5) blocks, flagged by the GST Officer. Removed or re-claused only while no
+    filed return has reported the bill (BlockedCredit.save, delete).
+    """
+
+    queryset = BlockedCredit.objects.select_related("bill_line__bill__vendor")
+    serializer_class = BlockedCreditSerializer
+    filter_fields = ["clause", "bill_line__bill"]
+    search_fields = ["bill_line__bill__number", "bill_line__bill__reference", "reason"]

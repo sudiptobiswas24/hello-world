@@ -214,12 +214,19 @@ def credit(start, end, state, recording=False):
     claims = {claim.bill_id: claim for claim in CreditClaim.objects.filter(
         Q(period=period) | Q(bill__bill_date__gte=read_from)).select_related("bill__vendor")}
     result = {"claimed": [], "held": []}
+    from .reversals import CreditReversal, blocked_of, blocked_reported
+
+    result["lapsed"] = []
     for claim in claims.values():
         if claim.period == period:
             bill = claim.bill
-            result["claimed"].append({
-                "bill": bill.pk, "number": bill.number, "reference": bill.reference, "vendor": str(bill.vendor),
-                "date": bill.bill_date, "table": claim.table, "claimed_in": period, **claim.figures()})
+            row = {"bill": bill.pk, "number": bill.number, "reference": bill.reference, "vendor": str(bill.vendor),
+                   "date": bill.bill_date, "table": claim.table, "claimed_in": period, **claim.figures()}
+            # The 17(5) tax it reported beside the claim, as booked (reversals.record_blocked).
+            blocked = blocked_reported(bill, period)
+            if any(blocked.values()):
+                row["blocked"] = blocked
+            result["claimed"].append(row)
     if filings.kept_with_ledger(period) and not recording:
         return result
     # Filed before the ledger: what it claimed by the rule then, its own month's documents posted before.
@@ -243,6 +250,10 @@ def credit(start, end, state, recording=False):
         if own > period or filings.claimed_before_the_ledger(source, own):
             continue
         if credit_lapsed(document.date, end):
+            # Lost under s.16(4): listed until the credit review writes it off (4(D)(2)), never dropped unseen.
+            if not document.is_note and not CreditReversal.objects.filter(bill=source, kind="s16_4").exists():
+                result["lapsed"].append(_row(document, figures, reason=(
+                    f"Not claimed by 30 November after its GST year (s.16(4)): the credit review writes it off.")))
             continue
         if document.is_note:
             original = source.debits
@@ -263,12 +274,18 @@ def credit(start, end, state, recording=False):
                 continue
             eligible = max(own, when)
         if filings.first_open(eligible) == period:
-            result["claimed"].append(_row(document, figures))
+            row = _row(document, figures)
+            # Section 17(5): claimed here and taken back in 4(B)(1) of the same return (circular 170/02/2022).
+            blocked = blocked_of(document)
+            if any(blocked.values()):
+                row["blocked"] = blocked
+            result["claimed"].append(row)
             claimed_now.add(source.pk)
     if not legacy:
         _imports(read_from, end, period, claims, filings, shown_imports, result)
     result["claimed"].sort(key=lambda row: (row["date"], row["number"]))
     result["held"].sort(key=lambda row: (row["date"], row["number"]))
+    result["lapsed"].sort(key=lambda row: (row["date"], row["number"]))
     return result
 
 

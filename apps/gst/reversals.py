@@ -7,6 +7,15 @@ Credit taken back from the input-tax-credit ledger, and given back: each a fact 
   claimed, as the payments stand today, and books only the difference from what stands reversed: a part
   payment reclaims its share, a payment voided reverses it again. The forward and reverse path are one
   function, so neither can be written without the other.
+- Section 17(5): credit the law blocks (a motor car, food, works on immovable property...). The GST Officer
+  flags the bill line (BlockedCredit). Its tax is claimed in 4(A)(5) and taken back in 4(B)(1) of the same
+  GSTR-3B (circular 170/02/2022), so it is never credit in the ledger; the entry moves it from the input tax
+  account to the blocked-credit expense as the filing is recorded, from the figures that return kept. A line
+  flagged after its bill's claim was filed is taken back by the review in the next open return. A debit note
+  on a blocked line gives back what it takes off. A flag stands once a filed return reported its bill.
+- Section 16(4): credit not claimed by 30 November after the GST year of the invoice is lost. The review
+  writes it off (4(D)(2)) from the input tax account to the lapsed-credit expense; a debit note on the bill
+  after that gives back the share it takes off.
 
 Each event is a CreditReversal: the figures by head, the month whose GSTR-3B reports it (the first whose
 return is still open on its day: a filed return is not moved), the accounts it used and its entry. Never
@@ -30,9 +39,30 @@ RULE_37_DAYS = 180
 KINDS = [
     ("rule37", "Rule 37: reversed, supplier not paid in 180 days"),
     ("rule37_reclaim", "Rule 37: reclaimed, supplier paid"),
+    ("s17_5", "Section 17(5): blocked credit taken back"),
+    ("s17_5_reclaim", "Section 17(5): blocked credit given back by a debit note"),
+    ("s16_4", "Section 16(4): credit lapsed, not claimed in time"),
+    ("s16_4_reclaim", "Section 16(4): lapsed credit given back by a debit note"),
 ]
-# Where each kind is reported in GSTR-3B (circular 170/02/2022).
-TABLE_OF = {"rule37": "4B2", "rule37_reclaim": "4D1"}
+# Where each kind is reported in GSTR-3B, and with which sign (circular 170/02/2022).
+TABLE_OF = {"rule37": ("4B2", 1), "rule37_reclaim": ("4D1", 1), "s17_5": ("4B1", 1), "s17_5_reclaim": ("4B1", -1),
+            "s16_4": ("4D2", 1), "s16_4_reclaim": ("4D2", -1)}
+# Where each kind's credit goes (a GstLedgers field), and the reason it is booked with.
+ACCOUNT_OF = {"rule37": "credit_on_hold", "s17_5": "blocked_credit", "s16_4": "lapsed_credit"}
+
+CLAUSES = [
+    ("a", "17(5)(a): motor vehicles and conveyances"),
+    ("aa", "17(5)(aa): vessels and aircraft"),
+    ("ab", "17(5)(ab): insurance, servicing and repair of those"),
+    ("b", "17(5)(b): food, beauty, health, membership, travel benefits"),
+    ("c", "17(5)(c): works contract for immovable property"),
+    ("d", "17(5)(d): goods or services to construct immovable property on own account"),
+    ("e", "17(5)(e): tax paid under composition"),
+    ("fa", "17(5)(fa): corporate social responsibility"),
+    ("g", "17(5)(g): personal consumption"),
+    ("h", "17(5)(h): goods lost, stolen, destroyed, written off, or given as gifts or free samples"),
+    ("i", "17(5)(i): tax paid under sections 74, 129 or 130"),
+]
 
 
 class CreditReversal(AuditModel):
@@ -76,6 +106,69 @@ class CreditReversal(AuditModel):
         raise ValidationError("A credit reversal is a fact of its day; a later one corrects it.")
 
 
+class BlockedCredit(AuditModel):
+    """
+    A bill line whose tax section 17(5) gives no credit for: a flag the GST Officer sets, with the clause.
+    Its tax is reported claimed and taken back in the same return, and booked to the blocked-credit expense.
+    """
+
+    bill_line = models.OneToOneField("purchasing.BillLine", on_delete=models.PROTECT, related_name="blocked_credit")
+    clause = models.CharField(max_length=2, choices=CLAUSES)
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "blocked credit (s.17(5))"
+
+    def __str__(self):
+        return f"{self.bill_line.bill} line {self.bill_line_id}: {self.get_clause_display()}"
+
+    def _refuse_once_reported(self, bill_line, doing):
+        from .itc import CreditClaim
+
+        bill = bill_line.bill
+        if bill.debits_id is not None:
+            raise ValidationError({"bill_line": "Flag the bill's own line: a debit note on it follows its flag."})
+        claim = CreditClaim.objects.filter(bill=bill).first()
+        if claim is not None and doing:
+            raise ValidationError(f"{doing}: GSTR-3B {claim.period} reported {bill.number}'s credit as it stood. "
+                                  "It is not undone here; correct it in a later return.")
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            self._refuse_once_reported(self.bill_line, "")
+        else:
+            was = BlockedCredit.objects.get(pk=self.pk)
+            if was.bill_line_id != self.bill_line_id:
+                raise ValidationError({"bill_line": "A flag stays on its line: remove it and flag the other."})
+            if was.clause != self.clause:
+                self._refuse_once_reported(self.bill_line, "The clause cannot change")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self._refuse_once_reported(self.bill_line, "The flag stays")
+        return super().delete(*args, **kwargs)
+
+
+def blocked_of(document):
+    """{head: amount} of `document`'s input tax on lines section 17(5) blocks (signed, as credit_of is)."""
+    figures = {head: ZERO for head in HEADS}
+    lines = [line for line in document.lines if line.nature == "taxed" and line.source is not None]
+    if not lines:
+        return figures
+    ids = set()
+    for line in lines:
+        ids.add(line.source.pk)
+        if getattr(line.source, "debits_line_id", None):
+            ids.add(line.source.debits_line_id)
+    flagged = set(BlockedCredit.objects.filter(bill_line_id__in=ids).values_list("bill_line_id", flat=True))
+    for line in lines:
+        if line.source.pk in flagged or getattr(line.source, "debits_line_id", None) in flagged:
+            for head in HEADS:
+                figures[head] += document.sign * getattr(line, head)
+    return figures
+
+
 def open_month(day):
     """The first month from `day`'s whose GSTR-3B is not filed: where an event of `day` is reported."""
     from apps.accounting.gst import GstReturnFiled
@@ -90,7 +183,10 @@ def open_month(day):
 
 
 def _net_credit(bill, claim):
-    """The bill's claimed credit less what its posted debit notes took back, by head."""
+    """
+    The bill's claimed credit less what its posted debit notes took back, and less what section 17(5) took
+    back (never credit in the ledger, so nothing for Rule 37 to reverse), by head.
+    """
     from apps.accounting.gst import GstSettings
 
     from .itc import credit_of
@@ -98,11 +194,16 @@ def _net_credit(bill, claim):
 
     state = GstSettings.active().state
     net = claim.figures()
+    blocked = standing(bill, "s17_5", "s17_5_reclaim")
     for note in bill.debit_notes.filter(posted=True):
-        figures = credit_of(_document(note, note.bill_date, state, True)) or {}
+        document = _document(note, note.bill_date, state, True)
+        figures = credit_of(document) or {}
         for head in HEADS:
             net[head] += figures.get(head, ZERO)
-    return {head: max(amount, ZERO) for head, amount in net.items()}
+        blocked_back = standing(note, "s17_5", "s17_5_reclaim")
+        for head in HEADS:
+            blocked[head] += blocked_back[head]
+    return {head: max(net[head] - blocked[head], ZERO) for head in HEADS}
 
 
 def rule37_due(bill, claim, day):
@@ -131,7 +232,7 @@ def standing(bill, reversed_kind, reclaimed_kind):
     return total
 
 
-def _book(bill, kind, figures, day, account, input_accounts, reason):
+def _book(bill, kind, figures, day, account, input_accounts, reason, period=None):
     """Write the event and its entry: Dr `account` / Cr each input account, or the other way for a reclaim."""
     from apps.accounting.models import JournalEntry, JournalLine
 
@@ -148,7 +249,7 @@ def _book(bill, kind, figures, day, account, input_accounts, reason):
                                        credit=ZERO if back else amount, description=f"{head.upper()}: {memo}")
     entry.post()
     return CreditReversal.objects.create(
-        bill=bill, kind=kind, reason=reason, date=day, period=open_month(day), account=account,
+        bill=bill, kind=kind, reason=reason, date=day, period=period or open_month(day), account=account,
         input_accounts={head: input_accounts[head] for head in HEADS if figures[head]}, journal_entry=entry,
         **figures)
 
@@ -157,37 +258,145 @@ def _input_accounts(ledgers):
     return {head: getattr(ledgers, f"input_{head}_id") for head in HEADS}
 
 
-def _rule37(claim, day, ledgers, dry_run):
-    """Book the difference between what Rule 37 has reversed on `day` and what stands reversed."""
-    bill = claim.bill
-    due = rule37_due(bill, claim, day)
-    held = standing(bill, "rule37", "rule37_reclaim")
+def _settle(bill, kind, due, day, ledgers, dry_run, reasons, period=None):
+    """
+    Book the difference between what `kind` takes back on `day` (`due`, by head, signed) and what stands
+    taken back: more is taken back, less is given back. The forward and the reverse path of every kind.
+    """
+    held = standing(bill, kind, f"{kind}_reclaim")
     more = {head: max(due[head] - held[head], ZERO) for head in HEADS}
     back = {head: max(held[head] - due[head], ZERO) for head in HEADS}
     done = []
-    for kind, figures in (("rule37", more), ("rule37_reclaim", back)):
+    for this, figures in ((kind, more), (f"{kind}_reclaim", back)):
         if not any(figures.values()):
             continue
-        reason = (f"Not paid within {RULE_37_DAYS} days of {bill.bill_date:%d %b %Y}: {bill.amount_due()} unpaid."
-                  if kind == "rule37" else f"Paid: {bill.amount_due()} unpaid now.")
+        reason = reasons[0] if this == kind else reasons[1]
         if dry_run:
-            done.append({"bill": bill.pk, "number": bill.number, "kind": kind, "reason": reason, **figures})
+            done.append({"bill": bill.pk, "number": bill.number, "kind": this, "reason": reason, **figures})
             continue
-        if kind == "rule37":
-            account, accounts = ledgers.credit_on_hold, _input_accounts(ledgers)
+        last = CreditReversal.objects.filter(bill=bill, kind=kind).order_by("-pk").first()
+        if this == kind or last is None:
+            account, accounts = getattr(ledgers, ACCOUNT_OF[kind]), _input_accounts(ledgers)
         else:
-            # Given back to the accounts it was taken from (mistake 4): the last reversal's.
-            last = CreditReversal.objects.filter(bill=bill, kind="rule37").order_by("-pk").first()
+            # Given back to the accounts it was taken from (mistake 4): the last one's.
             account, accounts = last.account, {head: last.input_accounts.get(head) for head in HEADS}
-        done.append(_book(bill, kind, figures, day, account, accounts, reason))
+            accounts = {head: accounts[head] or _input_accounts(ledgers)[head] for head in HEADS}
+        done.append(_book(bill, this, figures, day, account, accounts, reason, period=period))
     return done
+
+
+def _rule37(claim, day, ledgers, dry_run):
+    """Book the difference between what Rule 37 has reversed on `day` and what stands reversed."""
+    bill = claim.bill
+    reasons = (f"Not paid within {RULE_37_DAYS} days of {bill.bill_date:%d %b %Y}: {bill.amount_due()} unpaid.",
+               f"Paid: {bill.amount_due()} unpaid now.")
+    return _settle(bill, "rule37", rule37_due(bill, claim, day), day, ledgers, dry_run, reasons)
+
+
+def _document_of(bill):
+    from apps.accounting.gst import GstSettings
+
+    from .returns import _document
+
+    return _document(bill, bill.bill_date, GstSettings.active().state, bill.debits_id is not None)
+
+
+def _blocked(bill, day, ledgers, dry_run, period=None):
+    """Section 17(5): the blocked tax on the bill's flagged lines, against what stands taken back."""
+    due = blocked_of(_document_of(bill))
+    clauses = ", ".join(sorted({flag.get_clause_display().split(":")[0] for flag in BlockedCredit.objects.filter(
+        bill_line__bill_id__in=[bill.pk, bill.debits_id or bill.pk])}))
+    reasons = (f"Blocked under {clauses or 'section 17(5)'}.", "A debit note gives back blocked tax it takes off.")
+    if bill.debits_id is not None:
+        # A note's figures are negative: what it takes off is given back, never more taken.
+        due = {head: min(amount, ZERO) for head, amount in due.items()}
+    return _settle(bill, "s17_5", due, day, ledgers, dry_run, reasons, period=period)
+
+
+def record_blocked(filing):
+    """
+    Registered with accounting after record_claims (GstConfig.ready): the blocked tax a GSTR-3B reported in
+    4(B)(1) beside its claims is booked as it filed it, from its kept figures, in its own period.
+    """
+    from .itc import CreditClaim
+    from .models import GstLedgers
+    from .returns import revived
+
+    record = getattr(filing, "figures", None)
+    if filing.return_name != "gstr3b" or record is None or not isinstance(record.figures, dict):
+        return
+    rows = [row for row in revived(record.figures).get("itc", {}).get("claimed", []) if row.get("blocked")
+            and any(row["blocked"].values())]
+    if not rows:
+        return
+    ledgers = GstLedgers.get()
+    day = timezone.localdate()
+    for row in rows:
+        claim = CreditClaim.objects.select_related("bill").get(bill_id=row["bill"])
+        bill = claim.bill
+        blocked = row["blocked"]
+        figures = {head: max(blocked.get(head, ZERO), ZERO) for head in HEADS}
+        given = {head: max(-blocked.get(head, ZERO), ZERO) for head in HEADS}
+        reason = "Blocked under section 17(5): reported in 4(B)(1) beside its claim."
+        if any(figures.values()):
+            _book(bill, "s17_5", figures, day, ledgers.blocked_credit, _input_accounts(ledgers), reason,
+                  period=filing.period)
+        if any(given.values()):
+            _book(bill, "s17_5_reclaim", given, day, ledgers.blocked_credit, _input_accounts(ledgers),
+                  "A debit note gives back blocked tax it takes off.", period=filing.period)
+
+
+def lapse_due(bill, day):
+    """
+    Section 16(4): {head: amount} of credit on `bill` lost on `day`: its credit less what its debit notes took
+    back, once the open return is past 30 November after its GST year and no return claimed it.
+    """
+    from .gstr2b import credit_lapsed
+    from .itc import credit_of
+    from .returns import month
+
+    zero = {head: ZERO for head in HEADS}
+    if not credit_lapsed(bill.bill_date, month(open_month(day))[1]):
+        return zero
+    net = credit_of(_document_of(bill)) or dict(zero)
+    blocked = blocked_of(_document_of(bill))
+    for note in bill.debit_notes.filter(posted=True):
+        document = _document_of(note)
+        figures = credit_of(document) or {}
+        note_blocked = blocked_of(document)
+        for head in HEADS:
+            net[head] += figures.get(head, ZERO)
+            blocked[head] += note_blocked[head]
+    return {head: max(net[head] - blocked[head], ZERO) for head in HEADS}
+
+
+def _lapsed(bill, day, ledgers, dry_run):
+    from .gstr2b import _last_day_for_credit
+
+    reasons = (f"Not claimed by {_last_day_for_credit(bill.bill_date):%d %b %Y} (s.16(4)).",
+               "A debit note gives back lapsed credit it takes off.")
+    return _settle(bill, "s16_4", lapse_due(bill, day), day, ledgers, dry_run, reasons)
+
+
+def _lapse_candidates(day):
+    """Posted bills (not notes) no return claimed, from a GST year whose time for credit may be over."""
+    from apps.purchasing.models import Bill
+
+    from .gstr2b import _gst_year_start
+    from .itc import Filings, period_of
+
+    filings = Filings(open_month(day), False)
+    bills = Bill.objects.filter(posted=True, debits__isnull=True, is_opening_balance=False,
+                                credit_claim__isnull=True, bill_date__lt=_gst_year_start(day)).order_by("pk")
+    return [bill for bill in bills if not filings.claimed_before_the_ledger(bill, period_of(bill))]
 
 
 def review(dry_run=False):
     """
-    The credit review, as at the plant's today: every bill whose credit a filed GSTR-3B claimed, Rule 37
-    worked again on its payments as they stand, and the difference booked. With `dry_run`, what it would book,
-    and nothing written (the GSTR-3B warns with it). One review at a time: it holds the ledger accounts' row.
+    The credit review, as at the plant's today: every bill whose credit a filed GSTR-3B claimed, Rule 37 and
+    section 17(5) worked again as its payments and flags stand; every bill no return claimed, section 16(4);
+    the difference booked. With `dry_run`, what it would book, and nothing written (the GSTR-3B warns with it).
+    One review at a time: it holds the ledger accounts' row.
     """
     from apps.core.models import lock_rows
 
@@ -201,10 +410,13 @@ def review(dry_run=False):
             ledgers = GstLedgers.get()
             lock_rows(ledgers)
         done = []
-        claims = CreditClaim.objects.filter(table="4A5", bill__debits__isnull=True).select_related("bill").order_by(
-            "bill_id")
+        claims = CreditClaim.objects.filter(table="4A5").select_related("bill").order_by("bill_id")
         for claim in claims:
-            done.extend(_rule37(claim, day, ledgers, dry_run))
+            if claim.bill.debits_id is None:
+                done.extend(_rule37(claim, day, ledgers, dry_run))
+            done.extend(_blocked(claim.bill, day, ledgers, dry_run))
+        for bill in _lapse_candidates(day):
+            done.extend(_lapsed(bill, day, ledgers, dry_run))
         return done
 
 
@@ -213,9 +425,19 @@ def reported(period):
     tables = defaultdict(lambda: {head: ZERO for head in HEADS})
     rows = []
     for row in CreditReversal.objects.filter(period=period).select_related("bill"):
-        table = TABLE_OF[row.kind]
+        table, sign = TABLE_OF[row.kind]
         for head in HEADS:
-            tables[table][head] += getattr(row, head)
+            tables[table][head] += sign * getattr(row, head)
         rows.append({"id": row.pk, "bill": row.bill_id, "number": row.bill.number, "reference": row.bill.reference,
                      "kind": row.kind, "table": table, "date": row.date, "reason": row.reason, **row.figures()})
     return {table: dict(figures) for table, figures in tables.items()}, rows
+
+
+def blocked_reported(bill, period):
+    """{head: amount} of 17(5) tax booked for `bill` in `period`: a filed month's claim row reads it back."""
+    figures = {head: ZERO for head in HEADS}
+    for row in CreditReversal.objects.filter(bill=bill, period=period, kind__in=("s17_5", "s17_5_reclaim")):
+        sign = 1 if row.kind == "s17_5" else -1
+        for head in HEADS:
+            figures[head] += sign * getattr(row, head)
+    return figures
