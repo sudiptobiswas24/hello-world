@@ -229,6 +229,30 @@ class TheFiguresTests(SettlementTestCase):
         self.assertEqual(_deducted(self.tds_payable, D(2026, 12, 1)), M("0"))
 
 
+class OnePaymentSettlesOneThingTests(SettlementTestCase):
+    """Review of L34: a leaver's last slip and their settlement are both owed in net pay payable, to one party."""
+
+    def test_a_payment_that_paid_the_settlement_does_not_pay_the_last_slip(self):
+        person = self.k()
+        settlement = self.settle(person)
+        payment = self.money(person, "60576.92", account=self.net_pay, day=D(2026, 12, 2))
+        settlement.pay(payment)
+        slip = self.november.payslips.get(employee=person)
+        with self.assertRaisesMessage(ValidationError, f"That payment already settles {settlement}"):
+            slip.pay(payment)
+        slip.refresh_from_db()
+        self.assertIsNone(slip.payment_id)
+
+    def test_a_payment_that_paid_the_last_slip_does_not_pay_the_settlement(self):
+        person = self.k()
+        settlement = self.settle(person)
+        slip = self.november.payslips.get(employee=person)
+        payment = self.money(person, str(slip.net()), account=self.net_pay, day=D(2026, 12, 2))
+        slip.pay(payment)
+        with self.assertRaisesMessage(ValidationError, f"settles {slip} already"):
+            settlement.pay(payment)
+
+
 class PaidAndVoidedTests(SettlementTestCase):
     def test_paid_by_a_payment_of_the_net_then_voided_once_the_payment_is(self):
         person = self.k()

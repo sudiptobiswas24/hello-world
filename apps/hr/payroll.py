@@ -2467,7 +2467,7 @@ class Payslip(AuditModel):
             base = Company.get().base_currency_id
             if payment.currency_id not in (None, base):
                 raise ValidationError("Net pay is owed in the base currency; pay it in that currency.")
-            other = payment.payslips.exclude(pk=self.pk).first()
+            other = what_the_payment_settles(payment, besides=self)
             if other is not None:
                 raise ValidationError(f"That payment already settles {other}.")
             expected = self.net()
@@ -2479,6 +2479,35 @@ class Payslip(AuditModel):
             self.payment = payment
             super().save(update_fields=["payment", "updated_at"])
             return self
+
+
+def what_the_payment_settles(payment, besides=None):
+    """
+    Anything other than `besides` that `payment` already settles, or None: one check for every path that pays
+    pay with a payment (a slip, a salary file, a full and final settlement). Each asked only its own kind, so one
+    payment of 20,000 settled a leaver's last slip and their settlement both, and net pay payable still owed
+    20,000 while the two read paid (review of L34).
+    """
+    from apps.accounting.settlement import allocations_of
+
+    from .advances import SalaryAdvance
+    from .bank_file import SalaryTransferFile
+    from .gratuity import GratuityPayout
+    from .settlement import FullAndFinalSettlement
+
+    for model, field in ((Payslip, "payment"), (SalaryTransferFile, "payment"),
+                         (FullAndFinalSettlement, "payment"), (GratuityPayout, "payment"),
+                         (SalaryAdvance, "payment")):
+        found = model.objects.filter(**{field: payment})
+        if isinstance(besides, model) and besides.pk:
+            found = found.exclude(pk=besides.pk)
+        if isinstance(besides, SalaryTransferFile) and model is Payslip:
+            found = found.exclude(pk__in=besides.rows.values("payslip_id"))
+        first = found.order_by("pk").first()
+        if first is not None:
+            return first
+    allocated = allocations_of(payment)
+    return allocated[0] if allocated else None
 
 
 def hold_the_money_first(payment, document, *state):
