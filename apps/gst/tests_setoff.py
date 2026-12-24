@@ -88,6 +88,24 @@ class SetOffTests(CreditLedgerTestCase):
                                    cpin="26112700012346")
         self.assertEqual(working_figures(again)["days_late"], 6)
 
+    def test_the_challan_paid_from_the_bank_is_matched_on_its_statement(self):
+        # Found on the wave-1 merge: the set-off's cash left the bank by its own entry, registered with nothing, so
+        # its statement line could only be posted and the bank read twice the 15,200 paid.
+        from apps.accounting.models import BankStatement, BankStatementLine
+
+        with on(datetime.date(2026, 11, 20)):
+            made = GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank,
+                                  cpin="26112000012345")
+        november = BankStatement.objects.create(
+            bank_account=self.bank, start_date=datetime.date(2026, 11, 1), end_date=datetime.date(2026, 11, 30),
+            opening_balance=D("0"), closing_balance=D("-15200.00"))
+        line = BankStatementLine.objects.create(statement=november, date=datetime.date(2026, 11, 20),
+                                                amount=D("-15200.00"))
+        line.match_entry(made.journal_entry)
+        report = november.reconciliation()
+        self.assertEqual((report["difference"], report["unresolved_lines"], self.balance(self.bank)),
+                         (D("0"), [], D("-15200.00")))
+
     def test_on_time_there_is_neither_interest_nor_fee_and_the_next_month_opens_from_its_closing(self):
         with on(datetime.date(2026, 11, 20)):
             made = GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank,

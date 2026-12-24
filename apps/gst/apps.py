@@ -42,6 +42,10 @@ class GstConfig(AppConfig):
 
         register_allocation_follow_up(cancel_voucher_of_allocation)
         register_bank_movements(challans_paid)
+        # A set-off's challan is paid from the bank by its own entry, matched on the statement the same way.
+        from .setoff import set_offs_paid
+
+        register_bank_movements(set_offs_paid)
 
         from apps.accounting.gst import register_filing_follow_up
 
