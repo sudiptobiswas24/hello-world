@@ -342,6 +342,19 @@ def _books_disagree(day):
     return sum(1 for finding in integrity(day)["findings"] if finding["ok"] is False)
 
 
+def _mail_not_set_up(day):
+    """1 while no mail server is set up: the scheduled payment reminders and customer statements are not sent."""
+    from django.core.exceptions import ValidationError
+
+    from apps.core.mail import refuse_unless_set_up
+
+    try:
+        refuse_unless_set_up()
+    except ValidationError:
+        return 1
+    return 0
+
+
 def _backup_stale(day):
     from .health import backups
 
@@ -446,6 +459,8 @@ CHECKS = [
     # The books against themselves, and the machine.
     Check("books_disagree", "Books that do not agree with themselves", ("core.check_health",), "/settings/health",
           _books_disagree),
+    Check("mail_not_set_up", "Mail is not set up: payment reminders and customer statements are not being sent",
+          ("core.check_health",), "/settings/health", _mail_not_set_up),
     Check("backup_stale", "No backup in the last day", ("core.check_health",), "/settings/health", _backup_stale),
     Check("offsite_stale", "No off-site copy in the last day", ("core.check_health",), "/settings/health",
           _offsite_stale),
