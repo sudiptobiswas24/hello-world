@@ -958,6 +958,13 @@ ROLES["Purchasing Clerk"] = [*ROLES["Purchasing Clerk"], *view("inventory", "ind
 ROLES["Stores Manager"] = [*ROLES["Stores Manager"], "inventory.add_gatepassreturn"]
 # O730: the guard names the shelf a returnable pass's goods leave and the bay damaged ones come back to.
 ROLES["Security Guard"] = [*ROLES["Security Guard"], "inventory.view_warehouse"]
+# Returnable packaging (depth): the store's head sets the kinds and their deposit and cancels a wrong movement;
+# the store records pallets, cores and bags going out and coming back.
+ROLES["Stores Manager"] = [*ROLES["Stores Manager"], *full("inventory", "packagingtype"),
+                           *crud("inventory", "packagingmovement", actions=("add", "change", "view")),
+                           *view("core", "party")]
+ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "packagingtype"),
+                            *crud("inventory", "packagingmovement", actions=("add", "view")), *view("core", "party")]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
