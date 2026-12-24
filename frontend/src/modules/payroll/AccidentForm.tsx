@@ -1,4 +1,5 @@
 import { useGet } from "../../api/hooks";
+import { date, dateTime } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
@@ -14,6 +15,11 @@ const FORM_18: [string, string][] = [
   ["report_due_at", "Report due by"], ["reported_on", "Reported on"], ["reported_to", "Reported to"],
 ];
 
+// Days and the moment the report is due, in the app's own form: they printed as the server keeps them (hr13).
+const DAYS = new Set(["occurred_on", "stopped_work_on", "reported_on"]);
+const shown = (key: string, value: unknown) => (DAYS.has(key) ? date(value as string)
+  : key === "report_due_at" ? dateTime(value as string) : String(value));
+
 function Form18({ id }: { id: unknown }) {
   const form = useGet<Row>(`/api/hr/accidents/${String(id)}/form18/`);
   if (!form.data) return null;
@@ -23,7 +29,7 @@ function Form18({ id }: { id: unknown }) {
       <h2>Form 18: report of accident or dangerous occurrence</h2>
       <dl className="pairs">
         {FORM_18.map(([key, label]) => (
-          <div key={key}><dt>{label}</dt><dd>{data[key] === null || data[key] === undefined || data[key] === "" ? "-" : String(data[key])}</dd></div>
+          <div key={key}><dt>{label}</dt><dd>{data[key] === null || data[key] === undefined || data[key] === "" ? "-" : shown(key, data[key])}</dd></div>
         ))}
         <div><dt>Fatal</dt><dd>{data.fatal ? "Yes" : "No"}</dd></div>
         <div><dt>Dangerous occurrence</dt><dd>{data.dangerous_occurrence ? "Yes" : "No"}</dd></div>
@@ -40,16 +46,18 @@ export default function AccidentForm() {
       back="/payroll/accidents"
       backLabel="Accidents"
       newTitle="New accident"
-      heading={(row) => `Accident · ${String(row.who || "nobody hurt")} · ${String(row.occurred_on ?? "")}`}
+      heading={(row) => `Accident · ${String(row.who || "nobody hurt")} · ${date(row.occurred_on as string)}`}
       permissions={{ add: "hr.add_accident", change: "hr.change_accident", delete: "hr.delete_accident" }}
       editable={(row) => row.status === "draft"}
       state={(row) => (row.status === "voided" ? { label: `Voided: ${String(row.void_reason)}`, tone: "bad" }
-        : row.status === "reported" ? { label: `Reported ${String(row.reported_on)}`, tone: "good" } : { label: "Draft", tone: "info" })}
+        : row.status === "reported" ? { label: `Reported ${date(row.reported_on as string)}`, tone: "good" } : { label: "Draft", tone: "info" })}
       note={(row) => (row && row.status !== "draft" ? <Form18 id={row.id} /> : null)}
       actions={[
         { label: "Report (Form 18)", path: "report", permission: "hr.report_accident", primary: true, when: (row) => row.status === "draft", done: "Reported",
           fields: [{ key: "reported_on", label: "Sent on", kind: "date" }, { key: "reported_to", label: "Sent to", hint: "The Inspector's office" }] },
-        { label: "Returned to work", path: "returned", permission: "hr.change_accident", when: (row) => row.status === "reported" && !row.fatal, done: "Entered",
+        { label: "Returned to work", path: "returned", permission: "hr.change_accident", when: (row) => row.status === "reported" && !row.fatal,
+          // An empty day takes a return entered wrongly off; "Entered" said the opposite (hr13).
+          done: (result) => (result.returned_on ? "Return to work entered" : "Return to work taken off"),
           fields: [{ key: "returned_on", label: "Returned on", kind: "date", hint: "Empty takes a return entered wrongly off" }] },
         { label: "Void", path: "void", permission: "hr.void_accident", danger: true, when: (row) => row.status === "reported", done: "Voided",
           fields: [{ key: "reason", label: "Why", wide: true }] },

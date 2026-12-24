@@ -1,8 +1,9 @@
+import { date } from "../../lib/format";
 import { ReportView, type ParamDef } from "../../views/ReportView";
 import { NOTICE_BY, REASONS } from "./SettlementForm";
 
 type Row = { id: string; label: string; amount: string };
-type Figures = Record<string, unknown> & { recoveries: { advance: number; amount: string }[] };
+type Figures = Record<string, unknown> & { recoveries: { advance: number; label: string; amount: string }[] };
 
 const PARAMS: ParamDef[] = [
   { key: "employee", label: "Leaver", kind: "ref", required: true,
@@ -30,10 +31,10 @@ export default function SettlementWorksheet() {
       params={PARAMS}
       rows={(data) => [
         ...LINES.map(([key, label]) => ({ id: key, label, amount: String(data[key] ?? "") })),
-        ...data.recoveries.map((row) => ({ id: `advance-${row.advance}`, label: `Advance ${row.advance} recovered`, amount: row.amount })),
+        ...data.recoveries.map((row) => ({ id: `advance-${row.advance}`, label: `${row.label}: recovered`, amount: row.amount })),
       ]}
       above={(data) => (
-        <p>Left {String(data.left_on)}; due by {String(data.due_on)}. Leave {String(data.leave_days)} days; notice served
+        <p>Left {date(data.left_on as string)}; due by {date(data.due_on as string)}. Leave {String(data.leave_days)} days; notice served
           {" "}{String(data.notice_served_days ?? "")}, short {String(data.notice_short_days)}; gratuity {String(data.gratuity_years)} year(s).</p>
       )}
       columns={[

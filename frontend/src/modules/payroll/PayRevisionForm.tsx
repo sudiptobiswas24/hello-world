@@ -1,9 +1,10 @@
+import { date } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
 
 const EMPLOYEE: FieldDef["pick"] = { endpoint: "/api/hr/employees/", permission: "hr.view_employee", label: (row: Row) => `${String(row.employee_number)} · ${String(row.name)}` };
-const COMPONENT: FieldDef["ref"] = { endpoint: "/api/hr/pay-components/", permission: "hr.view_paycomponent", query: { basis: "fixed", kind: "earning" }, label: (row: Row) => `${String(row.code)} · ${String(row.name)}` };
+const COMPONENT: FieldDef["ref"] = { endpoint: "/api/hr/pay-components/", permission: "hr.view_paycomponent", query: { basis: "fixed", kind: "earning", revisable: "true" }, label: (row: Row) => `${String(row.code)} · ${String(row.name)}` };
 
 /**
  * A rise dated back into months already paid (O720): a new rate from its day, and each paid month's difference
@@ -16,7 +17,7 @@ export default function PayRevisionForm() {
       back="/payroll/pay-revisions"
       backLabel="Pay revisions"
       newTitle="New pay revision"
-      heading={(row) => `${String(row.employee_name ?? "")} · ${String(row.component_code ?? "")} from ${String(row.effective_from ?? "")}`}
+      heading={(row) => `${String(row.employee_name ?? "")} · ${String(row.component_code ?? "")} from ${date(row.effective_from as string)}`}
       state={(row) => (row.withdrawn_at ? { label: "Withdrawn", tone: "draft" } : { label: "Standing", tone: "done" })}
       permissions={{ add: "hr.add_payrevision" }}
       fields={[

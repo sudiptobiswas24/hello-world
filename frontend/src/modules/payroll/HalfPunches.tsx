@@ -1,4 +1,5 @@
 import { ListView, type Column } from "../../views/ListView";
+import { clock } from "./words";
 
 type Row = Record<string, unknown> & { id: number };
 
@@ -6,8 +7,8 @@ const columns: Column<Row>[] = [
   { key: "on", label: "Day", kind: "date", width: "8rem" },
   { key: "employee_number", label: "No.", width: "6rem" },
   { key: "employee_name", label: "Name" },
-  { key: "time_in", label: "In", width: "6rem" },
-  { key: "time_out", label: "Out", width: "6rem" },
+  { key: "time_in", label: "In", width: "6rem", render: (row) => clock(row.time_in) },
+  { key: "time_out", label: "Out", width: "6rem", render: (row) => clock(row.time_out) },
   { key: "open", label: "", width: "14rem", render: (row) => (row.open ? "Day to enter" : row.dismissed_at ? `Dismissed: ${String(row.dismissed_reason)}` : "Entered") },
 ];
 
