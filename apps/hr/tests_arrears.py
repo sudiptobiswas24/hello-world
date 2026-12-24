@@ -134,6 +134,39 @@ class ThePayrollOfficerRevisesThroughTheApiTests(ArrearsTestCase):
         self.assertEqual(client.get("/api/hr/pay-revisions/").status_code, 403)
 
 
+class ASecondRevisionBuildsOnTheFirstTests(ArrearsTestCase):
+    """
+    Review of O720: a second revision entered before the first one's arrears are paid. Figures from
+    calc_w1-hr/review_arrears.py: 4,400 to 5,500 from 1 March, then to 6,000 from 1 April.
+    """
+
+    def test_its_months_count_what_the_first_already_owes_them(self):
+        first = self.revise()
+        second = PayRevision.objects.create(
+            employee=self.person, component=self.salary, amount=D("6000"), effective_from=datetime.date(2026, 4, 1))
+        self.assertEqual([(m.period_start.month, m.paid, m.due, m.arrears) for m in second.months.all()],
+                         [(4, D("5500.00"), D("6000.00"), D("500.00")), (5, D("5500.00"), D("6000.00"), D("500.00"))])
+        slip = self.june().payslips.get()
+        self.assertEqual(slip.gross(), D("10300.00"))
+        # The first stands under the second: withdrawn, the second's months would be short of it.
+        with self.assertRaisesMessage(ValidationError, "withdraw it first"):
+            first.withdraw()
+        second.withdraw()
+        first.withdraw()
+
+    def test_a_month_paid_at_the_first_rate_with_its_arrears_owes_only_the_step(self):
+        self.revise()
+        june = self.june()
+        june.post()
+        second = PayRevision.objects.create(employee=self.person, component=self.salary, amount=D("6000"),
+                                            effective_from=datetime.date(2026, 4, 1))
+        self.assertEqual([(m.period_start.month, m.arrears) for m in second.months.all()],
+                         [(4, D("500.00")), (5, D("500.00")), (6, D("500.00"))])
+        july = self.pay_run(*month(2026, 7), pay_date=datetime.date(2026, 7, 31))
+        july.calculate()
+        self.assertEqual(july.payslips.get().gross(), D("7500.00"))
+
+
 class ARevisionWhoseNewRateWasPaidStandsTests(ArrearsTestCase):
     def test_it_is_not_withdrawn_once_a_posted_run_paid_its_new_rate(self):
         revision = self.revise(since=datetime.date(2026, 6, 1))
