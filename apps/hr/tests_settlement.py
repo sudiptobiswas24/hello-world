@@ -229,6 +229,29 @@ class TheFiguresTests(SettlementTestCase):
         self.assertEqual(_deducted(self.tds_payable, D(2026, 12, 1)), M("0"))
 
 
+class LastYearsLeaveIsClosedBeforeTheSettlementTests(SettlementTestCase):
+    """
+    Review of L34: someone leaving in January, before the year before is closed. Figures from
+    calc_w1-hr/review_settlement_leave.py: EL 15 a year, carry limit 30, nothing taken in 2025, left 10 Jan 2026.
+    """
+
+    def test_the_settlement_waits_for_the_close_and_then_pays_the_carry(self):
+        from .leave_year import LeaveYearClose
+
+        self.el.carry_over_limit = Decimal("30")
+        self.el.save()
+        for figures in (NEW, OLD):  # the tax year January 2026 is in
+            SalaryTaxSchedule.objects.create(effective_from=D(2025, 4, 1), **figures).confirm(self.controller)
+        person = self.person("J", D(2019, 6, 1), left=D(2026, 1, 10))
+        self.month(2026, 1, person)
+        with self.assertRaisesMessage(ValidationError, "EL leave for 2025 is not closed"):
+            self.settle(person, given=D(2025, 12, 10))
+        close = LeaveYearClose.close(self.el, 2025)
+        settlement = self.settle(person, given=D(2025, 12, 10))
+        self.assertEqual(settlement.leave_days, Decimal("15.41"))
+        self.assertTrue(close.lines.get(employee=person).made_entitlement)
+
+
 class OnePaymentSettlesOneThingTests(SettlementTestCase):
     """Review of L34: a leaver's last slip and their settlement are both owed in net pay payable, to one party."""
 

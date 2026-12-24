@@ -100,6 +100,33 @@ def refuse_under_a_settlement(employee_id, doing):
         raise ValidationError(f"{standing} was worked out on it, so {doing} is refused. Void the settlement first.")
 
 
+def refuse_while_the_year_before_is_open(employee, left):
+    """
+    Someone who leaves in a year was still here on its 1 January, so the close of the year before reads them and
+    writes their carry into the leaving year (review of L34). Settled before that close, their unused days of last
+    year were left out of what they were paid, and the close was then refused for the whole plant, because it
+    changes an allowance a standing settlement was worked out on. So the settlement waits for that close, under
+    every policy whose close would write a row of theirs: one with a carry and days left to carry, or a row of
+    theirs for the leaving year already there.
+    """
+    from .leave_year import standing_close
+    from .models import LeaveEntitlement, LeavePolicy, leave_balance
+
+    year = left.year - 1
+    if employee.hire_date > datetime.date(year, 12, 31):
+        return
+    for policy in LeavePolicy.objects.filter(is_active=True).order_by("code"):
+        if standing_close(policy.pk, year) is not None:
+            continue
+        has_row = LeaveEntitlement.objects.filter(employee=employee, policy=policy, year=left.year).exists()
+        carries = policy.carry_over_limit > 0 and leave_balance(
+            employee, policy, year, as_of=datetime.date(year, 12, 31)) > 0
+        if has_row or carries:
+            raise ValidationError({"employee": (
+                f"{policy.code} leave for {year} is not closed: what {employee} carries from it into {left.year} "
+                f"is part of the leave they are paid for on leaving. Close {policy.code} {year} first.")})
+
+
 def _component(code):
     from .payroll import PayComponent
 
@@ -114,6 +141,7 @@ def _leave(employee, left):
     """[(policy code, days)] of paid earned leave unused on the leaving day, and the days in all."""
     from .models import LeavePolicy, leave_balance
 
+    refuse_while_the_year_before_is_open(employee, left)
     rows = []
     for policy in LeavePolicy.objects.filter(leave_type="vacation", is_paid=True, is_active=True).order_by("code"):
         days = leave_balance(employee, policy, left.year, as_of=left)
