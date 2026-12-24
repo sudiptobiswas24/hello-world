@@ -496,6 +496,32 @@ class MovementSummaryTests(ReportTestCase):
         self.assertEqual(rows["receipt"]["count"], 2)
         self.assertEqual(rows["issue"]["out"], Decimal("100.0000"))
 
+    def test_kilogrammes_are_not_added_to_nos(self):
+        """
+        The 24 December drive (inv10): one figure a kind added kg of granule to nos of sacks ("Issue out
+        11,77,812.0024"). A row a kind and unit now, and the screen's warehouse and item reach the report.
+        """
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+
+        kg = UnitOfMeasure.objects.create(code="kg", name="Kilogram", category=UnitOfMeasureCategory.WEIGHT)
+        granule = Item.objects.create(sku="PP", name="Granule", uom=kg)
+        on = datetime.date(2026, 2, 10)
+        self.stock("100", "5", on=on)
+        self.stock("250.5", "90", item=granule, on=on)
+        self.issue("40", on=on)
+        self.issue("12.25", item=granule, on=on)
+        self.stock("7", "5", warehouse=self.south, on=on)
+        client = APIClient()
+        client.force_authenticate(User.objects.create_superuser("reader"))
+        url = "/api/inventory/stock-reports/movements/?start=2026-02-01&end=2026-02-28"
+        rows = [(row["type"], row["unit"], row["in"], row["out"]) for row in client.get(url).json()["rows"]]
+        self.assertEqual(rows, [("issue", "ea", "0", "40.0000"), ("issue", "kg", "0", "12.2500"),
+                                ("receipt", "ea", "107.0000", "0"), ("receipt", "kg", "250.5000", "0")])
+        north = client.get(f"{url}&warehouse={self.north.pk}&item={self.widget.pk}").json()["rows"]
+        self.assertEqual([(row["type"], row["in"], row["out"]) for row in north],
+                         [("issue", "0", "40.0000"), ("receipt", "100.0000", "0")])
+
     def test_it_respects_its_window(self):
         self.stock("100", "5", on=datetime.date(2026, 1, 15))
         self.stock("50", "5", on=datetime.date(2026, 2, 15))

@@ -394,15 +394,18 @@ def negative_stock(as_of=None):
 
 def movement_summary(start, end, warehouse=None, item=None):
     """
-    What happened over a window, by kind of movement.
+    What happened over a window, by kind of movement and stocking unit.
 
     Answers the question a valuation cannot: stock is worth the same as
     last month, but did nothing happen, or did a great deal happen twice.
+
+    One row a kind and unit: a quantity is in its item's stocking unit, and kilogrammes of granule added to
+    sacks counted in nos read as no quantity at all (the 24 December drive, inv10: "Issue out 11,77,812.0024").
     """
     start, end = to_date(start), to_date(end)
     movements = StockMovement.objects.filter(
         occurred_at__date__gte=start, occurred_at__date__lte=end
-    )
+    ).select_related("item__uom")
     if warehouse is not None:
         movements = movements.filter(warehouse=warehouse)
     if item is not None:
@@ -410,7 +413,7 @@ def movement_summary(start, end, warehouse=None, item=None):
 
     rows = defaultdict(lambda: {"in": Decimal("0"), "out": Decimal("0"), "count": 0})
     for movement in movements:
-        bucket = rows[movement.movement_type]
+        bucket = rows[(movement.movement_type, movement.item.uom.code)]
         bucket["count"] += 1
         if movement.quantity > 0:
             bucket["in"] += movement.quantity
@@ -420,7 +423,7 @@ def movement_summary(start, end, warehouse=None, item=None):
         "start": start,
         "end": end,
         "rows": [
-            {"type": kind, "label": dict(MovementType.choices).get(kind, kind), **totals}
-            for kind, totals in sorted(rows.items())
+            {"type": kind, "label": dict(MovementType.choices).get(kind, kind), "unit": unit, **totals}
+            for (kind, unit), totals in sorted(rows.items())
         ],
     }
