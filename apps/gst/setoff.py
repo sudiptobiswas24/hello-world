@@ -10,8 +10,9 @@ The order (s.49(5), s.49A, Rule 88A):
 - Cess credit pays only cess.
 What is still owed is paid in cash: the challan (PMT-06) deposits it into the electronic cash ledger, by
 major head, with interest (s.50(1): 18% a year, from the day after the due date to the day paid, on the tax
-paid in cash) and late fee (s.47: 25 rupees a day under each of CGST and SGST, 10 for a nil return, to the
-ceiling of notification 19/2021-CT for the year's turnover).
+paid in cash) and late fee (s.47: 25 rupees a day under each of CGST and SGST, to the ceiling of notification
+19/2021-CT for the year's turnover; 10 a day to 250 where the tax payable in the return is nil, notifications
+76/2018-CT and 19/2021-CT, whatever credit the return claims).
 
 The credit ledger opens at the balance the portal held before the first set-off made here (GstLedgers) and
 each set-off carries its closing balance to the next. The credit a month adds is the GSTR-3B's 4(C), as filed
@@ -129,7 +130,9 @@ def working(period, day):
                               "asks for it in cash (4(B)); take it to the tax adviser.")
     worked = utilise(liability, credit)
     owed_interest, days = interest(worked["cash"], period, day)
-    nil = not any(liability.values()) and not any(added.values())
+    # Nil: no tax payable in the return (3.1(a), (b) and the reverse charge of (d)), under any head. The
+    # notifications ask only that; claiming credit does not take a return out of the nil fee.
+    nil = not any(liability[head] + figures["3.1d"][head] for head in HEADS)
     fee = late_fee(period, day, nil, ledgers.turnover_band)
     return {"period": period, "date": day, "due_date": due_date(period), "days_late": days,
             "filed": bool(figures.get("filed")), "opening": opening, "added": added, "liability": liability,
