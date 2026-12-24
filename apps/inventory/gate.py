@@ -1006,11 +1006,17 @@ class GatePassLine(AuditModel):
         return f"{self.item.sku} {self.item.name}" if self.item_id else self.description
 
     def value_for_the_challan(self):
-        """What the challan says the goods are worth (g106): declared, else what the stock left at; None unknown."""
+        """
+        What the challan says the goods are worth (g106): declared, else what the stock left at, None unknown. The
+        stock leaves on `movement` for good, or on `away_movement` for a returnable pass's goods sent for repair:
+        the second was never read, and the rule 55 challan for goods at a repairer printed no value (inv3).
+        """
         if self.value is not None:
             return self.value
-        if self.movement_id and self.movement.value is not None:
-            return abs(self.movement.value)
+        for moved in (self.movement if self.movement_id else None,
+                      self.away_movement if self.away_movement_id else None):
+            if moved is not None and moved.value is not None:
+                return abs(moved.value)
         return None
 
     def returned(self):
