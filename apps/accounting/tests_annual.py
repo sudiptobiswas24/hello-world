@@ -506,6 +506,33 @@ class AnnualAccountsApiTests(AnnualAccountsCase):
         sheet = self.workbook("trial-balance/?as_of=2027-03-31&download=xlsx")
         self.assertIn(["Balances"], sheet)
 
+    def test_the_day_book_workbook_reads_as_the_others_do(self):
+        """Drive acct9: entry ids in the money style (40 read 40.00), ISO dates, and fixed names that overwrote."""
+        controller = self.as_("Controller")
+        reply = controller.get(self.BASE + "day-book/?from=2026-04-01&to=2027-03-31&download=xlsx")
+        self.assertEqual(reply["Content-Disposition"], 'attachment; filename="day-book-2026-04-01-2027-03-31.xlsx"')
+        sheet = read_back(reply.content)
+        self.assertEqual(sheet[1], ["Day book", "01-04-2026 to 31-03-2027"])
+        first = JournalEntry.objects.filter(posted=True, date__gte=THIS_YEAR).order_by("date", "pk").first()
+        self.assertEqual(sheet[4][:2], ["01-04-2026", str(first.pk)])
+        with zipfile.ZipFile(io.BytesIO(reply.content)) as archive:
+            xml = archive.read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn(f'<c r="B5" s="0"><v>{first.pk}</v></c>', xml)  # a number, not money
+        reply = controller.get(self.BASE + "trial-balance/?as_of=2027-03-31&download=xlsx")
+        self.assertEqual(reply["Content-Disposition"], 'attachment; filename="trial-balance-2027-03-31.xlsx"')
+
+    def test_a_window_typed_backwards_is_refused_in_the_dates_the_screens_show(self):
+        controller = self.as_("Controller")
+        reply = controller.get(self.BASE + "day-book/?from=2026-12-20&to=2026-12-01")
+        self.assertEqual((reply.status_code, reply.json()),
+                         (400, ["The day book starts on 20-12-2026, after it ends on 01-12-2026."]))
+        reply = controller.get(self.BASE + "cash-flow/?start=2026-12-20&end=2026-12-01")
+        self.assertEqual((reply.status_code, reply.json()),
+                         (400, ["The year starts on 20-12-2026, after it ends on 01-12-2026."]))
+        reply = controller.get(self.BASE + "profit-and-loss/?start=2026-12-20&end=2026-12-01")
+        self.assertEqual((reply.status_code, reply.json()),
+                         (400, ["The window starts on 20-12-2026, after it ends on 01-12-2026."]))
+
     def test_the_ledger_downloads_with_its_running_balance(self):
         reply = self.as_("Controller").get(
             f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?from=2026-04-01&to=2027-03-31&download=xlsx")

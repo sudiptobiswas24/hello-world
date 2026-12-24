@@ -4,7 +4,9 @@ The statements as Excel workbooks (L30): the same figures the API answers, laid 
 
 from decimal import Decimal
 
-from apps.core.models import Company
+from django.utils import timezone
+
+from apps.core.models import Company, to_date
 
 from .xlsx import Bold, response
 
@@ -29,7 +31,9 @@ def trial_balance(report):
                      row["balance"]])
     rows.append([Bold("Total"), "", None, Bold(report["total_debit"]), Bold(report["total_credit"]), None])
     rows.append(["Balances" if report["balanced"] else "Does not balance"])
-    return response("trial-balance.xlsx", "Trial balance", rows, [10, 40, 16, 16, 16, 16])
+    # Dated, as the screen names it: two downloads of a fixed name overwrote each other (drive acct9).
+    return response(f"trial-balance-{report['as_of'] or timezone.localdate()}.xlsx", "Trial balance", rows,
+                    [10, 40, 16, 16, 16, 16])
 
 
 def ledger(account, start, end, opening, totals, lines):
@@ -113,7 +117,8 @@ def cash_flow(report):
 
 
 def day_book(start, end, entries, debit, credit):
-    rows = [[Bold(_company())], [Bold("Day book"), f"{start or 'From the start'} to {end or 'date'}"], [],
+    start, end = to_date(start), to_date(end)
+    rows = [[Bold(_company())], [Bold("Day book"), f"{_dmy(start) or 'From the start'} to {_dmy(end) or 'date'}"], [],
             [Bold("Date"), Bold("Entry"), Bold("Reference"), Bold("Account"), Bold("Particulars"), Bold("Debit"),
              Bold("Credit")]]
     for entry in entries:
@@ -122,4 +127,5 @@ def day_book(start, end, entries, debit, credit):
                          entry["reference"] if n == 0 else "", f"{line['code']} {line['name']}",
                          line["description"] or (entry["memo"] if n == 0 else ""), line["debit"], line["credit"]])
     rows.append(["", "", "", "", Bold("Total"), Bold(debit), Bold(credit)])
-    return response("day-book.xlsx", "Day book", rows, [12, 8, 16, 36, 40, 16, 16])
+    return response(f"day-book-{start or 'start'}-{end or timezone.localdate()}.xlsx", "Day book", rows,
+                    [12, 8, 16, 36, 40, 16, 16])

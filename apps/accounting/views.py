@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.core.api import NOT_NEGATIVE, flag, number, takes_only
 from apps.core.audit import AuditableViewSetMixin
-from apps.core.models import Party
+from apps.core.models import Party, to_date
 from apps.core.scoping import scoped
 
 from decimal import Decimal
@@ -605,10 +605,11 @@ class FinancialStatementViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], url_path="profit-and-loss")
     def profit_and_loss_report(self, request):
-        report = profit_and_loss(
-            start=request.query_params.get("start"),
-            end=request.query_params.get("end"),
-        )
+        start, end = to_date(request.query_params.get("start")), to_date(request.query_params.get("end"))
+        if start and end and start > end:
+            # Answered with zeros, a window typed backwards read 'Profit 0.00' (drive acct9).
+            raise DRFValidationError(f"The window starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
+        report = profit_and_loss(start=start, end=end)
         return Response({
             "income_total": report["income_total"],
             "expense_total": report["expense_total"],

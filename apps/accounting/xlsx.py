@@ -51,9 +51,11 @@ def _cell(reference, value):
         return f'<c r="{reference}" s="{style}"/>' if style else ""
     if isinstance(value, bool):
         value = "Yes" if value else "No"
-    if isinstance(value, (Decimal, int)):
-        number = str(value) if isinstance(value, int) else _decimal(value)
-        return f'<c r="{reference}" s="{3 if style else 2}"><v>{number}</v></c>'
+    if isinstance(value, int):
+        # A count or an id, not money: in the money style the day book's entry 40 read 40.00 (drive acct9).
+        return f'<c r="{reference}" s="{style}"><v>{value}</v></c>'
+    if isinstance(value, Decimal):
+        return f'<c r="{reference}" s="{3 if style else 2}"><v>{_decimal(value)}</v></c>'
     if isinstance(value, datetime.date):
         value = value.strftime("%d-%m-%Y")
     return f'<c r="{reference}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{_text(value)}</t></is></c>'
