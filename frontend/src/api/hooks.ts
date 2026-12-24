@@ -1,7 +1,7 @@
 import { type Query as Query_, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "../shell/Toasts";
-import { ApiError, get, list, send, type Query } from "./client";
+import { ApiError, get, list, send, toldAs, type Query } from "./client";
 
 /** One document, by id. */
 export function useRecord<T>(endpoint: string, id: string | number | undefined) {
@@ -81,6 +81,8 @@ export interface ActOptions<R> {
   /** What to tell the person when it worked. */
   done?: string | ((result: R) => string);
   onDone?: (result: R) => void;
+  /** The form's own names for its boxes, by the server's key: a refusal's toast says them (acct4). */
+  labels?: Record<string, string>;
 }
 
 /**
@@ -101,8 +103,8 @@ export function useAct<R = unknown>() {
       if (done) toast.ok(typeof done === "function" ? done(result) : done);
       options?.onDone?.(result);
     },
-    onError: (error) => {
-      if (error.kind !== "signed-out") toast.bad(error.messages.join(" "));
+    onError: (error, { options }) => {
+      if (error.kind !== "signed-out") toast.bad(toldAs(error, options?.labels));
     },
   });
   return {

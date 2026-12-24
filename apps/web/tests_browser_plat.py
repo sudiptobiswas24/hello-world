@@ -42,3 +42,14 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         self.assertEqual((day.on, day.status, day.time_in, day.time_out),
                          (datetime.date(2026, 10, 5), "absent", None, None))
         self.assertEqual(self.problems, [])
+
+    def test_a_refusal_names_the_box_as_the_form_does_in_words(self):
+        # acct4, inv6, hr6: the toast began with the server's key ("Employee:", "Indent date:") where the form says
+        # "Who" and "Date", and went on in DRF's English ("This field may not be null.").
+        page = self.sign_in(self.person("HR Admin"), "/app/payroll/attendance/new")
+        page.get_by_label("Day").fill("2026-10-05")
+        page.get_by_role("button", name="Create", exact=True).click()
+        expect(page.locator("main")).to_contain_text("This cannot be left empty.")
+        expect(page.locator(".toast-bad")).to_contain_text("Who: This cannot be left empty.")
+        self.assertEqual(AttendanceDay.objects.count(), 0)
+
