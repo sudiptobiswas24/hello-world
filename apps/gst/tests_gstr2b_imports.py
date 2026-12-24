@@ -109,9 +109,19 @@ class ImportCreditIn4A1Tests(ImpgTestCase):
 
         entry = self.posted()
         keep("2026-11", self.file([self.ROW], period="112026"))
+        # October first, which reports the import's bills: the portal takes no month before the month before's
+        # (s.39(10)). Its 2B does not carry the entry, so October claims none of its IGST.
+        GstReturnFiled.objects.create(return_name="gstr3b", period="2026-10", filed_on=datetime.date(2026, 11, 20))
         GstReturnFiled.objects.create(return_name="gstr3b", period="2026-11", filed_on=datetime.date(2026, 12, 20))
         claim = CreditClaim.objects.get()
         self.assertEqual((claim.bill_id, claim.period, claim.table, claim.igst),
                          (entry.duty_bill_id, "2026-11", "4A1", D("853142.00")))
+        # The claim check the void asks (BillOfEntry.void, after the be_date one): November claimed it.
+        from apps.accounting.gst import refuse_taking_back_claimed_credit
+
         with self.assertRaisesMessage(ValidationError, "its credit is claimed in GSTR-3B 2026-11"):
+            refuse_taking_back_claimed_credit(entry.duty_bill, f"{entry} is not voided")
+        # The void itself is refused; with October filed, as it must be first, the be_date check answers before the
+        # claim check does (O739, open: it would refuse even had no return claimed the IGST).
+        with self.assertRaisesMessage(ValidationError, f"{entry} is not voided"):
             entry.void(on_date=datetime.date(2026, 12, 1), reason="Wrong port")

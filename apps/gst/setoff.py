@@ -173,12 +173,16 @@ def moved_from_the_set_off(period, figures):
     made = GstSetOff.objects.filter(period=period, voided_on__isnull=True).first()
     if made is None:
         return ""
-    kept = made._kept("added"), made._kept("liability")
     added, liability = _worked_from(figures)
-    if kept == (added, liability):
+    pairs = [("credit added", made._kept("added"), added), ("output tax", made._kept("liability"), liability)]
+    # The reverse charge decides whether the return is nil, and so its late fee (O742). A set-off made before
+    # it was kept compares only what it kept.
+    if "reverse_charge" in made.figures:
+        pairs.append(("reverse charge", made._kept("reverse_charge"), {head: figures["3.1d"][head] for head in HEADS}))
+    moved = [f"{what} {head.upper()} {was[head]} then, {now[head]} now" for what, was, now in pairs
+             for head in HEADS if was[head] != now[head]]
+    if not moved:
         return ""
-    moved = [f"{what} {head.upper()} {was[head]} then, {now[head]} now" for what, was, now in (
-        ("credit added", kept[0], added), ("output tax", kept[1], liability)) for head in HEADS if was[head] != now[head]]
     return (f"{period} is set off from other figures than its GSTR-3B's ({'; '.join(moved)}): void the set-off "
             "and set it off again from the return.")
 
@@ -191,8 +195,17 @@ def refuse_filing_off_the_set_off(filing):
     """
     from .returns import reported
 
-    if filing.return_name != "gstr3b" or not GstSetOff.objects.filter(period=filing.period,
-                                                                       voided_on__isnull=True).exists():
+    if filing.return_name != "gstr3b":
+        return
+    if not GstSetOff.objects.filter(period=filing.period, voided_on__isnull=True).exists():
+        # Once set-offs are made here, a month's is made before its filing is recorded: the portal files a GSTR-3B
+        # only once its tax is paid from the ledgers (CGST Act s.39(7)), and the books then cleared nothing for a
+        # month frozen as filed (drive gst4). The first month set off here may follow its filing.
+        earlier = GstSetOff.objects.filter(period__lt=filing.period, voided_on__isnull=True).order_by("-period").first()
+        if earlier is not None:
+            raise ValidationError(f"No set-off stands for {filing.period}, and {earlier.period}'s does: the portal files "
+                                  "a GSTR-3B only once its tax is paid (CGST Act s.39(7)). Set off "
+                                  f"{filing.period} first (GST set-offs), then record the filing.")
         return  # nothing set off to compare: the return is not compiled for it (nor refused, where GST is not set up)
     moved = moved_from_the_set_off(filing.period, reported("gstr3b", filing.period))
     if moved:

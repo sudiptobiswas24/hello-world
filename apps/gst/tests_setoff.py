@@ -354,3 +354,55 @@ class CreditTakenBackBeyondTheLedgerTests(CreditLedgerTestCase):
                 GstSetOff.make("2026-11", datetime.date(2026, 11, 30), bank_account=self.bank, cpin="26113000012345")
 
 
+
+class FiledInTheirOrderTests(CreditLedgerTestCase):
+    """
+    Drive gst4: GSTR-3B for October was recorded filed while September, with posted bills, had none, and nothing
+    said so; September then stayed open to posting. The portal takes a month's return only once the month before's
+    is filed (CGST Act s.39(10) for GSTR-3B, s.37(4) for GSTR-1), and a GSTR-3B only once its tax is paid (s.39(7)).
+    """
+
+    def test_a_month_whose_month_before_reports_documents_waits_for_it(self):
+        from apps.accounting.gst import GstReturnFiled
+
+        self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        with self.assertRaisesMessage(ValidationError, "GSTR-3B 2026-09 is not recorded as filed, and 1 posted "
+                                                       "document(s) are reported in it"):
+            self.file("2026-10")
+        self.assertFalse(GstReturnFiled.objects.exists())
+        self.file("2026-10", name="gstr1")  # September issued no invoice: GSTR-1 has nothing before it
+        self.file("2026-09")
+        self.file("2026-10")
+        self.assertEqual(GstReturnFiled.objects.filter(return_name="gstr3b").count(), 2)
+
+    def test_once_one_is_recorded_a_month_left_out_is_refused_even_with_nothing_in_it(self):
+        self.file("2026-08")  # the first recorded here: July reports nothing in these books
+        with self.assertRaisesMessage(ValidationError, "GSTR-3B 2026-09 is not recorded as filed, and GSTR-3B "
+                                                       "2026-08 is recorded"):
+            self.file("2026-10")
+        self.file("2026-09")
+        self.file("2026-10")
+
+    def test_once_set_offs_are_made_here_a_filing_waits_for_its_month_s_set_off(self):
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20))  # nothing owed: carries the ledger forward
+            self.file("2026-10")
+        with on(datetime.date(2026, 12, 20)):
+            with self.assertRaisesMessage(ValidationError, "No set-off stands for 2026-11, and 2026-10's does"):
+                self.file("2026-11")
+            GstSetOff.make("2026-11", datetime.date(2026, 12, 20))
+            self.file("2026-11")
+
+    def test_a_reverse_charge_posted_after_the_set_off_moves_the_return_from_it_o742(self):
+        from .returns import kept
+        from .setoff import moved_from_the_set_off
+
+        nil = heads("0", "0", "0")
+        GstSetOff.objects.create(period="2026-10", date=datetime.date(2026, 11, 20), figures=kept(
+            {"added": nil, "liability": nil, "reverse_charge": nil}))
+        figures = {"4C": nil, "3.1a": nil, "3.1b": nil, "3.1d": heads("0", "100.00", "100.00")}
+        self.assertEqual(moved_from_the_set_off("2026-10", figures),
+                         "2026-10 is set off from other figures than its GSTR-3B's (reverse charge CGST 0 then, 100.00 "
+                         "now; reverse charge SGST 0 then, 100.00 now): void the set-off and set it off again from the "
+                         "return.")
+        self.assertEqual(moved_from_the_set_off("2026-10", {**figures, "3.1d": nil}), "")
