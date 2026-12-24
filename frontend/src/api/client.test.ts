@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, csrfToken, list, readErrors, request, resetSignInForTests, send, withQuery } from "./client";
+import { ApiError, csrfToken, list, readErrors, request, resetSignInForTests, send, toldAs, withQuery } from "./client";
 
 type Call = { url: string; init: RequestInit };
 
@@ -95,6 +95,30 @@ describe("what went wrong", () => {
     const read = readErrors({ lines: [{}, { unit_price: ["Required."] }] });
     expect(read.fields).toEqual({ "lines[1].unit_price": ["Required."] });
     expect(read.messages).toEqual(["Lines 2 unit price: Required."]);
+  });
+
+  it("names a box as the form names it, where the form says (acct4, hr10, inv6)", () => {
+    const body = {
+      held_in: ["1010 - HDFC Bank current account is not where a prepaid expense waits."],
+      release_account: ["1290 - Advances to staff is not an expense."],
+      code: ["Another prepaid already has this code."],
+      non_field_errors: ["Posted."],
+    };
+    const read = readErrors(body);
+    const refused = new ApiError(400, "invalid", read.messages, read.fields, read.general);
+    expect(toldAs(refused, { held_in: "Waits in", release_account: "Released to" })).toBe(
+      "Waits in: 1010 - HDFC Bank current account is not where a prepaid expense waits. "
+      + "Released to: 1290 - Advances to staff is not an expense. Code: Another prepaid already has this code. Posted.",
+    );
+    // Said as before where no form gives its names.
+    expect(toldAs(refused)).toBe(read.messages.join(" "));
+    expect(read.messages[0]).toBe("Held in: 1010 - HDFC Bank current account is not where a prepaid expense waits.");
+  });
+
+  it("keeps what is about no one box when the form names the rest", () => {
+    const read = readErrors({ detail: "Not yet.", indent_date: ["This cannot be left empty."] });
+    const refused = new ApiError(400, "invalid", read.messages, read.fields, read.general);
+    expect(toldAs(refused, { indent_date: "Date" })).toBe("Not yet. Date: This cannot be left empty.");
   });
 
   it("reads a bare list and a detail", () => {

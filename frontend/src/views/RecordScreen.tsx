@@ -243,6 +243,11 @@ export function bodyFor(fields: FieldDef[], source: Record<string, unknown>, isN
   return body;
 }
 
+/** Each box's name on the form, by the key the server answers under, for what a refusal's toast says. */
+export function labelsOf(fields: FieldDef[]): Record<string, string> {
+  return Object.fromEntries(fields.map((field) => [field.key, field.label]));
+}
+
 /** A record's value as words, when it cannot be changed. */
 export function shown(field: FieldDef, record: Row, refs: Row[] | undefined): ReactNode {
   if (field.show) return field.show(record);
@@ -428,7 +433,7 @@ function ActionForm({ action, record, endpoint, onClose }: {
     for (const field of fields) plain[field.key] = values[field.key];
     const body = action.body ? action.body(plain, record) : plain;
     const url = action.url ? action.url(record) : `${endpoint}${record.id}/${action.path}/`;
-    const outcome = await act.run("POST", url, body, { done: action.done });
+    const outcome = await act.run("POST", url, body, { done: action.done, labels: labelsOf(fields) });
     if (outcome.ok) {
       onClose();
       if (action.then) navigate(action.then(outcome.data));
@@ -515,9 +520,10 @@ export function RecordScreen(props: RecordScreenProps) {
     const source = isNew ? value : draft.changes;
     const body = bodyFor(fields, source, isNew);
     if (extras && "extra" in source) body.extra = source.extra;
+    const labels = labelsOf(fields);
     const outcome = isNew
-      ? await act.run("POST", createUrl ?? endpoint, body, { done: "Saved" })
-      : await act.run("PATCH", `${endpoint}${saved!.id}/`, body, { done: "Saved" });
+      ? await act.run("POST", createUrl ?? endpoint, body, { done: "Saved", labels })
+      : await act.run("PATCH", `${endpoint}${saved!.id}/`, body, { done: "Saved", labels });
     if (outcome.ok) {
       draft.reset();
       if (isNew) navigate(afterCreate ? afterCreate(outcome.data) : `${back}/${outcome.data.id}`, { replace: true });

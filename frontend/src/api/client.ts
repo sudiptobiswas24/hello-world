@@ -24,14 +24,17 @@ export class ApiError extends Error {
   readonly kind: ErrorKind;
   readonly messages: string[];
   readonly fields: FieldErrors;
+  /** What the server said about no one box, kept apart so the rest can be said again under a form's own names. */
+  readonly general: string[];
 
-  constructor(status: number, kind: ErrorKind, messages: string[], fields: FieldErrors = {}) {
+  constructor(status: number, kind: ErrorKind, messages: string[], fields: FieldErrors = {}, general: string[] = messages) {
     super(messages[0] ?? kind);
     this.name = "ApiError";
     this.status = status;
     this.kind = kind;
     this.messages = messages;
     this.fields = fields;
+    this.general = general;
   }
 }
 
@@ -61,13 +64,13 @@ export function withQuery(path: string, query?: Query): string {
  * Flattened to sentences to show and a map from field path to sentences,
  * so a form can put each next to the box it is about.
  */
-export function readErrors(body: unknown): { messages: string[]; fields: FieldErrors } {
-  const messages: string[] = [];
+export function readErrors(body: unknown): { messages: string[]; fields: FieldErrors; general: string[] } {
+  const general: string[] = [];
   const fields: FieldErrors = {};
   const walk = (value: unknown, path: string) => {
     if (value === null || value === undefined) return;
     if (typeof value === "string") {
-      if (!path || path === "detail") messages.push(value);
+      if (!path || path === "detail") general.push(value);
       else (fields[path] ??= []).push(value);
       return;
     }
@@ -85,13 +88,27 @@ export function readErrors(body: unknown): { messages: string[]; fields: FieldEr
     }
   };
   walk(body, "");
-  // non_field_errors is about the whole form: said as it is, and kept under
-  // fields too, so a form can show it above its boxes. It reached only the
-  // toast before, and every form's place for it stayed empty.
+  return { messages: sentences(general, fields), fields, general };
+}
+
+/**
+ * A refusal as sentences: what is about no one box as it is, the rest after the box's name. The form's own name for
+ * it where the form gives one (acct4, hr10, inv6): a prepaid's toast said "Held in:" and "Release account:" where the
+ * form says "Waits in" and "Released to", and an indent's "Indent date:" where it says "Date". Else the server's key
+ * made readable. non_field_errors is about the whole form: said as it is, and kept under fields too, so a form can
+ * show it above its boxes.
+ */
+export function sentences(general: string[], fields: FieldErrors, labels: Record<string, string> = {}): string[] {
+  const said = [...general];
   for (const [path, list] of Object.entries(fields)) {
-    for (const message of list) messages.push(path === "non_field_errors" ? message : `${labelFor(path)}: ${message}`);
+    for (const message of list) said.push(path === "non_field_errors" ? message : `${labels[path] ?? labelFor(path)}: ${message}`);
   }
-  return { messages, fields };
+  return said;
+}
+
+/** What to tell the person about a failure, under the form's own names for its boxes where it gives them. */
+export function toldAs(error: ApiError, labels?: Record<string, string>): string {
+  return (labels && Object.keys(error.fields).length ? sentences(error.general, error.fields, labels) : error.messages).join(" ");
 }
 
 function labelFor(path: string): string {
@@ -227,8 +244,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(status, "server", [ref ? `${SERVER} Quote its reference, ${ref}.` : SERVER]);
   }
   if (status === 400) {
-    const { messages, fields } = readErrors(body);
-    throw new ApiError(status, "invalid", messages.length ? messages : ["The server refused that."], fields);
+    const { messages, fields, general } = readErrors(body);
+    throw new ApiError(status, "invalid", messages.length ? messages : ["The server refused that."], fields,
+      messages.length ? general : ["The server refused that."]);
   }
   const kind: ErrorKind = status === 404 ? "not-found" : status === 409 ? "conflict" : "invalid";
   const { messages } = readErrors(body);
