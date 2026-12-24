@@ -691,7 +691,10 @@ class JournalEntry(AuditModel):
                 party=line.party,
                 debit=line.credit,
                 credit=line.debit,
-                description=line.description,
+                # The ledger prints a line's description before the entry's memo: copied as it was, a returned
+                # cheque's void read 'Payment PAY-2026-00022' exactly as its deposit did, the other way (drive
+                # acct8). Each line says why it is taken back, and what; with none of its own the memo says it.
+                description=f"{reversal.memo} ({line.description})"[:255] if line.description else "",
                 cost_centre=line.cost_centre,
             )
         reversal.post()
