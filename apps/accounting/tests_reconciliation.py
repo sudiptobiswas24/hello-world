@@ -225,6 +225,36 @@ class AutoMatchTests(ReconciliationTestCase):
         self.assertEqual([line for line, _why in not_matched], [refused])
         self.assertIn("voided", not_matched[0][1])
 
+    def test_a_cheque_deposited_and_returned_in_one_statement_has_both_lines_matched(self):
+        """
+        Drive acct6: deposited on the 6th, returned unpaid on the 9th and voided that day. Its void took it off what
+        is unpresented, so neither line had a candidate and the run said 'Matched 0' and nothing else. The return
+        line is matched to the void and the deposit line to the payment, in that order, whatever order they come in.
+        """
+        bounced = self.receipt("1000", on=datetime.date(2026, 1, 5))
+        bounced.void(memo="Funds insufficient", on_date=datetime.date(2026, 1, 9))
+        statement = self.statement("0", "0")
+        deposit = self.line(statement, "1000", on=datetime.date(2026, 1, 6))
+        back = self.line(statement, "-1000", on=datetime.date(2026, 1, 9))
+
+        not_matched = []
+        matched = statement.auto_match(not_matched=not_matched)
+
+        self.assertEqual((sorted(line.pk for line in matched), not_matched), (sorted([deposit.pk, back.pk]), []))
+        deposit.refresh_from_db()
+        back.refresh_from_db()
+        self.assertEqual((deposit.payment_id, back.returned_payment_id), (bounced.pk, bounced.pk))
+        self.assertEqual(statement.unresolved_lines(), [])
+
+    def test_a_line_more_than_one_thing_fits_is_said_with_why(self):
+        self.receipt("500", on=datetime.date(2026, 1, 5))
+        self.receipt("500", on=datetime.date(2026, 1, 6))
+        statement = self.statement("0", "500")
+        line = self.line(statement, "500", on=datetime.date(2026, 1, 6))
+        not_matched = []
+        self.assertEqual(statement.auto_match(not_matched=not_matched), [])
+        self.assertEqual(not_matched, [(line, "2 payments or entries of 500.00 are near it; match it by hand")])
+
     def test_a_distant_date_is_not_matched(self):
         self.receipt("1000", on=datetime.date(2026, 1, 1))
         statement = self.statement("0", "1000")
