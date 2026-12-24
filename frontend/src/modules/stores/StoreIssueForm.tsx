@@ -1,5 +1,6 @@
 import { money, rate } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
+import { APPROVAL_FIELD, approveAction } from "./approval";
 import { BIN, COST_CENTRE, DEPARTMENT, EMPLOYEE, EXPENSE_ACCOUNT, ITEM, LOT, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
@@ -32,8 +33,11 @@ export default function StoreIssueForm() {
         { key: "memo", label: "Memo", kind: "text", wide: true },
         { key: "total_value", label: "Value", readOnly: true, existingOnly: true,
           show: (row) => (row.total_value === undefined ? "" : money(row.total_value as string)) },
+        // With no indent, past the company's limit: approved by somebody other than whoever wrote it (g105).
+        APPROVAL_FIELD,
       ]}
       actions={[
+        approveAction(draft),
         { label: "Post", path: "post", permission: "inventory.change_storeissue", when: draft, primary: true, done: "Posted" },
         { label: "Take some back", path: "return", permission: "inventory.add_storereturn", when: (row) => Boolean(row.posted),
           url: () => "/api/inventory/store-returns/", body: (_values, record) => ({ issue: record.id }),
