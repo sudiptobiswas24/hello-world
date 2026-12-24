@@ -1,10 +1,10 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { SmartButtons, type SmartDef } from "./SmartButtons";
 import { Trail, useKindOf } from "./Trail";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { list, type Query } from "../api/client";
+import { get, list, type Query } from "../api/client";
 import { useAct, useGet, useRecord } from "../api/hooks";
 import { useAccess } from "../auth/me";
 import { ActionButton, DocHeader, Sheet } from "../forms/Document";
@@ -239,6 +239,7 @@ export function shown(field: FieldDef, record: Row, refs: Row[] | undefined): Re
     case "money": return money(value as string);
     case "decimal": return quantity(value as string, field.places ?? 4);
     case "date": return date(value as string);
+    case "time": return String(value).slice(0, 5);
     case "bool": return value ? "Yes" : "No";
     case "choice": return field.choices?.find(([key]) => key === value)?.[1] ?? String(value);
     case "ref": {
@@ -251,8 +252,42 @@ export function shown(field: FieldDef, record: Row, refs: Row[] | undefined): Re
       if (!refs) return "…";
       return ids.map((one) => { const row = refs.find((r) => r.id === one); return row && field.ref ? field.ref.label(row) : `#${one}`; }).join(", ");
     }
+    case "pick": return field.pick ? <Picked field={field} record={record} /> : `#${String(value)}`;
     default: return String(value);
   }
+}
+
+/** What the server sends beside a chosen record's id to name it (`held_in_name`, `item_label`), if anything. */
+export function nameBeside(record: Row, key: string): string | null {
+  for (const suffix of ["_name", "_label", "_display"]) {
+    const said = record[`${key}${suffix}`];
+    if (typeof said === "string" && said) return said;
+  }
+  return null;
+}
+
+/**
+ * A chosen record, named, where it cannot be changed (inv5, gst7, acct3, hr5): an approved indent read 'Charged to
+ * 32', a prepaid 'Waits in 70', a saved allowance 'Employee 9'. The name the server sends beside the id where it sends
+ * one, which needs no read of the list; else the picker's own label, read once as the picker reads it (the same
+ * cache) by whoever may read the list. Only whoever may not, with no name beside it, is shown the number.
+ */
+export function Picked({ field, record }: { field: FieldDef; record: Row }) {
+  const { can } = useAccess();
+  const value = record[field.key];
+  const beside = nameBeside(record, field.key);
+  const pick = field.pick!;
+  const may = !pick.permission || can(pick.permission);
+  const read = useQuery({
+    queryKey: ["record", pick.endpoint, String(value)],
+    queryFn: ({ signal }) => get<Row>(`${pick.endpoint}${String(value)}/`, undefined, signal),
+    enabled: beside === null && may,
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (beside !== null) return <>{beside}</>;
+  if (read.data) return <>{pick.label(read.data)}</>;
+  return <>{may && read.isPending ? "…" : `#${String(value)}`}</>;
 }
 
 /** One box, editable. `refs` is the short master already read for a `ref`. */
