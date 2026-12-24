@@ -20,6 +20,7 @@ export default function PayRevisions() {
       columns={columns}
       rowKey={(row) => row.id}
       rowHref={(row) => `/payroll/pay-revisions/${row.id}`}
+      create={{ href: "/payroll/pay-revisions/new", permission: "hr.add_payrevision" }}
       searchHint="Employee"
     />
   );

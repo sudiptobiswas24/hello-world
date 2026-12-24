@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { useState } from "react";
 
@@ -150,7 +150,7 @@ export default function PayRunForm() {
                 <tbody>
                   {slips.isLoading ? <tr className="skeleton"><td colSpan={6}><span /></td></tr> : (slips.data?.rows ?? []).map((slip) => (
                     <tr key={slip.id}>
-                      <td><strong>{slip.employee}</strong> {slip.name}</td>
+                      <td><Link to={`/payroll/payslips/${slip.id}`}><strong>{slip.employee}</strong> {slip.name}</Link></td>
                       <td className="k-money">{money(slip.gross)}</td>
                       <td className="k-money">{money(slip.deductions)}</td>
                       <td className="k-money">{money(slip.net)}</td>

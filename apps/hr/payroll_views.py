@@ -184,6 +184,9 @@ class PayRunSerializer(ModelSerializer):
 def _slip(slip):
     return {
         "id": slip.pk, "run": slip.run_id, "employee": slip.employee.employee_number,
+        # The run it is on, so a slip opened on its own says which month it pays and links back (hr2).
+        "run_number": slip.run.number, "run_name": slip.run.name, "run_status": slip.run.status,
+        "period_start": slip.run.period_start, "period_end": slip.run.period_end, "pay_date": slip.run.pay_date,
         "name": slip.employee.party.name, "gross": str(slip.gross()),
         "deductions": str(slip.deductions()), "net": str(slip.net()),
         "employer_cost": str(slip.employer_cost()), "paid": slip.is_paid(),

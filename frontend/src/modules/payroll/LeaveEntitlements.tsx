@@ -20,6 +20,7 @@ export default function LeaveEntitlements() {
       columns={columns}
       rowKey={(row) => row.id}
       rowHref={(row) => `/payroll/leave-entitlements/${row.id}`}
+      create={{ href: "/payroll/leave-entitlements/new", permission: "hr.add_leaveentitlement" }}
       searchHint="Employee, policy or note"
     />
   );

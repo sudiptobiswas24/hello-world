@@ -18,6 +18,7 @@ export default function LeavePolicies() {
       columns={columns}
       rowKey={(row) => row.id}
       rowHref={(row) => `/payroll/leave-policies/${row.id}`}
+      create={{ href: "/payroll/leave-policies/new", permission: "hr.add_leavepolicy" }}
       searchHint="Code or name"
     />
   );
