@@ -30,8 +30,18 @@ interface Payment {
   bank_account_name: string;
   /** What is left to apply, as the server adds it up. */
   unallocated: string;
+  /** How it moved; a cheque names its number and the date on it, and is held as a draft until that date (L19). */
+  instrument?: string;
+  cheque_number?: string;
+  cheque_date?: string | null;
+  drawn_on?: string;
+  received_on?: string | null;
+  bounced_on?: string | null;
+  bounce_charges?: string | null;
   [key: string]: unknown;
 }
+
+const INSTRUMENTS: [string, string][] = [["", "Not said"], ["cheque", "Cheque"], ["transfer", "Bank transfer (NEFT, RTGS, UPI)"], ["cash", "Cash"], ["draft", "Demand draft"]];
 
 interface Allocation {
   id: number;
@@ -56,6 +66,7 @@ interface OpenInvoice {
 const ENDPOINT = "/api/accounting/payments/";
 /** Where money is: the server refuses any other account, and a closed one. */
 const MONEY = { holds_money: "true", is_active: "true" };
+const EXPENSE = { account_type: "expense", is_active: "true" };
 
 /** Which way the money went, and what it is put against. */
 export interface MoneyConfig {
@@ -94,6 +105,7 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
   const draft = useDraft<Payment>(isNew ? ({ party: presetParty, payment_date: today(), amount: "", reference: "" } as unknown as Payment) : payment);
   const act = useAct<Payment>();
   const { ask, dialog } = useAsk();
+  const [chargesAccount, setChargesAccount] = useState<number | null>(null);
 
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
   if (!isNew && !payment) return <div className="loading">Opening…</div>;
@@ -106,7 +118,9 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
     const outcome = isNew
       ? await act.run("POST", ENDPOINT, {
           party: value.party, direction: config.direction, payment_date: value.payment_date,
-          amount: value.amount, reference: value.reference,
+          amount: value.amount, reference: value.reference, instrument: value.instrument ?? "",
+          ...(value.instrument === "cheque" ? { cheque_number: value.cheque_number ?? "", cheque_date: value.cheque_date || null,
+            drawn_on: value.drawn_on ?? "", received_on: value.received_on || null } : {}),
           // Left out, the company's bank.
           ...(value.bank_account ? { bank_account: value.bank_account } : {}),
         }, { done: `${config.noun[0]!.toUpperCase()}${config.noun.slice(1)} recorded` })
@@ -124,7 +138,8 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
     }
   };
 
-  const state = payment ? (payment.voided ? "Void" : payment.posted ? "Posted" : "Draft") : undefined;
+  const cheque = payment?.instrument === "cheque";
+  const state = payment ? (payment.bounced_on ? "Returned unpaid" : payment.voided ? "Void" : payment.posted ? "Posted" : cheque ? "Cheque held" : "Draft") : undefined;
   return (
     <article className="doc">
       <DocHeader back={config.base} backLabel={config.plural} title={`New ${config.noun}`} number={payment?.number || (payment ? `Draft ${config.noun}` : undefined)}
@@ -135,8 +150,30 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
             {can("accounting.post_payment") && <ActionButton primary pending={act.pending} onClick={() => void record_(true)}>{isNew ? "Record and post" : "Save and post"}</ActionButton>}
           </>
         )}
-        {payment && !payment.posted && !draft.dirty && can("accounting.post_payment") && (
+        {payment && !payment.posted && !draft.dirty && can("accounting.post_payment") && !cheque && (
           <ActionButton primary pending={act.pending} onClick={() => void act.run("POST", `${ENDPOINT}${payment.id}/post_payment/`, {}, { done: "Posted to the bank" })}>Post</ActionButton>
+        )}
+        {payment && !payment.posted && !draft.dirty && can("accounting.post_payment") && cheque && (
+          <ActionButton primary pending={act.pending} onClick={async () => {
+            const said = await ask({ title: config.direction === "receipt" ? "Deposit the cheque" : "The cheque is presented", submit: "Deposit",
+              note: `Not before the date on it, ${date(payment.cheque_date ?? "")}.`,
+              fields: [{ key: "date", label: "Deposited on", kind: "date" }] });
+            if (said) void act.run("POST", `${ENDPOINT}${payment.id}/deposit/`, said, { done: "Deposited: posted to the bank" });
+          }}>Deposit</ActionButton>
+        )}
+        {payment?.posted && !payment.voided && cheque && can("accounting.post_payment") && (
+          <ActionButton danger pending={act.pending} onClick={async () => {
+            const said = await ask({ title: "The cheque was returned unpaid", submit: "Returned unpaid", danger: true,
+              note: `The ${config.field}s it paid are owed again; the bank's charges are booked from the same bank to the charges account chosen on the page.`,
+              fields: [
+                { key: "date", label: "Returned on", kind: "date", hint: "The day the bank returned it" },
+                { key: "charges", label: "Bank charges", kind: "money" },
+                { key: "memo", label: "Why", hint: "Funds insufficient, signature differs" },
+              ] });
+            if (said === null) return;
+            const body: Record<string, unknown> = { ...said, ...(chargesAccount ? { charges_account: chargesAccount } : {}) };
+            void act.run("POST", `${ENDPOINT}${payment.id}/bounce/`, body, { done: "Returned unpaid: voided and the charges booked" });
+          }}>Returned unpaid</ActionButton>
         )}
         {payment?.posted && !payment.voided && (
           <>
@@ -177,6 +214,49 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
               ? <DecimalInput id={fid} places={2} value={String(value.amount ?? "")} onChange={(v) => draft.set("amount", v as never)} aria-invalid={!!draft.errors.amount} />
               : <output id={fid} className="figure">{money(payment?.amount)}</output>}
           </Field>
+          <Field label="How" errors={draft.errors.instrument}>
+            {(fid) => editable
+              ? <select id={fid} value={String(value.instrument ?? "")} onChange={(e) => draft.set("instrument", e.target.value as never)}>
+                  {INSTRUMENTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              : <output id={fid}>{INSTRUMENTS.find(([key]) => key === (payment?.instrument ?? ""))?.[1]}</output>}
+          </Field>
+          {(value.instrument === "cheque" || cheque) && (
+            <>
+              <Field label="Cheque number" errors={draft.errors.cheque_number}>
+                {(fid) => editable
+                  ? <input id={fid} value={String(value.cheque_number ?? "")} onChange={(e) => draft.set("cheque_number", e.target.value as never)} />
+                  : <output id={fid}>{payment?.cheque_number}</output>}
+              </Field>
+              <Field label="Date on the cheque" hint="Dated ahead, it is held until then" errors={draft.errors.cheque_date}>
+                {(fid) => editable
+                  ? <input id={fid} type="date" value={String(value.cheque_date ?? "")} onChange={(e) => draft.set("cheque_date", e.target.value as never)} />
+                  : <output id={fid}>{date(payment?.cheque_date ?? "")}</output>}
+              </Field>
+              <Field label="Drawn on" errors={draft.errors.drawn_on}>
+                {(fid) => editable
+                  ? <input id={fid} value={String(value.drawn_on ?? "")} onChange={(e) => draft.set("drawn_on", e.target.value as never)} />
+                  : <output id={fid}>{payment?.drawn_on || "—"}</output>}
+              </Field>
+              <Field label="Received on" errors={draft.errors.received_on}>
+                {(fid) => editable
+                  ? <input id={fid} type="date" value={String(value.received_on ?? "")} onChange={(e) => draft.set("received_on", e.target.value as never)} />
+                  : <output id={fid}>{date(payment?.received_on ?? "")}</output>}
+              </Field>
+            </>
+          )}
+          {payment?.posted && !payment.voided && cheque && readsAccounts && can("accounting.post_payment") && (
+            <Field label="Bank charges go to" hint="If the bank returns it: the expense its charges are booked to">
+              {(fid) => <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/accounting/accounts/" fixed={EXPENSE}
+                value={chargesAccount} onChange={(next) => setChargesAccount(next)}
+                label={(row) => `${row.code} · ${row.name}`} placeholder="Bank charges" />}
+            </Field>
+          )}
+          {payment?.bounced_on && (
+            <Field label="Returned unpaid" hint="Voided on the day; the bank's charges booked">
+              {(fid) => <output id={fid}>{date(payment.bounced_on ?? "")}{payment.bounce_charges ? `, charges ${money(payment.bounce_charges)}` : ""}</output>}
+            </Field>
+          )}
           <Field label="Reference" hint="Cheque or UTR number" errors={draft.errors.reference}>
             {(fid, described) => editable
               ? <input id={fid} aria-describedby={described} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} />

@@ -182,6 +182,12 @@ def _recurring_journals_due(day):
     return sum(1 for schedule in RecurringJournal.objects.filter(is_active=True) if schedule.is_due(day))
 
 
+def _cheques_due(day, user=None):
+    from apps.accounting.cheques import due_for_deposit
+
+    return _visible(due_for_deposit(day), user, "party").count()
+
+
 def _recurring_invoices_due(day, user=None):
     from apps.sales.models import RecurringInvoice
 
@@ -405,6 +411,8 @@ CHECKS = [
           "/quality/complaints", _complaint_actions_overdue),
     Check("recurring_journals_due", "Recurring journal entries due", ("accounting.view_recurringjournal",),
           "/accounts/recurring-journals?is_active=true", _recurring_journals_due),
+    Check("cheques_due", "Post-dated cheques due for deposit", ("accounting.view_payment",),
+          "/accounts/cheques?due=true", _cheques_due, scoped=True),
     Check("recurring_invoices_due", "Recurring invoices due", ("sales.view_recurringinvoice",),
           "/sales/recurring?is_active=true", _recurring_invoices_due, scoped=True),
     Check("follow_ups_due", "Follow-ups due", ("sales.view_activity",), "/sales/activities?done_on__isnull=true",
