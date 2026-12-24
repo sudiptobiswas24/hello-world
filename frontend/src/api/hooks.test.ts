@@ -63,4 +63,20 @@ describe("reading again after a write", () => {
     expect(server.asked()).toBe(1);
     stop();
   });
+
+  it("asks nothing again for a page leaving what it shows, and marks it to be asked where next shown (inv13)", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const server = slowServer();
+    const key = ["record", "/api/inventory/stock-counts/", "3"];
+    const observer = new QueryObserver<string>(client, { queryKey: key, queryFn: server.queryFn });
+    const stop = observer.subscribe(() => undefined);
+    server.pending[0]!("count 3");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await readAgainAfter(client, "/api/inventory/stock-counts/3/", true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(server.asked()).toBe(1);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    stop();
+  });
 });

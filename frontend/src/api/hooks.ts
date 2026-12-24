@@ -63,7 +63,7 @@ export function useRows<T>(endpoint: string, query: Query, enabled = true) {
  * "Nothing matched yet." until the page was opened again. So such a read
  * is cancelled first, and asked again with the rest.
  */
-export async function readAgainAfter(queryClient: QueryClient, path: string) {
+export async function readAgainAfter(queryClient: QueryClient, path: string, leaving = false) {
   const moved = (query: Query_) => {
     const [kind, endpoint] = query.queryKey;
     // A short master (currencies, countries) is read once and kept for
@@ -74,7 +74,10 @@ export async function readAgainAfter(queryClient: QueryClient, path: string) {
   await queryClient.cancelQueries({
     predicate: (query) => moved(query) && query.state.data === undefined && query.state.fetchStatus === "fetching",
   });
-  await queryClient.invalidateQueries({ predicate: moved });
+  // A page about to leave what it shows (a deleted record, going back to its list) marks every read to be asked
+  // again where it is next shown, and asks none now: asked now, the deleted record and each of its panels came back
+  // 404 on the way out of every delete (inv13, gst9).
+  await queryClient.invalidateQueries({ predicate: moved, refetchType: leaving ? "none" : "active" });
 }
 
 export interface ActOptions<R> {
@@ -83,6 +86,11 @@ export interface ActOptions<R> {
   onDone?: (result: R) => void;
   /** The form's own names for its boxes, by the server's key: a refusal's toast says them (acct4). */
   labels?: Record<string, string>;
+  /**
+   * Where the page goes once it is done, when what it shows is gone (a delete goes back to the list). Nothing is
+   * read again before it goes: each read is asked again where it is next shown (readAgainAfter).
+   */
+  away?: (result: R) => void;
 }
 
 /**
@@ -98,10 +106,11 @@ export function useAct<R = unknown>() {
   const mutation = useMutation<R, ApiError, { method: "POST" | "PATCH" | "DELETE" | "PUT"; path: string; body?: unknown; options?: ActOptions<R> }>({
     mutationFn: ({ method, path, body }) => send<R>(method, path, body),
     onSuccess: async (result, { options, path }) => {
-      await readAgainAfter(queryClient, path);
+      await readAgainAfter(queryClient, path, Boolean(options?.away));
       const done = options?.done;
       if (done) toast.ok(typeof done === "function" ? done(result) : done);
       options?.onDone?.(result);
+      options?.away?.(result);
     },
     onError: (error, { options }) => {
       if (error.kind !== "signed-out") toast.bad(toldAs(error, options?.labels));

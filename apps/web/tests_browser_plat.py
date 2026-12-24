@@ -53,3 +53,15 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         expect(page.locator(".toast-bad")).to_contain_text("Who: This cannot be left empty.")
         self.assertEqual(AttendanceDay.objects.count(), 0)
 
+    def test_a_deleted_record_is_not_read_again_on_the_way_back(self):
+        # inv13, gst9: every delete read the record again, and each of its panels, before going back to the list:
+        # 404s in the console on every delete.
+        day = AttendanceDay.objects.create(employee=self.worker, on=datetime.date(2026, 10, 5), status="absent")
+        page = self.sign_in(self.person("HR Admin"), f"/app/payroll/attendance/{day.pk}")
+        expect(page.get_by_role("button", name="Delete")).to_be_visible()
+        with self.answering(page, ""):
+            page.get_by_role("button", name="Delete").click()
+            page.wait_for_url(re.compile(r"/payroll/attendance$"))
+        expect(page.locator(".toast-ok")).to_contain_text("Deleted")
+        self.assertEqual(AttendanceDay.objects.count(), 0)
+        self.assertEqual(self.problems, [])
