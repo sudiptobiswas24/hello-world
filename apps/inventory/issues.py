@@ -277,8 +277,29 @@ class StoreIssue(ApprovedAboveALimit, AuditModel):
         return self.number or f"Draft issue {self.pk}"
 
     def follows_its_source(self):
-        # An approved indent is its approval.
+        # An approved indent is its approval, and it is held to what that approved (held_to_its_indent).
         return bool(self.indent_id)
+
+    # What an indent's approver read of the header, and what an issue filling it is therefore held to.
+    HELD_TO_THE_INDENT = (("warehouse", "store"), ("department", "department"), ("cost_centre", "cost centre"),
+                          ("expense_account", "expense account"))
+
+    def held_to_its_indent(self, indent):
+        """
+        An issue filling an indent posts on the indent's approval (follows_its_source), so it takes what the
+        indent approved, no more: its store, department, cost centre and expense account. Asked when it is saved,
+        beside the field, and again when it posts, against the indent as it then stands: an indent withdrawn,
+        changed and approved again since leaves an earlier draft charging what nobody approved (the review of
+        the 24 December drive: an issue recharged from 5400 to 5300 and a line added posted with no approval).
+        """
+        wrong = {}
+        for field, label in self.HELD_TO_THE_INDENT:
+            if getattr(self, f"{field}_id") != getattr(indent, f"{field}_id"):
+                approved = getattr(indent, field)
+                wrong[field] = (f"{indent} approved {approved if approved is not None else 'none'} as its {label}; "
+                                "an issue filling it takes that. Anything else is an issue of its own.")
+        if wrong:
+            raise ValidationError(wrong)
 
     def worth_now(self):
         """What posting it now would take off the shelf, as post() books it (StoreIssueLine.taking)."""
@@ -303,8 +324,11 @@ class StoreIssue(ApprovedAboveALimit, AuditModel):
                     setattr(self, field, getattr(self.indent, field))
             if not self.machine:
                 self.machine = self.indent.machine
-        if self.cost_centre_id is None and self.department_id:
+        # The department's centre only with no indent: one filling an indent takes the indent's, blank included.
+        if self.cost_centre_id is None and self.department_id and not self.indent_id:
             self.cost_centre = self.department.centre
+        if self.indent_id and "update_fields" not in kwargs:
+            self.held_to_its_indent(Indent.objects.get(pk=self.indent_id))
         refuse_unless_an_expense(self.expense_account if self.expense_account_id else None)
         refuse_a_switched_off_centre(self.cost_centre)
         super().save(*args, **kwargs)
@@ -359,6 +383,7 @@ class StoreIssue(ApprovedAboveALimit, AuditModel):
             if self.indent.status != IndentStatus.APPROVED:
                 raise ValidationError(f"{self.indent} is {self.indent.get_status_display().lower()}; nothing more "
                                       "is issued against it.")
+            self.held_to_its_indent(self.indent)
         elif by is None or not by.has_perm("inventory.add_stockadjustment"):
             raise ValidationError("An issue with no approved indent takes stock off the books on one person's word: "
                                   "it is posted by somebody who may write stock off. Fill an approved indent "
@@ -455,11 +480,31 @@ class StoreIssueLine(AuditModel):
         # What the shelf holds them at, asked of the one place that knows, as a total (never a rate back up).
         return quantity, to_paisa(self.item.cost_of_removing(issue.warehouse, quantity, lot=self.lot))
 
+    def answers_to_the_indent(self, issue):
+        """
+        A line of an issue filling an indent issues what one of the indent's lines asked for: its approval covers
+        nothing else (the approve-then-add-a-line hole). Saved with no indent line, it takes the indent's line for
+        its item where there is one; posted, a line with none is refused.
+        """
+        if not issue.indent_id or self.indent_line_id:
+            return
+        asked = list(IndentLine.objects.filter(indent_id=issue.indent_id, item_id=self.item_id)[:2])
+        if not asked:
+            raise ValidationError({"item": f"{issue.indent} did not ask for {self.item}: an issue filling an "
+                                           "indent issues only what it approved. Issue it on an issue of its own."})
+        if len(asked) > 1:
+            raise ValidationError({"indent_line": f"{issue.indent} asks for {self.item} on more than one line; "
+                                                  "say which this fills."})
+        self.indent_line = asked[0]
+
     def post(self, issue, occurred_at, label, drawn):
         """`drawn`: what this issue's earlier lines took against each indent line, not yet posted to read."""
         item = self.item
         if not item.track_inventory:
             raise ValidationError(f"{item} is not stocked, so stores cannot issue it.")
+        if issue.indent_id and not self.indent_line_id:
+            raise ValidationError(f"{issue.indent} did not ask for the line of {item}: an issue filling an indent "
+                                  "issues only what it approved. Take the line off and issue it on its own.")
         if self.indent_line_id and self.indent_line.indent_id != issue.indent_id:
             raise ValidationError(f"The line for {item} answers to {self.indent_line.indent}, not to the indent "
                                   "this issue fills.")
@@ -506,6 +551,7 @@ class StoreIssueLine(AuditModel):
         if self.uom_id is None and self.item_id:
             self.uom = self.item.uom
         self.item.check_uom(self.uom)
+        self.answers_to_the_indent(self.issue)
         if self.item.tracking != "none" and self.lot_id is None:
             raise ValidationError({"lot": f"{self.item} is tracked; say which batch is issued."})
         held = [document.pk for document in self.locked_before_it()]
