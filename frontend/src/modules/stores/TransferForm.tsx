@@ -60,8 +60,9 @@ export default function TransferForm() {
         { label: "Reopen", path: "reopen-short", permission: "inventory.add_stockadjustment",
           when: (row) => row.status === "closed_short", done: "In transit again",
           fields: [{ key: "reason", label: "Why", kind: "text" }, { key: "on_date", label: "On", kind: "date" }] },
+        // Not on a draft, which has moved nothing and is deleted instead: the server refuses it there (inv7).
         { label: "Cancel", path: "cancel", permission: "inventory.change_stocktransfer", danger: true,
-          when: (row) => draft(row) || row.status === "in_transit", done: "Cancelled",
+          when: inTransit, done: "Cancelled",
           fields: [{ key: "memo", label: "Why", kind: "text" }] },
       ]}
       panels={[{

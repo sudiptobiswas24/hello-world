@@ -22,6 +22,8 @@ export default function WarehouseForm() {
         { key: "consignment_vendor", label: "Consignment vendor", kind: "pick", pick: PARTY, hint: "Set when the stock here belongs to a vendor until it is used" },
         { key: "is_quarantine", label: "Quarantine", kind: "bool", initial: false, hint: "Holds goods received but not yet accepted" },
         { key: "is_transit", label: "Transit", kind: "bool", initial: false, hint: "Holds stock that has left one warehouse and not yet arrived at another" },
+        // A returnable gate pass carrying stock is approved only once one exists (the 24 December drive, inv2).
+        { key: "is_out_for_repair", label: "Out for repair", kind: "bool", initial: false, hint: "Holds goods sent to a repairer on a returnable gate pass: on the books here while they are out, and nobody picks them" },
         { key: "requires_bins", label: "Requires bins", kind: "bool", initial: false, hint: "Every movement in or out must name a bin" },
         { key: "receipt_route", label: "Receipt route", kind: "choice", choices: [["direct", "Straight to stock"], ["input", "Receiving bay, then stock"], ["inspect", "Receiving bay, then inspection, then stock"]], initial: "direct", hint: "How many places goods pass through on the way in" },
         { key: "input_warehouse", label: "Input warehouse", kind: "ref", ref: WAREHOUSE, hint: "The bay goods land in before they are put away" },

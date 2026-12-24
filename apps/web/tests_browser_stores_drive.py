@@ -1,0 +1,71 @@
+"""
+The stores' dead ends of the 24 December drive, driven as the people who meet them.
+
+inv2: no screen could mark a warehouse out for repair, so on a fresh plant no returnable pass carrying stock could
+be approved. inv16: the pass's "Leaves from" offered quarantine and the repairer's shelf, which approval refuses.
+inv7: a draft transfer offered Cancel, which the server always refuses there (delete it instead).
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.utils import timezone
+
+try:
+    from playwright.sync_api import expect
+except ImportError:  # pragma: no cover - the base class skips, saying why
+    expect = None
+
+from apps.inventory.gate import GatePass, GatePassLine, PassStatus
+from apps.inventory.models import StockTransfer, StockTransferLine, Warehouse
+from apps.inventory.tests_gate import GateTestCase
+
+from .tests_browser import BrowserMixin
+
+
+class TheStoresDeadEndsInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveServerTestCase):
+    def test_stores_opens_an_out_for_repair_warehouse_and_the_pass_is_approved(self):
+        # A fresh plant: no out-for-repair warehouse is open.
+        Warehouse.objects.filter(pk=self.repair.pk).update(is_active=False)
+        made = GatePass.objects.create(kind="returnable", party_name="Shree Rewinding Works",
+                                       expected_return_date=timezone.localdate() + datetime.timedelta(days=7))
+        GatePassLine.objects.create(gate_pass=made, item=self.polymer, quantity=Decimal("3"))
+        the_guard = self.person("Security Guard")
+        writer = self.sign_in(the_guard, f"/app/stores/gate-passes/{made.pk}")
+        leaves = writer.get_by_label("Leaves from")
+        # Only a shelf goods are sent out from (inv16): the store is offered, the quarantine bay is not.
+        expect(leaves.locator(f'option[value="{self.store.pk}"]')).to_have_count(1)
+        expect(leaves.locator(f'option[value="{self.qc.pk}"]')).to_have_count(0)
+        leaves.select_option(str(self.store.pk))
+        writer.get_by_role("button", name="Save", exact=True).click()
+        expect(writer.get_by_role("button", name="Save", exact=True)).to_have_count(0)
+
+        manager = self.sign_in(self.person("Stores Manager"), f"/app/stores/gate-passes/{made.pk}", page=self.new_page())
+        manager.get_by_role("button", name="Approve").click()
+        self.toast(manager, "Open a warehouse marked out for repair")
+        manager.goto(f"{self.live_server_url}/app/stores/warehouses/new")
+        manager.get_by_label("Code").fill("RPR")
+        manager.get_by_label("Name", exact=True).fill("At repairers")
+        manager.get_by_label("Out for repair").check()
+        manager.get_by_role("button", name="Create").click()
+        expect(manager.locator("main h1", has_text="RPR · At repairers")).to_be_visible()
+        away = Warehouse.objects.get(code="RPR")
+        self.assertTrue(away.is_out_for_repair)
+        manager.goto(f"{self.live_server_url}/app/stores/gate-passes/{made.pk}")
+        manager.get_by_role("button", name="Approve").click()
+        self.toast(manager, "Approved")
+        made.refresh_from_db()
+        self.assertEqual((made.status, made.repair_warehouse_id), (PassStatus.APPROVED, away.pk))
+        # The one refusal asked for above, and nothing else.
+        self.assertEqual(self.problems, ["Failed to load resource: the server responded with a status of 400 (Bad Request)"])
+
+    def test_a_draft_transfer_offers_delete_not_cancel(self):
+        draft = StockTransfer.objects.create(transfer_date=timezone.localdate(), from_warehouse=self.store,
+                                             to_warehouse=Warehouse.objects.create(code="FG", name="Godown"))
+        StockTransferLine.objects.create(transfer=draft, item=self.polymer, uom=self.kg, quantity=Decimal("1"))
+        page = self.sign_in(self.person("Stores Manager"), f"/app/stores/transfers/{draft.pk}")
+        # Present first, then absent: an absence counted before the record is drawn proves nothing.
+        expect(page.get_by_role("button", name="Delete")).to_be_visible()
+        expect(page.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
+        self.assertEqual(self.problems, [])

@@ -126,6 +126,7 @@ class WarehouseViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = Warehouse.objects.all()
     serializer_class = WarehouseSerializer
     filter_fields = ["is_active", "is_quarantine", "is_transit", "is_out_for_repair", "held_for"]
+    extra_params = ["shelves"]
     search_fields = ["code", "name"]
 
     def get_queryset(self):
@@ -144,6 +145,9 @@ class WarehouseViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         # ?held_for= asks whose material a store holds: answered only of a customer the login may read.
         if "held_for" in self.request.query_params:
             queryset = queryset.filter(held_for_seen=True)
+        # ?shelves=true: only the shelves goods are picked or sent out from (Warehouse.shelves).
+        if flag(self.request.query_params, "shelves", False):
+            queryset = queryset.filter(pk__in=Warehouse.shelves().values("pk"))
         return queryset
 
 
