@@ -23,6 +23,11 @@ class AccountingConfig(AppConfig):
 
         # And with every prepaid or deferred release dated in it posted.
         register_close_check(releases_owed)
+        from .closing import bank_reconciled, restatement_made
+
+        # And with each reconciled bank reconciled through it, and the year end's foreign balances restated.
+        register_close_check(bank_reconciled)
+        register_close_check(restatement_made)
 
         from apps.core.models import register_booked_in_base, register_company_check
 
