@@ -1,6 +1,7 @@
 """
 What every record screen does, driven as the people who use them: a new form sends no time for a time left alone,
-and a deleted record is not read again on the way back to its list.
+and a figure it started with and was cleared is refused, not put back; a deleted record is not read again on the way
+back to its list.
 """
 
 import datetime
@@ -14,6 +15,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
 from apps.hr.attendance import AttendanceDay
 from apps.hr.models import Employee
+from apps.purchasing.imports import BillOfEntry
 
 from .tests_browser import BrowserTestCase
 
@@ -52,6 +54,22 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         expect(page.locator("main")).to_contain_text("This cannot be left empty.")
         expect(page.locator(".toast-bad")).to_contain_text("Who: This cannot be left empty.")
         self.assertEqual(AttendanceDay.objects.count(), 0)
+
+    def test_a_figure_the_new_form_started_with_and_was_cleared_is_refused_not_put_back(self):
+        # review of inv6: a new record left out every empty box, so a bill of entry's surcharge cleared for an exempt
+        # consignment was not sent and saved at the model's 10% without a word. A box that started with a figure and
+        # was cleared is sent empty, and refused beside the box, so the clerk types the 0 meant.
+        page = self.sign_in(self.person("AP Manager"), "/app/purchasing/bills-of-entry/new")
+        surcharge = page.get_by_label("Social welfare surcharge % of duty")
+        expect(surcharge).to_have_value("10")
+        surcharge.fill("")
+        page.get_by_role("button", name="Create", exact=True).click()
+        said = page.locator(".field", has=surcharge).locator(".field-error")
+        expect(said).to_have_text("This cannot be left empty.")
+        duty = page.locator(".field", has=page.get_by_label("Basic customs duty %"))
+        expect(duty.locator(".field-error")).to_have_count(0)
+        self.assertTrue(page.url.endswith("/purchasing/bills-of-entry/new"), page.url)
+        self.assertEqual(BillOfEntry.objects.count(), 0)
 
     def test_a_deleted_record_is_not_read_again_on_the_way_back(self):
         # inv13, gst9: every delete read the record again, and each of its panels, before going back to the list:

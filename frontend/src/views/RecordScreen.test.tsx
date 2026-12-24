@@ -126,6 +126,16 @@ describe("what a new record starts as and sends (inv6, hr1, gst6)", () => {
     expect(bodyFor(ledgers, { ...blank(ledgers), opening_igst: "1200.00" }, true)).toEqual({ opening_igst: "1200.00" });
   });
 
+  it("sends a box that started with a figure and was cleared, so the server refuses it, not fills its default", () => {
+    const entry: FieldDef[] = [
+      { key: "bcd_rate", label: "Basic customs duty %", kind: "decimal", initial: "7.5" },
+      { key: "sws_rate", label: "Social welfare surcharge % of duty", kind: "decimal", initial: "10" },
+      { key: "cha_charges", label: "Clearing agent's charges", kind: "money" },
+    ];
+    expect(bodyFor(entry, { ...blank(entry), sws_rate: null }, true)).toEqual({ bcd_rate: "7.5", sws_rate: null });
+    expect(bodyFor(indent, { ...blank(indent), indent_date: null }, true)).toEqual({ indent_date: null });
+  });
+
   it("still sends an emptied box on a saved record, where empty is the change", () => {
     expect(bodyFor(attendance, { time_in: null }, false)).toEqual({ time_in: null });
   });
