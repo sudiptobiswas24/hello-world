@@ -102,7 +102,7 @@ class SalaryTransferFile(AuditModel):
         with transaction.atomic():
             from apps.accounting.models import PaymentDirection
 
-            from .payroll import _net_pay_account, hold_the_money_first
+            from .payroll import _net_pay_account, hold_the_money_first, what_the_payment_settles
 
             # One order for every path that pays a slip: the payment, the file, its run, then the slips in
             # key order (hold_the_money_first). Payslip.pay holds the payment before its slip, and
@@ -129,8 +129,9 @@ class SalaryTransferFile(AuditModel):
                 raise ValidationError("Net pay is owed in the base currency.")
             if payment.amount != self.total:
                 raise ValidationError(f"The payment is {payment.amount} and {self} totals {self.total}.")
-            if payment.payslips.exists() or SalaryTransferFile.objects.filter(payment=payment).exists():
-                raise ValidationError("That payment already settles other pay.")
+            other = what_the_payment_settles(payment, besides=self)
+            if other is not None:
+                raise ValidationError(f"That payment already settles {other}.")
             paid = [slip.employee.employee_number for slip in slips if slip.is_paid()]
             if paid:
                 raise ValidationError(f"{', '.join(paid)} have been paid since {self} was written. Delete it and "
@@ -179,7 +180,7 @@ class SalaryTransfer(AuditModel):
         with transaction.atomic():
             from apps.accounting.models import PaymentDirection
 
-            from .payroll import _net_pay_account, hold_the_money_first
+            from .payroll import _net_pay_account, hold_the_money_first, what_the_payment_settles
 
             # The money, the file, this transfer, then the slip: the order mark_paid, Payslip.pay and
             # Payment.void take them in (rereview 6: the receipt's void held it and then the slip, as this
