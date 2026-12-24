@@ -196,6 +196,8 @@ class PartyTaxProfileSerializer(ModelSerializer):
 class PaymentSerializer(ModelSerializer):
     party_name = serializers.CharField(source="party.name", read_only=True)
     bank_account_name = serializers.CharField(source="bank_account.name", read_only=True)
+    # What it settles: trade payables or receivables, or net pay payable for a leaver paid from Money paid (hr0).
+    counterpart_account_name = serializers.SerializerMethodField()
     # A payment whose entry was reversed, by void() or by hand: the
     # invoices it paid are owed again.
     voided = serializers.SerializerMethodField()
@@ -207,6 +209,9 @@ class PaymentSerializer(ModelSerializer):
     # Matched to a line of the bank's statement: the bank has seen it. A list reads it from the
     # viewset's annotation, one subquery for the page rather than one query a payment (O497).
     reconciled = serializers.SerializerMethodField()
+
+    def get_counterpart_account_name(self, obj):
+        return str(obj.counterpart_account) if obj.counterpart_account_id else ""
 
     def get_reconciled(self, obj):
         known = getattr(obj, "statement_matched", None)
@@ -226,8 +231,8 @@ class PaymentSerializer(ModelSerializer):
         model = Payment
         fields = [
             "id", "number", "party", "party_name", "direction", "payment_date", "amount", "currency",
-            "exchange_rate", "bank_account", "bank_account_name", "counterpart_account", "reference", "memo",
-            "paid_to", "paid_to_particulars", "journal_entry", "posted", "posted_at", "voided", "unallocated",
+            "exchange_rate", "bank_account", "bank_account_name", "counterpart_account", "counterpart_account_name",
+            "reference", "memo", "paid_to", "paid_to_particulars", "journal_entry", "posted", "posted_at", "voided", "unallocated",
             "reconciled", "instrument", "cheque_number", "cheque_date", "drawn_on", "received_on", "bounced_on",
             "bounce_charges", "bounce_charges_account", "bounce_charges_entry",
         ]
