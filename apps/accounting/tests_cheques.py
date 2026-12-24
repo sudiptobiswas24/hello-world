@@ -106,6 +106,20 @@ class ChequeTests(TestCase):
         with self.assertRaisesMessage(ValidationError, "correct it there"):
             cheque.bounce_charges_entry.reverse_by_hand()
 
+    def test_the_returns_ledger_lines_say_it_was_returned_not_paid(self):
+        """Drive acct8: the void's bank line read 'Payment PAY-...' exactly as the deposit's did, the other way."""
+        with on(FEB5):
+            cheque = self.cheque().deposit()
+        with on(FEB9):
+            cheque.bounce(charges=Decimal("590.00"), charges_account=self.charges, memo="Funds insufficient")
+        cheque.refresh_from_db()
+        paid = cheque.journal_entry.lines.get(account=self.bank).description
+        returned = cheque.voided_entry.lines.get(account=self.bank)
+        self.assertEqual(paid, f"Payment {cheque.number}")
+        self.assertEqual((returned.description, cheque.voided_entry.memo), (
+            f"Cheque 004512 returned unpaid: Funds insufficient (Payment {cheque.number})",
+            "Cheque 004512 returned unpaid: Funds insufficient"))
+
     def test_the_bank_statement_matches_the_return_and_the_charges(self):
         with on(FEB5):
             cheque = self.cheque().deposit()

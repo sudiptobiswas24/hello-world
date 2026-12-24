@@ -135,7 +135,9 @@ def bounce(payment, on_date=None, charges=None, charges_account=None, memo=""):
                 raise ValidationError({"charges": [
                     f"{bank} is kept in {bank.currency.code}; its charges are a payment in that currency, keyed "
                     "on their own."]})
-        payment.void(memo=memo or f"Cheque {payment.cheque_number} returned unpaid", on_date=day)
+        # The void says it was a return, whatever reason is given: the reason alone ('Funds insufficient') read
+        # on the ledger as if the payment had been voided for any cause.
+        payment.void(memo=f"Cheque {payment.cheque_number} returned unpaid{f': {memo}' if memo else ''}", on_date=day)
         entry = None
         if charges:
             entry = JournalEntry.objects.create(
