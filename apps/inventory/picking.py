@@ -50,6 +50,10 @@ def plan_issue(item, warehouse, quantity, lot=None, storage_bin=None,
     quantity = Decimal(quantity)
     if quantity <= 0:
         raise ValidationError("Nothing to issue.")
+    if warehouse is not None and warehouse.is_out_for_repair:
+        # Out with a repairer on a gate pass (O730): it comes back on the pass, or is closed lost there.
+        raise ValidationError(f"{warehouse} holds goods out for repair on gate passes; nothing is picked or issued "
+                              "from it.")
 
     tracked = item.tracking != "none"
     if not tracked and lot is not None:

@@ -68,6 +68,11 @@ class Warehouse(AuditModel):
                   "another. Owned and valued like any other shelf — it is simply on "
                   "a lorry, so nothing can be picked from it.",
     )
+    is_out_for_repair = models.BooleanField(
+        default=False,
+        help_text="Holds the company's goods sent out on a returnable gate pass: at the repairer's, still owned "
+                  "and valued, and on no shelf anybody may pick from (O730). Only a gate pass moves stock in or out.",
+    )
     allow_negative_stock = models.BooleanField(
         default=False,
         help_text="Permit shipping more than is on hand (backorders, in-transit stock).",
@@ -108,7 +113,7 @@ class Warehouse(AuditModel):
         Active warehouses goods can be received into as stock: not a quarantine bay, not transit, and not a
         vendor's or customer's stock. A main store with an inspection bay beside it has one, and it is the default.
         """
-        return cls.objects.filter(is_active=True, is_quarantine=False, is_transit=False,
+        return cls.objects.filter(is_active=True, is_quarantine=False, is_transit=False, is_out_for_repair=False,
                                   consignment_vendor__isnull=True, held_for__isnull=True)
 
     @classmethod
@@ -139,11 +144,12 @@ class Warehouse(AuditModel):
 
     def nobody_picks_from(self):
         """
-        Stock here is owned or held and on no shelf anybody may pick from: in quarantine, in transit, or another's
+        Stock here is owned or held and on no shelf anybody may pick from: in quarantine, in transit, out for
+        repair on a gate pass (O730), or another's
         goods. One rule for what is available, what a reorder rule counts and what planning plans against: the
         reorder rule kept its own copy and lost it in a rewrite (O687).
         """
-        return self.is_quarantine or self.is_transit or self.holds_others_goods()
+        return self.is_quarantine or self.is_transit or self.is_out_for_repair or self.holds_others_goods()
 
     def receipt_steps(self):
         """
@@ -215,7 +221,13 @@ class Warehouse(AuditModel):
         self.clean()
         if self.pk:
             before = Warehouse.objects.filter(pk=self.pk).values(
-                "consignment_vendor_id", "held_for_id").first()
+                "consignment_vendor_id", "held_for_id", "is_out_for_repair").first()
+            if (before and before["is_out_for_repair"] != self.is_out_for_repair
+                    and self.movements.exists()):
+                # Out for repair is where a gate pass put goods, and pickable stock is not (O730): turned either way
+                # with stock on it, goods at a repairer would become pickable, or a shelf's stock would leave it.
+                raise ValidationError(f"Stock has moved through {self.code}; whether it holds goods out for repair "
+                                      "cannot change. Open another warehouse.")
             changed = before and (before["consignment_vendor_id"] != self.consignment_vendor_id
                                   or before["held_for_id"] != self.held_for_id)
             if changed and self.movements.exists():

@@ -36,7 +36,7 @@ class WarehouseSerializer(ModelSerializer):
         # what stock does here and none of them were reachable.
         fields = [
             "id", "code", "name", "address", "consignment_vendor",
-            "is_quarantine", "is_transit", "requires_bins",
+            "is_quarantine", "is_transit", "is_out_for_repair", "requires_bins",
             "receipt_route", "input_warehouse", "quality_warehouse",
             "allow_negative_stock", "is_active",
             "held_for", "receives_by_default",
