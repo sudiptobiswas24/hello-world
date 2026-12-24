@@ -252,6 +252,76 @@ class CashFlowTests(AnnualAccountsCase):
         self.assertEqual(len(lines), 3)
 
 
+class AFirstYearOpensOnTheBooksOpeningTests(TestCase):
+    """
+    O747 (drive acct2): books opened inside the year, against 3900. The opening balances are the position the year
+    starts from, not cash that moved: read from the day before the year alone, the opening bank and stock, the
+    machine typed in and the open bill read as movements in every section and the 3900 credit as money raised.
+    Figures: calc_w1f-acct/acct2_cash_flow.py.
+    """
+
+    def setUp(self):
+        from .models import BooksOpening
+
+        inr = Currency.objects.create(code="INR", name="Rupee", is_base=True)
+
+        def acc(code, name, kind, heading="", **more):
+            return Account.objects.create(code=code, name=name, account_type=kind, schedule_heading=heading, **more)
+
+        self.a = {
+            "bank": acc("1200", "Bank", A, holds_money=True),
+            "inventory": acc("1300", "Inventory", A, "inventories"),
+            "ppe": acc("1500", "Plant and machinery", A, "property_plant_equipment"),
+            "accum": acc("1510", "Accumulated depreciation", A, "property_plant_equipment"),
+            "ap": acc("2000", "Trade payables", L, "trade_payables_others"),
+            "opening": acc("3900", "Opening balances", E),
+            "revenue": acc("4000", "Sales", I, "revenue_from_operations"),
+        }
+        Company.objects.create(name="Sacks Ltd", base_currency=inr, fiscal_year_start_month=4)
+        BooksOpening.objects.create(opened_on=datetime.date(2026, 6, 30), opening_account=self.a["opening"])
+        self.entry(datetime.date(2026, 6, 30), "Opening balances", [
+            ("bank", "45000.00"), ("ppe", "95000.00"), ("accum", "-1583.34"), ("inventory", "16587.80"),
+            ("ap", "-4000.00"), ("opening", "-151004.46")])
+        self.entry(datetime.date(2026, 7, 10), "Cash sale", [("bank", "1000.00"), ("revenue", "-1000.00")])
+        self.entry(datetime.date(2026, 8, 1), "Machine bought", [("ppe", "10000.00"), ("bank", "-10000.00")])
+        self.entry(datetime.date(2026, 8, 20), "Open bill paid", [("ap", "4000.00"), ("bank", "-4000.00")])
+        # An opening balance found wrong in September and corrected against the opening account: the opening.
+        self.entry(datetime.date(2026, 9, 15), "Opening stock corrected", [("opening", "587.80"), ("inventory", "-587.80")])
+
+    def entry(self, day, memo, lines):
+        entry = JournalEntry.objects.create(date=day, reference=memo[:20], memo=memo)
+        for key, amount in lines:
+            amount = D(amount)
+            JournalLine.objects.create(entry=entry, account=self.a[key], debit=max(amount, D("0")),
+                                       credit=max(-amount, D("0")))
+        entry.post()
+
+    def test_the_opening_balances_are_where_the_year_starts_not_cash_that_moved(self):
+        report = annual.cash_flow(start=THIS_YEAR, end=YEAR_END)
+        sections = {s["key"]: s for s in report["sections"]}
+        lines = {line["key"]: line["current"] for s in report["sections"] for line in s["lines"]}
+        self.assertEqual(report["opening_cash"]["current"], D("45000.00"))
+        self.assertEqual(lines, {"profit_before_tax": D("1000.00"),
+                                 "working_capital:trade_payables_others": D("-4000.00"),
+                                 "fixed_assets": D("-10000.00")})
+        self.assertEqual([sections[key]["current"] for key in ("operating", "investing", "financing")],
+                         [D("-3000.00"), D("-10000.00"), D("0.00")])
+        self.assertEqual((report["net_change"]["current"], report["closing_cash"]["current"]),
+                         (D("-13000.00"), D("32000.00")))
+        self.assertTrue(report["ties"])
+
+    def test_without_a_books_opening_the_year_opens_on_the_day_before(self):
+        from .models import BooksOpening
+
+        BooksOpening.objects.all().delete()  # the queryset's delete: the row's own refuses, with entries posted
+        report = annual.cash_flow(start=THIS_YEAR, end=YEAR_END)
+        lines = {line["key"]: line["current"] for s in report["sections"] for line in s["lines"]}
+        # The figures before the fix (calc): every opening balance read as a movement, and still tied.
+        self.assertEqual((report["opening_cash"]["current"], lines["working_capital:inventories"], lines["fixed_assets"],
+                          lines["financing:reserves_and_surplus"]), (D("0.00"), D("-16000.00"), D("-103416.66"), D("150416.66")))
+        self.assertTrue(report["ties"])
+
+
 class ADisposalInTheCashFlowTests(AnnualAccountsCase):
     """
     Review: plant of cost 50,000 with 40,000 depreciated, sold for 16,000 paid into the bank (O729 books it so),
