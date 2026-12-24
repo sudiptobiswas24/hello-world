@@ -132,3 +132,21 @@ class ThePayrollOfficerRevisesThroughTheApiTests(ArrearsTestCase):
         own.groups.add(Group.objects.get(name="Employee Self Service"))
         client.force_authenticate(own)
         self.assertEqual(client.get("/api/hr/pay-revisions/").status_code, 403)
+
+
+class ARevisionWhoseNewRateWasPaidStandsTests(ArrearsTestCase):
+    def test_it_is_not_withdrawn_once_a_posted_run_paid_its_new_rate(self):
+        revision = self.revise(since=datetime.date(2026, 6, 1))
+        self.assertFalse(revision.months.exists())
+        june = self.june()
+        june.post()
+        self.assertEqual(june.payslips.get().gross(), D("5500.00"))
+        with self.assertRaisesMessage(ValidationError, "has been paid on"):
+            revision.withdraw()
+        revision.refresh_from_db()
+        self.assertIsNone(revision.withdrawn_at)
+        # Voided, the run no longer paid it, and the revision can go.
+        june.void()
+        revision.withdraw()
+        self.old.refresh_from_db()
+        self.assertIsNone(self.old.effective_to)
