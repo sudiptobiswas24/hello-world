@@ -1003,7 +1003,9 @@ class Command(BaseCommand):
 # AP Manager's, as the reverse-charge challan is; the accounts they post to are the Controller's.
 for _role, _extra in (
         ("GST Officer", [*crud("gst", "creditreversal", actions=("add", "view")), "gst.view_gstledgers",
-                         *crud("gst", "blockedcredit")]),
-        ("AP Manager", ["gst.view_creditreversal", "gst.view_blockedcredit"]),
-        ("Controller", [*crud("gst", "gstledgers", actions=("add", "change", "view")), "gst.view_creditreversal"])):
+                         *crud("gst", "blockedcredit"), "gst.view_gstsetoff"]),
+        ("AP Manager", ["gst.view_creditreversal", "gst.view_blockedcredit",
+                        *crud("gst", "gstsetoff", actions=("add", "view"))]),
+        ("Controller", [*crud("gst", "gstledgers", actions=("add", "change", "view")), "gst.view_creditreversal",
+                        "gst.view_gstsetoff", "gst.view_blockedcredit"])):
     ROLES[_role] = [*ROLES[_role], *_extra]

@@ -1,0 +1,280 @@
+"""
+The monthly set-off: the output tax of a GSTR-3B paid from the electronic credit ledger in the order the law
+sets, and the rest in cash by challan, with interest and late fee if it is late.
+
+The order (s.49(5), s.49A, Rule 88A):
+- IGST credit pays IGST first. What is left must be used in full before any CGST or SGST credit is: it pays
+  the CGST and SGST its own credit cannot (CGST first), then any CGST and SGST still owed.
+- CGST credit pays CGST, then IGST; never SGST.
+- SGST credit pays SGST, then IGST, and IGST only once CGST credit is used up (proviso to s.49(5)(d)).
+- Cess credit pays only cess.
+What is still owed is paid in cash: the challan (PMT-06) deposits it into the electronic cash ledger, by
+major head, with interest (s.50(1): 18% a year, from the day after the due date to the day paid, on the tax
+paid in cash) and late fee (s.47: 25 rupees a day under each of CGST and SGST, 10 for a nil return, to the
+ceiling of notification 19/2021-CT for the year's turnover).
+
+The credit ledger opens at the balance the portal held before the first set-off made here (GstLedgers) and
+each set-off carries its closing balance to the next. The credit a month adds is the GSTR-3B's 4(C), as filed
+if it is filed. A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
+made from them, and a void reverses that entry. Only the latest standing set-off is voided: the next one
+opened from its closing balance.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+
+from apps.core.models import AuditModel, serialised
+
+ZERO = Decimal("0")
+HEADS = ("igst", "cgst", "sgst", "cess")
+INTEREST_RATE = Decimal("18")  # per cent a year, s.50(1)
+DUE_DAY = 20  # GSTR-3B is due by the 20th of the month after (s.39(1), rule 61(5))
+FEE_PER_DAY = Decimal("25")  # under each of CGST and SGST (s.47)
+NIL_FEE_PER_DAY = Decimal("10")
+# The ceiling under each of CGST and SGST, by the year's turnover (notification 19/2021-CT); nil returns 250.
+FEE_CEILING = {"1.5": Decimal("1000"), "5": Decimal("2500"), "above": Decimal("5000")}
+NIL_FEE_CEILING = Decimal("250")
+
+
+def _zero():
+    return {head: ZERO for head in HEADS}
+
+
+def utilise(liability, credit):
+    """
+    The order of the law, as a plain working: {"used": {credit head: {tax head: amount}}, "cash": {head},
+    "closing": {head}}. `liability` and `credit` are {head: amount}, never negative.
+    """
+    owed = dict(liability)
+    left = dict(credit)
+    used = {head: _zero() for head in HEADS}
+
+    def pay(source, target, cap=None):
+        amount = min(left[source], owed[target] if cap is None else min(cap, owed[target]))
+        amount = max(amount, ZERO)
+        left[source] -= amount
+        owed[target] -= amount
+        used[source][target] += amount
+
+    pay("igst", "igst")
+    # What CGST and SGST credit cannot pay is paid with IGST first (CGST first)...
+    pay("igst", "cgst", cap=max(owed["cgst"] - left["cgst"], ZERO))
+    pay("igst", "sgst", cap=max(owed["sgst"] - left["sgst"], ZERO))
+    # ...and IGST credit is used up before any other (Rule 88A).
+    pay("igst", "cgst")
+    pay("igst", "sgst")
+    pay("cgst", "cgst")
+    pay("sgst", "sgst")
+    pay("cgst", "igst")
+    pay("sgst", "igst")  # only what CGST credit could not pay (proviso to s.49(5)(d))
+    pay("cess", "cess")
+    return {"used": used, "cash": owed, "closing": left}
+
+
+def due_date(period):
+    year, month = int(period[:4]), int(period[5:])
+    return datetime.date(year + month // 12, month % 12 + 1, DUE_DAY)
+
+
+def interest(cash, period, day):
+    """{head: amount}: s.50(1) on the tax paid in cash, for each day after the due date to `day`."""
+    from apps.accounting.models import round_money
+
+    days = max((day - due_date(period)).days, 0)
+    return {head: round_money(cash[head] * INTEREST_RATE * days / Decimal("36500")) for head in HEADS}, days
+
+
+def late_fee(period, day, nil, band):
+    """{"cgst": amount, "sgst": amount}: s.47, for each day after the due date to `day`, to the ceiling."""
+    days = max((day - due_date(period)).days, 0)
+    per_day, ceiling = (NIL_FEE_PER_DAY, NIL_FEE_CEILING) if nil else (FEE_PER_DAY, FEE_CEILING[band])
+    fee = min(per_day * days, ceiling)
+    return {"cgst": fee, "sgst": fee}
+
+
+def previous(period):
+    """The latest standing set-off before `period`, or None."""
+    return GstSetOff.objects.filter(period__lt=period, voided_on__isnull=True).order_by("-period").first()
+
+
+def working(period, day):
+    """
+    What a set-off of `period` on `day` would do, worked from the GSTR-3B as it stands (as filed, if filed)
+    and the credit ledger the last set-off left. Nothing is written.
+    """
+    from .models import GstLedgers
+    from .returns import reported
+
+    if GstSetOff.objects.filter(period=period, voided_on__isnull=True).exists():
+        raise ValidationError({"period": f"{period} is set off already: void that one first."})
+    later = GstSetOff.objects.filter(period__gt=period, voided_on__isnull=True).order_by("period").first()
+    if later is not None:
+        raise ValidationError({"period": f"{later.period} is set off already, from the credit {period} would "
+                                         "leave: a month is set off in its order."})
+    ledgers = GstLedgers.get()
+    figures = reported("gstr3b", period)
+    last = previous(period)
+    opening = last.closing() if last is not None else ledgers.opening()
+    added = {head: figures["4C"][head] for head in HEADS}
+    liability = {head: figures["3.1a"][head] + figures["3.1b"][head] for head in HEADS}
+    if any(amount < 0 for amount in liability.values()):
+        raise ValidationError(f"{period}'s output tax is negative under a head: more was credited than charged. "
+                              "The portal carries it forward; take it to the tax adviser.")
+    credit = {head: opening[head] + added[head] for head in HEADS}
+    if any(amount < 0 for amount in credit.values()):
+        raise ValidationError(f"{period} takes back more credit than the ledger holds under a head: the portal "
+                              "asks for it in cash (4(B)); take it to the tax adviser.")
+    worked = utilise(liability, credit)
+    owed_interest, days = interest(worked["cash"], period, day)
+    nil = not any(liability.values()) and not any(added.values())
+    fee = late_fee(period, day, nil, ledgers.turnover_band)
+    return {"period": period, "date": day, "due_date": due_date(period), "days_late": days,
+            "filed": bool(figures.get("filed")), "opening": opening, "added": added, "liability": liability,
+            "credit": credit, "used": worked["used"], "cash": worked["cash"], "closing": worked["closing"],
+            "interest": owed_interest, "late_fee": fee,
+            "challan": {head: {"tax": worked["cash"][head], "interest": owed_interest[head],
+                               "fee": fee.get(head, ZERO)} for head in HEADS}}
+
+
+class GstSetOff(AuditModel):
+    """
+    One month's set-off as made: the figures it was worked from and what it paid, and its entry:
+    Dr output tax by head / Cr input tax by credit head used; the cash through the cash ledger from the bank;
+    interest and late fee to their expense accounts. Voided, never edited.
+    """
+
+    period = models.CharField(max_length=7, help_text="YYYY-MM: the GSTR-3B it pays.")
+    date = models.DateField(help_text="The day it was set off and the challan paid.")
+    cpin = models.CharField(max_length=14, blank=True, help_text="The challan's CPIN, when cash was paid.")
+    bank_account = models.ForeignKey("accounting.Account", null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="+")
+    figures = models.JSONField(default=dict, editable=False, help_text="The working, as it was set off.")
+    accounts = models.JSONField(default=dict, editable=False, help_text="The accounts its entry used.")
+    journal_entry = models.ForeignKey("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT,
+                                      related_name="+", editable=False,
+                                      help_text="None for a month that owed nothing and used nothing: it only "
+                                                "carries the credit ledger forward.")
+    voided_on = models.DateField(null=True, blank=True, editable=False)
+    voided_entry = models.ForeignKey("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="+", editable=False)
+
+    class Meta:
+        ordering = ["-period", "-id"]
+        verbose_name = "GST set-off"
+        constraints = [models.UniqueConstraint(fields=["period"], condition=models.Q(voided_on__isnull=True),
+                                               name="gst_one_standing_setoff_a_month")]
+
+    def __str__(self):
+        return f"GST set-off {self.period}"
+
+    def _kept(self, name):
+        from .returns import revived
+
+        return revived(self.figures)[name]
+
+    def closing(self):
+        return self._kept("closing")
+
+    def cash_total(self):
+        challan = self._kept("challan")
+        return sum((sum(parts.values(), ZERO) for parts in challan.values()), ZERO)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("A set-off is kept as it was made; void it and set off again.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A set-off is kept as it was made; void it and set off again.")
+
+    @classmethod
+    def make(cls, period, day, bank_account=None, cpin=""):
+        """Work the set-off out again on `day` (posted as calculated) and book it."""
+        import re
+
+        from apps.accounting.models import AccountType, JournalEntry, JournalLine
+        from apps.core.models import day_that_has_come, lock_rows
+
+        from .models import GstLedgers
+        from .returns import kept, month
+
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period or ""):
+            raise ValidationError({"period": "A month, as YYYY-MM."})
+        day = day_that_has_come(day, "A set-off is not made on")
+        with transaction.atomic():
+            ledgers = GstLedgers.get()
+            lock_rows(ledgers)  # one set-off at a time: each opens from the last one's closing
+            found = working(period, day)
+            if day <= month(period)[1]:
+                raise ValidationError({"date": f"{period} is set off once the month is over."})
+            cash = sum((sum(parts.values(), ZERO) for parts in found["challan"].values()), ZERO)
+            cpin = str(cpin or "").strip()
+            if cash:
+                if bank_account is None:
+                    raise ValidationError({"bank_account": f"{cash} is paid in cash: name the bank it is paid from."})
+                if not re.fullmatch(r"\d{14}", cpin):
+                    raise ValidationError({"cpin": "A CPIN is the challan's 14 digits."})
+                if not bank_account.holds_money or bank_account.account_type != AccountType.ASSET:
+                    raise ValidationError({"bank_account": "A bank or cash account."})
+            memo = f"GST set-off for {period}" + (f", CPIN {cpin}" if cpin else "")
+            entry = JournalEntry.objects.create(date=day, reference=cpin or f"GST {period}", memo=memo)
+            accounts = {"output": {}, "input": {}, "cash_ledger": ledgers.cash_ledger_id,
+                        "interest": ledgers.interest_id, "late_fee": ledgers.late_fee_id,
+                        "bank": bank_account.pk if bank_account is not None and cash else None}
+
+            def line(account_id, debit=ZERO, credit=ZERO, description=memo):
+                if debit or credit:
+                    JournalLine.objects.create(entry=entry, account_id=account_id, debit=debit, credit=credit,
+                                               description=description)
+
+            for head in HEADS:
+                if found["liability"][head]:
+                    output = getattr(ledgers, f"output_{head}_id")
+                    if output is None:
+                        raise ValidationError(f"No {head.upper()} output tax account is set in the GST ledger accounts.")
+                    accounts["output"][head] = output
+                    line(output, debit=found["liability"][head], description=f"{head.upper()} output tax: {memo}")
+                used = sum(found["used"][head].values(), ZERO)
+                if used:
+                    source = getattr(ledgers, f"input_{head}_id")
+                    if source is None:
+                        raise ValidationError(f"No {head.upper()} input tax account is set in the GST ledger accounts.")
+                    accounts["input"][head] = source
+                    line(source, credit=used, description=f"{head.upper()} credit used: {memo}")
+            if cash:
+                line(ledgers.cash_ledger_id, debit=cash, description=f"Deposited, CPIN {cpin}")
+                line(bank_account.pk, credit=cash)
+                line(ledgers.cash_ledger_id, credit=cash, description=f"Set off from the cash ledger, CPIN {cpin}")
+            line(ledgers.interest_id, debit=sum(found["interest"].values(), ZERO),
+                 description=f"Interest, s.50: {found['days_late']} day(s) late")
+            line(ledgers.late_fee_id, debit=sum(found["late_fee"].values(), ZERO),
+                 description=f"Late fee, s.47: {found['days_late']} day(s) late")
+            if entry.lines.exists():
+                entry.post()
+            else:
+                entry.delete()  # never posted: a month that moved nothing carries the ledger forward alone
+                entry = None
+            return cls.objects.create(period=period, date=day, cpin=cpin,
+                                      bank_account=bank_account if cash else None, figures=kept(found),
+                                      accounts=accounts, journal_entry=entry)
+
+    @serialised("voided_on")
+    def void(self, on_date=None):
+        """The set-off was booked in error: its entry is reversed on the day, and the month may be set off again."""
+        from apps.core.models import correction_date
+
+        if self.voided_on:
+            raise ValidationError(f"{self} is voided already.")
+        later = GstSetOff.objects.filter(period__gt=self.period, voided_on__isnull=True).order_by("period").first()
+        if later is not None:
+            raise ValidationError(f"{later} opened from the credit this one left: void it first.")
+        day = correction_date(on_date, self.date, f"{self} is not voided on", "it was set off")
+        entry = None
+        if self.journal_entry_id:
+            entry = self.journal_entry.create_reversal(entry_date=day, memo=f"Voided: {self.journal_entry.memo}")
+        self.voided_on, self.voided_entry = day, entry
+        GstSetOff.objects.filter(pk=self.pk).update(voided_on=day, voided_entry=entry)
+        return entry
