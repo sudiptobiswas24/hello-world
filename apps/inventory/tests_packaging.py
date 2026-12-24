@@ -145,3 +145,42 @@ class ReturnablePackagingTests(TestCase):
         self.assertEqual(rep.get("/api/inventory/packaging-movements/balances/").status_code, 403)
         self.assertEqual(self.staff.get("/api/inventory/packaging-movements/balances/").status_code, 200)
         self.assertEqual(self.staff.get("/api/inventory/packaging-types/").status_code, 200)
+
+
+class ADecreaseIsNotCancelledUnderALaterOne(ReturnablePackagingTests):
+    """
+    The review of the packaging ledger: a decrease could be cancelled while a later decrease stood, whose refund had
+    been replayed with the cancelled one taking the cheap units first; the deposit register then refunded more than
+    was charged. Numbers in /home/user/work/calc_w1-inv-fix/review_findings.py.
+    """
+
+    test_pallets_out_and_back_with_their_deposit_and_each_reverse = None
+    test_a_suppliers_jumbo_bags_in_on_a_receipt_and_back_through_the_hooks = None
+    test_what_a_movement_refuses = None
+    test_who_may_read_and_move = None
+
+    def test_the_later_decrease_is_cancelled_first(self):
+        crate = PackagingType.objects.create(code="CRT", name="Crate", deposit_per_unit=D("5"))
+        self.ok(self.move(self.staff, crate.pk, self.customer, "sent", 10, days_ago=4), 201)
+        self.ok(self.move(self.staff, crate.pk, self.customer, "sent", 10, days_ago=3, deposit_rate="8"), 201)
+        first = self.ok(self.move(self.staff, crate.pk, self.customer, "back", 10, days_ago=2), 201)
+        second = self.ok(self.move(self.staff, crate.pk, self.customer, "back", 5, days_ago=1), 201)
+        self.assertEqual((first["deposit_amount"], second["deposit_amount"]), ("-50.00", "-40.00"))
+
+        refused = self.stores.post(f"/api/inventory/packaging-movements/{first['id']}/cancel/",
+                                   {"reason": "booked twice"}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertIn("cancel it first", str(refused.data))
+        row = self.balance(self.staff, self.customer)["CRT"]
+        self.assertEqual((row["ours_with_them"], row["deposit_ours"]), (5, D("40.00")))
+
+        # In the order the forward ran, each reverse stands and the deposit is what was charged less refunded.
+        self.ok(self.stores.post(f"/api/inventory/packaging-movements/{second['id']}/cancel/",
+                                 {"reason": "booked twice"}, format="json"))
+        self.ok(self.stores.post(f"/api/inventory/packaging-movements/{first['id']}/cancel/",
+                                 {"reason": "booked twice"}, format="json"))
+        row = self.balance(self.staff, self.customer)["CRT"]
+        self.assertEqual((row["ours_with_them"], row["deposit_ours"]), (20, D("130.00")))
+        whole = self.ok(self.move(self.staff, crate.pk, self.customer, "back", 20), 201)
+        self.assertEqual(whole["deposit_amount"], "-130.00")
+        self.assertNotIn("CRT", self.balance(self.staff, self.customer), "nothing held, no deposit left either way")

@@ -219,9 +219,11 @@ class PackagingMovement(AuditModel):
     @takes_back
     def cancel(self, reason=""):
         """
-        A movement made in error, cancelled and kept. An increase is not cancelled while a later decrease stands
-        on its side (cancel that first: the reverse runs in the order the forward ran), nor where it would leave
-        less than nothing held. A decrease cancelled puts back what it took.
+        A movement made in error, cancelled and kept. Nothing is cancelled while a later decrease stands on its
+        side (cancel that first: the reverse runs in the order the forward ran): a decrease recorded its refund by
+        replaying every earlier movement, earliest units first, and without one of them the replay values what is
+        left at another mix, refunding more, or less, than was charged. An increase is not cancelled where it would
+        leave less than nothing held. A decrease cancelled puts back what it took.
         """
         if self.cancelled_at is not None:
             raise ValidationError(f"{self} is cancelled already.")
@@ -230,12 +232,12 @@ class PackagingMovement(AuditModel):
         packaging = PackagingType(pk=self.packaging_id)
         lock_rows(packaging)
         side, sign = SIDE[self.direction]
+        decrease = OPPOSITE[self.direction] if sign > 0 else self.direction
+        later = standing(packaging, self.party_id, side).filter(direction=decrease).filter(
+            Q(moved_on__gt=self.moved_on) | Q(moved_on=self.moved_on, pk__gt=self.pk)).first()
+        if later is not None:
+            raise ValidationError(f"{later} took {packaging.code} back after {self}; cancel it first.")
         if sign > 0:
-            later = standing(packaging, self.party_id, side).filter(
-                direction=OPPOSITE[self.direction]).filter(
-                Q(moved_on__gt=self.moved_on) | Q(moved_on=self.moved_on, pk__gt=self.pk)).first()
-            if later is not None:
-                raise ValidationError(f"{later} took {packaging.code} back after {self}; cancel it first.")
             if held(packaging, self.party_id, side, excluding=self.pk) < 0:
                 raise ValidationError(f"Without {self}, less than nothing would be held: cancel what came back "
                                       "against it first.")
