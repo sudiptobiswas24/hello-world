@@ -375,7 +375,7 @@ def _year(start, end):
     end = to_date(end) or timezone.localdate()
     start = to_date(start) or year_start_for(end)
     if start > end:
-        raise ValidationError(f"The year starts on {start}, after it ends on {end}.")
+        raise ValidationError(f"The year starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
     return start, end
 
 
@@ -736,7 +736,7 @@ def day_book(start=None, end=None):
     """Every posted entry dated in the window, in date order, its lines with it."""
     start, end = to_date(start), to_date(end)
     if start and end and start > end:
-        raise ValidationError(f"The day book starts on {start}, after it ends on {end}.")
+        raise ValidationError(f"The day book starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
     entries = JournalEntry.objects.filter(posted=True)
     if start:
         entries = entries.filter(date__gte=start)
