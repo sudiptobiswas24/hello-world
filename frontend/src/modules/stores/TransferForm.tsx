@@ -49,7 +49,9 @@ export default function TransferForm() {
             .filter(([, value]) => value !== undefined && value !== null && value !== "")
             .map(([key, value]) => [key.replace("line_", ""), value])) }) },
         { label: "Close short", path: "close-short", permission: "inventory.add_stockadjustment", danger: true,
-          when: inTransit, done: "Closed short",
+          when: inTransit,
+          // Above the company's limit the write-off waits for the Controller's approval; asked again once approved.
+          done: (row) => row.write_off_waiting ? "Waiting: the write-off needs approval before the transfer closes" : "Closed short",
           fields: [
             { key: "reason", label: "Written off as", kind: "ref", ref: REASON },
             { key: "note", label: "What happened to the rest", kind: "text" },

@@ -88,5 +88,5 @@ def consume_packing(bale, on_date):
     for line in recipe:
         StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.packing_item,
                                            uom=line.packing_item.uom, quantity=-line.quantity)
-    adjustment.post()
+    adjustment.post(through=BALE_PACKING)
     return BalePacking.objects.create(bale=bale, adjustment=adjustment)

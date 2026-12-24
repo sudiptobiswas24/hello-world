@@ -623,9 +623,10 @@ class StockTransferViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.Model
         takes_only(request.data, "note", "on_date", "reason")
         transfer = self.get_object()
         reason = record_or_404(AdjustmentReason, request.data.get("reason"), "reason", optional=True)
-        _run(transfer.close_short, reason, note=request.data.get("note") or "",
-             on_date=request.data.get("on_date") or None, by=request.user)
-        return Response(self.get_serializer(self.get_object()).data)
+        closed = _run(transfer.close_short, reason, note=request.data.get("note") or "",
+                      on_date=request.data.get("on_date") or None, by=request.user)
+        # None: the write-off waits for approval (write_off_waiting), and the transfer is still in transit.
+        return Response(self.get_serializer(self.get_object()).data, status=202 if closed is None else 200)
 
     @action(detail=True, methods=["post"], url_path="reopen-short")
     def reopen_short(self, request, pk=None):

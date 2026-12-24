@@ -226,8 +226,19 @@ class WhatFollowsItsSource(ApprovalTestCase):
         adjustment = self.draft(("-100", None, None))
         StockAdjustment.objects.filter(pk=adjustment.pk).update(raised_by="spare issue")
         adjustment.refresh_from_db()
-        adjustment.post()
+        # Raised by a document, it posts only through it (the review of O731), as it voids only through it.
+        with self.assertRaisesMessage(ValidationError, "it posts there"):
+            adjustment.post()
+        adjustment.post(through="spare issue")
         self.assertTrue(adjustment.posted)
+
+    def test_a_loss_a_document_raised_is_asked_the_limit(self):
+        # A transfer closed short or a pass lost: no document of its own approved the loss (the review of O730/1).
+        adjustment = self.draft(("-100", None, None))
+        StockAdjustment.objects.filter(pk=adjustment.pk).update(raised_by="stock transfer")
+        adjustment.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "needs approval"):
+            adjustment.post(through="stock transfer")
 
     def test_opening_stock_brought_in_at_cut_over(self):
         adjustment = self.draft(("50", None, "5"))

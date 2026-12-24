@@ -784,7 +784,7 @@ def issue_spares(job, warehouse, lines, on_date=None, issued_to=None, reason=Non
     for item, quantity, lot, _ in rows:
         StockAdjustmentLine.objects.create(adjustment=adjustment, item=item, uom=item.uom,
                                            quantity=-quantity, lot=lot)
-    adjustment.post()
+    adjustment.post(through=SPARE_ISSUE)
     issue = SpareIssue.objects.create(job=job, adjustment=adjustment, issued_to=issued_to)
     place(issue, [(item, quantity, position) for item, quantity, _, position in rows])
     return issue

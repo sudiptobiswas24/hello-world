@@ -141,6 +141,10 @@ class StockTransfer(AuditModel):
     dispatched_at = models.DateTimeField(null=True, blank=True, editable=False)
     received_at = models.DateTimeField(null=True, blank=True, editable=False)
     cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
+    write_off_waiting = models.ForeignKey(
+        "StockAdjustment", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False,
+        help_text="Closing short asked to write off more than one person posts alone: the draft write-off waiting "
+                  "for approval. Deleted, the request is withdrawn.")
 
     class Meta:
         ordering = ["-transfer_date", "-id"]
@@ -284,6 +288,8 @@ class StockTransfer(AuditModel):
             raise ValidationError("Only a transfer in transit can be received.")
         occurred_at = occurred_at or timezone.now()
         selected = self._receipt_selection(quantities)
+        # What arrives is no longer short: a write-off waiting for approval of it is withdrawn.
+        self._withdraw_write_off()
         lock_positions(
             pair
             for line, _quantity in selected
@@ -342,7 +348,7 @@ class StockTransfer(AuditModel):
         it at (cost_of_removing), in one adjustment the transfer raised, and the transfer is closed. What did arrive
         stands. The reverse is reopen_short().
         """
-        from .adjustments import StockAdjustment, StockAdjustmentLine
+        from .adjustments import raise_write_off
 
         if by is None or not by.has_perm("inventory.add_stockadjustment"):
             raise ValidationError("Closing a transfer short writes stock off: it is for somebody who may.")
@@ -360,18 +366,30 @@ class StockTransfer(AuditModel):
         if not lines:
             raise ValidationError(f"Everything on {self} has arrived.")
         lock_positions((line.item, self.transit_warehouse) for line, _ in lines)
-        adjustment = StockAdjustment.objects.create(
-            adjustment_date=day, warehouse=self.transit_warehouse, reason=reason, raised_by=TRANSFER_SHORT,
-            memo=f"Short on {self.number}: {note.strip()}"[:255])
-        for line, short in lines:
-            StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.item, uom=line.item.uom,
-                                               quantity=-short, lot=line.lot)
-        adjustment.post()
+        # Above the company's limit the write-off waits for somebody who may approve it, other than `by` (g105):
+        # it is kept as a draft, the transfer stays in transit, and closing short again once it is approved posts
+        # it. The draft deleted, or anything more received, withdraws the request.
+        adjustment = raise_write_off(TRANSFER_SHORT, self.transit_warehouse, reason, day,
+                                     f"Short on {self.number}: {note.strip()}", lines, by,
+                                     waiting=self.write_off_waiting)
+        if not adjustment.posted:
+            self.write_off_waiting = adjustment
+            super().save(update_fields=["write_off_waiting", "updated_at"])
+            return None
         closed = StockTransferShortClose.objects.create(transfer=self, adjustment=adjustment, reason=reason,
                                                         closed_on=day, note=note.strip()[:255], closed_by=by)
-        self.status = TransferStatus.CLOSED_SHORT
-        super().save(update_fields=["status", "updated_at"])
+        self.status, self.write_off_waiting = TransferStatus.CLOSED_SHORT, None
+        super().save(update_fields=["status", "write_off_waiting", "updated_at"])
         return closed
+
+    def _withdraw_write_off(self):
+        """A short close waiting for approval, withdrawn: what it would write off has changed or gone."""
+        waiting = self.write_off_waiting
+        if waiting is not None:
+            self.write_off_waiting = None
+            super().save(update_fields=["write_off_waiting", "updated_at"])
+            if not waiting.posted:
+                waiting.delete()
 
     @serialised("status")
     @takes_back
@@ -416,6 +434,7 @@ class StockTransfer(AuditModel):
 
         occurred_at = occurred_at or timezone.now()
         label = memo or f"Cancellation of transfer {self.number}"
+        self._withdraw_write_off()
         lock_positions(
             pair
             for line in self.lines.select_related("item")
