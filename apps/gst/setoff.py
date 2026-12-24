@@ -129,8 +129,7 @@ def working(period, day):
     ledgers = GstLedgers.get()
     figures = reported("gstr3b", period)
     opening = last.closing() if last is not None else ledgers.opening()
-    added = {head: figures["4C"][head] for head in HEADS}
-    liability = {head: figures["3.1a"][head] + figures["3.1b"][head] for head in HEADS}
+    added, liability = _worked_from(figures)
     if any(amount < 0 for amount in liability.values()):
         raise ValidationError(f"{period}'s output tax is negative under a head: more was credited than charged. "
                               "The portal carries it forward; take it to the tax adviser.")
@@ -150,6 +149,47 @@ def working(period, day):
             "interest": owed_interest, "late_fee": fee,
             "challan": {head: {"tax": worked["cash"][head], "interest": owed_interest[head],
                                "fee": fee.get(head, ZERO)} for head in HEADS}}
+
+
+def _worked_from(figures):
+    """What a set-off reads from a GSTR-3B's figures: the credit its 4(C) adds and the output tax of 3.1(a), (b)."""
+    return ({head: figures["4C"][head] for head in HEADS},
+            {head: figures["3.1a"][head] + figures["3.1b"][head] for head in HEADS})
+
+
+def moved_from_the_set_off(period, figures):
+    """
+    A sentence if `period` stands set off from other figures than `figures` (its GSTR-3B), else "". A month may be
+    set off before its return is filed, as the portal has it paid before it is filed; what is posted into it after
+    moves the return away from what the set-off paid (posted as calculated, mistake 4).
+    """
+    made = GstSetOff.objects.filter(period=period, voided_on__isnull=True).first()
+    if made is None:
+        return ""
+    kept = made._kept("added"), made._kept("liability")
+    added, liability = _worked_from(figures)
+    if kept == (added, liability):
+        return ""
+    moved = [f"{what} {head.upper()} {was[head]} then, {now[head]} now" for what, was, now in (
+        ("credit added", kept[0], added), ("output tax", kept[1], liability)) for head in HEADS if was[head] != now[head]]
+    return (f"{period} is set off from other figures than its GSTR-3B's ({'; '.join(moved)}): void the set-off "
+            "and set it off again from the return.")
+
+
+def refuse_filing_off_the_set_off(filing):
+    """
+    Registered with accounting after keep_filed_figures (GstConfig.ready): a GSTR-3B is recorded filed only with
+    the figures its standing set-off paid. Otherwise the books cleared less (or more) output tax than the return
+    reports, and the next month opens from a closing balance the filed return contradicts.
+    """
+    from .returns import reported
+
+    if filing.return_name != "gstr3b" or not GstSetOff.objects.filter(period=filing.period,
+                                                                       voided_on__isnull=True).exists():
+        return  # nothing set off to compare: the return is not compiled for it (nor refused, where GST is not set up)
+    moved = moved_from_the_set_off(filing.period, reported("gstr3b", filing.period))
+    if moved:
+        raise ValidationError(moved)
 
 
 class GstSetOff(AuditModel):
