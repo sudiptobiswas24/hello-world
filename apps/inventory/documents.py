@@ -56,7 +56,7 @@ def render_gate_pass_pdf(gate_pass):
     currency = Company.get().base_currency
     header = ["Description", "HSN", "Quantity", "Value"]
     rows, total, known = [], Decimal("0"), True
-    for line in gate_pass.lines.select_related("item", "asset", "movement"):
+    for line in gate_pass.lines.select_related("item", "asset", "movement", "away_movement"):
         value = line.value_for_the_challan()
         known = known and value is not None
         total += value or Decimal("0")

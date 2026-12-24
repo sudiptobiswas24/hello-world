@@ -190,6 +190,24 @@ class GoodsOutForRepairAreOffTheShelf(GateTestCase):
         self.assertEqual(refused.status_code, 400)
         self.assertIn("Only 0 of", str(refused.data))
 
+    def test_the_challan_carries_what_the_goods_left_at(self):
+        """
+        The 24 December drive (inv3): three heater bands went to a repairer on a returnable pass with Value left
+        blank ("Blank: what the stock leaves at"), and the rule 55 challan printed no value: the line's value was
+        read only from a move for good, and a returnable pass moves its stock on away_movement. Here 6 kg leave at
+        the average of 10 at 95 and 10 at 105.40, 100.20: 601.20.
+        """
+        import re
+        from unittest import mock
+
+        made, line = self.out_on_foot()
+        self.assertEqual(GatePassLine.objects.get(pk=line.pk).value_for_the_challan(), D("601.20"))
+        with mock.patch("reportlab.rl_config.pageCompression", 0):
+            pdf = self.stores.get(f"/api/inventory/gate-passes/{made.pk}/pdf/")
+        self.assertEqual(pdf.status_code, 200)
+        text = " ".join(t.decode("cp1252", "replace") for t in re.findall(rb"\(((?:\\.|[^\\)])*)\) Tj", pdf.content))
+        self.assertIn("601.20", text)
+
 
 class AGatePassLossAboveTheLimitWaitsForApproval(GoodsOutForRepairAreOffTheShelf):
     """
