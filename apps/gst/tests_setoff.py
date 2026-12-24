@@ -1,0 +1,149 @@
+"""
+The monthly set-off (setoff.py). Figures from /home/user/work/calc_w1-gst/setoff.py.
+"""
+
+import datetime
+
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase
+
+from apps.accounting.models import JournalLine
+
+from .returns import month
+from .setoff import GstSetOff, interest, late_fee, utilise, working
+from .tests import D, gstin
+from .tests_reversals import CreditLedgerTestCase, ReviewThroughTheApiTests, on
+
+
+def heads(igst, cgst, sgst, cess="0"):
+    return {"igst": D(igst), "cgst": D(cgst), "sgst": D(sgst), "cess": D(cess)}
+
+
+class TheOrderOfTheLawTests(SimpleTestCase):
+    def test_igst_pays_igst_then_what_cgst_and_sgst_credit_cannot(self):
+        found = utilise(heads("5000", "8000", "8000"), heads("7000", "3500", "2000"))
+        self.assertEqual(found["used"]["igst"], heads("5000", "2000", "0"))
+        self.assertEqual((found["used"]["cgst"]["cgst"], found["used"]["sgst"]["sgst"]), (D("3500"), D("2000")))
+        self.assertEqual(found["cash"], heads("0", "2500", "6000"))
+        self.assertEqual(found["closing"], heads("0", "0", "0"))
+
+    def test_igst_credit_is_used_up_before_any_other_rule_88a(self):
+        found = utilise(heads("5000", "8000", "8000"), heads("20000", "3500", "2000"))
+        self.assertEqual(found["used"]["igst"], heads("5000", "8000", "7000"))
+        self.assertEqual(found["used"]["sgst"]["sgst"], D("1000"))
+        self.assertEqual(found["cash"], heads("0", "0", "0"))
+        self.assertEqual(found["closing"], heads("0", "3500", "1000"))
+
+    def test_cgst_pays_igst_before_sgst_does_and_never_sgst(self):
+        found = utilise(heads("4000", "1000", "1000"), heads("0", "3000", "3000"))
+        self.assertEqual((found["used"]["cgst"]["igst"], found["used"]["sgst"]["igst"]), (D("2000"), D("2000")))
+        self.assertEqual(found["used"]["cgst"]["sgst"], D("0"))
+        self.assertEqual(found["cash"], heads("0", "0", "0"))
+        found = utilise(heads("0", "0", "5000"), heads("0", "5000", "0"))
+        self.assertEqual((found["cash"]["sgst"], found["closing"]["cgst"]), (D("5000"), D("5000")))
+
+    def test_interest_and_late_fee_run_from_the_day_after_the_20th(self):
+        owed, days = interest(heads("0", "2500", "6000"), "2026-10", datetime.date(2026, 11, 25))
+        self.assertEqual((days, owed["cgst"], owed["sgst"]), (5, D("6.16"), D("14.79")))
+        self.assertEqual(interest(heads("0", "2500", "6000"), "2026-10", datetime.date(2026, 11, 20))[1], 0)
+        self.assertEqual(late_fee("2026-10", datetime.date(2026, 11, 25), False, "above"), {"cgst": 125, "sgst": 125})
+        self.assertEqual(late_fee("2026-10", datetime.date(2027, 11, 25), False, "1.5")["cgst"], D("1000"))
+        self.assertEqual(late_fee("2026-10", datetime.date(2027, 11, 25), True, "above")["sgst"], D("250"))
+
+
+class SetOffTests(CreditLedgerTestCase):
+    """October: a 100,000 sale and a 10,000 bill in 2B, 1,000 of IGST credit brought in."""
+
+    def setUp(self):
+        super().setUp()
+        self.ledgers.opening_igst = D("1000")
+        self.ledgers.save()
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        self.sell(customer, "100000", day=datetime.date(2026, 10, 5))
+        self.show_in_2b("2026-10", self.bill_on(self.vendor, "10000", datetime.date(2026, 10, 8)))
+
+    def test_late_the_cash_carries_interest_and_fee_and_the_entry_foots(self):
+        with on(datetime.date(2026, 11, 25)):
+            made = GstSetOff.make("2026-10", datetime.date(2026, 11, 25), bank_account=self.bank,
+                                  cpin="26112700012345")
+        figures = working_figures(made)
+        self.assertEqual(figures["used"]["igst"]["cgst"], D("1000"))
+        self.assertEqual(figures["cash"], heads("0", "7100.00", "8100.00"))
+        self.assertEqual(figures["interest"], heads("0", "17.51", "19.97"))
+        self.assertEqual(figures["late_fee"], {"cgst": D("125"), "sgst": D("125")})
+        self.assertEqual(made.cash_total(), D("15487.48"))
+        self.assertEqual(self.balance(self.bank), D("-15487.48"))
+        self.assertEqual(self.balance(self.cgst.collected_account), D("0.00"))
+        self.assertEqual(self.balance(self.ledgers.interest), D("37.48"))
+        self.assertEqual(self.balance(self.ledgers.late_fee), D("250"))
+        self.assertEqual(self.balance(self.ledgers.cash_ledger), D("0.00"))
+        # Its reverse: voided, every account where it was, and the month may be set off again.
+        with on(datetime.date(2026, 11, 26)):
+            made.void()
+            self.assertEqual(self.balance(self.bank), D("0.00"))
+            self.assertEqual(self.balance(self.cgst.collected_account), D("-9000.00"))
+            with self.assertRaisesMessage(ValidationError, "voided already"):
+                GstSetOff.objects.get(pk=made.pk).void()
+            again = GstSetOff.make("2026-10", datetime.date(2026, 11, 26), bank_account=self.bank,
+                                   cpin="26112700012346")
+        self.assertEqual(working_figures(again)["days_late"], 6)
+
+    def test_on_time_there_is_neither_interest_nor_fee_and_the_next_month_opens_from_its_closing(self):
+        with on(datetime.date(2026, 11, 20)):
+            made = GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank,
+                                  cpin="26112000012345")
+        self.assertEqual(made.cash_total(), D("15200.00"))
+        self.assertFalse(JournalLine.objects.filter(account=self.ledgers.interest).exists())
+        with on(datetime.date(2026, 12, 20)):
+            november = working("2026-11", datetime.date(2026, 12, 20))
+            self.assertEqual(november["opening"], heads("0", "0.00", "0.00"))
+            GstSetOff.make("2026-11", datetime.date(2026, 12, 20))  # nothing owed, nothing paid
+            with self.assertRaisesMessage(ValidationError, "void it first"):
+                GstSetOff.objects.get(pk=made.pk).void()
+
+    def test_refusals(self):
+        with on(datetime.date(2026, 10, 30)):
+            with self.assertRaisesMessage(ValidationError, "once the month is over"):
+                GstSetOff.make("2026-10", datetime.date(2026, 10, 30), bank_account=self.bank, cpin="26112000012345")
+        with on(datetime.date(2026, 11, 20)):
+            with self.assertRaisesMessage(ValidationError, "name the bank"):
+                GstSetOff.make("2026-10", datetime.date(2026, 11, 20))
+            with self.assertRaisesMessage(ValidationError, "CPIN"):
+                GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="12")
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            with self.assertRaisesMessage(ValidationError, "set off already"):
+                working("2026-10", datetime.date(2026, 11, 20))
+            with self.assertRaisesMessage(ValidationError, "set off already"):
+                working("2026-09", datetime.date(2026, 11, 20))
+        with self.assertRaisesMessage(ValidationError, "kept as it was made"):
+            GstSetOff.objects.get().delete()
+
+
+def working_figures(made):
+    from .returns import revived
+
+    return revived(made.figures)
+
+
+class SetOffThroughTheApiTests(ReviewThroughTheApiTests):
+    def test_the_officer_works_it_out_the_ap_manager_pays_it_and_voids_it(self):
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        self.sell(customer, "100000", day=datetime.date(2026, 10, 5))
+        officer, payer = self.as_("GST Officer"), self.as_("AP Manager")
+        with on(datetime.date(2026, 11, 20)):
+            seen = officer.get("/api/gst/set-offs/working/", {"period": "2026-10", "date": "2026-11-20"})
+            self.assertEqual(seen.status_code, 200, seen.content)
+            self.assertEqual(seen.json()["cash"]["cgst"], "9000.00")
+            self.assertEqual(seen.json()["challan"]["sgst"]["tax"], "9000.00")
+            refused = officer.post("/api/gst/set-offs/", {"period": "2026-10", "date": "2026-11-20"}, format="json")
+            self.assertEqual(refused.status_code, 403)
+            self.assertEqual(self.as_("Purchasing Clerk").get("/api/gst/set-offs/").status_code, 403)
+            made = payer.post("/api/gst/set-offs/", {"period": "2026-10", "date": "2026-11-20",
+                                                    "bank_account": self.bank.pk, "cpin": "26112000012345"},
+                              format="json")
+            self.assertEqual(made.status_code, 201, made.content)
+            self.assertEqual(made.json()["cash_total"], "18000.00")
+            self.assertEqual(officer.get(f"/api/gst/set-offs/{made.json()['id']}/").status_code, 200)
+            voided = payer.post(f"/api/gst/set-offs/{made.json()['id']}/void/", {}, format="json")
+            self.assertEqual(voided.status_code, 200, voided.content)
+            self.assertTrue(voided.json()["voided"])
