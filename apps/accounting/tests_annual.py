@@ -22,7 +22,7 @@ from rest_framework.test import APIClient
 from apps.core.models import Company, Currency
 
 from . import annual
-from .models import Account, AccountType, JournalEntry, JournalLine
+from .models import Account, AccountType, JournalEntry, JournalLine, PartyTaxProfile
 from .xlsx import _column
 
 D = Decimal
@@ -300,6 +300,43 @@ class ADisposalInTheCashFlowTests(AnnualAccountsCase):
         self.assertEqual([(line["label"], line["current"]) for line in investing["lines"]], [
             ("Purchase of property, plant and equipment and intangibles, net of disposals on credit", "-100000.00"),
             ("Proceeds from disposal of property, plant and equipment and intangibles", "16000.00")])
+
+
+class MicroAndSmallEnterprisesDuesTests(AnnualAccountsCase):
+    """
+    Review: Schedule III Division I splits trade payables into the dues of micro and small enterprises and the
+    others'. Every vendor posts to the one control account, classified as others, so a micro vendor's 50,000 was
+    reported among the others and no MSME line was ever shown.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import Party
+
+        self.micro = Party.objects.create(code="V-TINY", name="Tiny Twine Works")
+        PartyTaxProfile.objects.create(party=self.micro, msme_category="micro", udyam_number="UDYAM-MH-01-0000001")
+        self.medium = Party.objects.create(code="V-MID", name="Middling Mills")
+        PartyTaxProfile.objects.create(party=self.medium, msme_category="medium", udyam_number="UDYAM-MH-01-0000002")
+        for party, amount in ((self.micro, 50000), (self.medium, 7000)):
+            entry = JournalEntry.objects.create(date=datetime.date(2027, 3, 20), reference=f"BILL-{party.pk}")
+            JournalLine.objects.create(entry=entry, account=self.a["inventory"], debit=D(amount))
+            JournalLine.objects.create(entry=entry, account=self.a["ap"], party=party, credit=D(amount))
+            entry.post()
+
+    def test_the_balance_sheet_shows_them_apart(self):
+        report = annual.balance_sheet(as_of=YEAR_END)
+        side = report["equity_and_liabilities"]
+        self.assertEqual((heading(side, "trade_payables_msme")["current"], heading(side, "trade_payables_others")["current"],
+                          heading(side, "trade_payables_msme")["previous"]),
+                         (D("50000"), D("107000"), D("0")))
+        self.assertTrue(report["balanced"])
+
+    def test_the_cash_flow_shows_the_change_in_each(self):
+        operating = next(s for s in annual.cash_flow(end=YEAR_END)["sections"] if s["key"] == "operating")
+        lines = {line["key"]: line["current"] for line in operating["lines"]}
+        self.assertEqual((lines["working_capital:trade_payables_msme"], lines["working_capital:trade_payables_others"],
+                          lines["working_capital:inventories"], operating["current"]),
+                         (D("50000"), D("57000"), D("-117000"), D("140000")))
 
 
 class AMoneyAccountThatIsALiabilityTests(AnnualAccountsCase):
