@@ -760,7 +760,9 @@ class LeaveEntitlement(AuditModel):
             same_carry = kept is not None and kept[:3] == (self.employee_id, self.policy_id, self.year)
             if not getattr(self, "_by_close", False):
                 self._check_years_open(kept)
-            # A leaver's unused leave was encashed on this allowance (L34). A close reads no leaver.
+            # A leaver's unused leave was encashed on this allowance (L34). The close of the year before the
+            # leaving one reads the leaver too; the settlement waits for that close
+            # (settlement.refuse_while_the_year_before_is_open), so a close never meets one here.
             from .settlement import refuse_under_a_settlement
 
             for person in {self.employee_id, *(kept[:1] if kept else ())}:
