@@ -311,7 +311,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .empty { padding: 40px; text-align: center; color: var(--ink-2); }
 .empty button { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 
-.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; text-transform: capitalize; background: var(--sunk); color: var(--ink-2); }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--sunk); color: var(--ink-2); }
+/* A state's code ("draft") starts with a capital; the rest is said as written. Every word was capitalised, the
+   clerk's own void reason too: "Voided: Entered Against The Wrong Person" (hr13). */
+.pill::first-letter { text-transform: uppercase; }
 .pill-done, .pill-confirmed, .pill-paid { background: var(--ok-soft); color: var(--ok); }
 .pill-warn, .pill-partial { background: var(--warn-soft); color: var(--warn); }
 .pill-open { background: var(--accent-soft); color: var(--accent); }
