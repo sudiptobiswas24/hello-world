@@ -531,8 +531,8 @@ export function RecordScreen(props: RecordScreenProps) {
   };
   const remove = async () => {
     if (!window.confirm("Delete this for good?")) return;
-    const outcome = await act.run("DELETE", `${endpoint}${saved!.id}/`, undefined, { done: "Deleted" });
-    if (outcome.ok) navigate(back, { replace: true });
+    await act.run("DELETE", `${endpoint}${saved!.id}/`, undefined,
+      { done: "Deleted", away: () => navigate(back, { replace: true }) });
   };
   const status = saved && state ? state(saved) : null;
   const offered = saved ? actions.filter((a) => can(a.permission) && (!a.when || a.when(saved))) : [];
