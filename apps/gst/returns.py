@@ -27,8 +27,7 @@ Built:
   was owed: credit on reverse charge waits for the payment (Rule 36(1)(b)).
 
 Not built, and returned as `not_built` rather than left looking
-complete: import of services (4(A)(2)),
-blocked and reversed credit (4(B), 4(D)), amendments, e-commerce operators, and table 6's set-off of
+complete: import of services (4(A)(2)), amendments, e-commerce operators, and table 6's set-off of
 tax other than reverse charge, interest and late fee.
 
 Nothing is filed. Filing needs GSTN credentials through a GST Suvidha
@@ -45,6 +44,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.accounting.gst import GstSettings
 from apps.accounting.models import round_money
@@ -58,7 +58,6 @@ HEADS = ("igst", "cgst", "sgst", "cess")
 ZERO_RATED = ("sez", "overseas")
 NOT_BUILT = [
     "4(A)(2): import of services",
-    "4(B), 4(D): credit reversed or ineligible",
     "Amendments to earlier periods",
     "Supplies through e-commerce operators",
     "GSTR-3B table 6.1 (A): how much of the tax other than reverse charge the credit ledger pays (the "
@@ -678,6 +677,8 @@ def gstr3b(start, end, recording=False):
             result["warnings"].append(
                 f"Reverse charge {head.upper()}: {paid[head]} paid in cash, {result['4A3'][head]} claimed; the rest "
                 "waits for its self-invoice.")
+    # 4(B), 4(D) and 4(C), the net credit: after every 4(A) row it nets, 4(A)(3) included.
+    _reversals(result, start, recording)
     result["6.1"] = {"reverse_charge": {"payable": payable, "paid_through_itc": {head: ZERO for head in HEADS},
                                         "paid_in_cash": dict(paid)}}
     for head in HEADS:
@@ -693,7 +694,7 @@ def gstr3b(start, end, recording=False):
     from .reverse_charge import owed_against_the_ledger
 
     output = {head: result["3.1a"][head] + result["3.1b"][head] for head in HEADS}
-    credit = {head: result["4A1"][head] + result["4A3"][head] + result["4A5"][head] for head in HEADS}
+    credit = dict(result["4C"])
     footing = owed_against_the_ledger()
     result["6.1_working"] = {
         "payable": {head: output[head] + payable[head] for head in HEADS},
@@ -711,6 +712,38 @@ def gstr3b(start, end, recording=False):
             f"{footing['difference']}.")
     result["warnings"] = sorted(set(result["warnings"]))
     return result
+
+
+def _reversals(result, start, recording):
+    """
+    4(B) and 4(D): credit taken back and given back (reversals.py), each reported in the month its event is
+    kept for. A reclaim is claimed again in 4(A)(5) and shown in 4(D)(1) (circular 170/02/2022). 4(C) is the
+    net credit the month adds to the credit ledger.
+    """
+    from .reversals import reported as reversals_reported, review
+
+    period = f"{start:%Y-%m}"
+    tables, rows = reversals_reported(period)
+    for table in ("4B1", "4B2", "4D1", "4D2"):
+        result[table] = tables.get(table, {head: ZERO for head in HEADS})
+    for head in HEADS:
+        result["4A5"][head] += result["4D1"][head]
+    result["itc_reversals"] = rows
+    result["4C"] = {head: result["4A1"][head] + result["4A3"][head] + result["4A5"][head]
+                    - result["4B1"][head] - result["4B2"][head] for head in HEADS}
+    # What a review today would book that is not booked yet: said, while the month is still open to it.
+    from apps.accounting.gst import GstReturnFiled
+
+    from .reversals import open_month
+
+    today = timezone.localdate()
+    if open_month(today) == period and (recording or not GstReturnFiled.objects.filter(
+            return_name="gstr3b", period=period).exists()):
+        waiting = review(dry_run=True)
+        if waiting:
+            result["warnings"].append(
+                f"The credit review has {len(waiting)} reversal(s) or reclaim(s) not booked yet (Rule 37, s.17(5), "
+                "s.16(4)): run it before filing, or this return goes without them.")
 
 
 def _amount(value):

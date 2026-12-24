@@ -5,6 +5,8 @@ from apps.core.api import ModelSerializer
 from .einvoice import EInvoice
 from .ewaybill import EwayBill
 from .gstr2b import Gstr2bStatement
+from .models import GstLedgers
+from .reversals import CreditReversal
 
 
 class EInvoiceSerializer(ModelSerializer):
@@ -89,4 +91,28 @@ class GstCashPaymentSerializer(ModelSerializer):
         model = GstCashPayment
         fields = ["id", "month", "date", "cpin", "bank_account", "cash_ledger_account", "igst", "cgst", "sgst",
                   "cess", "journal_entry", "voided_entry", "voided"]
+        read_only_fields = fields
+
+
+class GstLedgersSerializer(ModelSerializer):
+    class Meta:
+        model = GstLedgers
+        fields = ["id", "input_igst", "input_cgst", "input_sgst", "input_cess", "output_igst", "output_cgst",
+                  "output_sgst", "output_cess", "cash_ledger", "credit_on_hold", "blocked_credit", "lapsed_credit",
+                  "interest", "late_fee", "turnover_band", "opening_igst", "opening_cgst", "opening_sgst",
+                  "opening_cess", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class CreditReversalSerializer(ModelSerializer):
+    bill_number = serializers.CharField(source="bill.number", read_only=True)
+    reference = serializers.CharField(source="bill.reference", read_only=True)
+    vendor_name = serializers.CharField(source="bill.vendor.name", read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+
+    class Meta:
+        model = CreditReversal
+        fields = ["id", "bill", "bill_number", "reference", "vendor_name", "kind", "kind_label", "reason", "date",
+                  "period", "igst", "cgst", "sgst", "cess", "account", "input_accounts", "journal_entry",
+                  "created_at", "updated_at"]
         read_only_fields = fields

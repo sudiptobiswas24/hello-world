@@ -8,6 +8,8 @@ recorded (FiledReturnFigures), and a later void or note moves the books,
 not what was filed.
 """
 
+from decimal import Decimal
+
 from django.db import models
 
 from apps.core.models import AuditModel, UnitOfMeasure
@@ -80,3 +82,99 @@ class FiledReturnFigures(AuditModel):
         from django.core.exceptions import ValidationError
 
         raise ValidationError("What a filed return reported is kept as it was; amend it in a later return.")
+
+
+class GstLedgers(AuditModel):
+    """
+    The accounts the credit ledger's own entries post to: the input and output tax account of each head
+    (as the taxes book them), the account standing for the electronic cash ledger, and where credit
+    reversed, blocked or lapsed goes, and interest and late fee. Read when an entry is made; the entry and
+    the record it makes keep what they used (mistake 4), so an edit here moves nothing already booked.
+
+    The opening balance is the electronic credit ledger as the portal held it at the end of the month
+    before the first set-off made here; each set-off carries its own balance forward after that.
+    """
+
+    BANDS = [("1.5", "Up to 1.5 crore"), ("5", "Up to 5 crore"), ("above", "Above 5 crore")]
+
+    input_igst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    input_cgst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    input_sgst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    input_cess = models.ForeignKey("accounting.Account", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="+")
+    output_igst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    output_cgst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    output_sgst = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    output_cess = models.ForeignKey("accounting.Account", null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+")
+    cash_ledger = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+",
+                                    help_text="An asset account standing for the electronic cash ledger.")
+    credit_on_hold = models.ForeignKey(
+        "accounting.Account", on_delete=models.PROTECT, related_name="+",
+        help_text="An asset account: credit reversed under Rule 37 until the supplier is paid and it is reclaimed.")
+    blocked_credit = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+",
+                                       help_text="An expense account: tax on what s.17(5) gives no credit for.")
+    lapsed_credit = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+",
+                                      help_text="An expense account: credit not taken within the time s.16(4) allows.")
+    interest = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+",
+                                 help_text="An expense account: interest on tax paid late (s.50).")
+    late_fee = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+",
+                                 help_text="An expense account: late fee on a return filed late (s.47).")
+    turnover_band = models.CharField(
+        max_length=5, choices=BANDS, default="above",
+        help_text="Aggregate turnover of the year before: the late fee's ceiling (notification 19/2021-CT).")
+    opening_igst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    opening_cgst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    opening_sgst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    opening_cess = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+
+    class Meta:
+        verbose_name = "GST ledger accounts"
+        verbose_name_plural = "GST ledger accounts"
+
+    def __str__(self):
+        return "GST ledger accounts"
+
+    @classmethod
+    def get(cls):
+        found = cls.objects.order_by("pk").first()
+        if found is None:
+            from django.core.exceptions import ValidationError
+
+            raise ValidationError("Set up the GST ledger accounts first: the input and output tax account of each "
+                                  "head, the cash ledger, and where reversed, blocked and lapsed credit goes.")
+        return found
+
+    def opening(self):
+        return {head: getattr(self, f"opening_{head}") for head in ("igst", "cgst", "sgst", "cess")}
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        from apps.accounting.models import AccountType, Tax
+
+        if self._state.adding and GstLedgers.objects.exists():
+            raise ValidationError("The GST ledger accounts are set up once; change them there.")
+        problems = {}
+        for head in ("igst", "cgst", "sgst", "cess"):
+            for side, field in (("paid_account", f"input_{head}"), ("collected_account", f"output_{head}")):
+                account_id = getattr(self, f"{field}_id")
+                if account_id and not Tax.objects.filter(gst_head=head, **{side: account_id}).exists():
+                    problems[field] = (f"No {head.upper()} tax books its {'input credit' if side == 'paid_account' else 'output tax'} "
+                                       "to this account.")
+        for field in ("cash_ledger", "credit_on_hold"):
+            account = getattr(self, field)
+            if account is not None and account.account_type != AccountType.ASSET:
+                problems[field] = "An asset account."
+        for field in ("blocked_credit", "lapsed_credit", "interest", "late_fee"):
+            account = getattr(self, field)
+            if account is not None and account.account_type != AccountType.EXPENSE:
+                problems[field] = "An expense account."
+        if any(getattr(self, f"opening_{head}") < 0 for head in ("igst", "cgst", "sgst", "cess")):
+            problems["opening_igst"] = "A credit ledger holds no negative balance."
+        if problems:
+            raise ValidationError(problems)
+        super().save(*args, **kwargs)
+
+
+from .reversals import CreditReversal  # noqa: E402,F401
