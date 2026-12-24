@@ -2096,10 +2096,10 @@ class Payslip(AuditModel):
         rate changed inside the period is read on the day the overtime was
         worked.
         """
-        from .attendance import AttendanceDay
+        from .attendance import paid_overtime
 
-        worked = list(AttendanceDay.objects.filter(
-            employee=self.employee, on__range=(start, end), overtime_hours__gt=0).values_list("on", "overtime_hours"))
+        # Less hours taken as time off (compoff.py, L35).
+        worked = paid_overtime(self.employee, start, end)
         self.__dict__.setdefault("_hours", {})[row.pk] = sum((hours for _day, hours in worked), Decimal("0"))
         if not worked:
             return Decimal("0")

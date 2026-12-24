@@ -1122,6 +1122,16 @@ export const MODULES: Module[] = [
         keywords: "full and final settlement preview leaver dues", load: () => import("../modules/payroll/SettlementWorksheet"),
       },
       {
+        path: "comp-offs", label: "Comp-off", permission: "hr.view_compoffgrant", create: "hr.add_compoffgrant",
+        keywords: "comp off compensatory holiday worked overtime time off", load: () => import("../modules/payroll/CompOffs"),
+        detail: () => import("../modules/payroll/CompOffForm"),
+      },
+      {
+        path: "labour-registers", label: "Muster roll, wages and overtime", permission: "hr.view_attendanceday",
+        keywords: "muster roll register of wages overtime register form code on wages osh",
+        load: () => import("../modules/payroll/LabourRegisters"),
+      },
+      {
         path: "owed-back", label: "Owed back by former employees", permission: "hr.view_shortfallsettlement",
         create: "hr.add_shortfallsettlement",
         keywords: "leaver shortfall receivable paid back write off", load: () => import("../modules/payroll/ShortfallSettlements"),

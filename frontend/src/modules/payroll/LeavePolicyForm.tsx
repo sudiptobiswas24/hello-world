@@ -2,7 +2,7 @@ import { RecordScreen } from "../../views/RecordScreen";
 
 export const LEAVE_TYPES: [string, string][] = [
   ["vacation", "Vacation"], ["sick", "Sick"], ["unpaid", "Unpaid"], ["other", "Other"],
-  ["maternity", "Maternity"], ["esi", "ESI benefit"], ["half_pay", "Half pay"],
+  ["maternity", "Maternity"], ["esi", "ESI benefit"], ["half_pay", "Half pay"], ["comp_off", "Comp-off"],
 ];
 
 /** A kind of leave and how many days of it a year brings: made and changed here (O719), as in the admin. */
@@ -25,6 +25,7 @@ export default function LeavePolicyForm() {
         { key: "carry_over_limit", label: "Carries at most", kind: "decimal", places: 2, initial: "0", hint: "Days a year's end carries into the next; the rest lapses" },
         { key: "allows_negative", label: "May go overdrawn", kind: "bool", initial: false },
         { key: "is_paid", label: "Paid", kind: "bool", initial: true },
+        { key: "sandwich", label: "Sandwich rule", kind: "bool", initial: false, hint: "Weekly offs and holidays between days of this leave count as leave" },
         { key: "is_active", label: "Active", kind: "bool", initial: true },
       ]}
     />

@@ -181,4 +181,8 @@ def statutory_gaps(day):
     # The leaver's settlement (L34): the tax exemption of leave encashed, wherever leave is encashed.
     found.append(("Settlement", active.filter(code=LEAVE_CODE).exists(),
                   _figures(ENGINE_FIGURES["Settlement"], day, states)))
+    # The hours the law allows (L35), wherever overtime is paid.
+    found.append(("Hours", active.filter(basis__in=(ComponentBasis.OVERTIME_ORDINARY,
+                                                    ComponentBasis.PER_OVERTIME_HOUR)).exists(),
+                  _figures(ENGINE_FIGURES["Hours"], day, states)))
     return found
