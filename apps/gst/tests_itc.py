@@ -115,8 +115,12 @@ class CreditWaitsForGstr2bTests(LedgerTestCase):
         (held,) = september["itc_held"]
         self.assertEqual((held["bill"], held["cgst"], held["sgst"], held["reason"]),
                          (bill.pk, D("900.00"), D("900.00"), "Not in any GSTR-2B to 2026-09."))
-        self.assertIn("1 purchase document(s) carry 1800.00 of input credit not claimed this month",
-                      " ".join(september["warnings"]))
+        # The amount as the screen shows money, and the list by the name the screen gives it (drive gst0): it
+        # said "1800.00 ... See itc_held", a key shown nowhere.
+        warning = " ".join(september["warnings"])
+        self.assertIn("1 purchase document(s) carry 1,800.00 of input credit not claimed this month", warning)
+        self.assertIn("listed under Credit held", warning)
+        self.assertNotIn("itc_held", warning)
         self.file("2026-09")
         self.assertFalse(CreditClaim.objects.exists())
 

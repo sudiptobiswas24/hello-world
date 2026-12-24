@@ -344,6 +344,37 @@ class GstSetOff(AuditModel):
         return entry
 
 
+def paid_by(period):
+    """
+    What the standing set-off of `period` paid, by tax head, or None: {id, date, cpin, paid_through_itc,
+    paid_in_cash, interest, late_fee}. Read from what it kept, never worked again (mistake 4).
+    """
+    made = GstSetOff.objects.filter(period=period, voided_on__isnull=True).first()
+    if made is None:
+        return None
+    used, challan = made._kept("used"), made._kept("challan")
+    return {"id": made.pk, "date": made.date, "cpin": made.cpin,
+            "paid_through_itc": {head: sum((used[source][head] for source in HEADS), ZERO) for head in HEADS},
+            "paid_in_cash": {head: challan[head]["tax"] for head in HEADS},
+            "interest": {head: challan[head]["interest"] for head in HEADS},
+            "late_fee": {head: challan[head]["fee"] for head in HEADS}}
+
+
+def challans_into(account_id=None):
+    """
+    [(set-off, {head: deposited})]: the set-offs whose challan paid cash into the electronic cash ledger account
+    `account_id` (any, when None), each head's tax, interest and fee deposited and set off at once (make()). A
+    voided one is listed too: its void took both back.
+    """
+    found = []
+    for made in GstSetOff.objects.exclude(bank_account=None).exclude(journal_entry=None).order_by("period", "id"):
+        if account_id is not None and made.accounts.get("cash_ledger") != account_id:
+            continue
+        challan = made._kept("challan")
+        found.append((made, {head: sum(challan[head].values(), ZERO) for head in HEADS}))
+    return found
+
+
 def set_offs_paid():
     """
     The entries set-offs paid their cash by, and the voids that took them back (accounting.register_bank_movements).
