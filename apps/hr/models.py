@@ -861,6 +861,9 @@ NOT_PAY_INPUTS = {
                              "taken, not the allowance (the close holds the people it reads all the same)",
     "hr.FullAndFinalSettlement": "paid on leaving after the final run, which it reads posted; no run reads it",
     "hr.HalfPunch": "what the reader's file said of a day; a run reads the attendance day entered for it",
+    "hr.EmployeeDocument": "a paper the plant holds for the person; no run reads it",
+    "hr.TrainingRecord": "a course the person attended; no run reads it",
+    "hr.Accident": "the Factories Act's report of an injury; no run reads it (time off is the register's)",
 }
 
 
@@ -1496,3 +1499,4 @@ from .salary_tax import EmployeeTaxYear, SalaryTaxSchedule  # noqa: E402,F401
 from .settlement import FullAndFinalSettlement, SettlementRecovery  # noqa: E402,F401
 from .compoff import CompOffGrant  # noqa: E402,F401
 from .punches import HalfPunch  # noqa: E402,F401
+from .people_records import Accident, EmployeeDocument, TrainingRecord  # noqa: E402,F401
