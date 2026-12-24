@@ -20,12 +20,13 @@ revalues the company's stock.
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import AuditModel, DocumentSequence, serialised, to_date
+from apps.core.models import AuditModel, DocumentSequence, correction_date, serialised, to_date
 
 from .locking import lock_positions
 from .models import Item, MovementType, StockMovement, Warehouse
@@ -90,7 +91,12 @@ class TransferStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     IN_TRANSIT = "in_transit", "In transit"
     RECEIVED = "received", "Received"
+    CLOSED_SHORT = "closed_short", "Closed short"
     CANCELLED = "cancelled", "Cancelled"
+
+
+# What a write-off raised by a transfer's short close says raised it: voided only through the transfer (O731).
+TRANSFER_SHORT = "stock transfer"
 
 
 class StockTransfer(AuditModel):
@@ -111,7 +117,7 @@ class StockTransfer(AuditModel):
     """
 
     # The states in which its lines take no change (audit_invariants, O442); its lines are what moved.
-    CLOSED_STATES = ("in_transit", "received", "cancelled")
+    CLOSED_STATES = ("in_transit", "received", "closed_short", "cancelled")
 
     number = models.CharField(max_length=32, blank=True)
     transfer_date = models.DateField()
@@ -326,6 +332,67 @@ class StockTransfer(AuditModel):
             raise ValidationError("Nothing to receive.")
         return selected
 
+    # -- received short --------------------------------------------------
+
+    @serialised("status")
+    def close_short(self, reason, note="", on_date=None, by=None):
+        """
+        A lorry that arrived with less than it left with, and the rest is not coming (O731): what is still in
+        transit is written off the transit warehouse under `reason` (an adjustment reason), at what that shelf holds
+        it at (cost_of_removing), in one adjustment the transfer raised, and the transfer is closed. What did arrive
+        stands. The reverse is reopen_short().
+        """
+        from .adjustments import StockAdjustment, StockAdjustmentLine
+
+        if by is None or not by.has_perm("inventory.add_stockadjustment"):
+            raise ValidationError("Closing a transfer short writes stock off: it is for somebody who may.")
+        if self.status != TransferStatus.IN_TRANSIT:
+            raise ValidationError(f"{self} is {self.get_status_display().lower()}; only a transfer in transit is "
+                                  "closed short.")
+        if not (note or "").strip():
+            raise ValidationError({"note": "Say what happened to what did not arrive."})
+        if reason is None or not reason.is_active or not reason.permits(Decimal("-1")):
+            raise ValidationError({"reason": "Say which adjustment reason writes the shortage off."})
+        day = correction_date(on_date, to_date(self.dispatched_at), f"{self} is not closed short on",
+                              "it was despatched")
+        lines = [(line, line.quantity_outstanding()) for line in self.lines.select_related("item", "lot")]
+        lines = [(line, short) for line, short in lines if short > 0]
+        if not lines:
+            raise ValidationError(f"Everything on {self} has arrived.")
+        lock_positions((line.item, self.transit_warehouse) for line, _ in lines)
+        adjustment = StockAdjustment.objects.create(
+            adjustment_date=day, warehouse=self.transit_warehouse, reason=reason, raised_by=TRANSFER_SHORT,
+            memo=f"Short on {self.number}: {note.strip()}"[:255])
+        for line, short in lines:
+            StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.item, uom=line.item.uom,
+                                               quantity=-short, lot=line.lot)
+        adjustment.post()
+        closed = StockTransferShortClose.objects.create(transfer=self, adjustment=adjustment, reason=reason,
+                                                        closed_on=day, note=note.strip()[:255], closed_by=by)
+        self.status = TransferStatus.CLOSED_SHORT
+        super().save(update_fields=["status", "updated_at"])
+        return closed
+
+    @serialised("status")
+    @takes_back
+    def reopen_short(self, reason="", on_date=None, by=None):
+        """The reverse of close_short: the rest turned up. Its write-off is voided and the transfer is in transit."""
+        if by is None or not by.has_perm("inventory.add_stockadjustment"):
+            raise ValidationError("Reopening a transfer closed short is for somebody who may write stock off.")
+        if self.status != TransferStatus.CLOSED_SHORT:
+            raise ValidationError(f"{self} is {self.get_status_display().lower()}, not closed short.")
+        if not (reason or "").strip():
+            raise ValidationError({"reason": "Say why the transfer is reopened."})
+        closed = self.short_closes.filter(reopened_at__isnull=True).get()
+        closed.adjustment.void(on_date=on_date, memo=f"{self.number} reopened: {reason.strip()}"[:255],
+                               through=TRANSFER_SHORT)
+        closed.reopened_at = timezone.now()
+        closed.reopened_reason = reason.strip()[:255]
+        closed.save(update_fields=["reopened_at", "reopened_reason", "updated_at"])
+        self.status = TransferStatus.IN_TRANSIT
+        super().save(update_fields=["status", "updated_at"])
+        return closed
+
     # -- the reverse path -------------------------------------------------
 
     @serialised("status")
@@ -343,6 +410,9 @@ class StockTransfer(AuditModel):
             raise ValidationError("This transfer has already been cancelled.")
         if self.status == TransferStatus.DRAFT:
             raise ValidationError("A draft transfer has moved nothing; delete it instead.")
+        if self.status == TransferStatus.CLOSED_SHORT:
+            # What was written off is not in transit to send back (O731).
+            raise ValidationError(f"{self} was closed short; reopen it before cancelling it.")
 
         occurred_at = occurred_at or timezone.now()
         label = memo or f"Cancellation of transfer {self.number}"
@@ -645,3 +715,38 @@ class StockTransferStep(AuditModel):
             out_movement=out, in_movement=into,
             reversed_step=self, occurred_at=occurred_at,
         )
+
+
+class StockTransferShortClose(AuditModel):
+    """
+    A transfer closed short (O731), and the write-off of what never arrived. Reopened (the rest turned up), its
+    write-off is voided; closed short again, it has a second row, so each close stays readable.
+    """
+
+    transfer = models.ForeignKey(StockTransfer, on_delete=models.PROTECT, related_name="short_closes")
+    adjustment = models.ForeignKey("StockAdjustment", on_delete=models.PROTECT, related_name="+")
+    reason = models.ForeignKey("AdjustmentReason", on_delete=models.PROTECT, related_name="+")
+    closed_on = models.DateField()
+    note = models.CharField(max_length=255)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    reopened_at = models.DateTimeField(null=True, blank=True)
+    reopened_reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["transfer"], condition=Q(reopened_at__isnull=True),
+                                               name="one_standing_short_close_per_transfer")]
+
+    def __str__(self):
+        return f"{self.transfer} closed short {self.closed_on}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            if set(kwargs.get("update_fields") or ()) != {"reopened_at", "reopened_reason", "updated_at"}:
+                raise ValidationError("A short close stands as written; reopen the transfer if the rest arrived.")
+            if StockTransferShortClose.objects.filter(pk=self.pk, reopened_at__isnull=False).exists():
+                raise ValidationError("That short close was reopened already.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A short close stands as written; reopen the transfer if the rest arrived.")
