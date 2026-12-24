@@ -391,6 +391,31 @@ class DisposalTests(AssetTestCase):
         with self.assertRaisesMessage(ValidationError, "credit the invoice first"):
             FixedAsset.objects.get(pk=first.pk).reinstate()
 
+    def test_an_older_invoiced_sale_does_not_hide_this_ones_invoice(self):
+        # Review of O729: B sold on 1 January and invoiced on the 2nd, A sold on 1 February and invoiced on the 2nd.
+        # A's check netted its own 5,000 invoice against B's 5,000 proceeds and let A back, INV-A still billing.
+        b, a = self.asset("12000", life=12, in_service=False), self.asset("12000", life=12, in_service=False)
+        for asset in (b, a):
+            asset.acquisition_date = datetime.date(2025, 12, 1)
+            asset.save()
+            asset.place_in_service(on_date=datetime.date(2025, 12, 1))
+        FixedAsset.objects.get(pk=b.pk).dispose(on_date=datetime.date(2026, 1, 1), proceeds=Decimal("5000"),
+                                                buyer=self.buyer)
+        self.invoice(datetime.date(2026, 1, 2), Decimal("5000"))
+        FixedAsset.objects.get(pk=a.pk).dispose(on_date=datetime.date(2026, 2, 1), proceeds=Decimal("5000"),
+                                                buyer=self.buyer)
+        self.invoice(datetime.date(2026, 2, 2), Decimal("5000"))
+        with self.assertRaisesMessage(ValidationError, "has been invoiced (INV-1); credit the invoice first"):
+            FixedAsset.objects.get(pk=a.pk).reinstate()
+        with self.assertRaisesMessage(ValidationError, "credit the invoice first"):
+            FixedAsset.objects.get(pk=b.pk).reinstate()
+        self.assertEqual(self.balance(self.waiting), Decimal("0"))
+        # Credited, A comes back and the buyer owes nothing on the account either way.
+        self.invoice(datetime.date(2026, 2, 5), Decimal("5000"), reverse=True)
+        FixedAsset.objects.get(pk=a.pk).reinstate()
+        self.assertEqual((self.balance(self.waiting), FixedAsset.objects.get(pk=a.pk).status),
+                         (Decimal("0"), AssetStatus.IN_SERVICE))
+
     def banked_lathe(self):
         """Cost 50,000 with 40,000 charged (book value 10,000), sold for 16,000 paid into the bank: a 6,000 gain."""
         from apps.accounting.models import BankStatement, BankStatementLine
