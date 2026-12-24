@@ -33,4 +33,16 @@ describe("ranking what was typed", () => {
   it("matches the start of a word, not the middle", () => {
     expect(hrefs("voice")).toEqual([]);
   });
+
+  it("finds one of a list by its name in the singular, and a list by it (hr9)", () => {
+    const people: Command[] = [
+      { label: "Leave policies", hint: "People", href: "/payroll/leave-policies" },
+      { label: "New leave policy", hint: "People", href: "/payroll/leave-policies/new" },
+    ];
+    expect(rank(people, "New leave policy").map((command) => command.href)).toEqual(["/payroll/leave-policies/new"]);
+    expect(rank(people, "leave policy").map((command) => command.href))
+      .toEqual(["/payroll/leave-policies", "/payroll/leave-policies/new"]);
+    expect(rank([...people, { label: "Pay runs", hint: "People", href: "/payroll/runs" }, { label: "Gate passes", hint: "Stores", href: "/stores/gate-passes" }], "pas")
+      .map((command) => command.href)).toEqual(["/stores/gate-passes"]);
+  });
 });

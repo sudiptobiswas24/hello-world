@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { get } from "../api/client";
+import { singularWord } from "../lib/words";
 
 export interface Command {
   label: string;
@@ -27,10 +28,13 @@ export function score(command: Command, typed: string): number {
   const keywords = words(command.keywords);
   let total = 0;
   for (const part of parts) {
-    if (label[0]?.startsWith(part)) total += 8;
-    else if (label.some((word) => word.startsWith(part))) total += 6;
-    else if (hint.some((word) => word.startsWith(part))) total += 3;
-    else if (keywords.some((word) => word.startsWith(part))) total += 1;
+    // A word typed in the singular finds it in the plural: "leave policy" finds Leave policies (hr9). Not the other
+    // way: a part typed is cut short, and "pas" read as one of "pa" put Pay runs before Gate passes.
+    const starts = (word: string | undefined) => word !== undefined && (word.startsWith(part) || singularWord(word).startsWith(part));
+    if (starts(label[0])) total += 8;
+    else if (label.some(starts)) total += 6;
+    else if (hint.some(starts)) total += 3;
+    else if (keywords.some(starts)) total += 1;
     else return 0;
   }
   return total;
