@@ -28,7 +28,7 @@ from django.utils import timezone
 
 from apps.core.models import AuditModel, documents_it_answers_to, month_end, serialised, takes_back, to_date
 
-from .models import Employee, hold_the_employee
+from .models import Employee, days_said, hold_the_employee
 
 # s.52(1): within the month the holiday was due or the two months immediately following.
 TAKEN_WITHIN_MONTHS = 2
@@ -133,7 +133,7 @@ class CompOffGrant(AuditModel):
         ]
 
     def __str__(self):
-        return f"Comp-off of {self.days} day(s) for {self.employee}, worked {self.worked_on}"
+        return f"Comp-off of {days_said(self.days)} for {self.employee}, worked {self.worked_on:%d-%m-%Y}"
 
     def stands(self):
         return self.voided_at is None
@@ -203,7 +203,7 @@ class CompOffGrant(AuditModel):
         if short is not None:
             request, wanted = short
             raise ValidationError(
-                f"{self.employee}'s comp-off from {request.start_date:%d-%m-%Y} would be {wanted} day(s) short of "
+                f"{self.employee}'s comp-off from {request.start_date:%d-%m-%Y} would be {days_said(wanted)} short of "
                 "the grants that can be taken then without this one. Cancel the leave first.")
         self.voided_at = timezone.now()
         super().save(update_fields=["voided_at", "updated_at"])

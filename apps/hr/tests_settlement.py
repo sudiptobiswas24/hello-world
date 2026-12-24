@@ -360,11 +360,15 @@ class TheApiTests(SettlementTestCase):
         found = payroll.get("/api/hr/final-settlements/preview/", body)
         self.assertEqual(found.status_code, 200, found.content)
         self.assertEqual((found.json()["net"], found.json()["leave_encashment"]), ("60576.92", "5036.54"))
+        # hr12: the advance by what the clerk knows it by, not "Salary advance 1 to K 5000.00".
+        label = "Salary advance of 5,000.00, recovered from 01-12-2026"
+        self.assertEqual(found.json()["recoveries"], [{"advance": self.advance.pk, "label": label, "amount": "3702.74"}])
         self.assertEqual(payroll.post("/api/hr/final-settlements/", body, format="json").status_code, 403)
         controller = self.as_role("Controller")
         made = controller.post("/api/hr/final-settlements/", body, format="json")
         self.assertEqual(made.status_code, 201, made.content)
         self.assertEqual((made.json()["net"], made.json()["due_on"]), ("60576.92", "2026-12-02"))
+        self.assertEqual([row["advance_label"] for row in made.json()["recoveries"]], [label])
         again = controller.post("/api/hr/final-settlements/", body, format="json")
         self.assertEqual(again.status_code, 400)
         voided = controller.post(f"/api/hr/final-settlements/{made.json()['id']}/void/", {}, format="json")

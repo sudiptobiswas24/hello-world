@@ -344,7 +344,8 @@ def figures(found):
         "bonus_accrued": bonus["accrued"] if bonus else Decimal("0.00"),
         "last_payslip": found["last_payslip"].pk, "last_salary": found["last_salary"],
         "taxable": found["taxable"], "tds": found["tds"],
-        "recoveries": [{"advance": advance.pk, "amount": amount} for advance, amount in found["recoveries"]],
+        "recoveries": [{"advance": advance.pk, "label": advance.label(), "amount": amount}
+                       for advance, amount in found["recoveries"]],
         "net": found["net"],
     }
 
