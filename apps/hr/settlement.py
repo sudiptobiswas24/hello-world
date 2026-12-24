@@ -506,9 +506,7 @@ class FullAndFinalSettlement(AuditModel):
     def pay(self, payment):
         """Settle the net against a posted payment out to the person from net pay payable, of exactly the net."""
         from apps.accounting.models import PaymentDirection
-        from apps.accounting.settlement import allocations_of
-
-        from .payroll import _net_pay_account
+        from .payroll import _net_pay_account, what_the_payment_settles
 
         with transaction.atomic():
             lock_rows(payment)
@@ -532,9 +530,9 @@ class FullAndFinalSettlement(AuditModel):
                 raise ValidationError({"payment": f"That payment went to {payment.party}, not {self.employee}."})
             if payment.currency_id not in (None, Company.get().base_currency_id):
                 raise ValidationError({"payment": "A settlement is paid in the base currency."})
-            if payment.payslips.exists() or allocations_of(payment) or FullAndFinalSettlement.objects.filter(
-                    payment=payment).exclude(pk=self.pk).exists():
-                raise ValidationError({"payment": f"{payment.number} settles something else already."})
+            other = what_the_payment_settles(payment, besides=self)
+            if other is not None:
+                raise ValidationError({"payment": f"{payment.number} settles {other} already."})
             if round_money(payment.amount) != self.net:
                 raise ValidationError({"payment": f"The payment is {payment.amount} and the net owed {self.net}."})
             correction_date(payment.payment_date, self.left_on, f"{self} is not paid on", "they left")
