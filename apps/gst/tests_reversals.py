@@ -15,7 +15,7 @@ from apps.purchasing.models import BillPayment
 
 from .models import GstLedgers
 from .returns import gstr3b, month
-from .reversals import CreditReversal, review
+from .reversals import BlockedCredit, CreditReversal, review
 from .tests import D
 from .tests_itc import LedgerTestCase
 
@@ -178,3 +178,134 @@ class ReviewThroughTheApiTests(CreditLedgerTestCase):
         self.assertIn("output_cgst", wrong.json())
         self.assertEqual(officer.get("/api/gst/ledger-accounts/").status_code, 200)
         self.assertEqual(self.as_("Purchasing Clerk").get("/api/gst/ledger-accounts/").status_code, 403)
+
+
+class BlockedCreditTests(CreditLedgerTestCase):
+    """Section 17(5), figures from /home/user/work/calc_w1-gst/s17_5_s16_4.py."""
+
+    def two_line_bill(self, day):
+        from apps.purchasing.models import Bill, BillLine
+
+        from .tests import INVOICE_NUMBERS
+
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=day, payable_account=self.ap,
+                                   reference=f"INV/{next(INVOICE_NUMBERS)}")
+        ordinary = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D("10000"),
+                                           expense_account=self.expense)
+        food = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D("2000"),
+                                       expense_account=self.expense)
+        for line in (ordinary, food):
+            line.taxes.set(self.pair)
+        BlockedCredit.objects.create(bill_line=food, clause="b", reason="Canteen meals")
+        bill.post()
+        return bill, food
+
+    def test_blocked_tax_is_claimed_and_taken_back_in_the_same_return_and_booked_as_filed(self):
+        bill, food = self.two_line_bill(datetime.date(2026, 9, 10))
+        self.show_in_2b("2026-09", bill)
+        september = gstr3b(*month("2026-09"))
+        self.assertEqual(september["4A5"]["cgst"], D("1080.00"))
+        self.assertEqual(september["4B1"], {"igst": D("0"), "cgst": D("180.00"), "sgst": D("180.00"), "cess": D("0")})
+        self.assertEqual(september["4C"]["sgst"], D("900.00"))
+        with on(datetime.date(2026, 10, 25)):
+            self.file("2026-09")
+        (row,) = CreditReversal.objects.all()
+        self.assertEqual((row.kind, row.period, row.cgst, row.sgst), ("s17_5", "2026-09", D("180.00"), D("180.00")))
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("360.00"))
+        # Read back as filed: the same 4(B)(1), not counted twice.
+        again = gstr3b(*month("2026-09"))
+        self.assertEqual((again["4B1"]["cgst"], again["4C"]["cgst"]), (D("180.00"), D("900.00")))
+        # The flag stands once a filed return reported its bill.
+        with self.assertRaisesMessage(ValidationError, "The flag stays"):
+            food.blocked_credit.delete()
+
+        # A debit note for half the meals gives back the blocked tax it takes off, in its own return.
+        note = bill.create_debit_note(quantities={food: D("0.5")}, on_date=datetime.date(2026, 10, 12))
+        note = type(note).objects.get(pk=note.pk)
+        october = gstr3b(*month("2026-10"))
+        self.assertEqual((october["4A5"]["cgst"], october["4B1"]["cgst"], october["4C"]["cgst"]),
+                         (D("-90.00"), D("-90.00"), D("0.00")))
+        with on(datetime.date(2026, 11, 25)):
+            self.file("2026-10")
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("180.00"))
+        self.assertEqual(CreditReversal.objects.filter(bill=note).get().kind, "s17_5_reclaim")
+
+    def test_a_line_flagged_after_its_claim_was_filed_is_taken_back_by_the_review(self):
+        bill = self.claimed_bill(day=datetime.date(2026, 9, 10))
+        BlockedCredit.objects.create(bill_line=bill.lines.get(), clause="a", reason="The director's car")
+        with on(datetime.date(2026, 10, 15)):
+            (row,) = review()
+            october = gstr3b(*month("2026-10"))
+        self.assertEqual((row.kind, row.period, row.cgst), ("s17_5", "2026-10", D("900.00")))
+        self.assertEqual((october["4B1"]["cgst"], october["4C"]["cgst"]), (D("900.00"), D("-900.00")))
+        with on(datetime.date(2026, 10, 16)):
+            self.assertEqual(review(), [])
+
+    def test_rule_37_reverses_only_the_credit_17_5_left(self):
+        bill, _ = self.two_line_bill(MAY_BILL)
+        self.show_in_2b("2026-05", bill)
+        with on(datetime.date(2026, 6, 20)):
+            self.file("2026-05")
+        with on(datetime.date(2026, 11, 15)):
+            (row,) = review()
+        self.assertEqual((row.kind, row.cgst, row.sgst), ("rule37", D("900.00"), D("900.00")))
+
+    def test_a_flag_goes_on_the_bills_own_line_not_a_debit_notes(self):
+        bill, food = self.two_line_bill(datetime.date(2026, 9, 10))
+        note = bill.create_debit_note(quantities={food: D("0.5")})
+        with self.assertRaises(ValidationError):
+            BlockedCredit.objects.create(bill_line=note.lines.get(), clause="b")
+
+
+class LapsedCreditTests(CreditLedgerTestCase):
+    """Section 16(4), figures from /home/user/work/calc_w1-gst/s17_5_s16_4.py."""
+
+    def test_credit_not_claimed_by_30_november_is_written_off_and_a_debit_note_gives_it_back(self):
+        bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 3, 10))  # never in any 2B
+        with on(datetime.date(2026, 11, 20)):
+            self.assertEqual(review(), [])
+        with on(datetime.date(2026, 12, 5)):
+            december = gstr3b(*month("2026-12"))
+            self.assertEqual([row["bill"] for row in december["itc_lapsed"]], [bill.pk])
+            (row,) = review()
+            december = gstr3b(*month("2026-12"))
+        self.assertEqual((row.kind, row.period, row.cgst, row.sgst), ("s16_4", "2026-12", D("900.00"), D("900.00")))
+        self.assertEqual(december["4D2"]["cgst"], D("900.00"))
+        self.assertEqual(december["4C"]["cgst"], D("0"))
+        self.assertEqual(december["itc_lapsed"], [])
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("1800.00"))
+        # The goods go back in full: the note takes the input tax off, so the write-off is given back.
+        bill.create_debit_note(quantities={bill.lines.get(): D("1")}, on_date=datetime.date(2026, 12, 10))
+        with on(datetime.date(2026, 12, 10)):
+            (back,) = review()
+        self.assertEqual((back.kind, back.cgst), ("s16_4_reclaim", D("900.00")))
+        self.assertEqual(self.balance(self.ledgers.lapsed_credit), D("0.00"))
+        self.assertEqual(self.balance(self.cgst.paid_account), D("0.00"))
+
+
+class BlockedCreditThroughTheApiTests(ReviewThroughTheApiTests):
+    def test_the_gst_officer_flags_a_line_and_a_clerk_may_not(self):
+        from apps.purchasing.models import Bill, BillLine
+
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=datetime.date(2026, 9, 10), payable_account=self.ap,
+                                   reference="INV/CAR-1")
+        line = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D("10000"),
+                                       expense_account=self.expense)
+        line.taxes.set(self.pair)
+        bill.post()
+        clerk = self.as_("Purchasing Clerk")
+        self.assertEqual(clerk.post("/api/gst/blocked-credits/", {"bill_line": line.pk, "clause": "a"},
+                                    format="json").status_code, 403)
+        officer = self.as_("GST Officer")
+        made = officer.post("/api/gst/blocked-credits/", {"bill_line": line.pk, "clause": "a",
+                                                          "reason": "The director's car"}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual((made.json()["bill_number"], made.json()["clause_label"].split(":")[0]),
+                         (bill.number, "17(5)(a)"))
+        self.show_in_2b("2026-09", bill)
+        self.assertEqual(officer.get("/api/gst/gstr3b/", {"period": "2026-09"}).json()["4B1"]["cgst"], "900.00")
+        with on(datetime.date(2026, 10, 25)):
+            self.file("2026-09")
+        gone = officer.delete(f"/api/gst/blocked-credits/{made.json()['id']}/")
+        self.assertEqual(gone.status_code, 400, gone.content)
+        self.assertIn("GSTR-3B 2026-09 reported", str(gone.json()))

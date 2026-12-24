@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    BlockedCreditViewSet,
     CreditLedgerView,
     CreditReversalViewSet,
     GstLedgersViewSet,
@@ -27,6 +28,7 @@ router.register("payment-vouchers", PaymentVoucherViewSet)
 router.register("cash-payments", GstCashPaymentViewSet)
 router.register("ledger-accounts", GstLedgersViewSet)
 router.register("credit-reversals", CreditReversalViewSet)
+router.register("blocked-credits", BlockedCreditViewSet)
 
 urlpatterns = [
     path("gstr1/", Gstr1View.as_view()),
