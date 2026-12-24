@@ -212,6 +212,24 @@ class SetOffThroughTheApiTests(ReviewThroughTheApiTests):
             self.assertEqual(made.status_code, 201, made.content)
             self.assertEqual(made.json()["cash_total"], "1800.00")
 
+    def test_the_ap_manager_sets_off_a_month_whose_output_tax_is_below_nil_and_sees_what_it_carries(self):
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        with on(datetime.date(2026, 10, 5)):
+            invoice = self.sell(customer, "100000", day=datetime.date(2026, 10, 5))
+        payer = self.as_("AP Manager")
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            self.file("2026-10")
+        with on(datetime.date(2026, 11, 10)):
+            invoice.create_credit_note(on_date=datetime.date(2026, 11, 10))
+        with on(datetime.date(2026, 12, 20)):
+            seen = payer.get("/api/gst/set-offs/working/", {"period": "2026-11", "date": "2026-12-20"})
+            self.assertEqual(seen.status_code, 200, seen.content)
+            self.assertEqual((seen.json()["liability"]["cgst"], seen.json()["carried"]["sgst"]), ("-9000.00", "-9000.00"))
+            made = payer.post("/api/gst/set-offs/", {"period": "2026-11", "date": "2026-12-20"}, format="json")
+            self.assertEqual(made.status_code, 201, made.content)
+            self.assertEqual((made.json()["cash_total"], made.json()["figures"]["carried"]["cgst"]), ("0.00", "-9000.00"))
+
 
 class NilReturnFeeTests(CreditLedgerTestCase):
     """Notifications 76/2018-CT and 19/2021-CT: a return whose tax payable is nil, credit claimed or not.
@@ -406,3 +424,83 @@ class FiledInTheirOrderTests(CreditLedgerTestCase):
                          "now; reverse charge SGST 0 then, 100.00 now): void the set-off and set it off again from the "
                          "return.")
         self.assertEqual(moved_from_the_set_off("2026-10", {**figures, "3.1d": nil}), "")
+
+
+class OutputTaxBelowNilIsCarriedTests(CreditLedgerTestCase):
+    """
+    A month whose 3.1 output tax is below nil under a head: a credit note beyond the month's tax (review of gst4).
+    It used to refuse the set-off for good, and with gst4 the filing too, and so every month after it. The portal
+    files 3.1 at nil under that head and carries the excess against the same head's output tax of the months after
+    (its negative liability statement). Figures from /home/user/work/calc_w1f-gst/review/negative_output.py.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.intra = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        self.inter = self.party("KA-REG", gstin=gstin("29AABCK2222B1Z"), gst_registration="regular")
+
+    def sale(self, customer, price, day):
+        with on(day):
+            return self.sell(customer, price, day=day)
+
+    def comes_back(self, invoice, day):
+        with on(day):
+            invoice.create_credit_note(on_date=day)
+
+    def test_the_excess_is_carried_by_head_and_every_month_is_set_off_and_filed(self):
+        from apps.accounting.gst import GstReturnFiled
+
+        returned = self.sale(self.intra, "100000", datetime.date(2026, 10, 5))
+        self.sale(self.inter, "50000", datetime.date(2026, 10, 6))
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            self.file("2026-10")
+        self.comes_back(returned, datetime.date(2026, 11, 10))  # October's intra-state sale, in full
+        returned = self.sale(self.inter, "20000", datetime.date(2026, 11, 12))
+        with on(datetime.date(2026, 12, 20)):
+            with self.assertRaisesMessage(ValidationError, "No set-off stands for 2026-11, and 2026-10's does"):
+                self.file("2026-11")
+            november = GstSetOff.make("2026-11", datetime.date(2026, 12, 20), bank_account=self.bank,
+                                      cpin="26122000012345")
+            self.file("2026-11")
+        figures = working_figures(november)
+        self.assertEqual(figures["liability"], heads("3600.00", "-9000.00", "-9000.00", "0.00"))
+        self.assertEqual(figures["carried"], heads("0.00", "-9000.00", "-9000.00", "0.00"))
+        self.assertEqual(november.cash_total(), D("3600.00"))
+        self.assertEqual(self.balance(self.cgst.collected_account), D("9000.00"))  # a debit: the excess carried
+
+        self.sale(self.intra, "50000", datetime.date(2026, 12, 5))
+        self.comes_back(returned, datetime.date(2026, 12, 8))  # November's inter-state sale, in full
+        with on(datetime.date(2027, 1, 20)):
+            december = GstSetOff.make("2026-12", datetime.date(2027, 1, 20))
+            self.file("2026-12")
+        figures = working_figures(december)
+        self.assertEqual(figures["brought"], heads("0.00", "-9000.00", "-9000.00", "0.00"))
+        self.assertEqual(figures["carried"], heads("-3600.00", "-4500.00", "-4500.00", "0.00"))
+        # Nothing payable and on time: no fee, and no entry, for nothing moved.
+        self.assertEqual((figures["late_fee"], december.journal_entry), ({"cgst": D("0"), "sgst": D("0")}, None))
+        self.assertEqual(list(GstReturnFiled.objects.order_by("period").values_list("period", flat=True)),
+                         ["2026-10", "2026-11", "2026-12"])
+
+        self.sale(self.intra, "100000", datetime.date(2027, 1, 5))
+        self.sale(self.inter, "50000", datetime.date(2027, 1, 6))
+        with on(datetime.date(2027, 2, 20)):
+            january = GstSetOff.make("2027-01", datetime.date(2027, 2, 20), bank_account=self.bank,
+                                     cpin="27022000012345")
+        figures = working_figures(january)
+        self.assertEqual(figures["cash"], heads("5400.00", "4500.00", "4500.00", "0"))
+        self.assertEqual(figures["carried"], heads("0.00", "0.00", "0.00", "0.00"))
+        self.assertEqual(january.cash_total(), D("14400.00"))
+        for tax in (self.igst, self.cgst, self.sgst):
+            self.assertEqual(self.balance(tax.collected_account), D("0.00"))
+        # Its reverse: the void puts back what the carry paid, and the month set off again pays it the same.
+        with on(datetime.date(2027, 2, 20)):
+            with self.assertRaisesMessage(ValidationError, "void it first"):  # January opened from what it carried
+                GstSetOff.objects.get(pk=december.pk).void()
+            GstSetOff.objects.get(pk=january.pk).void()
+            # A credit again: January's 9,000 owed, less the 4,500 December carried.
+            self.assertEqual(self.balance(self.cgst.collected_account), D("-4500.00"))
+            again = GstSetOff.make("2027-01", datetime.date(2027, 2, 20), bank_account=self.bank,
+                                   cpin="27022000012346")
+        self.assertEqual(again.cash_total(), D("14400.00"))
+        self.assertEqual(self.balance(self.igst.collected_account), D("0.00"))

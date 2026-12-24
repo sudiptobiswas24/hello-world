@@ -19,7 +19,12 @@ each set-off carries its closing balance to the next. The credit a month adds is
 if it is filed. A 4(C) below nil under a head (more taken back in 4(B) than 4(A) claims) adds nothing to the
 ledger: what it is below nil is tax payable, added to the output tax of table 6.1 other than reverse charge
 and paid as that is, from credit in the law's order and the rest in cash. Rules 37(1), 42(1)(m), 42(2)(a) and
-43(1)(h) say a reversal "shall be added to the output tax liability"; the portal does it for a negative 4(C). A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
+43(1)(h) say a reversal "shall be added to the output tax liability"; the portal does it for a negative 4(C).
+Table 3.1 takes no figure below nil: where the month's credit notes are more than its tax under a head, 3.1 is
+filed at nil under it and the excess is carried against that head's output tax of the months after (s.34(2) lets
+a credit note reduce the liability; the portal keeps the excess in its negative liability statement). Each
+set-off keeps what it carried, and the next one opens from it as it opens from the credit ledger's closing.
+A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
 made from them, and a void reverses that entry. Only the latest standing set-off is voided: the next one
 opened from its closing balance.
 """
@@ -133,15 +138,18 @@ def working(period, day):
     figures = reported("gstr3b", period)
     opening = last.closing() if last is not None else ledgers.opening()
     added, liability = _worked_from(figures)
-    if any(amount < 0 for amount in liability.values()):
-        # Table 3.1 takes no figure below nil: a credit note beyond the month's tax is carried to a later return.
-        raise ValidationError(f"{period}'s output tax is negative under a head: more was credited than charged. "
-                              "The portal carries it forward; take it to the tax adviser.")
+    # Output tax below nil under a head is carried, not refused (module docstring): it once stopped the month's
+    # set-off for good, and with it the filing of that month and of every month after (review of gst4). What the
+    # last set-off carried reduces this month's output tax under its own head; what is still below nil goes on.
+    brought = last.carried() if last is not None else {head: ZERO for head in HEADS}
+    output = {head: liability[head] + brought[head] for head in HEADS}
+    carried = {head: min(output[head], ZERO) for head in HEADS}
+    output = {head: max(output[head], ZERO) for head in HEADS}
     # A 4(C) below nil is tax payable, not a ledger below nil (module docstring): the head's credit brought is
     # not netted against it, so IGST credit pays it first as it pays any CGST or SGST owed (Rule 88A).
     taken_back = {head: max(-added[head], ZERO) for head in HEADS}
     credit = {head: opening[head] + max(added[head], ZERO) for head in HEADS}
-    payable = {head: liability[head] + taken_back[head] for head in HEADS}
+    payable = {head: output[head] + taken_back[head] for head in HEADS}
     worked = utilise(payable, credit)
     owed_interest, days = interest(worked["cash"], period, day)
     # Nil: no tax payable in the return (3.1(a), (b), the reverse charge of (d), and a 4(C) below nil, which
@@ -151,7 +159,7 @@ def working(period, day):
     fee = late_fee(period, day, nil, ledgers.turnover_band)
     return {"period": period, "date": day, "due_date": due_date(period), "days_late": days,
             "filed": bool(figures.get("filed")), "opening": opening, "added": added, "liability": liability,
-            "taken_back": taken_back, "payable": payable, "reverse_charge": {head: figures["3.1d"][head] for head in HEADS},
+            "brought": brought, "output": output, "carried": carried, "taken_back": taken_back, "payable": payable, "reverse_charge": {head: figures["3.1d"][head] for head in HEADS},
             "credit": credit, "used": worked["used"], "cash": worked["cash"], "closing": worked["closing"],
             "interest": owed_interest, "late_fee": fee,
             "challan": {head: {"tax": worked["cash"][head], "interest": owed_interest[head],
@@ -251,6 +259,13 @@ class GstSetOff(AuditModel):
     def closing(self):
         return self._kept("closing")
 
+    def carried(self):
+        """Output tax below nil it carried to the next month, by head. One made before it was kept carried none:
+        it refused any month whose output tax was below nil."""
+        if "carried" not in self.figures:
+            return {head: ZERO for head in HEADS}
+        return self._kept("carried")
+
     def cash_total(self):
         challan = self._kept("challan")
         return sum((sum(parts.values(), ZERO) for parts in challan.values()), ZERO)
@@ -304,12 +319,14 @@ class GstSetOff(AuditModel):
                                                description=description)
 
             for head in HEADS:
-                if found["liability"][head]:
+                # The output tax cleared: the month's less what the last set-off carried, never below nil. What
+                # is carried stays in the output account, a debit the next month's output tax clears.
+                if found["output"][head]:
                     output = getattr(ledgers, f"output_{head}_id")
                     if output is None:
                         raise ValidationError(f"No {head.upper()} output tax account is set in the GST ledger accounts.")
                     accounts["output"][head] = output
-                    line(output, debit=found["liability"][head], description=f"{head.upper()} output tax: {memo}")
+                    line(output, debit=found["output"][head], description=f"{head.upper()} output tax: {memo}")
                 used = sum(found["used"][head].values(), ZERO)
                 taken_back = found["taken_back"][head]
                 if used or taken_back:
