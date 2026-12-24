@@ -12,8 +12,15 @@ was decided and why, however the movements were corrected since (mistake 4). The
 applied one; withdrawing it (its reverse) puts the one before back in force.
 
 Consumption is what left stock as an issue (production, a department's issue, a delivery), net of what came
-back as one, at the cost it left at: StockMovement rows of type issue, booked in the period. Transfers move
-stock between our own shelves and adjustments are losses, not use: neither counts.
+back as one, at the cost it left at: StockMovement rows of type issue, booked in the period, less the receipts
+that give an issue back (came_back()). Transfers move stock between our own shelves and adjustments are losses,
+not use: neither counts.
+
+What gives an issue back is booked as a receipt, which reads like any purchase on the ledger: only the document
+that wrote it knows. This module can ask its own, a return to stores (O761, the 24 December drive: a heater band
+returned in full still counted as used). A material return to production, a customer's return and a return to a
+vendor (an issue that gives back a receipt) are written by modules this one may not read; they are open until
+they mark their movements so.
 
 The cycle count: an item is due in a warehouse when the books hold it there and no posted count there counted
 it within its class's interval. start_cycle_count() raises a draft count sheet for what is due, which posts only
@@ -58,11 +65,22 @@ def coefficient_of_variation(values):
     return (variance.sqrt() / mean).quantize(CV_PLACES)
 
 
+def came_back():
+    """The receipts that give an issue back, as this module can know them: posted returns to stores, each at the
+    money its issue booked (StoreReturnLine.post)."""
+    from .issues import StoreReturnLine
+
+    return StoreReturnLine.objects.filter(store_return__posted=True, movement__isnull=False).values("movement")
+
+
 def consumption(period_from, period_to):
-    """{item id: (quantity, value, [quantity per month])}: net issues booked in the period, at cost."""
+    """
+    {item id: (quantity, value, [quantity per month])}: issues booked in the period, at cost, net of what came back
+    against them in the period (an issue's quantity is negative and a return's positive: one sum nets them).
+    """
     months = month_starts(period_from, period_to)
-    rows = (StockMovement.objects.filter(movement_type=MovementType.ISSUE, booked_on__gte=period_from,
-                                         booked_on__lte=period_to)
+    rows = (StockMovement.objects.filter(Q(movement_type=MovementType.ISSUE) | Q(pk__in=came_back()),
+                                         booked_on__gte=period_from, booked_on__lte=period_to)
             .values("item", "booked_on__year", "booked_on__month")
             .annotate(quantity=Sum("quantity"), value=Sum("value")))
     used = {}
