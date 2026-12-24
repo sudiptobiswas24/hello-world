@@ -933,6 +933,10 @@ ROLES["Controller"] = [*ROLES["Controller"], *crud("accounting", "prepaidschedul
                        *view("accounting", "prepaidrelease")]
 ROLES["Bookkeeper"] = [*ROLES["Bookkeeper"], *crud("accounting", "prepaidschedule"),
                        *view("accounting", "prepaidrelease")]
+# Bank reconciliation rules (accounting.bank_rules): kept by whoever keeps the statements; what one proposes is done
+# only by a person who may do it by hand.
+ROLES["Controller"] = [*ROLES["Controller"], *crud("accounting", "bankrule")]
+ROLES["Bookkeeper"] = [*ROLES["Bookkeeper"], *crud("accounting", "bankrule")]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever

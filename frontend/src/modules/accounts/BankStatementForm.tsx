@@ -118,6 +118,25 @@ export default function BankStatementForm() {
           columns: [{ key: "label", label: "" }, { key: "amount", label: "Amount", kind: "money", width: "12rem" }],
         },
         {
+          // Proposed, never done: each is done when a person accepts it, through the line's own doors (bank_rules.py).
+          title: "What the rules propose", permission: "accounting.view_bankrule", endpoint: "", query: () => ({}),
+          read: {
+            path: (statement) => `/api/accounting/bank-rules/proposals/?statement=${String(statement.id)}`,
+            rows: (data) => (data as Row[]).map((row) => ({ ...row, id: Number(row.line) })),
+          },
+          columns: [
+            { key: "date", label: "Date", kind: "date", width: "8rem" },
+            { key: "description", label: "Description" },
+            { key: "amount", label: "Amount", kind: "money", width: "10rem" },
+            { key: "rule_name", label: "Rule", width: "10rem" },
+            { key: "says", label: "Proposes" },
+          ],
+          rowActions: [
+            { label: "Accept", permission: "accounting.change_bankstatementline", method: "POST", done: "Accepted",
+              url: () => "/api/accounting/bank-rules/accept/", body: (row) => ({ line: row.line, rule: row.rule }) },
+          ],
+        },
+        {
           title: "Lines", permission: "accounting.view_bankstatementline", endpoint: "/api/accounting/bank-statement-lines/",
           query: (statement) => ({ statement: String(statement.id) }),
           columns: [

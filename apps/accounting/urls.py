@@ -7,6 +7,7 @@ from .banking_api import BankCutOffItemViewSet, BankStatementLineViewSet, BankSt
 from .charges_api import ChargeTypeViewSet
 from .restatement_api import RestatementViewSet
 from .prepaid_api import PrepaidScheduleViewSet
+from .bank_rules_api import BankRuleViewSet
 
 from .views import (
     AccountingPeriodViewSet,
@@ -55,6 +56,7 @@ router.register(
 router.register("charge-types", ChargeTypeViewSet)
 router.register("restatements", RestatementViewSet)
 router.register("prepaid-schedules", PrepaidScheduleViewSet)
+router.register("bank-rules", BankRuleViewSet)
 router.register("tds-sections", TdsSectionViewSet)
 router.register("tds-rates", TdsRateViewSet)
 router.register("tcs-sections", TcsSectionViewSet)

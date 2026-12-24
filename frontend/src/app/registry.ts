@@ -870,6 +870,11 @@ export const MODULES: Module[] = [
         keywords: "pdc post-dated cheque register deposit bounce held", load: () => import("../modules/accounts/Cheques"),
       },
       {
+        path: "bank-rules", label: "Bank rules", permission: "accounting.view_bankrule", create: "accounting.add_bankrule",
+        keywords: "bank reconciliation rule narration charges interest match propose", load: () => import("../modules/accounts/BankRules"),
+        detail: () => import("../modules/accounts/BankRuleForm"),
+      },
+      {
         path: "periods", label: "Accounting periods", permission: "accounting.view_accountingperiod",
         create: "accounting.add_accountingperiod",
         keywords: "period close month lock books closed reopen", load: () => import("../modules/accounts/Periods"),

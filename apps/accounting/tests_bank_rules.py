@@ -1,0 +1,145 @@
+"""
+Bank reconciliation rules propose, a person accepts (apps/accounting/bank_rules.py). Figures in
+calc_w1-acct/bank_rules.py: a December statement of SBI with charges of 59.00, interest of 1,234.00, Hooghly's
+50,000.00 (no receipt keyed) and 20,000.00 (a receipt keyed), and charges of 750.00 above the rule's 500.00.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.core.models import Company, Currency, Party, PartyRole, PartyRoleAssignment
+
+from .bank_rules import BankRule, RuleAction, RuleDirection, accept, proposals
+from .models import (Account, AccountType, BankStatement, BankStatementLine, JournalLine, Payment,
+                     PaymentDirection)
+
+D = datetime.date
+
+
+class BankRuleTests(TestCase):
+    def setUp(self):
+        inr = Currency.objects.create(code="INR", name="Rupee", is_base=True)
+        self.bank = Account.objects.create(code="1200", name="SBI", account_type=AccountType.ASSET, holds_money=True)
+        self.ar = Account.objects.create(code="1100", name="Receivables", account_type=AccountType.ASSET)
+        self.charges = Account.objects.create(code="5600", name="Bank charges", account_type=AccountType.EXPENSE)
+        self.interest = Account.objects.create(code="4800", name="Interest", account_type=AccountType.INCOME)
+        Company.objects.create(name="Plant", base_currency=inr, default_bank_account=self.bank,
+                               default_receivable_account=self.ar)
+        self.hooghly = Party.objects.create(code="C-HJ", name="Hooghly Jute")
+        PartyRoleAssignment.objects.create(party=self.hooghly, role=PartyRole.CUSTOMER)
+        self.charge_rule = BankRule.objects.create(name="Bank charges", narration_contains="chrgs",
+                                                   amount_to=Decimal("500.00"), direction=RuleDirection.OUT,
+                                                   account=self.charges, priority=10)
+        self.interest_rule = BankRule.objects.create(name="Interest", narration_contains="INT CR",
+                                                     direction=RuleDirection.IN, account=self.interest)
+        self.hooghly_rule = BankRule.objects.create(name="Hooghly", narration_contains="HOOGHLY",
+                                                    direction=RuleDirection.IN, action=RuleAction.PARTY,
+                                                    party=self.hooghly)
+        self.keyed = Payment.objects.create(party=self.hooghly, direction=PaymentDirection.RECEIPT,
+                                            payment_date=D(2026, 12, 18), amount=Decimal("20000.00"),
+                                            bank_account=self.bank, counterpart_account=self.ar)
+        self.keyed.post()
+        self.statement = BankStatement.objects.create(
+            bank_account=self.bank, start_date=D(2026, 12, 1), end_date=D(2026, 12, 20), opening_balance=0,
+            closing_balance=Decimal("70425.00"))
+        line = lambda day, words, amount: BankStatementLine.objects.create(
+            statement=self.statement, date=D(2026, 12, day), description=words, amount=Decimal(amount))
+        self.charge = line(2, "NEFT CHRGS INCL GST", "-59.00")
+        self.interest_line = line(5, "INT CR Q3", "1234.00")
+        self.part = line(10, "NEFT-HOOGHLY JUTE MILLS", "50000.00")
+        self.matched = line(18, "NEFT-HOOGHLY JUTE MILLS", "20000.00")
+        self.big = line(19, "CHRGS DD ISSUE", "-750.00")
+
+    def balance(self, account):
+        return sum((line.debit - line.credit for line in JournalLine.objects.filter(
+            account=account, entry__posted=True)), Decimal("0"))
+
+    def test_it_proposes_and_changes_nothing(self):
+        found = {line.pk: (rule.pk, said["does"]) for line, rule, said in proposals(self.statement)}
+        self.assertEqual(found, {
+            self.charge.pk: (self.charge_rule.pk, "post"),
+            self.interest_line.pk: (self.interest_rule.pk, "post"),
+            self.part.pk: (self.hooghly_rule.pk, "record"),  # 50,000: no receipt keyed of that amount
+            self.matched.pk: (self.hooghly_rule.pk, "match"),  # 20,000: the receipt keyed
+        })
+        self.assertFalse(BankStatementLine.objects.filter(statement=self.statement, journal_entry__isnull=False)
+                         .exists())
+        self.assertEqual(self.balance(self.bank), Decimal("20000.00"))
+
+    def test_accepted_each_is_done_and_the_statement_reconciles_but_for_the_line_no_rule_fits(self):
+        for line, rule, _said in proposals(self.statement):
+            accept(line, rule)
+        self.assertEqual(self.balance(self.charges), Decimal("59.00"))
+        self.assertEqual(self.balance(self.interest), Decimal("-1234.00"))
+        self.assertEqual(self.balance(self.ar), Decimal("-70000.00"))
+        self.assertEqual(self.balance(self.bank), Decimal("71175.00"))
+        self.assertEqual(BankStatementLine.objects.get(pk=self.matched.pk).payment_id, self.keyed.pk)
+        recorded = BankStatementLine.objects.get(pk=self.part.pk).payment
+        self.assertEqual((recorded.amount, recorded.payment_date, recorded.posted), (Decimal("50000.00"),
+                                                                                       D(2026, 12, 10), True))
+        self.assertEqual([line.pk for line, _rule, _said in proposals(self.statement)], [])
+        with self.assertRaisesMessage(ValidationError, "1 statement line(s) are still unexplained"):
+            BankStatement.objects.get(pk=self.statement.pk).close()
+
+    def test_a_rule_that_no_longer_fits_and_a_line_explained_are_refused(self):
+        with self.assertRaisesMessage(ValidationError, "does not fit this line"):
+            accept(self.big, self.charge_rule)
+        accept(self.charge, self.charge_rule)
+        with self.assertRaisesMessage(ValidationError, "already explained"):
+            accept(self.charge, self.charge_rule)
+
+    def test_the_reverse_is_the_lines_own(self):
+        accept(self.charge, self.charge_rule)
+        BankStatementLine.objects.get(pk=self.charge.pk).reverse_posting()
+        self.assertEqual(self.balance(self.charges), Decimal("0"))
+        self.assertIn(self.charge.pk, [line.pk for line, _rule, _said in proposals(self.statement)])
+
+    def test_a_rule_says_enough_to_be_a_rule(self):
+        with self.assertRaisesMessage(ValidationError, "Say the narration's text or an amount range"):
+            BankRule.objects.create(name="Any", account=self.charges)
+        with self.assertRaisesMessage(ValidationError, "names the account"):
+            BankRule.objects.create(name="No account", narration_contains="x")
+        with self.assertRaisesMessage(ValidationError, "is a bank or cash account"):
+            BankRule.objects.create(name="Transfer", narration_contains="x", account=self.bank)
+        with self.assertRaisesMessage(ValidationError, "names the party"):
+            BankRule.objects.create(name="No party", narration_contains="x", action=RuleAction.PARTY)
+        with self.assertRaisesMessage(ValidationError, "not less than the least"):
+            BankRule.objects.create(name="Range", amount_from=Decimal("10"), amount_to=Decimal("5"),
+                                    account=self.charges)
+
+    def test_over_the_api_as_the_controller_and_what_a_bookkeeper_may_not_accept(self):
+        call_command("setup_roles", verbosity=0)
+        controller = User.objects.create_user("controller")
+        controller.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(controller)
+        made = client.post("/api/accounting/bank-rules/", {
+            "name": "Cash deposit charges", "narration_contains": "CASH DEP", "direction": "out",
+            "action": "post", "account": self.charges.pk}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        listed = client.get("/api/accounting/bank-rules/proposals/", {"statement": self.statement.pk})
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual([(row["line"], row["does"], row["amount"]) for row in listed.json()][0],
+                         (self.charge.pk, "post", "-59.00"))
+        keeper = User.objects.create_user("keeper")
+        keeper.groups.add(Group.objects.get(name="Bookkeeper"))
+        client.force_authenticate(keeper)
+        refused = client.post("/api/accounting/bank-rules/accept/", {"line": self.part.pk,
+                                                                     "rule": self.hooghly_rule.pk}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("not yours to do", refused.content.decode())
+        client.force_authenticate(controller)
+        done = client.post("/api/accounting/bank-rules/accept/", {"line": self.part.pk, "rule": self.hooghly_rule.pk},
+                           format="json")
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertTrue(done.json()["resolved"])
+        rep = User.objects.create_user("rep")
+        rep.groups.add(Group.objects.get(name="Sales Rep"))
+        client.force_authenticate(rep)
+        self.assertEqual(client.get("/api/accounting/bank-rules/").status_code, 403)
