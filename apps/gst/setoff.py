@@ -16,7 +16,10 @@ paid in cash) and late fee (s.47: 25 rupees a day under each of CGST and SGST, t
 
 The credit ledger opens at the balance the portal held before the first set-off made here (GstLedgers) and
 each set-off carries its closing balance to the next. The credit a month adds is the GSTR-3B's 4(C), as filed
-if it is filed. A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
+if it is filed. A 4(C) below nil under a head (more taken back in 4(B) than 4(A) claims) adds nothing to the
+ledger: what it is below nil is tax payable, added to the output tax of table 6.1 other than reverse charge
+and paid as that is, from credit in the law's order and the rest in cash. Rules 37(1), 42(1)(m), 42(2)(a) and
+43(1)(h) say a reversal "shall be added to the output tax liability"; the portal does it for a negative 4(C). A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
 made from them, and a void reverses that entry. Only the latest standing set-off is voided: the next one
 opened from its closing balance.
 """
@@ -131,20 +134,24 @@ def working(period, day):
     opening = last.closing() if last is not None else ledgers.opening()
     added, liability = _worked_from(figures)
     if any(amount < 0 for amount in liability.values()):
+        # Table 3.1 takes no figure below nil: a credit note beyond the month's tax is carried to a later return.
         raise ValidationError(f"{period}'s output tax is negative under a head: more was credited than charged. "
                               "The portal carries it forward; take it to the tax adviser.")
-    credit = {head: opening[head] + added[head] for head in HEADS}
-    if any(amount < 0 for amount in credit.values()):
-        raise ValidationError(f"{period} takes back more credit than the ledger holds under a head: the portal "
-                              "asks for it in cash (4(B)); take it to the tax adviser.")
-    worked = utilise(liability, credit)
+    # A 4(C) below nil is tax payable, not a ledger below nil (module docstring): the head's credit brought is
+    # not netted against it, so IGST credit pays it first as it pays any CGST or SGST owed (Rule 88A).
+    taken_back = {head: max(-added[head], ZERO) for head in HEADS}
+    credit = {head: opening[head] + max(added[head], ZERO) for head in HEADS}
+    payable = {head: liability[head] + taken_back[head] for head in HEADS}
+    worked = utilise(payable, credit)
     owed_interest, days = interest(worked["cash"], period, day)
-    # Nil: no tax payable in the return (3.1(a), (b) and the reverse charge of (d)), under any head. The
-    # notifications ask only that; claiming credit does not take a return out of the nil fee.
-    nil = not any(liability[head] + figures["3.1d"][head] for head in HEADS)
+    # Nil: no tax payable in the return (3.1(a), (b), the reverse charge of (d), and a 4(C) below nil, which
+    # 6.1 adds to the tax payable), under any head. The notifications ask only that; claiming credit does not
+    # take a return out of the nil fee.
+    nil = not any(payable[head] + figures["3.1d"][head] for head in HEADS)
     fee = late_fee(period, day, nil, ledgers.turnover_band)
     return {"period": period, "date": day, "due_date": due_date(period), "days_late": days,
             "filed": bool(figures.get("filed")), "opening": opening, "added": added, "liability": liability,
+            "taken_back": taken_back, "payable": payable, "reverse_charge": {head: figures["3.1d"][head] for head in HEADS},
             "credit": credit, "used": worked["used"], "cash": worked["cash"], "closing": worked["closing"],
             "interest": owed_interest, "late_fee": fee,
             "challan": {head: {"tax": worked["cash"][head], "interest": owed_interest[head],
@@ -260,9 +267,9 @@ class GstSetOff(AuditModel):
         with transaction.atomic():
             ledgers = GstLedgers.get()
             lock_rows(ledgers)  # one set-off at a time: each opens from the last one's closing
-            found = working(period, day)
             if day <= month(period)[1]:
                 raise ValidationError({"date": f"{period} is set off once the month is over."})
+            found = working(period, day)
             cash = sum((sum(parts.values(), ZERO) for parts in found["challan"].values()), ZERO)
             cpin = str(cpin or "").strip()
             if cash:
@@ -291,11 +298,15 @@ class GstSetOff(AuditModel):
                     accounts["output"][head] = output
                     line(output, debit=found["liability"][head], description=f"{head.upper()} output tax: {memo}")
                 used = sum(found["used"][head].values(), ZERO)
-                if used:
+                taken_back = found["taken_back"][head]
+                if used or taken_back:
                     source = getattr(ledgers, f"input_{head}_id")
                     if source is None:
                         raise ValidationError(f"No {head.upper()} input tax account is set in the GST ledger accounts.")
                     accounts["input"][head] = source
+                    # The reversal beyond the credit left the input account below nil; paying it brings it back.
+                    line(source, debit=taken_back,
+                         description=f"{head.upper()} credit taken back beyond the month's, 4(C) below nil, paid: {memo}")
                     line(source, credit=used, description=f"{head.upper()} credit used: {memo}")
             if cash:
                 line(ledgers.cash_ledger_id, debit=cash, description=f"Deposited, CPIN {cpin}")
