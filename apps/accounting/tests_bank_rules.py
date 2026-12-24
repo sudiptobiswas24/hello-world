@@ -143,3 +143,46 @@ class BankRuleTests(TestCase):
         rep.groups.add(Group.objects.get(name="Sales Rep"))
         client.force_authenticate(rep)
         self.assertEqual(client.get("/api/accounting/bank-rules/").status_code, 403)
+
+
+class ARuleForALineTheBooksCarryTests(TestCase):
+    """
+    Drive acct5: a returned cheque's charges are booked when it is returned (59.00 to bank charges, from the bank,
+    on 2 December), and the statement shows them that day. The charges rule offered 'Post 59.00 to 5600', which
+    Accept always refused (BankStatementLine.post_to: already moved); it proposes matching the entry instead.
+    """
+
+    balance = BankRuleTests.balance
+
+    def setUp(self):
+        BankRuleTests.setUp(self)  # the same statement and rules, without BankRuleTests' own tests
+        from .models import JournalEntry
+
+        self.booked = JournalEntry.objects.create(date=D(2026, 12, 2), reference="PAY-7", memo="Cheque 004601 returned")
+        JournalLine.objects.create(entry=self.booked, account=self.charges, debit=Decimal("59.00"))
+        JournalLine.objects.create(entry=self.booked, account=self.bank, credit=Decimal("59.00"))
+        self.booked.post()
+
+    def test_it_proposes_the_match_and_accepted_the_line_is_matched_not_posted_again(self):
+        said = {line.pk: said for line, _rule, said in proposals(self.statement)}[self.charge.pk]
+        self.assertEqual((said["does"], said["entry"], said["says"]),
+                         ("match_entry", self.booked.pk,
+                          f"Match JE-{self.booked.pk} (PAY-7), which already moved 59.00 through the bank"))
+        call_command("setup_roles", verbosity=0)
+        controller = User.objects.create_user("controller")
+        controller.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(controller)
+        listed = client.get("/api/accounting/bank-rules/proposals/", {"statement": self.statement.pk}).json()
+        self.assertIn((self.charge.pk, "match_entry"), [(row["line"], row["does"]) for row in listed])
+        done = client.post("/api/accounting/bank-rules/accept/", {"line": self.charge.pk, "rule": self.charge_rule.pk},
+                           format="json")
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertTrue(done.json()["resolved"])
+        self.charge.refresh_from_db()
+        self.assertEqual((self.charge.booked_entry_id, self.charge.journal_entry_id), (self.booked.pk, None))
+        self.assertEqual(self.balance(self.bank), Decimal("19941.00"))  # 20,000.00 received less the 59.00, once
+        # A rule for any bank names none, not None's own __str__.
+        rules = client.get("/api/accounting/bank-rules/").json()
+        rows = rules["results"] if isinstance(rules, dict) else rules
+        self.assertEqual({row["bank_account_name"] for row in rows}, {""})

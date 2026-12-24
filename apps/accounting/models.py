@@ -2702,19 +2702,11 @@ class BankStatementLine(AuditModel):
         if self.is_resolved():
             raise ValidationError("This line is already explained.")
         bank = self.statement.bank_account
-        # A line a document already booked (a challan, a claim) is matched to it, not
-        # posted a second time: the bank and the account it went to would carry it twice (O164).
-        matched = BankStatementLine.objects.filter(booked_entry__isnull=False).values("booked_entry")
-        # Nor what the bank never shows (O614): an entry keyed by hand and reversed, or its reversal (a line's own
-        # posting, reversed, is posted again), and the entry that cancelled an item outstanding at the cut-off.
-        taken_back = hand_movements(bank).filter(Q(reversed_by__isnull=False) | Q(reverses__isnull=False))
-        cancelling = BankCutOffItem.objects.filter(cancelled_by__isnull=False).values("cancelled_by")
-        for entry in (bank_movements(bank).filter(date=to_date(self.date)).exclude(pk__in=matched)
-                      .exclude(pk__in=taken_back.values("pk")).exclude(pk__in=cancelling)):
-            if moved_through(entry, bank) == self.amount:
-                raise ValidationError(
-                    f"JE-{entry.pk} ({entry.reference or entry.memo}) already moved {self.amount} through {bank} on "
-                    f"{entry.date} and no line is matched to it: match this line to it rather than post it again.")
+        entry = self.already_booked()
+        if entry is not None:
+            raise ValidationError(
+                f"JE-{entry.pk} ({entry.reference or entry.memo}) already moved {self.amount} through {bank} on "
+                f"{entry.date} and no line is matched to it: match this line to it rather than post it again.")
         memo = memo or self.description or f"Bank statement {self.statement}"
         from apps.core.models import Company
 
@@ -2743,6 +2735,26 @@ class BankStatementLine(AuditModel):
         self.journal_entry = entry
         self.save(update_fields=["journal_entry", "updated_at"])
         return entry
+
+    def already_booked(self):
+        """
+        The entry the books already carry for this line, if any: money moved through the bank by a document or by
+        hand, on the line's day, of its amount, that no line is matched to. Such a line is matched to it, never
+        posted (post_to refuses); a bank rule that would post it proposes the match instead (bank_rules.proposal).
+        """
+        bank = self.statement.bank_account
+        # A line a document already booked (a challan, a claim) is matched to it, not
+        # posted a second time: the bank and the account it went to would carry it twice (O164).
+        matched = BankStatementLine.objects.filter(booked_entry__isnull=False).values("booked_entry")
+        # Nor what the bank never shows (O614): an entry keyed by hand and reversed, or its reversal (a line's own
+        # posting, reversed, is posted again), and the entry that cancelled an item outstanding at the cut-off.
+        taken_back = hand_movements(bank).filter(Q(reversed_by__isnull=False) | Q(reverses__isnull=False))
+        cancelling = BankCutOffItem.objects.filter(cancelled_by__isnull=False).values("cancelled_by")
+        for entry in (bank_movements(bank).filter(date=to_date(self.date)).exclude(pk__in=matched)
+                      .exclude(pk__in=taken_back.values("pk")).exclude(pk__in=cancelling).order_by("pk")):
+            if moved_through(entry, bank) == self.amount:
+                return entry
+        return None
 
     @serialised("payment", "journal_entry", "returned_payment", "booked_entry", "cut_off_item", held_first=True)
     @takes_back
