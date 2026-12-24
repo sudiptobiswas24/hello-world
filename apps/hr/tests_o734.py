@@ -56,6 +56,18 @@ class AHalfPunchIsFollowedUpTests(AttendanceTestCase):
         with self.assertRaisesMessage(ValidationError, "dismiss it instead"):
             punch.delete()
 
+    def test_a_half_punch_on_a_day_entered_already_is_not_sent_to_be_entered(self):
+        # hr14: the 6th entered by hand first; the file's half punch for it was listed "to enter by hand".
+        self.mark(6, AttendanceStatus.PRESENT, time_in=datetime.time(6, 0), time_out=datetime.time(14, 0))
+        report = import_punches(PUNCHES, commit=True)
+        self.assertEqual(report["to_enter"], [])
+        self.assertEqual([said for _row, said in report["kept"]],
+                         [f"{self.worker} on 2026-10-06 punched in only; the day is entered already and is kept as entered."])
+        # Kept all the same, settled by the day; deleted, the day is open again in the morning checks.
+        self.assertEqual(morning_count(D(2026, 10, 7)), 0)
+        AttendanceDay.objects.get(on=D(2026, 10, 6)).delete()
+        self.assertEqual(morning_count(D(2026, 10, 7)), 1)
+
     def test_hr_dismisses_through_the_api_and_self_service_is_refused(self):
         from django.contrib.auth.models import Group, User
         from django.core.management import call_command
