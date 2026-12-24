@@ -252,6 +252,33 @@ class LastYearsLeaveIsClosedBeforeTheSettlementTests(SettlementTestCase):
         self.assertTrue(close.lines.get(employee=person).made_entitlement)
 
 
+class AClosedYearIsNotReopenedUnderASettlementTests(SettlementTestCase):
+    """
+    Review of L34: the close of 2025 made a 2026 row for J's carry of 15 days; J left on 10 January 2026 and was
+    paid for them. Reopening 2025 would take the row back from under the settlement.
+    """
+
+    def test_reopening_the_year_is_refused_while_the_settlement_stands(self):
+        from .leave_year import LeaveYearClose
+
+        self.el.carry_over_limit = Decimal("30")
+        self.el.save()
+        for figures in (NEW, OLD):
+            SalaryTaxSchedule.objects.create(effective_from=D(2025, 4, 1), **figures).confirm(self.controller)
+        person = self.person("J", D(2019, 6, 1), left=D(2026, 1, 10))
+        self.month(2026, 1, person)
+        close = LeaveYearClose.close(self.el, 2025)
+        settlement = self.settle(person, given=D(2025, 12, 10))
+        self.assertEqual(settlement.leave_days, Decimal("15.41"))
+        with self.assertRaisesMessage(ValidationError, f"{settlement} was worked out on it"):
+            close.reopen()
+        close.refresh_from_db()
+        self.assertIsNone(close.reopened_at)
+        self.assertTrue(LeaveEntitlement.objects.filter(employee=person, policy=self.el, year=2026).exists())
+        settlement.void()
+        close.reopen()
+
+
 class OnePaymentSettlesOneThingTests(SettlementTestCase):
     """Review of L34: a leaver's last slip and their settlement are both owed in net pay payable, to one party."""
 
