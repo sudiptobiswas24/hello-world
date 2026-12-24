@@ -7,6 +7,7 @@ from .ewaybill import EwayBill
 from .gstr2b import Gstr2bStatement
 from .models import GstLedgers
 from .reversals import BlockedCredit, CreditReversal
+from .setoff import GstSetOff
 
 
 class EInvoiceSerializer(ModelSerializer):
@@ -130,3 +131,27 @@ class BlockedCreditSerializer(ModelSerializer):
         fields = ["id", "bill_line", "bill", "bill_number", "vendor_name", "line_description", "clause",
                   "clause_label", "reason", "created_at", "updated_at"]
         read_only_fields = ["created_at", "updated_at"]
+
+
+class GstSetOffSerializer(ModelSerializer):
+    figures = serializers.SerializerMethodField(help_text="The working as it was set off: liability, credit, "
+                                                "what each credit head paid, the cash, interest, fee, the challan.")
+    cash_total = serializers.SerializerMethodField(help_text="What the challan paid from the bank.")
+    voided = serializers.SerializerMethodField()
+
+    class Meta:
+        model = GstSetOff
+        fields = ["id", "period", "date", "cpin", "bank_account", "figures", "accounts", "cash_total",
+                  "journal_entry", "voided_on", "voided_entry", "voided", "created_at", "updated_at"]
+        read_only_fields = fields
+
+    def get_figures(self, obj):
+        from .returns import revived
+
+        return revived(obj.figures)
+
+    def get_cash_total(self, obj):
+        return obj.cash_total()
+
+    def get_voided(self, obj):
+        return obj.voided_on is not None

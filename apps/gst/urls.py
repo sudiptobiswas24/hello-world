@@ -9,6 +9,7 @@ from .views import (
     EInvoiceViewSet,
     EwayBillViewSet,
     GstCashPaymentViewSet,
+    GstSetOffViewSet,
     Gstr1JsonView,
     Gstr1View,
     Gstr2bMatchView,
@@ -29,6 +30,7 @@ router.register("cash-payments", GstCashPaymentViewSet)
 router.register("ledger-accounts", GstLedgersViewSet)
 router.register("credit-reversals", CreditReversalViewSet)
 router.register("blocked-credits", BlockedCreditViewSet)
+router.register("set-offs", GstSetOffViewSet)
 
 urlpatterns = [
     path("gstr1/", Gstr1View.as_view()),

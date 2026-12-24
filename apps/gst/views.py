@@ -22,11 +22,12 @@ from apps.core.api import flag, takes_only
 from . import einvoice, ewaybill
 from .gstr2b import Gstr2bStatement, keep, reconcile
 from .serializers import (
-    BlockedCreditSerializer, CreditReversalSerializer, EInvoiceSerializer, EwayBillSerializer, GstLedgersSerializer,
+    BlockedCreditSerializer, CreditReversalSerializer, EInvoiceSerializer, GstSetOffSerializer, EwayBillSerializer, GstLedgersSerializer,
     Gstr2bStatementSerializer)
 
 from .models import GstLedgers
 from .reversals import BlockedCredit, CreditReversal
+from .setoff import GstSetOff
 from .returns import gstr1_json, gstr1_json_text, month, reported
 from apps.core.audit import AuditableViewSetMixin, RowHeldViewSetMixin
 
@@ -551,3 +552,59 @@ class BlockedCreditViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     serializer_class = BlockedCreditSerializer
     filter_fields = ["clause", "bill_line__bill"]
     search_fields = ["bill_line__bill__number", "bill_line__bill__reference", "reason"]
+
+
+class GstSetOffViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    The monthly set-off (setoff.py). working/ GET ?period=YYYY-MM&date=YYYY-MM-DD: what it would do, for the GST
+    Officer to check; POST: make it, paying the challan from the bank (the AP Manager's, as the reverse-charge
+    challan is); {id}/void/ POST: reverse it, the latest standing one only.
+    """
+
+    queryset = GstSetOff.objects.all()
+    serializer_class = GstSetOffSerializer
+    filter_fields = ["period"]
+    search_fields = ["period", "cpin"]
+    date_field = "date"
+    action_permission_map = {"create": "gst.add_gstsetoff", "void": "gst.add_gstsetoff",
+                             "working": "gst.view_gstsetoff"}
+    http_method_names = ["get", "post", "head", "options"]
+
+    @action(detail=False, methods=["get"])
+    def working(self, request):
+        from apps.core.models import to_date
+
+        from .setoff import working
+
+        day = request.query_params.get("date")
+        try:
+            found = working(request.query_params.get("period") or "", to_date(day) if day else timezone.localdate())
+        except (TypeError, KeyError, ValueError) as exc:
+            raise DRFValidationError({"period": ["A month, as YYYY-MM."]}) from exc
+        return Response(found)
+
+    def create(self, request):
+        from apps.accounting.models import Account
+        from apps.core.models import to_date
+
+        takes_only(request.data, "period", "date", "bank_account", "cpin")
+        try:
+            day = to_date(request.data.get("date"))
+        except (TypeError, ValueError):
+            day = None
+        if day is None:
+            raise DRFValidationError({"date": ["The day it is set off, as YYYY-MM-DD."]})
+        bank = request.data.get("bank_account")
+        bank = Account.objects.filter(pk=bank).first() if bank else None
+        made = GstSetOff.make(str(request.data.get("period") or ""), day,
+                              bank_account=bank, cpin=request.data.get("cpin") or "")
+        return Response(self.get_serializer(made).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        from apps.core.models import to_date
+
+        takes_only(request.data, "on_date")
+        day = request.data.get("on_date")
+        self.get_object().void(on_date=to_date(day) if day else None)
+        return Response(self.get_serializer(GstSetOff.objects.get(pk=pk)).data)
