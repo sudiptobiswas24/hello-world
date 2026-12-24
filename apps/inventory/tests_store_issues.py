@@ -331,3 +331,89 @@ class AnIssueWithNoIndentIsHeldAsAWriteOffIs(TheFlowThroughTheApiAsThePeopleWhoD
         url = self.draft(manager)
         self.assertEqual(manager.post(url + "post/").status_code, 200)
         self.assertEqual(self.balance(self.shrinkage), D("1000.00"))
+
+
+class AnIssueFillingAnIndentIsHeldToWhatItApproved(TheFlowThroughTheApiAsThePeopleWhoDoIt):
+    """
+    The 24 December drive (inv0): Warehouse Staff filled an approved indent for one heater band charged to 5400
+    under EXT, recharged the draft to 5300 under PRINT and added 2 kg of thread the indent never asked for, and it
+    posted 2,370.00 with no approval: an indent's approval covered whatever the issue filling it said. Now the
+    issue takes the indent's store, department, cost centre and expense account, and only lines the indent asked
+    for. Numbers: /home/user/work/calc_w1f-inv/inv0_inv1.py.
+    """
+
+    test_raise_approve_fill_post_pass_and_return = None
+
+    def setUp(self):
+        super().setUp()
+        self.receive("10", "100")
+        self.power = Account.objects.create(code="5300", name="Power and fuel", account_type=AccountType.EXPENSE)
+        self.printing = CostCentre.objects.create(code="PRINT", name="Printing")
+        self.thread = Item.objects.create(sku="THREAD-PE", name="PE thread", uom=self.litre)
+        StockMovement.objects.create(item=self.thread, warehouse=self.store, movement_type=MovementType.RECEIPT,
+                                     uom=self.litre, quantity=D("5"), unit_cost=D("260"), value=D("1300"),
+                                     occurred_at=timezone.now())
+        self.store_staff = self.login("store", "Warehouse Staff")
+        self.indent_for = self.indent("10")
+
+    def fill(self):
+        filled = self.store_staff.post(f"/api/inventory/indents/{self.indent_for.pk}/fill/",
+                                       {"receiver": self.ganesh.pk}, format="json")
+        self.assertEqual(filled.status_code, 200, filled.content)
+        return filled.json()
+
+    def test_its_charge_does_not_change(self):
+        issue = self.fill()
+        url = f"/api/inventory/store-issues/{issue['id']}/"
+        for field, value in (("expense_account", self.power.pk), ("cost_centre", self.printing.pk)):
+            changed = self.store_staff.patch(url, {field: value}, format="json")
+            self.assertEqual(changed.status_code, 400, changed.content)
+            self.assertIn(field, changed.json())
+        self.assertEqual((StoreIssue.objects.get(pk=issue["id"]).expense_account, self.balance(self.power)),
+                         (self.lubricants, D("0")))
+
+    def test_an_indent_with_no_centre_is_filled_with_none(self):
+        """Approved with no cost centre, its department given one since: the fill takes the indent's, none."""
+        Department.objects.filter(pk=self.maint.pk).update(centre=None)
+        bare = Indent.objects.create(indent_date=TODAY, department=Department.objects.get(pk=self.maint.pk),
+                                     warehouse=self.store, expense_account=self.lubricants)
+        IndentLine.objects.create(indent=bare, item=self.oil, quantity=D("1"))
+        bare.approve(by=self.boss)
+        Department.objects.filter(pk=self.maint.pk).update(centre=self.loom_shed)
+        issue = StoreIssue.from_indent(Indent.objects.get(pk=bare.pk), self.ganesh)
+        self.assertIsNone(issue.cost_centre_id)
+
+    def test_a_line_the_indent_did_not_ask_for_is_refused(self):
+        issue = self.fill()
+        added = self.store_staff.post("/api/inventory/store-issue-lines/", {
+            "issue": issue["id"], "item": self.thread.pk, "quantity": "2"}, format="json")
+        self.assertEqual(added.status_code, 400, added.content)
+        self.assertIn("did not ask for THREAD-PE", str(added.json()))
+        # A line the indent did ask for answers to its line, held to what is still to issue.
+        StoreIssueLine.objects.filter(issue_id=issue["id"]).delete()
+        again = self.store_staff.post("/api/inventory/store-issue-lines/", {
+            "issue": issue["id"], "item": self.oil.pk, "quantity": "4"}, format="json")
+        self.assertEqual(again.status_code, 201, again.content)
+        self.assertEqual(again.json()["indent_line"], self.indent_for.lines.get().pk)
+        posted = self.store_staff.post(f"/api/inventory/store-issues/{issue['id']}/post/")
+        self.assertEqual(posted.status_code, 200, posted.content)
+        self.assertEqual((self.balance(self.lubricants, self.loom_shed), self.balance(self.power)),
+                         (D("400.00"), D("0")))
+
+    def test_an_indent_changed_since_holds_the_draft_to_what_it_now_approves(self):
+        issue = StoreIssue.objects.get(pk=self.fill()["id"])
+        indent = Indent.objects.get(pk=self.indent_for.pk)
+        indent.withdraw()
+        indent = Indent.objects.get(pk=indent.pk)
+        indent.expense_account = self.power
+        indent.save()
+        indent.approve(by=self.boss)
+        with self.assertRaisesMessage(ValidationError, "Power and fuel as its expense account"):
+            StoreIssue.objects.get(pk=issue.pk).post(by=self.boss)
+        self.assertEqual((self.shelf()[0], self.balance(self.lubricants)), (D("10"), D("0")))
+        # A line slipped in below the screen, with no indent line, is refused when it posts.
+        StoreIssue.objects.filter(pk=issue.pk).update(expense_account=self.power)
+        StoreIssueLine.objects.bulk_create([StoreIssueLine(issue=issue, item=self.thread, uom=self.litre,
+                                                           quantity=D("2"))])
+        with self.assertRaisesMessage(ValidationError, "did not ask for the line of THREAD-PE"):
+            StoreIssue.objects.get(pk=issue.pk).post(by=self.boss)
