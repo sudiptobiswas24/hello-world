@@ -7,12 +7,15 @@ instead of pay, and spent as leave under a policy of the comp-off kind.
 - Overtime as time off: hours of a day's overtime, at the person's hours a day: four hours of an eight-hour day are
   half a day. Those hours are not paid as overtime as well (attendance.paid_overtime), so a day already paid by a
   posted run is refused.
-- Spent: the comp-off policy's allowance for a year is what the standing grants of the year earned
-  (LeavePolicy.entitlement_for); a request against it is leave like any other.
+- Spent: a request under a comp-off policy is leave like any other, asked against the grants, not the calendar
+  year: each request (in date order) draws on standing grants earned before its first day whose last day it is
+  not past, the earliest-lapsing first (short_of_grants). A day worked on 27 December is taken on 5 January; one
+  not taken by its last day lapses. The policy's allowance for a year (LeavePolicy.entitlement_for) is what the
+  year's grants earned: what a summary shows, not what a request is asked against.
 
 Each grant must be taken within the month it was earned in or the two following (s.52(1)); the last day is kept on
-it. Reverse: void, refused while what it earned has been taken (the year's balance would go below nothing) or
-while the run that would have paid its hours is posted. The attendance day it stands on is not changed under it.
+it and a request after it does not draw on it. Reverse: void, refused while a request taken or booked would be
+left without a grant to stand on, or while the run that would have paid its hours is posted. The attendance day it stands on is not changed under it.
 """
 
 import datetime
@@ -58,10 +61,35 @@ def hours_taken_off(employee, start, end):
     return {row["worked_on"]: row["hours"] for row in rows}
 
 
-def earned_in(employee, year):
-    """Days the standing grants earned in calendar year `year`: the comp-off policy's allowance for it."""
-    return CompOffGrant.objects.filter(employee=employee, voided_at__isnull=True, worked_on__year=year).aggregate(
-        days=Sum("days"))["days"] or Decimal("0")
+def short_of_grants(employee, adding=None, besides=None):
+    """
+    The first comp-off request of `employee` (pending or approved, `adding` with them) that the standing grants,
+    less `besides`, do not cover, and the days it lacks; else None. Requests are met in date order, each from the
+    grants earned before its first day and lapsing on it or after, the earliest-lapsing first: a grant used by an
+    earlier request is not there for a later one. One rule for a request asked and for a grant voided.
+    """
+    from .models import LeaveRequest, LeaveStatus
+
+    grants = CompOffGrant.objects.filter(employee=employee, voided_at__isnull=True)
+    if besides is not None:
+        grants = grants.exclude(pk=besides.pk)
+    left = [[grant.worked_on, grant.take_by, grant.days] for grant in grants.order_by("take_by", "worked_on", "pk")]
+    requests = list(LeaveRequest.objects.filter(
+        employee=employee, policy__leave_type="comp_off", status__in=(LeaveStatus.PENDING, LeaveStatus.APPROVED)))
+    if adding is not None:
+        requests = [request for request in requests if request.pk != adding.pk] + [adding]
+    for request in sorted(requests, key=lambda request: (request.start_date, request.pk or 0)):
+        wanted = request.days() if request.pk and request is not adding else request.compute_days()
+        for grant in left:
+            if wanted <= 0:
+                break
+            if grant[0] < request.start_date <= grant[1] and grant[2] > 0:
+                drawn = min(grant[2], wanted)
+                grant[2] -= drawn
+                wanted -= drawn
+        if wanted > 0:
+            return request, wanted
+    return None
 
 
 def refuse_a_day_under_a_grant(day, status, overtime_hours):
@@ -166,19 +194,17 @@ class CompOffGrant(AuditModel):
     def void(self, on_date=None, memo=""):
         """Not earned after all: refused while it has been taken, or while a posted run has left its hours unpaid."""
         from .attendance import _refuse_if_paid
-        from .models import LeavePolicy, leave_taken
 
         if self.voided_at is not None:
             raise ValidationError(f"{self} has already been voided.")
         if self.earned_by == EarnedBy.OVERTIME:
             _refuse_if_paid(self.employee, self.worked_on)
-        year = self.worked_on.year
-        earned = earned_in(self.employee, year) - self.days
-        for policy in LeavePolicy.objects.filter(leave_type="comp_off"):
-            taken = leave_taken(self.employee, policy, year)
-            if taken > earned:
-                raise ValidationError(f"{taken} day(s) of comp-off are taken or booked in {year}; without this, "
-                                      f"{earned} would have been earned. Cancel the leave first.")
+        short = short_of_grants(self.employee, besides=self)
+        if short is not None:
+            request, wanted = short
+            raise ValidationError(
+                f"{self.employee}'s comp-off from {request.start_date:%d-%m-%Y} would be {wanted} day(s) short of "
+                "the grants that can be taken then without this one. Cancel the leave first.")
         self.voided_at = timezone.now()
         super().save(update_fields=["voided_at", "updated_at"])
         return self
