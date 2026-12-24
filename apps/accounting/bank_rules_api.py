@@ -12,9 +12,17 @@ from .models import BankStatement, BankStatementLine
 
 
 class BankRuleSerializer(ModelSerializer):
-    account_name = serializers.CharField(source="account.__str__", read_only=True, default="")
+    # A rule may name no account or no bank: "account.__str__" then read None's own __str__, and the API sent
+    # "<method-wrapper '__str__' of NoneType object>" for a rule for any bank (drive acct5).
+    account_name = serializers.SerializerMethodField()
     party_name = serializers.CharField(source="party.name", read_only=True, default="")
-    bank_account_name = serializers.CharField(source="bank_account.__str__", read_only=True, default="")
+    bank_account_name = serializers.SerializerMethodField()
+
+    def get_account_name(self, rule):
+        return str(rule.account) if rule.account_id else ""
+
+    def get_bank_account_name(self, rule):
+        return str(rule.bank_account) if rule.bank_account_id else ""
 
     class Meta:
         model = BankRule
