@@ -86,6 +86,12 @@ class PurchasingConfig(AppConfig):
 
         # One CIN stands on one live challan, TDS or TCS (O633).
         register_challan_model(TdsChallan, "TDS")
+        from apps.accounting.models import register_close_check
+
+        from .tds import tds_deposited
+
+        # A period closes with the TDS deducted in it deposited.
+        register_close_check(tds_deposited)
         # A lower-deduction certificate keeps its terms on the vendor's profile once tax was deducted under it (O631).
         register_certificate_use(deducted_under)
         # A subcontractor's assemblies stand as the batches they were made from (O135, O148).

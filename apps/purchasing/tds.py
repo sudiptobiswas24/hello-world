@@ -564,3 +564,39 @@ def tds_return(start, end):
             "reverses": row.date if sign < 0 else None,
         })
     return sorted(rows, key=lambda row: (row["section"], row["date"], row["deduction"], row["amount"] < 0))
+
+
+def deposit_due(month):
+    """The day TDS deducted in `month` is deposited by (Income-tax Rules, rule 30(2)): the 7th of the next month,
+    and for March, 30 April."""
+    month = to_date(month)
+    if month.month == 3:
+        return datetime.date(month.year, 4, 30)
+    following = (month.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    return following.replace(day=7)
+
+
+def tds_deposited(period):
+    """
+    Close check: TDS deducted in `period`, past its deposit day (deposit_due) and not paid over by a live challan.
+    Closed with it overdue, the month would be signed off with tax held for the government still in hand and the
+    interest on it unprovided, and 26Q would name deductions no challan paid. TDS not yet due is a liability like
+    any other and does not hold the close: October closes on the 31st with its TDS due on 7 November. Deposited by
+    challan (TdsChallan.pay); a challan voided puts its deductions back on the list.
+    """
+    from django.utils import timezone
+
+    today = timezone.localdate()
+    waiting = _live(TdsDeduction.objects.filter(date__gte=period.start_date, date__lte=period.end_date, amount__gt=0)
+                    .filter(Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False)))
+    overdue = {}
+    for deduction in waiting.select_related("section").order_by("date", "pk"):
+        due = deposit_due(deduction.date)
+        if due < today:
+            key = (deduction.section.code, due)
+            overdue[key] = overdue.get(key, Decimal("0")) + deduction.amount
+    if not overdue:
+        return []
+    named = ", ".join(f"{code} {format(total.normalize(), 'f')} due {due:%d %b %Y}"
+                      for (code, due), total in sorted(overdue.items()))
+    return [f"TDS deducted in it is past its deposit day and not deposited: {named}. Pay it over by challan first."]
