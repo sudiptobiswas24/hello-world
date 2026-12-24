@@ -283,10 +283,11 @@ class JournalEntryViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def reverse(self, request, pk=None):
-        takes_only(request.data, "memo")
+        takes_only(request.data, "memo", "date")
         entry = self.get_object()
         try:
-            reversal = entry.reverse_by_hand(memo=request.data.get("memo", ""))
+            reversal = entry.reverse_by_hand(memo=request.data.get("memo", ""),
+                                             on_date=request.data.get("date") or None)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
         return Response(self.get_serializer(reversal).data)

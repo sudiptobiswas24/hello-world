@@ -40,7 +40,8 @@ class Job:
 JOBS = (
     Job("prune_api_key_uses", datetime.time(3, 15), "keeps 18 months of what each API key did"),
     Job("generate_recurring", datetime.time(5, 50),
-        "issues the recurring invoices and journal entries that fall due, before the morning mail counts them"),
+        "issues the recurring invoices and journal entries that fall due, and takes back the accruals whose day "
+        "has come, before the morning mail counts them"),
     Job("morning_checks", datetime.time(6, 0), "mails each person what waits for them, and the figures"),
 )
 
