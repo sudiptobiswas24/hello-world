@@ -28,6 +28,11 @@ class AccountingConfig(AppConfig):
         # And with each reconciled bank reconciled through it, and the year end's foreign balances restated.
         register_close_check(bank_reconciled)
         register_close_check(restatement_made)
+        from .cheques import charges_booked
+        from .models import register_bank_movements
+
+        # A returned cheque's charges leave the bank without a payment of their own: a statement line is matched to them.
+        register_bank_movements(charges_booked)
 
         from apps.core.models import register_booked_in_base, register_company_check
 
