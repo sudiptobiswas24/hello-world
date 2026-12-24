@@ -10,6 +10,7 @@ from django.test import SimpleTestCase
 from apps.accounting.models import JournalLine
 
 from .returns import month
+from .reversals import review
 from .setoff import GstSetOff, interest, late_fee, utilise, working
 from .tests import D, gstin
 from .tests_reversals import CreditLedgerTestCase, ReviewThroughTheApiTests, on
@@ -166,6 +167,21 @@ class SetOffThroughTheApiTests(ReviewThroughTheApiTests):
             self.assertEqual(voided.status_code, 200, voided.content)
             self.assertTrue(voided.json()["voided"])
 
+    def test_the_ap_manager_sees_the_shortfall_in_the_working_and_pays_it(self):
+        self.claimed_bill()
+        with on(datetime.date(2026, 11, 15)):
+            review()
+        payer = self.as_("AP Manager")
+        with on(datetime.date(2026, 12, 20)):
+            seen = payer.get("/api/gst/set-offs/working/", {"period": "2026-11", "date": "2026-12-20"})
+            self.assertEqual(seen.status_code, 200, seen.content)
+            self.assertEqual((seen.json()["taken_back"]["cgst"], seen.json()["cash"]["sgst"]), ("900.00", "900.00"))
+            made = payer.post("/api/gst/set-offs/", {"period": "2026-11", "date": "2026-12-20",
+                                                    "bank_account": self.bank.pk, "cpin": "26122000012345"},
+                              format="json")
+            self.assertEqual(made.status_code, 201, made.content)
+            self.assertEqual(made.json()["cash_total"], "1800.00")
+
 
 class NilReturnFeeTests(CreditLedgerTestCase):
     """Notifications 76/2018-CT and 19/2021-CT: a return whose tax payable is nil, credit claimed or not.
@@ -238,3 +254,66 @@ class SetOffAgainstTheReturnFiledTests(CreditLedgerTestCase):
             GstSetOff.make("2026-11", datetime.date(2026, 12, 5), bank_account=self.bank, cpin="26120500012345")
         with on(datetime.date(2026, 12, 20)):
             self.file("2026-11")
+
+
+class CreditTakenBackBeyondTheLedgerTests(CreditLedgerTestCase):
+    """
+    A month whose 4(C) is below nil (drive gst3): the credit review took back more than the month claims. It used
+    to refuse the set-off for good, and every month after it. The portal adds the shortfall to 6.1's tax payable
+    other than reverse charge (rules 37(1), 42, 43: "added to the output tax liability") and pays it as output tax.
+    Figures from /home/user/work/calc_w1f-gst/setoff_negative_4c.py.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.claimed_bill()  # May: a 10,000 bill, 900 CGST and 900 SGST claimed in May's filed return
+        with on(datetime.date(2026, 11, 15)):
+            review()  # Rule 37: unpaid 180 days, reversed in November
+
+    def test_with_no_credit_brought_the_shortfall_is_paid_in_cash(self):
+        cgst_before = self.balance(self.cgst.paid_account)
+        with on(datetime.date(2026, 12, 20)):
+            found = working("2026-11", datetime.date(2026, 12, 20))
+            self.assertEqual(found["added"], heads("0", "-900.00", "-900.00"))
+            self.assertEqual(found["taken_back"], heads("0", "900.00", "900.00"))
+            self.assertEqual(found["credit"], heads("0", "0", "0"))
+            self.assertEqual(found["cash"], heads("0", "900.00", "900.00"))
+            self.assertEqual(found["closing"], heads("0", "0", "0"))
+            made = GstSetOff.make("2026-11", datetime.date(2026, 12, 20), bank_account=self.bank,
+                                  cpin="26122000012345")
+        self.assertEqual(made.cash_total(), D("1800.00"))
+        self.assertEqual(self.balance(self.bank), D("-1800.00"))
+        self.assertEqual(self.balance(self.ledgers.cash_ledger), D("0.00"))
+        # The input account the review took 900 out of is paid back up: the entry is Dr input / Cr cash ledger.
+        self.assertEqual(self.balance(self.cgst.paid_account) - cgst_before, D("900.00"))
+        # December opens from what it left, and may be set off in its turn.
+        with on(datetime.date(2027, 1, 20)):
+            self.assertEqual(working("2026-12", datetime.date(2027, 1, 20))["opening"], heads("0", "0", "0"))
+        # Its reverse: voided, the bank and the input account are where they were.
+        with on(datetime.date(2026, 12, 21)):
+            made.void()
+        self.assertEqual((self.balance(self.bank), self.balance(self.cgst.paid_account)), (D("0.00"), cgst_before))
+
+    def test_late_the_shortfall_carries_interest_and_the_full_fee_not_the_nil_one(self):
+        with on(datetime.date(2026, 12, 24)):
+            found = working("2026-11", datetime.date(2026, 12, 24))
+        self.assertEqual(found["interest"], heads("0", "1.78", "1.78"))  # 900 x 18% x 4 / 365
+        self.assertEqual(found["late_fee"], {"cgst": D("100"), "sgst": D("100")})  # 25 a day, not the nil 10
+
+    def test_credit_brought_pays_it_in_the_order_of_the_law_igst_first(self):
+        # Netted against each head's own credit first, it would leave 200 of IGST unused (Rule 88A says no).
+        self.ledgers.opening_igst, self.ledgers.opening_cgst, self.ledgers.opening_sgst = D("1000"), D("500"), D("500")
+        self.ledgers.save()
+        with on(datetime.date(2026, 12, 20)):
+            found = working("2026-11", datetime.date(2026, 12, 20))
+        self.assertEqual(found["used"]["igst"], heads("0", "600", "400"))
+        self.assertEqual((found["used"]["cgst"]["cgst"], found["used"]["sgst"]["sgst"]), (D("300"), D("500")))
+        self.assertEqual(found["cash"], heads("0", "0", "0"))
+        self.assertEqual(found["closing"], heads("0", "200", "0"))
+
+    def test_a_set_off_is_refused_before_the_month_is_over_whatever_its_credit(self):
+        with on(datetime.date(2026, 11, 30)):
+            with self.assertRaisesMessage(ValidationError, "once the month is over"):
+                GstSetOff.make("2026-11", datetime.date(2026, 11, 30), bank_account=self.bank, cpin="26113000012345")
+
+
