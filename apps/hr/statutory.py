@@ -61,6 +61,9 @@ class FigureKind(models.TextChoices):
     PF_ADMIN_MINIMUM = "pf_admin_minimum", "EPF administration charge, the least a month"
     EDLI_RATE = "edli_rate", "EDLI, the employer's contribution, per cent of the month's EDLI wages"
     LEAVE_ENCASHMENT_EXEMPTION = "leave_encashment_exempt", "Leave encashed on leaving, the most exempt from tax"
+    OVERTIME_DAY_HOURS = "hours_a_day_most", "Hours worked in a day, overtime included, at most"
+    OVERTIME_WEEK_HOURS = "hours_a_week_most", "Hours worked in a week, overtime included, at most"
+    OVERTIME_QUARTER_HOURS = "overtime_quarter_most", "Overtime hours in a quarter, at most"
 
 
 # What the code used before these were data: EPS_CEILING and the PF component's 15,000, and the
@@ -84,8 +87,12 @@ OVERTIME_FIGURES = (FigureKind.OVERTIME_MULTIPLIER,)
 GRATUITY_FIGURES = (FigureKind.GRATUITY_CEILING,)
 # Income-tax Act s.10(10AA)(ii): the most of leave encashed on leaving that is exempt, read by the settlement (L34).
 SETTLEMENT_FIGURES = (FigureKind.LEAVE_ENCASHMENT_EXEMPTION,)
+# The hours the law allows (Factories Act s.64(4), the OSH Code s.27 and the state's rules), held by the register
+# as each day is entered (labour_registers.check_hours, L35).
+HOURS_FIGURES = (FigureKind.OVERTIME_DAY_HOURS, FigureKind.OVERTIME_WEEK_HOURS, FigureKind.OVERTIME_QUARTER_HOURS)
 ENGINE_FIGURES = {"PF": PF_FIGURES, "ESI": ESI_FIGURES, "Bonus": BONUS_FIGURES, "Overtime": OVERTIME_FIGURES,
-                  "Gratuity": GRATUITY_FIGURES, "Settlement": SETTLEMENT_FIGURES}
+                  "Gratuity": GRATUITY_FIGURES, "Settlement": SETTLEMENT_FIGURES,
+                  "Hours": HOURS_FIGURES}
 assert {kind for kinds in ENGINE_FIGURES.values() for kind in kinds} == set(FigureKind), \
     "every statutory figure belongs to the engine that reads it (ENGINE_FIGURES)"
 

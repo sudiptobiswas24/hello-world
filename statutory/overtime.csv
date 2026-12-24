@@ -1,2 +1,5 @@
 kind,state,effective_from,value,source,confirmed_by
 overtime_multiplier,,2020-01-01,2,"Factories Act 1948 s.59(1): twice the ordinary rate of wages; kept at twice by the Occupational Safety, Health and Working Conditions Code 2020 s.27(1), in force from 21 November 2025 (secondary sources; the Code's text not read here). The start date is a placeholder for 'before the Code'",
+hours_a_day_most,,2020-01-01,10,"Factories Act 1948 s.54 and s.56 read with s.64(4)(i): with overtime, no more than ten hours in a day (spread over ten and a half). The OSH Code 2020 s.25 leaves the day's hours to the state's rules; confirm the state's figure before relying on it",
+hours_a_week_most,,2020-01-01,60,"Factories Act 1948 s.64(4)(ii): with overtime, no more than sixty hours in a week. The OSH Code 2020 s.25(1)(a) keeps 48 ordinary hours; confirm the state's rule for overtime",
+overtime_quarter_most,,2020-01-01,50,"Factories Act 1948 s.64(4)(iv): no more than fifty hours of overtime in a quarter. The OSH Code 2020 s.27 leaves the quarter's limit to the state (several notified 125 or 144 under it); confirm the state's figure",
