@@ -148,12 +148,18 @@ def bonus_statement(year, percent=None):
             note = f"Nothing owed is shown: {refused.messages[0]}"
     percent = Decimal(percent) if percent is not None else None
     kept = {line.employee_id: line for line in declaration.lines.select_related("payout")} if declaration else {}
+    from .settlement import settled_bonus
+
+    # A leaver's full-and-final settlement paid the year's bonus so far at the least per cent, and booked its
+    # difference from the accrual (L34): paid, and accrued, as the declaration and its payout read them.
+    settled = settled_bonus(year)
     rows = []
     for person in sorted(_worked_out(year).values(), key=lambda p: p["employee"].employee_number):
         employee, line = person["employee"], kept.get(person["employee"].pk)
         owed = bonus_owed(person["days"], person["wages"], percent) if percent is not None else None
-        accrued = person["accrued"] + (line.difference if line is not None else Decimal("0.00"))
-        paid = line.paid() if line is not None else Decimal("0.00")
+        on_settlement, settled_difference = settled.get(employee.pk, (Decimal("0.00"), Decimal("0.00")))
+        accrued = person["accrued"] + settled_difference + (line.difference if line is not None else Decimal("0.00"))
+        paid = (line.paid() if line is not None else Decimal("0.00")) + on_settlement
         why = ""
         if person["wages"] <= 0:
             why = "No month's wages were within the eligibility ceiling"
@@ -436,8 +442,13 @@ class BonusDeclaration(AuditModel):
             raise ValidationError({"month": (
                 f"{self} was declared on {self.date:%d %b %Y}; it is not paid on the pay of {first:%B %Y}, before it.")})
         made = []
+        from .settlement import settled_bonus
+
+        settled = settled_bonus(self.year)
         for line in self.lines.select_related("employee__party", "payable_account").order_by("employee__employee_number"):
-            if line.owed <= 0 or line.payout_id is not None:
+            # Less what a leaver's settlement paid of it (L34).
+            to_pay = line.owed - settled.get(line.employee_id, (Decimal("0.00"),))[0]
+            if to_pay <= 0 or line.payout_id is not None:
                 continue
             component = self._payout_component(line)
             taken = EmployeeCompensation.objects.filter(
@@ -448,7 +459,7 @@ class BonusDeclaration(AuditModel):
                     f"{line.employee} already has {component.code} on their pay in {first:%B %Y} ({taken}): two "
                     "payouts in one month could not be told apart. Choose another month.")
             line.payout = EmployeeCompensation.objects.create(
-                employee=line.employee, component=component, amount=line.owed, effective_from=first,
+                employee=line.employee, component=component, amount=to_pay, effective_from=first,
                 effective_to=last, note=f"{self}"[:255])
             line.save(update_fields=["payout", "updated_at"])
             made.append(line)

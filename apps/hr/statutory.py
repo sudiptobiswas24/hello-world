@@ -60,6 +60,7 @@ class FigureKind(models.TextChoices):
     PF_ADMIN_RATE = "pf_admin_rate", "EPF administration charge, per cent of the month's EPF wages"
     PF_ADMIN_MINIMUM = "pf_admin_minimum", "EPF administration charge, the least a month"
     EDLI_RATE = "edli_rate", "EDLI, the employer's contribution, per cent of the month's EDLI wages"
+    LEAVE_ENCASHMENT_EXEMPTION = "leave_encashment_exempt", "Leave encashed on leaving, the most exempt from tax"
 
 
 # What the code used before these were data: EPS_CEILING and the PF component's 15,000, and the
@@ -81,8 +82,10 @@ BONUS_FIGURES = (FigureKind.BONUS_FLOOR, FigureKind.BONUS_ELIGIBILITY, FigureKin
 OVERTIME_FIGURES = (FigureKind.OVERTIME_MULTIPLIER,)
 # Payment of Gratuity Act s.4(3): the ceiling the Central Government notifies (O551), read at the leaving day.
 GRATUITY_FIGURES = (FigureKind.GRATUITY_CEILING,)
+# Income-tax Act s.10(10AA)(ii): the most of leave encashed on leaving that is exempt, read by the settlement (L34).
+SETTLEMENT_FIGURES = (FigureKind.LEAVE_ENCASHMENT_EXEMPTION,)
 ENGINE_FIGURES = {"PF": PF_FIGURES, "ESI": ESI_FIGURES, "Bonus": BONUS_FIGURES, "Overtime": OVERTIME_FIGURES,
-                  "Gratuity": GRATUITY_FIGURES}
+                  "Gratuity": GRATUITY_FIGURES, "Settlement": SETTLEMENT_FIGURES}
 assert {kind for kinds in ENGINE_FIGURES.values() for kind in kinds} == set(FigureKind), \
     "every statutory figure belongs to the engine that reads it (ENGINE_FIGURES)"
 

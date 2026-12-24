@@ -225,6 +225,11 @@ class GratuityPayout(AuditModel):
         standing = standing_payout(employee.pk)
         if standing is not None:
             raise ValidationError({"employee": f"{standing} stands. Void it before paying {employee} again."})
+        from .settlement import standing_settlement
+
+        settled = standing_settlement(employee.pk)
+        if settled is not None and settled.gratuity:
+            raise ValidationError({"employee": f"{settled} paid {employee}'s gratuity, {settled.gratuity}."})
         due = gratuity_due(left, wage_components())
         found = [r for r in due["rows"] if r["employee"] == employee.pk]
         row = found[0] if found else None

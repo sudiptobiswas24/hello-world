@@ -15,6 +15,7 @@ the state where it applies, its value and its source:
     bonus.csv                the bonus rates, the calculation floor and the eligibility ceiling
     overtime.csv             overtime, times the ordinary rate of wages
     gratuity.csv             the gratuity ceiling (Payment of Gratuity Act s.4(3))
+    settlement.csv           leave encashed on leaving, the most exempt from tax (s.10(10AA)(ii))
     minimum_wages.csv        minimum wages by state, employment, zone and skill, with VDA revisions
 
 Every row is loaded unconfirmed unless its confirmed_by column names a user
@@ -33,7 +34,7 @@ from apps.hr.payroll import PayComponent, PayComponentSlab, Statutory
 from apps.hr.salary_tax import SalaryTaxSchedule
 from apps.hr.statutory import MinimumWage, StatutoryFigure
 
-FIGURE_FILES = ("provident_fund", "esi", "bonus", "overtime", "gratuity")
+FIGURE_FILES = ("provident_fund", "esi", "bonus", "overtime", "gratuity", "settlement")
 LWF_SHARES = {"employee": Statutory.LWF, "employer": Statutory.LWF_EMPLOYER}
 
 
