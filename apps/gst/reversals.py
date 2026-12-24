@@ -15,7 +15,9 @@ Credit taken back from the input-tax-credit ledger, and given back: each a fact 
   on a blocked line gives back what it takes off. A flag stands once a filed return reported its bill.
 - Section 16(4): credit not claimed by 30 November after the GST year of the invoice is lost. The review
   writes it off (4(D)(2)) from the input tax account to the lapsed-credit expense; a debit note on the bill
-  after that gives back the share it takes off.
+  after that gives back the share it takes off. The tax of its 17(5) lines, which no return took back because
+  none claimed it, goes at the same time to the blocked-credit expense (s16_4b, also in 4(D)(2): never in the
+  portal's ledger, so never in 4(B)(1)); a flag set or taken off after the write-off moves it between the two.
 
 Each event is a CreditReversal: the figures by head, the month whose GSTR-3B reports it (the first whose
 return is still open on its day: a filed return is not moved), the accounts it used and its entry. Never
@@ -43,12 +45,14 @@ KINDS = [
     ("s17_5_reclaim", "Section 17(5): blocked credit given back by a debit note"),
     ("s16_4", "Section 16(4): credit lapsed, not claimed in time"),
     ("s16_4_reclaim", "Section 16(4): lapsed credit given back by a debit note"),
+    ("s16_4b", "Section 16(4): blocked tax of a bill no return claimed, written off"),
+    ("s16_4b_reclaim", "Section 16(4): blocked tax written off, given back by a debit note"),
 ]
 # Where each kind is reported in GSTR-3B, and with which sign (circular 170/02/2022).
 TABLE_OF = {"rule37": ("4B2", 1), "rule37_reclaim": ("4D1", 1), "s17_5": ("4B1", 1), "s17_5_reclaim": ("4B1", -1),
-            "s16_4": ("4D2", 1), "s16_4_reclaim": ("4D2", -1)}
+            "s16_4": ("4D2", 1), "s16_4_reclaim": ("4D2", -1), "s16_4b": ("4D2", 1), "s16_4b_reclaim": ("4D2", -1)}
 # Where each kind's credit goes (a GstLedgers field), and the reason it is booked with.
-ACCOUNT_OF = {"rule37": "credit_on_hold", "s17_5": "blocked_credit", "s16_4": "lapsed_credit"}
+ACCOUNT_OF = {"rule37": "credit_on_hold", "s17_5": "blocked_credit", "s16_4": "lapsed_credit", "s16_4b": "blocked_credit"}
 
 CLAUSES = [
     ("a", "17(5)(a): motor vehicles and conveyances"),
@@ -346,10 +350,12 @@ def record_blocked(filing):
                   "A debit note gives back blocked tax it takes off.", period=filing.period)
 
 
-def lapse_due(bill, day):
+def _lapse_parts(bill, day):
     """
-    Section 16(4): {head: amount} of credit on `bill` lost on `day`: its credit less what its debit notes took
-    back, once the open return is past 30 November after its GST year and no return claimed it.
+    Section 16(4): ({head: amount} of credit on `bill` lost on `day`, {head: amount} of its 17(5) tax), once the
+    open return is past 30 November after its GST year and no return claimed it; each less what its debit notes
+    took back. The credit goes to the lapsed-credit expense. The 17(5) tax is not credit: no return claimed it,
+    so none took it back (4(B)(1) beside a claim, record_blocked), and it goes to the blocked-credit expense.
     """
     from .gstr2b import credit_lapsed
     from .itc import credit_of
@@ -357,7 +363,7 @@ def lapse_due(bill, day):
 
     zero = {head: ZERO for head in HEADS}
     if not credit_lapsed(bill.bill_date, month(open_month(day))[1]):
-        return zero
+        return zero, dict(zero)
     net = credit_of(_document_of(bill)) or dict(zero)
     blocked = blocked_of(_document_of(bill))
     for note in bill.debit_notes.filter(posted=True):
@@ -367,15 +373,21 @@ def lapse_due(bill, day):
         for head in HEADS:
             net[head] += figures.get(head, ZERO)
             blocked[head] += note_blocked[head]
-    return {head: max(net[head] - blocked[head], ZERO) for head in HEADS}
+    return ({head: max(net[head] - blocked[head], ZERO) for head in HEADS},
+            {head: max(blocked[head], ZERO) for head in HEADS})
 
 
 def _lapsed(bill, day, ledgers, dry_run):
     from .gstr2b import _last_day_for_credit
 
-    reasons = (f"Not claimed by {_last_day_for_credit(bill.bill_date):%d %b %Y} (s.16(4)).",
-               "A debit note gives back lapsed credit it takes off.")
-    return _settle(bill, "s16_4", lapse_due(bill, day), day, ledgers, dry_run, reasons)
+    last_day = _last_day_for_credit(bill.bill_date)
+    lapsed, blocked = _lapse_parts(bill, day)
+    reasons = (f"Not claimed by {last_day:%d %b %Y} (s.16(4)).", "A debit note gives back lapsed credit it takes off.")
+    blocked_reasons = (f"Blocked under section 17(5) and not claimed by {last_day:%d %b %Y}: no return took it back.",
+                       "Given back: a debit note took it off, or the line is no longer flagged.")
+    # Both at once, so a flag set or taken off after the write-off moves its tax between the two expenses.
+    return (_settle(bill, "s16_4", lapsed, day, ledgers, dry_run, reasons)
+            + _settle(bill, "s16_4b", blocked, day, ledgers, dry_run, blocked_reasons))
 
 
 def _lapse_candidates(day):
