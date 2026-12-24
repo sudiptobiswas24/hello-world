@@ -255,6 +255,32 @@ def overtime_hours(employee, start, end):
     return sum((hours for _day, hours in paid_overtime(employee, start, end)), Decimal("0"))
 
 
+def overtime_nothing_pays(start, end, employees=None):
+    """
+    [(employee, [(day, hours)])] of overtime to pay from `start` to `end` that no pay row of the person's pays: no
+    active component with an overtime basis in force on the day (hr4). The register lists the hours as worked; a run
+    worked out without such a row paid nothing for them and said nothing. In employee-number order.
+    """
+    from .payroll import ComponentBasis, EmployeeCompensation
+
+    people = Employee.objects.filter(attendance__on__range=(start, end), attendance__overtime_hours__gt=0).distinct()
+    if employees is not None:
+        people = people.filter(pk__in=[person.pk for person in employees])
+    found = []
+    for person in people.select_related("party").order_by("employee_number"):
+        paying = list(EmployeeCompensation.objects.filter(
+            employee=person, component__is_active=True, effective_from__lte=end,
+            component__basis__in=(ComponentBasis.PER_OVERTIME_HOUR, ComponentBasis.OVERTIME_ORDINARY),
+        ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start)).values_list("effective_from",
+                                                                                        "effective_to"))
+        unpaid = [(day, hours) for day, hours in paid_overtime(person, start, end)
+                  if not any(since <= day and (until is None or day <= until) for since, until in paying)]
+        if unpaid:
+            found.append((person, unpaid))
+    return found
+
+
+
 PUNCH_COLUMNS = ["employee_number", "date", "shift", "in", "out"]
 
 
