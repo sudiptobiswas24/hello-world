@@ -128,6 +128,16 @@ class TheYearEndCarriesAndLapsesTests(LeaveYearTestCase):
                                         end_date=datetime.date(self.year, 11, 2))
         with self.assertRaisesMessage(ValidationError, "is closed"):
             LeaveEntitlement.objects.create(employee=self.asha, policy=self.policy, year=self.year, days=D("30"))
+        # hr7: each sentence ends where its caller's words end; "...to change its allowances it." had one "it" too many.
+        answer = self.as_("HR Admin").post("/api/hr/leave-entitlements/", {
+            "employee": self.asha.pk, "policy": self.policy.pk, "year": self.year, "days": "11"}, format="json")
+        self.assertEqual(answer.status_code, 400)
+        self.assertTrue(str(answer.json()).endswith(
+            f"Reopen {self.year} under Leave year ends to change its allowances.']"), answer.json())
+        with self.assertRaisesMessage(ValidationError, f"Reopen {self.year} under Leave year ends to change leave in it."):
+            LeaveRequest.objects.create(employee=self.asha, policy=self.policy, leave_type=LeaveType.VACATION,
+                                        start_date=datetime.date(self.year, 11, 3),
+                                        end_date=datetime.date(self.year, 11, 3))
         carry = LeaveEntitlement.objects.get(employee=self.asha, policy=self.policy, year=self.year + 1)
         answer = self.as_("HR Admin").patch(f"/api/hr/leave-entitlements/{carry.pk}/", {"carried_over": "4"},
                                             format="json")

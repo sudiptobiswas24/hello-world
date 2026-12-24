@@ -30,12 +30,14 @@ def refuse_if_closed(policy_id, year, doing):
     """
     Shared by every path that changes a leave year's days: a request raised, approved, sent back, cancelled,
     rejected or deleted, and an entitlement made, changed or deleted. The closing balance was read from them.
+    `doing` ends the sentence as it is ("change its allowances"): an "it" added here read "...to change its
+    allowances it." (hr7).
     """
     close = standing_close(policy_id, year)
     if close is not None:
         raise ValidationError(
             f"{close.policy.code} leave for {year} is closed: what was left carried into {year + 1} and the rest "
-            f"lapsed. Reopen {year} under Leave year ends to {doing} it.")
+            f"lapsed. Reopen {year} under Leave year ends to {doing}.")
 
 
 class LeaveYearClose(AuditModel):
