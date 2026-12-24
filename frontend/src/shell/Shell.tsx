@@ -10,6 +10,7 @@ import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
 import { keepCellsLabelled } from "../lib/cellLabels";
 import { DraftOffer, SessionClock } from "./SessionClock";
+import { singular } from "../lib/words";
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(navigator.onLine);
@@ -24,14 +25,6 @@ function useOnline(): boolean {
     };
   }, []);
   return online;
-}
-
-function singular(label: string): string {
-  const special: Record<string, string> = {
-    "Money received": "receipt", "Money paid": "payment", Deliveries: "delivery", "Purchase orders": "purchase order", "Journal entries": "journal entry", "Pay runs": "pay run",
-    "Chart of accounts": "account",
-  };
-  return special[label] ?? label.toLowerCase().replace(/s$/, "");
 }
 
 function initials(name: string): string {
