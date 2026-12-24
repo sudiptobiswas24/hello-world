@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from apps.core.models import Company, to_date
 
-from .models import Account, AccountType, JournalEntry, JournalLine, PartyTaxProfile
+from .models import Account, AccountType, BooksOpening, JournalEntry, JournalLine, PartyTaxProfile
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -210,7 +210,7 @@ class Classification:
 MICRO_AND_SMALL = ("micro", "small")
 
 
-def _micro_and_small_dues(classified, end):
+def _micro_and_small_dues(classified, end, entries=None):
     """
     {account: debit-positive balance at `end`} of what micro and small vendors are owed on each account reported
     as trade payables (others).
@@ -222,8 +222,11 @@ def _micro_and_small_dues(classified, end):
     """
     accounts = [pk for pk, heading in classified.heading.items() if heading == "trade_payables_others"]
     vendors = PartyTaxProfile.objects.filter(msme_category__in=MICRO_AND_SMALL).values("party")
-    lines = JournalLine.objects.filter(entry__posted=True, entry__date__lte=end, account__in=accounts,
-                                       party__in=vendors)
+    lines = JournalLine.objects.filter(entry__posted=True, account__in=accounts, party__in=vendors)
+    if end:
+        lines = lines.filter(entry__date__lte=end)
+    if entries is not None:
+        lines = lines.filter(entry__in=entries)
     return {row["account"]: money((row["debit"] or ZERO) - (row["credit"] or ZERO))
             for row in lines.values("account").annotate(debit=Sum("debit"), credit=Sum("credit"))}
 
@@ -234,9 +237,11 @@ def _split_by_vendor(heading, account_id, balance, dues):
     return [("trade_payables_msme", owed), (heading, balance - owed)] if owed else [(heading, balance)]
 
 
-def _balances(start=None, end=None):
-    """Debits less credits per account over a window of posted lines (either end open)."""
+def _balances(start=None, end=None, entries=None):
+    """Debits less credits per account over a window of posted lines (either end open), or over `entries` alone."""
     lines = JournalLine.objects.filter(entry__posted=True)
+    if entries is not None:
+        lines = lines.filter(entry__in=entries)
     if start:
         lines = lines.filter(entry__date__gte=start)
     if end:
@@ -352,10 +357,12 @@ def balance_sheet(as_of=None, previous=None):
     }
 
 
-def _profit(start, end):
+def _profit(start, end, entries=None):
     """Income less expenses over a window: every income and expense account, classified or not."""
     lines = JournalLine.objects.filter(
         entry__posted=True, account__account_type__in=[AccountType.INCOME, AccountType.EXPENSE])
+    if entries is not None:
+        lines = lines.filter(entry__in=entries)
     if start:
         lines = lines.filter(entry__date__gte=start)
     if end:
@@ -548,23 +555,58 @@ def _disposals(start, end, classified):
     return loss, proceeds
 
 
+def _books_opening_entries(start, end):
+    """
+    The posted entries dated in the window that stand against the books' opening account: the opening balances
+    brought in at go-live (the import, an asset typed in, the opening stock-take), their reversals, and any
+    correction of them made later. None if the books have no opening set.
+
+    They are the position the books started from, not money that moved: an opening bank balance, a machine typed
+    in at its written-down value or the opening stock did not come in or go out in the year (O747).
+    """
+    books = BooksOpening.get()
+    if books is None:
+        return None
+    return (JournalEntry.objects.filter(posted=True, date__gte=start, date__lte=end,
+                                        lines__account=books.opening_account_id).values("pk").distinct())
+
+
+def _with(first, second, sign=1):
+    """Two {account: balance} added (or the second taken from the first)."""
+    return {pk: first.get(pk, ZERO) + sign * second.get(pk, ZERO) for pk in set(first) | set(second)}
+
+
 def _cash_flow_year(start, end, classified):
-    """One column of the cash-flow statement, as {line key: figure}, with the cash at each end."""
-    opening = _balances(end=start - datetime.timedelta(days=1))
+    """
+    One column of the cash-flow statement, as {line key: figure}, with the cash at each end.
+
+    The year opens on the balances the day before it, and on the books' opening where the books opened inside it.
+    Read from the day before alone, a first year took every opening balance as a movement: the opening bank
+    balance and stock, the machines typed in, the open bills, each against 3900 Opening balances, read as cash
+    spent in every section and the 3900 credit as 4,54,22,383.33 raised in financing (O747).
+    """
+    opened = _books_opening_entries(start, end)
+    before = start - datetime.timedelta(days=1)
+    opening = _balances(end=before)
     closing = _balances(end=end)
     movement = _balances(start=start, end=end)
+    if opened is not None:
+        brought_in = _balances(entries=opened)
+        opening, movement = _with(opening, brought_in), _with(movement, brought_in, -1)
 
     def pl_total(*headings):
         return sum((balance for pk, balance in movement.items() if classified.heading[pk] in headings), ZERO)
 
-    profit = _profit(start, end)
+    profit = _profit(start, end) - (_profit(None, None, entries=opened) if opened is not None else ZERO)
     tax = pl_total("current_tax", "deferred_tax")
     depreciation = pl_total("depreciation_and_amortisation")
     finance = pl_total("finance_costs")
 
     taxes = _accounts_settling(TAX_HEADINGS, classified, end)
     interest = _accounts_settling(("finance_costs",), classified, end, leaving=taxes)
-    dues_opening = _micro_and_small_dues(classified, start - datetime.timedelta(days=1))
+    dues_opening = _micro_and_small_dues(classified, before)
+    if opened is not None:
+        dues_opening = _with(dues_opening, _micro_and_small_dues(classified, None, entries=opened))
     dues_closing = _micro_and_small_dues(classified, end)
     change = defaultdict(lambda: ZERO)  # debit-positive change per balance-sheet heading, cash left out
     owed = defaultdict(lambda: ZERO)  # the same, of what tax and interest owe until paid
