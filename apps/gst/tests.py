@@ -188,6 +188,10 @@ class SeptemberReturnTests(GstReturnTestCase):
 
     def setUp(self):
         super().setUp()
+        self.september_trade()
+
+    def september_trade(self):
+        """The month's documents, a table each at least: shared with the offline tool's shape tests."""
         mh = self.party("MH-REG", gstin=gstin("27AABCM1111A1Z"))
         ka = self.party("KA-REG", gstin=gstin("29AABCK2222B1Z"))
         ka_retail = self.party("KA-UNREG", gst_state="29", gst_registration="unregistered")
@@ -363,7 +367,7 @@ class SeptemberReturnTests(GstReturnTestCase):
         self.assertEqual(data["b2cs"][0]["sply_ty"], "INTER")
         self.assertEqual(data["cdnur"][0]["typ"], "B2CL")
         self.assertEqual(data["nil"]["inv"][0]["sply_ty"], "INTRAB2C")
-        self.assertEqual(len(data["hsn"]["b2b"]), 3)
+        self.assertEqual(len(data["hsn"]["hsn_b2b"]), 3)
 
 
 class RefusalTests(GstReturnTestCase):
