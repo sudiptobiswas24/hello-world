@@ -5,7 +5,9 @@ type Row = Record<string, unknown> & { id: number };
 const draft = (row: Row) => row.status === "draft";
 const out = (row: Row) => row.status === "out" && row.kind === "returnable";
 const lost = (row: Row) => row.status === "lost";
-const AWAY = { ...WAREHOUSE!, query: { is_out_for_repair: "true" } };
+const AWAY = { ...WAREHOUSE!, query: { is_out_for_repair: "true", is_active: "true" } };
+// Only a shelf goods are sent out from: approval refuses a quarantine bay, transit, a repairer's or another's goods.
+const SHELF = { ...WAREHOUSE!, query: { shelves: "true" } };
 
 // The gate's own pickers: an item or an asset by code and name, never its price.
 const ITEM = { endpoint: "/api/inventory/gate-passes/items/", permission: "inventory.view_gatepass",
@@ -38,7 +40,7 @@ export default function GatePassForm() {
         { key: "purpose", label: "Purpose", kind: "text" },
         { key: "expected_return_date", label: "Due back", kind: "date", hint: "A returnable pass" },
         { key: "visit", label: "Vehicle", kind: "ref", ref: VISIT },
-        { key: "from_warehouse", label: "Leaves from", kind: "ref", ref: WAREHOUSE,
+        { key: "from_warehouse", label: "Leaves from", kind: "ref", ref: SHELF,
           hint: "A returnable pass carrying stock: the shelf it is taken off while it is out" },
         { key: "repair_warehouse", label: "Out for repair at", kind: "ref", ref: AWAY,
           hint: "Where it is on the books while out. Blank: the plant's one" },
