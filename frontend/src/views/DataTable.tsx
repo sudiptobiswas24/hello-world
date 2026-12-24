@@ -46,7 +46,7 @@ export function DataTable<T extends Record<string, unknown>>(props: {
                 <tr key={(row.id as number | string | undefined) ?? index}>
                   {columns.map((column, i) => (
                     <td key={column.key} className={`k-${column.kind ?? "text"}`}>
-                      {i === 0 && href ? <Link to={href(row)}>{cell(column, row)}</Link> : cell(column, row)}
+                      {i === 0 && href && href(row) ? <Link to={href(row)}>{cell(column, row)}</Link> : cell(column, row)}
                     </td>
                   ))}
                 </tr>
