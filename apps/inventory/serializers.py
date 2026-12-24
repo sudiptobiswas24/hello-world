@@ -21,6 +21,7 @@ from .models import (
     StockMovement,
     StockReservation,
     StockTransfer,
+    StockTransferShortClose,
     StockTransferLine,
     StorageBin,
     Warehouse,
@@ -467,11 +468,25 @@ class StockTransferLineSerializer(ModelSerializer):
         extra_kwargs = {"uom": {"required": False}}
 
     def get_outstanding(self, line):
+        if line.transfer.status == "closed_short":
+            # Written off as it was closed short (O731): nothing is still to arrive.
+            return Decimal("0")
         return line.quantity_outstanding()
+
+
+class StockTransferShortCloseSerializer(ModelSerializer):
+    adjustment_number = serializers.CharField(source="adjustment.number", read_only=True, default="")
+
+    class Meta:
+        model = StockTransferShortClose
+        fields = ["id", "transfer", "adjustment", "adjustment_number", "reason", "closed_on", "note", "closed_by",
+                  "reopened_at", "reopened_reason"]
+        read_only_fields = fields
 
 
 class StockTransferSerializer(ModelSerializer):
     lines = StockTransferLineSerializer(many=True, read_only=True)
+    short_closes = StockTransferShortCloseSerializer(many=True, read_only=True)
     from_name = serializers.CharField(source="from_warehouse.name", read_only=True, default="")
     to_name = serializers.CharField(source="to_warehouse.name", read_only=True, default="")
 
@@ -480,7 +495,7 @@ class StockTransferSerializer(ModelSerializer):
         fields = [
             "id", "number", "transfer_date", "from_warehouse", "to_warehouse",
             "transit_warehouse", "status", "reference", "memo",
-            "dispatched_at", "received_at", "cancelled_at", "lines", "from_name", "to_name",
+            "dispatched_at", "received_at", "cancelled_at", "lines", "from_name", "to_name", "short_closes",
         ]
         read_only_fields = [
             "number", "status", "dispatched_at", "received_at", "cancelled_at",

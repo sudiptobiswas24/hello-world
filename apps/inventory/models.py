@@ -1413,6 +1413,7 @@ from .transfers import (  # noqa: E402,F401
     move_stock,
     StockTransfer,
     StockTransferLine,
+    StockTransferShortClose,
     StockTransferStep,
     TransferStatus,
 )

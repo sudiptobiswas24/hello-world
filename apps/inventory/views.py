@@ -21,7 +21,7 @@ from rest_framework.permissions import IsAuthenticated
 from apps.core.permissions import ActionPermission, RequiredPermission
 from rest_framework.response import Response
 
-from apps.core.api import flag, takes_only
+from apps.core.api import flag, record_or_404, takes_only
 from apps.core.papers import PrintsItsPaper
 from apps.core.audit import AuditableViewSetMixin
 
@@ -542,6 +542,8 @@ class StockTransferViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.Model
         "receive": "inventory.change_stocktransfer",
         "cancel": "inventory.change_stocktransfer",
         "scan": "inventory.add_stocktransferline",
+        "close_short": "inventory.add_stockadjustment",
+        "reopen_short": "inventory.add_stockadjustment",
     }
 
     @action(detail=True, methods=["post"])
@@ -611,6 +613,28 @@ class StockTransferViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.Model
         transfer = self.get_object()
         _run(transfer.cancel, memo=request.data.get("memo", ""))
         return Response(self.get_serializer(transfer).data)
+
+    @action(detail=True, methods=["post"], url_path="close-short")
+    def close_short(self, request, pk=None):
+        """
+        Received short and the rest is not coming (O731): {reason (adjustment reason), note, on_date}. What is
+        still in transit is written off under the reason and the transfer is closed.
+        """
+        takes_only(request.data, "note", "on_date", "reason")
+        transfer = self.get_object()
+        reason = record_or_404(AdjustmentReason, request.data.get("reason"), "reason", optional=True)
+        _run(transfer.close_short, reason, note=request.data.get("note") or "",
+             on_date=request.data.get("on_date") or None, by=request.user)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"], url_path="reopen-short")
+    def reopen_short(self, request, pk=None):
+        """The rest turned up: {reason, on_date}. The short close's write-off is voided; in transit again."""
+        takes_only(request.data, "on_date", "reason")
+        transfer = self.get_object()
+        _run(transfer.reopen_short, reason=request.data.get("reason") or "",
+             on_date=request.data.get("on_date") or None, by=request.user)
+        return Response(self.get_serializer(self.get_object()).data)
 
 
 class StockTransferLineViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
