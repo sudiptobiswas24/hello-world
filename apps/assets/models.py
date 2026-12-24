@@ -938,18 +938,29 @@ class FixedAsset(Extensible, AuditModel):
                 for line in self._proceeds_lines().order_by("entry__date", "entry_id", "id")]
 
     def _refuse_while_invoiced(self):
-        """The reverse of the sale's invoice comes before the reverse of the disposal (O729)."""
-        invoiced = sum((row["invoiced"] for row in self.sale_invoices()), Decimal("0"))
-        # The buyer's other assets still sold, whose proceeds wait in the same account: an invoice may be theirs.
-        others = FixedAsset.objects.filter(
-            status=AssetStatus.DISPOSED, buyer_id=self.buyer_id, proceeds_account_id=self.proceeds_account_id,
-        ).exclude(pk=self.pk).aggregate(total=models.Sum("disposal_proceeds"))["total"] or Decimal("0")
-        if invoiced > others:
+        """
+        The reverse of the sale's invoice comes before the reverse of the disposal (O729).
+
+        Asked of what the buyer still owes on the proceeds account, not of the invoices dated since this sale netted
+        against the buyer's other sales: an older sale already invoiced counted again there, and hid this one's
+        own invoice. Reinstating takes this sale's proceeds back off the account; unless at least that much is
+        still uninvoiced, an invoice is left billing a sale that no longer stands. Which sale an invoice was for is
+        not recorded, so with several uninvoiced any of them may be taken back; one invoiced past what stands is
+        refused whichever it was.
+        """
+        if self.proceeds_account_id is None or self.buyer_id is None or self.proceeds_account.holds_money:
+            return
+        totals = JournalLine.objects.filter(account_id=self.proceeds_account_id, party_id=self.buyer_id,
+                                            entry__posted=True).aggregate(debit=models.Sum("debit"),
+                                                                          credit=models.Sum("credit"))
+        uninvoiced = (totals["debit"] or Decimal("0")) - (totals["credit"] or Decimal("0"))
+        if uninvoiced < (self.disposal_proceeds or Decimal("0")):
             references = ", ".join(row["reference"] or f"entry {row['entry']}" for row in self.sale_invoices()
                                    if row["invoiced"] > 0)
+            said = references or f"nothing uninvoiced is left on {self.proceeds_account}"
             raise ValidationError(
-                f"The sale of {self} to {self.buyer} has been invoiced ({references}); credit the invoice "
-                "first, then reinstate it.")
+                f"The sale of {self} to {self.buyer} has been invoiced ({said}); credit the invoice first, "
+                "then reinstate it.")
 
     @serialised("status")
     def reinstate(self, on_date=None, memo=""):
