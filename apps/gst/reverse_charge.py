@@ -748,6 +748,10 @@ def take_credit(paid_rows, day):
     entry = _credit_entry(rows, day, "Reverse-charge credit claimed: paid in cash, its document standing", False)
     ReverseChargeCredit.objects.bulk_create([
         ReverseChargeCredit(paid=paid, amount=paid.amount, date=day, journal_entry=entry) for paid in rows])
+    # Section 17(5): what of it a flagged line carries is taken back in 4(B)(1) at once (reversals.py).
+    from .reversals import settle_reverse_charge_blocked
+
+    settle_reverse_charge_blocked([paid.row.line.bill for paid in rows], day)
     return entry
 
 
@@ -760,6 +764,10 @@ def take_back_credit(credits, day, memo):
     entry = _credit_entry([credit.paid for credit in credits], day, memo, True)
     ReverseChargeCredit.objects.filter(pk__in=[credit.pk for credit in credits]).update(
         taken_back_on=day, taken_back_entry=entry)
+    # And the 17(5) share of it taken back as blocked is given back with it (reversals.py).
+    from .reversals import settle_reverse_charge_blocked
+
+    settle_reverse_charge_blocked([credit.paid.row.line.bill for credit in credits], day)
     return entry
 
 
