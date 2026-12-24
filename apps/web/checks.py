@@ -112,6 +112,12 @@ def _half_punches(day):
     return open_half_punches(before=day).count()
 
 
+def _papers_due(day):
+    from apps.hr.people_records import papers_due
+
+    return len(papers_due(day))
+
+
 def _deliveries_unsigned(day, user=None):
     from apps.sales.models import Delivery
 
@@ -387,6 +393,8 @@ CHECKS = [
           "/payroll/attendance-gaps", _attendance_unmarked),
     Check("half_punches", "Punches with only an in or an out, the day not entered", ("hr.view_halfpunch",),
           "/payroll/half-punches?open=true", _half_punches),
+    Check("papers_due", "People's papers and training lapsing", ("hr.view_employeedocument", "hr.view_trainingrecord"),
+          "/payroll/papers-due", _papers_due),
     Check("deliveries_unsigned", "Deliveries a week out, not signed for", ("sales.view_delivery",),
           "/sales/unacknowledged", _deliveries_unsigned, scoped=True),
     Check("unbilled_freight", "Freight not yet billed",

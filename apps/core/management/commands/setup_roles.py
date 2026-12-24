@@ -783,6 +783,10 @@ ROLES = {
         *crud("hr", "compoffgrant", actions=("add", "view")), "hr.void_compoffgrant",
         # A punch with only an in or an out, followed up until the day is entered (O734).
         *view("hr", "halfpunch"), "hr.dismiss_halfpunch",
+        # Each person's papers and training, and the Factories Act's accident reports and register: the
+        # personnel office keeps them, as it keeps the factory licence.
+        *crud("hr", "employeedocument"), *crud("hr", "trainingrecord"), *crud("hr", "accident"),
+        "hr.report_accident", "hr.void_accident",
     ],
     "Payroll Officer": [
         *view("hr", "expenseclaim", "expenseline"),
@@ -835,6 +839,8 @@ ROLES = {
         "hr.decide_timesheet",
         *crud("hr", "appraisal", actions=("add", "change", "view")),
         *view("hr", "jobopening", "applicant"),
+        # An accident on their floor is theirs to write up first; HR reports it (Form 18).
+        *crud("hr", "accident", actions=("add", "change", "view")),
     ],
     "Employee Self Service": [
         *crud("purchasing", "purchaserequisition", actions=("add", "change", "view")),
