@@ -466,6 +466,57 @@ def _accounts_settling(expense_headings, classified, end, leaving=frozenset()):
         found -= outside
 
 
+def _disposals(start, end, classified):
+    """
+    (loss, proceeds): what the year's disposals of fixed assets took to profit, debit-positive (a gain reads
+    negative), and the cash they brought in.
+
+    A disposal is an entry dated in the year that takes a fixed asset off (its fixed-asset lines net to a credit)
+    with a gain or loss, and that otherwise moves only cash; or the reversal of one (a reinstatement). AS 3 para
+    15(b) shows the receipts under investing and para 12 takes the gain out of operating: left alone, the gain
+    stayed in operating profit and the sale read at its book value, 6,000 and 10,000 where 0 and 16,000 were
+    received. A sale on credit is not one: its proceeds reach the bank later, through a receivable, which is where
+    the statement shows them; and a capitalisation, whose fixed-asset lines net to a debit, is a purchase.
+    """
+    lines = JournalLine.objects.filter(entry__posted=True, entry__date__gte=start, entry__date__lte=end)
+    touched = lines.filter(account__in=[pk for pk, heading in classified.heading.items() if heading in FIXED_ASSETS])
+    by_entry = defaultdict(list)
+    for entry_id, account_id, debit, credit in lines.filter(entry__in=touched.values("entry")).values_list(
+            "entry_id", "account_id", "debit", "credit"):
+        by_entry[entry_id].append((account_id, debit - credit))
+    reverses = dict(JournalEntry.objects.filter(pk__in=list(by_entry)).values_list("pk", "reverses_id"))
+    # A reinstatement this year of a sale made in an earlier one: the sale is read whatever its date.
+    earlier = {pk for pk in reverses.values() if pk is not None and pk not in by_entry}
+    for entry_id, account_id, debit, credit in JournalLine.objects.filter(entry__in=earlier).values_list(
+            "entry_id", "account_id", "debit", "credit"):
+        by_entry.setdefault(entry_id, []).append((account_id, debit - credit))
+
+    def sorted_lines(entry_id):
+        fixed = profit = cash = ZERO
+        for account_id, amount in by_entry.get(entry_id, []):
+            heading = classified.heading[account_id]
+            if heading in FIXED_ASSETS:
+                fixed += amount
+            elif classified.is_cash(account_id):
+                cash += amount
+            elif SIDE[heading] in (INCOME, EXPENSES) and heading != "depreciation_and_amortisation":
+                profit += amount
+            else:
+                return None  # a receivable, a payable, a depreciation charge: not a disposal for cash
+        return fixed, profit, cash
+
+    loss = proceeds = ZERO
+    for entry_id in [pk for pk in by_entry if pk not in earlier]:
+        figures = sorted_lines(entry_id)
+        if figures is None or not figures[1]:
+            continue
+        original = sorted_lines(reverses.get(entry_id)) if reverses.get(entry_id) in by_entry else None
+        if figures[0] < 0 or (original is not None and original[0] < 0 and original[1]):
+            loss += figures[1]
+            proceeds += figures[2]
+    return loss, proceeds
+
+
 def _cash_flow_year(start, end, classified):
     """One column of the cash-flow statement, as {line key: figure}, with the cash at each end."""
     opening = _balances(end=start - datetime.timedelta(days=1))
@@ -499,16 +550,20 @@ def _cash_flow_year(start, end, classified):
             continue
         change[heading] += moved
 
+    disposal_loss, disposal_proceeds = _disposals(start, end, classified)
     lines = {
         "profit_before_tax": profit + tax,
         "depreciation_and_amortisation": depreciation,
+        "fixed_asset_disposals": disposal_loss,
         "finance_costs": finance,
     }
     for key, _label, side, _group in HEADINGS:
         if side in (ASSETS, EQUITY_AND_LIABILITIES) and key != CASH and key not in FIXED_ASSETS | INVESTING | FINANCING:
             lines[f"working_capital:{key}"] = -change[key]
     lines["income_taxes_paid"] = -(tax + owed["tax"])
-    lines["fixed_assets"] = -(sum((change[key] for key in FIXED_ASSETS), ZERO) + depreciation)
+    lines["fixed_assets"] = -(sum((change[key] for key in FIXED_ASSETS), ZERO) + depreciation + disposal_loss) \
+        - disposal_proceeds
+    lines["fixed_asset_proceeds"] = disposal_proceeds
     for key in sorted(INVESTING, key=[h[0] for h in HEADINGS].index):
         lines[f"investing:{key}"] = -change[key]
     for key in sorted(FINANCING, key=[h[0] for h in HEADINGS].index):
@@ -533,8 +588,12 @@ def _cash_flow_label(key):
         return "Adjustment: finance costs"
     if key == "income_taxes_paid":
         return "Income taxes paid"
+    if key == "fixed_asset_disposals":
+        return "Adjustment: (profit) / loss on disposal of fixed assets"
     if key == "fixed_assets":
-        return "Purchase of property, plant and equipment and intangibles, net of disposals"
+        return "Purchase of property, plant and equipment and intangibles, net of disposals on credit"
+    if key == "fixed_asset_proceeds":
+        return "Proceeds from disposal of property, plant and equipment and intangibles"
     if key == "interest_paid":
         return "Interest paid"
     kind, heading = key.split(":")
@@ -547,7 +606,7 @@ def _cash_flow_label(key):
 
 
 def _section_of(key):
-    if key.startswith("investing:") or key == "fixed_assets":
+    if key.startswith("investing:") or key in ("fixed_assets", "fixed_asset_proceeds"):
         return "investing"
     if key.startswith("financing:") or key == "interest_paid":
         return "financing"
