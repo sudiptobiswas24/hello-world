@@ -1157,6 +1157,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/PayRunForm"),
       },
       {
+        // One slip's lines, opened from its run (hr2); the list is not offered on its own.
+        path: "payslips", label: "Payslips", permission: "hr.view_payslip", hidden: true,
+        keywords: "payslip salary slip arrears lines", load: () => import("../modules/payroll/Payslips"),
+        detail: () => import("../modules/payroll/PayslipForm"),
+      },
+      {
         path: "my-payslips", label: "My payslips", permission: "hr.view_own_payslip",
         keywords: "my payslip salary slip wages", load: () => import("../modules/payroll/MyPayslips"),
       },

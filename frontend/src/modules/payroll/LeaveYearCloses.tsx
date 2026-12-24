@@ -18,6 +18,7 @@ export default function LeaveYearCloses() {
       columns={columns}
       rowKey={(row) => row.id}
       rowHref={(row) => `/payroll/leave-year-closes/${row.id}`}
+      create={{ href: "/payroll/leave-year-closes/new", permission: "hr.add_leaveyearclose" }}
     />
   );
 }
