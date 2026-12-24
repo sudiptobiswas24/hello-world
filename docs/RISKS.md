@@ -320,7 +320,6 @@ missing), **minor**.
 | O723 | purchasing | Freight carry and uncarry (purchasing/freight.py:24-46) never ask whether the freight bill is posted: a posted bill's deliveries can be taken off it | rule | open |
 | O724 | manufacturing | A printing cylinder's life is every use ever booked (Tool.used, tooling.py:240): there is no re-engrave event, so a cylinder back from re-engraving is still worn out and check_usable (:291) refuses it; the only way out is to raise life_limit, which rewrites the life record | rule | open |
 | O725 | purchasing | The vendor scorecard adds ordered quantities across units (vendor_performance, purchasing/models.py:6694): a 16 MT line counts as 16 beside 16,000 for a kg line, so on-time and fill rates are weighted by the unit typed. It also ignores rejected inspections, failed certificates and weight claims | books | open |
-| O730 | inventory | A returnable gate pass leaves the goods on the shelf and available while they are out for repair (inventory/gate.py:25): they can be picked or issued while at the repairer; a damaged return changes nothing in stock, and a pass that never comes back has no lost close | books | open |
 | O731 | inventory | A transfer received short keeps the rest in transit for good (inventory/transfers.py:263): the only way out is cancel, which unwinds the whole transfer; there is no close-short with the loss booked | books | open |
 | O733 | purchasing | A receipt above the ordered quantity is refused outright (purchasing/models.py:7550), with no tolerance: polymer by weight arrives within half a per cent either way. One truck can carry only one order's receipt per weighing (one_receipt_per_weighing, :7261) | rule | open |
 | O734 | hr | A punch row with only an in or only an out is listed "to enter" and dropped; nothing follows it up. A submitted appraisal cannot be reopened (appraisals.py:55-59) and a hire has no reverse for a no-show (recruitment.py:195) | minor | open |
@@ -675,7 +674,7 @@ on the owner's answer.
   or a debit note that lands on the window's receipts by quantity. Not
   covered: a note for only the kg kept (accountant to confirm, HANDOFF §2).
 - ~~L17 Weighbridge~~ — done: inventory/gate.py Weighing, weight claims (checked 23 December).
-- ~~L18 Gate register and gate passes~~ — done: inventory/gate.py GatePass (checked 23 December; O730 open).
+- ~~L18 Gate register and gate passes~~ — done: inventory/gate.py GatePass (checked 23 December; O730 fixed 24 December).
 - ~~L19 Post-dated cheques~~ — done: accounting/cheques.py, the register of cheques held, the morning's deposit reminder, bounce with the bank's charges.
 - **L20 Export papers** (the plant exports; owner, 14 October). There
   already: export supply types on the e-invoice (EXPWP/EXPWOP), the LUT

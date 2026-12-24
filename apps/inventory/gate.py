@@ -22,10 +22,16 @@ Three documents, all kept at the gate:
   pointer).
 - **a gate pass** (GatePass): returnable or not, numbered, listing items or assets. Approved by a
   role that may before its vehicle leaves; out with its vehicle; a returnable one is brought back
-  in part or in full, and stays on the overdue list until it is. A pass moves no stock: an item that
-  leaves for good names the stock movement that took it off the shelf (a delivery, a write-off, a
-  job-work challan), which costed it with cost_of_removing(). An item out for repair is still ours,
-  on the shelf's books, and the pass says where it is.
+  in part or in full, and stays on the overdue list until it is. An item that leaves for good names
+  the stock movement that took it off the shelf (a delivery, a write-off, a job-work challan), which
+  costed it with cost_of_removing(); a non-returnable pass moves no stock of its own.
+
+  An item out for repair is still ours, and still on the books, but not on our shelf (O730): as it
+  goes out at the gate it moves from the pass's warehouse to an out-for-repair one (nobody picks
+  from it), and comes back from there: good, to a shelf; damaged, to a quarantine bay or written off
+  under a reason. A pass that will not come back is closed as lost, what is still out written off
+  under a reason at what the shelf holds it at (cost_of_removing). Each has its reverse: a return
+  cancelled moves the goods back out, a lost close reopened voids its write-off.
 """
 
 from decimal import Decimal
@@ -43,7 +49,9 @@ from apps.core.models import (
     takes_back, to_date,
 )
 
-from .models import Item, MovementType, StockMovement
+from .locking import lock_positions
+from .models import Item, MovementType, StockMovement, Warehouse
+from .transfers import move_stock
 
 
 def _vehicle(number):
@@ -452,12 +460,17 @@ class PassStatus(models.TextChoices):
     APPROVED = "approved", "Approved"
     OUT = "out", "Out"
     RETURNED = "returned", "Returned"
+    LOST = "lost", "Closed as lost"
     CANCELLED = "cancelled", "Cancelled"
+
+
+# What a write-off raised by a pass says raised it: voided only through the pass (StockAdjustment.void).
+GATE_PASS = "gate pass"
 
 
 class GatePass(AuditModel):
     # The states in which its lines take no change (audit_invariants, O442): what was approved is what went out.
-    CLOSED_STATES = ("approved", "out", "returned", "cancelled")
+    CLOSED_STATES = ("approved", "out", "returned", "lost", "cancelled")
 
     number = models.CharField(max_length=32, blank=True, editable=False)
     kind = models.CharField(max_length=16, choices=PassKind.choices)
@@ -470,6 +483,13 @@ class GatePass(AuditModel):
     expected_return_date = models.DateField(null=True, blank=True)
     visit = models.ForeignKey(GateVisit, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_passes",
                               help_text="The vehicle it leaves on.")
+    from_warehouse = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_passes_out",
+        help_text="A returnable pass: the shelf its items leave, and come back to when good.")
+    repair_warehouse = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_passes_away",
+        help_text="Where its items are on the books while they are out: an out-for-repair warehouse. Blank: the "
+                  "plant's one, set as it is approved.")
     status = models.CharField(max_length=12, choices=PassStatus.choices, default=PassStatus.DRAFT, editable=False)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
                                     related_name="+", editable=False)
@@ -557,16 +577,44 @@ class GatePass(AuditModel):
             raise ValidationError(f"{self.number} lists nothing.")
         assets = [line.asset for line in lines if line.asset_id]
         lock_rows(*assets)
+        if any(line.goes_away(self) for line in lines):
+            self._check_warehouses()
         for line in lines:
             line.check_can_go(self)
         self.status = PassStatus.APPROVED
         self.approved_by = by
         self.approved_at = timezone.now()
-        super().save(update_fields=["status", "approved_by", "approved_at", "updated_at"])
+        super().save(update_fields=["status", "approved_by", "approved_at", "repair_warehouse", "updated_at"])
         return self
 
+    def _check_warehouses(self):
+        """A returnable pass carrying stock: which shelf it leaves, and the out-for-repair place it goes to (O730)."""
+        if self.from_warehouse_id is None:
+            raise ValidationError({"from_warehouse": "Say which warehouse the items leave: while they are out they "
+                                                     "are taken off its shelf."})
+        source = self.from_warehouse
+        if source.nobody_picks_from() or not source.is_active:
+            raise ValidationError({"from_warehouse": f"{source} is not a shelf goods are sent out from."})
+        if self.repair_warehouse_id is None:
+            away = list(Warehouse.objects.filter(is_out_for_repair=True, is_active=True).order_by("pk")[:2])
+            if len(away) != 1:
+                raise ValidationError({"repair_warehouse": "Say which out-for-repair warehouse holds the items while "
+                                                           "they are out." if away else
+                                       "Open a warehouse marked out for repair: goods at a repairer are on the books "
+                                       "there, and nobody picks them."})
+            self.repair_warehouse = away[0]
+        if not self.repair_warehouse.is_out_for_repair or not self.repair_warehouse.is_active:
+            raise ValidationError({"repair_warehouse": f"{self.repair_warehouse} is not an out-for-repair warehouse."})
+
     def _go_out(self, at, by=None):
-        """Out at the gate: with its vehicle (GateVisit.check_out, which holds this pass), or on foot (check_out)."""
+        """
+        Out at the gate: with its vehicle (GateVisit.check_out, which holds this pass), or on foot (check_out).
+        A returnable pass's stock leaves its shelf for the out-for-repair warehouse now, as it goes (O730).
+        """
+        with transaction.atomic():
+            for line in self.lines.select_related("item", "lot", "bin").order_by("pk"):
+                if line.goes_away(self):
+                    line._send_away(self, at)
         self.status = PassStatus.OUT
         self.out_at = at
         self.checked_out_by = by
@@ -602,14 +650,21 @@ class GatePass(AuditModel):
         return self
 
     @serialised("status")
-    def record_return(self, line, quantity, returned_on=None, condition="good", note="", visit=None):
-        """What came back against a returnable pass, in part or in full; damaged is said, not hidden."""
+    def record_return(self, line, quantity, returned_on=None, condition="good", note="", visit=None,
+                      warehouse=None, reason=None, by=None):
+        """
+        What came back against a returnable pass, in part or in full; damaged is said, not hidden.
+
+        Stock that went out to the out-for-repair warehouse comes back from it (O730): good, to `warehouse` or the
+        shelf it left; damaged, to a quarantine `warehouse` where somebody looks at it, or written off under
+        `reason` at what the out-for-repair shelf holds it at. Each moves the goods' value with them.
+        """
         if self.kind != PassKind.RETURNABLE:
             raise ValidationError(f"{self.number} is non-returnable: nothing comes back on it.")
         if self.status != PassStatus.OUT:
             raise ValidationError(f"{self.number} is {self.get_status_display().lower()}; only what went out "
                                   "comes back.")
-        line = GatePassLine.objects.get(pk=line.pk)
+        line = GatePassLine.objects.select_related("item", "lot", "bin").get(pk=line.pk)
         if line.gate_pass_id != self.pk:
             raise ValidationError("That line is on another pass.")
         quantity = Decimal(str(quantity))
@@ -622,27 +677,174 @@ class GatePass(AuditModel):
         if condition == ReturnCondition.DAMAGED and not (note or "").strip():
             raise ValidationError({"note": "Say what the damage is."})
         day = correction_date(returned_on, to_date(self.out_at), f"{self.number} is not returned on", "it went out")
-        made = GatePassReturn.objects.create(line=line, quantity=quantity, returned_on=day, condition=condition,
-                                             note=(note or "").strip()[:255], visit=visit)
+        made = GatePassReturn(line=line, quantity=quantity, returned_on=day, condition=condition,
+                              note=(note or "").strip()[:255], visit=visit)
+        if line.away_movement_id:
+            self._bring_back(made, warehouse, reason, by)
+        elif warehouse is not None or reason is not None:
+            raise ValidationError(f"{line.label()} moved no stock as it went out; nothing is put anywhere as it "
+                                  "comes back.")
+        made.save()
         self._settle_status()
         return made
+
+    def _bring_back(self, made, warehouse, reason, by=None):
+        """Where stock out for repair lands as it comes back, and the movement or write-off that puts it there."""
+        line, quantity = made.line, made.quantity
+        if made.condition == ReturnCondition.GOOD:
+            if reason is not None:
+                raise ValidationError({"reason": "Goods back in good condition go to a shelf, not written off."})
+            destination = warehouse or self.from_warehouse
+            if destination.nobody_picks_from() or not destination.is_active:
+                raise ValidationError({"warehouse": f"{destination} is not a shelf good goods go back to."})
+        else:
+            if (warehouse is None) == (reason is None):
+                raise ValidationError({"warehouse": "Say where the damaged goods go: a quarantine warehouse where "
+                                                    "somebody looks at them, or a reason to write them off under."})
+            destination = warehouse
+            if destination is not None and (not destination.is_quarantine or not destination.is_active):
+                raise ValidationError({"warehouse": f"{destination} is not a quarantine warehouse: damaged goods "
+                                                    "wait where nobody picks them."})
+        away = self.repair_warehouse
+        if destination is None:
+            if by is not None and not by.has_perm("inventory.add_stockadjustment"):
+                raise ValidationError({"reason": "Writing damaged goods off is for somebody who may write stock off; "
+                                                 "send them to quarantine instead."})
+            made.reason = reason
+            made.adjustment = self._write_off(away, [(line, quantity)], reason, made.returned_on,
+                                              f"Damaged back on {self.number}: {made.note}")
+            return
+        made.warehouse = destination
+        lock_positions([(line.item, away), (line.item, destination)])
+        on_hand = line.lot.on_hand_at(away) if line.lot_id else line.item.on_hand_at(away)
+        if quantity > on_hand:
+            raise ValidationError(f"Only {format(on_hand.normalize(), 'f')} of {line.label()} is at {away}.")
+        to_bin = line.bin if line.bin_id and destination.pk == self.from_warehouse_id else None
+        made.out_movement, made.in_movement = move_stock(
+            line.item, away, destination, quantity, reference=self.number, occurred_at=timezone.now(),
+            notes=f"Back on {self.number} from {self.party_name}"[:255], lot=line.lot, to_bin=to_bin)
+
+    def _write_off(self, warehouse, rows, reason, day, memo):
+        """
+        Stock out on this pass written off at the out-for-repair shelf, under `reason`: a StockAdjustment raised by
+        the pass, so it posts as every write-off posts (cost_of_removing, the reason's account) and is voided only
+        through the pass.
+        """
+        from .adjustments import StockAdjustment, StockAdjustmentLine
+
+        if reason is None:
+            raise ValidationError({"reason": "Say which adjustment reason the loss is written off under."})
+        if not reason.is_active or not reason.permits(Decimal("-1")):
+            raise ValidationError({"reason": f"{reason} does not write stock off."})
+        adjustment = StockAdjustment.objects.create(
+            adjustment_date=day, warehouse=warehouse, reason=reason, memo=memo[:255], raised_by=GATE_PASS)
+        for line, quantity in rows:
+            StockAdjustmentLine.objects.create(adjustment=adjustment, item=line.item, uom=line.item.uom,
+                                               quantity=-quantity, lot=line.lot)
+        adjustment.post()
+        return adjustment
 
     @serialised("status")
     @takes_back
     def cancel_return(self, entry, reason=""):
-        """A return recorded against the wrong pass or line: kept, marked cancelled, and out again."""
-        entry = GatePassReturn.objects.get(pk=entry.pk)
+        """
+        A return recorded against the wrong pass or line: kept, marked cancelled, and out again. What it moved goes
+        back to the out-for-repair warehouse, at what its new shelf holds it at; what it wrote off is voided (O730).
+        """
+        entry = GatePassReturn.objects.select_related("line__item", "line__lot", "warehouse").get(pk=entry.pk)
         if entry.line.gate_pass_id != self.pk:
             raise ValidationError("That return is on another pass.")
         if entry.cancelled_at is not None:
             raise ValidationError("That return is cancelled already.")
+        if self.status not in (PassStatus.OUT, PassStatus.RETURNED):
+            raise ValidationError(f"{self.number} is {self.get_status_display().lower()}; reopen it before "
+                                  "cancelling what came back on it.")
         if not (reason or "").strip():
             raise ValidationError({"reason": "Say why the return is cancelled."})
+        fields = ["cancelled_at", "cancel_reason", "updated_at"]
+        if entry.in_movement_id:
+            line, away, there = entry.line, self.repair_warehouse, entry.warehouse
+            lock_positions([(line.item, there), (line.item, away)])
+            on_hand = line.lot.on_hand_at(there) if line.lot_id else line.item.on_hand_at(there)
+            if entry.quantity > on_hand:
+                raise ValidationError(f"Only {format(on_hand.normalize(), 'f')} of {line.label()} is at {there} "
+                                      "now; what has been used from it cannot go back out.")
+            _out, entry.reversal_movement = move_stock(
+                line.item, there, away, entry.quantity, reference=self.number, occurred_at=timezone.now(),
+                notes=f"Return on {self.number} cancelled: {reason.strip()}"[:255], lot=line.lot,
+                from_bin=entry.in_movement.bin)
+            fields.append("reversal_movement")
+        if entry.adjustment_id:
+            entry.adjustment.void(memo=f"Return on {self.number} cancelled"[:255], through=GATE_PASS)
         entry.cancelled_at = timezone.now()
         entry.cancel_reason = reason.strip()[:255]
-        entry.save(update_fields=["cancelled_at", "cancel_reason", "updated_at"])
+        entry.save(update_fields=fields)
         self._settle_status()
         return entry
+
+    @serialised("status")
+    def close_lost(self, reason, note="", on_date=None, by=None):
+        """
+        A pass that will not come back, closed as lost (O730): what is still out is written off the out-for-repair
+        warehouse under `reason` (an adjustment reason) at cost_of_removing, in one adjustment the pass raised. An
+        asset on it is closed with it; its loss is the asset register's disposal, which the pass no longer stops.
+        """
+        if by is None or not by.has_perm("inventory.approve_gatepass"):
+            raise ValidationError("Closing a gate pass as lost needs somebody who may approve one.")
+        if self.kind != PassKind.RETURNABLE or self.status != PassStatus.OUT:
+            raise ValidationError(f"{self.number} is {self.get_status_display().lower()}; only a returnable pass "
+                                  "still out is closed as lost.")
+        if not (note or "").strip():
+            raise ValidationError({"note": "Say why it is not coming back."})
+        day = correction_date(on_date, to_date(self.out_at), f"{self.number} is not closed on", "it went out")
+        rows = []
+        for line in self.lines.select_related("item", "lot").order_by("pk"):
+            left = line.outstanding()
+            if left <= 0 or line.asset_id:
+                continue
+            if line.away_movement_id:
+                rows.append((line, left))
+            elif line.item_id and line.item.track_inventory:
+                raise ValidationError(f"{line.label()} went out before a pass moved stock, so it is still on its "
+                                      "shelf's books: write it off there with a stock adjustment, then close the "
+                                      "pass.")
+        adjustment = None
+        if rows:
+            lock_positions((line.item, self.repair_warehouse) for line, _ in rows)
+            adjustment = self._write_off(self.repair_warehouse, rows, reason, day,
+                                         f"Lost on {self.number} with {self.party_name}: {note.strip()}")
+        loss = GatePassLoss.objects.create(gate_pass=self, adjustment=adjustment, reason=reason, closed_on=day,
+                                           note=note.strip()[:255], closed_by=by)
+        self.status = PassStatus.LOST
+        super().save(update_fields=["status", "updated_at"])
+        return loss
+
+    @serialised("status")
+    @takes_back
+    def reopen(self, reason="", on_date=None, by=None):
+        """The reverse of close_lost: the goods turned up. Its write-off is voided and the pass is out again."""
+        if by is None or not by.has_perm("inventory.approve_gatepass"):
+            raise ValidationError("Reopening a pass closed as lost needs somebody who may approve one.")
+        if self.status != PassStatus.LOST:
+            raise ValidationError(f"{self.number} is {self.get_status_display().lower()}, not closed as lost.")
+        if not (reason or "").strip():
+            raise ValidationError({"reason": "Say why the pass is reopened."})
+        for line in self.lines.filter(asset__isnull=False).select_related("asset").order_by("pk"):
+            # Closed lost, the pass stopped holding its asset, and the register may have disposed of it since: a
+            # disposed asset is not out on a pass again. Reverse the disposal first.
+            if line.asset.status == "disposed":
+                raise ValidationError(f"{line.asset} was disposed of after {self.number} was closed as lost; reverse "
+                                      "the disposal before reopening the pass.")
+        loss = self.losses.filter(found_at__isnull=True).get()
+        if loss.adjustment_id:
+            loss.adjustment.void(on_date=on_date, memo=f"{self.number} reopened: {reason.strip()}"[:255],
+                                 through=GATE_PASS)
+        loss.found_at = timezone.now()
+        loss.found_reason = reason.strip()[:255]
+        loss.save(update_fields=["found_at", "found_reason", "updated_at"])
+        self.status = PassStatus.OUT
+        super().save(update_fields=["status", "updated_at"])
+        return loss
 
     def _settle_status(self):
         back = all(line.outstanding() == 0 for line in self.lines.all())
@@ -699,6 +901,13 @@ class GatePassLine(AuditModel):
         StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="gate_pass_lines",
         help_text="An item leaving for good: the stock movement that took it off the shelf (a delivery, a "
                   "write-off, a challan). The pass moves no stock of its own.")
+    lot = models.ForeignKey("Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                            help_text="A returnable pass: the batch that goes out, for an item tracked by batch.")
+    bin = models.ForeignKey("StorageBin", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                            help_text="A returnable pass: the shelf it comes off, in a warehouse that keeps bins.")
+    away_movement = models.ForeignKey(
+        StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="A returnable pass: its arrival at the out-for-repair warehouse as it went out (O730).")
 
     class Meta:
         ordering = ["gate_pass", "id"]
@@ -734,6 +943,27 @@ class GatePassLine(AuditModel):
             return Decimal("0")
         return self.quantity - self.returned()
 
+    def goes_away(self, gate_pass):
+        """A stocked item on a returnable pass: taken off its shelf to the out-for-repair warehouse as it goes."""
+        return bool(gate_pass.kind == PassKind.RETURNABLE and self.item_id and self.item.track_inventory)
+
+    def _send_away(self, gate_pass, at):
+        """Off the pass's shelf onto the out-for-repair warehouse, at what the shelf holds it at (O730); called by
+        GatePass._go_out alone, under the pass's lock."""
+        item, source, away = self.item, gate_pass.from_warehouse, gate_pass.repair_warehouse
+        lock_positions([(item, source), (item, away)])
+        on_hand = (self.bin.on_hand(item) if self.bin_id else
+                   self.lot.on_hand_at(source) if self.lot_id else item.on_hand_at(source))
+        if self.quantity > on_hand:
+            raise ValidationError(f"{gate_pass.number}: only {format(on_hand.normalize(), 'f')} of {self.label()} "
+                                  f"is at {source} to go out.")
+        _out, into = move_stock(item, source, away, self.quantity, reference=gate_pass.number, occurred_at=at,
+                                notes=f"Out on {gate_pass.number} to {gate_pass.party_name}"[:255], lot=self.lot,
+                                from_bin=self.bin)
+        # Written as it goes, once: the line is fixed since approval, so the pointer is written past its guard.
+        GatePassLine.objects.filter(pk=self.pk).update(away_movement=into)
+        self.away_movement = into
+
     def check_can_go(self, gate_pass):
         """Asked as the pass is approved, when every answer can be known."""
         if self.asset_id:
@@ -755,6 +985,23 @@ class GatePassLine(AuditModel):
         if gate_pass.kind == PassKind.RETURNABLE:
             if self.movement_id:
                 raise ValidationError(f"{self.label()} comes back: it stays on the books, and names no movement.")
+            if self.goes_away(gate_pass):
+                item, source = self.item, gate_pass.from_warehouse
+                if item.tracking != "none" and self.lot_id is None:
+                    raise ValidationError(f"{self.label()} is tracked by batch: say which batch goes out.")
+                if self.lot_id and self.lot.item_id != item.pk:
+                    raise ValidationError(f"{self.label()}: that batch is another item's.")
+                if source.requires_bins and self.bin_id is None:
+                    raise ValidationError(f"{self.label()}: {source} keeps bins; say which shelf it comes off.")
+                if self.bin_id and self.bin.warehouse_id != source.pk:
+                    raise ValidationError(f"{self.label()}: that shelf is not in {source}.")
+                quantity = self.quantity
+                if item.to_stock_quantity(quantity, item.uom) != quantity:
+                    raise ValidationError(f"{self.label()}: write the quantity in {item.uom}.")
+                on_hand = (self.bin.on_hand(item) if self.bin_id else
+                           self.lot.on_hand_at(source) if self.lot_id else item.on_hand_at(source))
+                if quantity > on_hand:
+                    raise ValidationError(f"{self.label()}: only {format(on_hand.normalize(), 'f')} at {source}.")
             return
         # Leaving for good: through a stock path, never on the pass alone.
         if not self.movement_id:
@@ -827,6 +1074,21 @@ class GatePassReturn(AuditModel):
     note = models.CharField(max_length=255, blank=True)
     visit = models.ForeignKey(GateVisit, null=True, blank=True, on_delete=models.PROTECT, related_name="pass_returns",
                               help_text="The vehicle it came back on.")
+    # Where stock out for repair landed (O730): a shelf or a quarantine bay, with the move that put it there; or,
+    # damaged beyond use, the write-off the pass raised. Written as it is recorded, never after.
+    warehouse = models.ForeignKey(Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                  editable=False)
+    reason = models.ForeignKey("AdjustmentReason", null=True, blank=True, on_delete=models.PROTECT,
+                               related_name="+", editable=False)
+    out_movement = models.ForeignKey(StockMovement, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="+", editable=False)
+    in_movement = models.ForeignKey(StockMovement, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+", editable=False)
+    adjustment = models.ForeignKey("StockAdjustment", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="+", editable=False)
+    reversal_movement = models.ForeignKey(
+        StockMovement, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Cancelled: the goods' arrival back at the out-for-repair warehouse.")
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=255, blank=True)
 
@@ -839,7 +1101,8 @@ class GatePassReturn(AuditModel):
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            if set(kwargs.get("update_fields") or ()) != {"cancelled_at", "cancel_reason", "updated_at"}:
+            if set(kwargs.get("update_fields") or ()) - {"reversal_movement"} != {"cancelled_at", "cancel_reason",
+                                                                                 "updated_at"}:
                 raise ValidationError("What came back stands; cancel the entry if it was wrong.")
             # Its cancellation is written once: the same three fields saved again rewrote why (O637).
             if GatePassReturn.objects.filter(pk=self.pk, cancelled_at__isnull=False).exists():
@@ -848,3 +1111,40 @@ class GatePassReturn(AuditModel):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("What came back stands; cancel the entry if it was wrong.")
+
+
+class GatePassLoss(AuditModel):
+    """
+    A returnable pass closed as lost (O730), and what it wrote off. Reopened (the goods turned up), its write-off
+    is voided and it is marked found; a pass lost again has a second row, so each close stays readable.
+    """
+
+    gate_pass = models.ForeignKey(GatePass, on_delete=models.PROTECT, related_name="losses")
+    adjustment = models.ForeignKey("StockAdjustment", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="+", help_text="The write-off of what was still out; none for assets.")
+    reason = models.ForeignKey("AdjustmentReason", on_delete=models.PROTECT, related_name="+")
+    closed_on = models.DateField()
+    note = models.CharField(max_length=255)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                  related_name="+")
+    found_at = models.DateTimeField(null=True, blank=True)
+    found_reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["gate_pass"], condition=Q(found_at__isnull=True),
+                                               name="one_standing_loss_per_gate_pass")]
+
+    def __str__(self):
+        return f"{self.gate_pass} lost {self.closed_on}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            if set(kwargs.get("update_fields") or ()) != {"found_at", "found_reason", "updated_at"}:
+                raise ValidationError("A lost close stands as written; reopen the pass if the goods turned up.")
+            if GatePassLoss.objects.filter(pk=self.pk, found_at__isnull=False).exists():
+                raise ValidationError("That loss was reopened already.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A lost close stands as written; reopen the pass if the goods turned up.")

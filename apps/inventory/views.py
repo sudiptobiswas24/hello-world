@@ -125,7 +125,7 @@ class ApprovedAboveALimitActions:
 class WarehouseViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = Warehouse.objects.all()
     serializer_class = WarehouseSerializer
-    filter_fields = ["is_active", "is_quarantine", "is_transit", "held_for"]
+    filter_fields = ["is_active", "is_quarantine", "is_transit", "is_out_for_repair", "held_for"]
     search_fields = ["code", "name"]
 
     def get_queryset(self):

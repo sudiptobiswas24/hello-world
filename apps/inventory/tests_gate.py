@@ -39,6 +39,17 @@ class GateTestCase(AssetTestCase):
         Instrument.objects.create(code="WB-1", name="Weighbridge", interval_days=365, is_weighbridge=True)
         self.guard = self.client_as("Security Guard")
         self.stores = self.client_as("Stores Manager")
+        # O730: stock on a returnable pass leaves a shelf for the out-for-repair warehouse, and damaged comes back
+        # to quarantine. Before it, these tests sent stocked items out with no shelf, which was the defect.
+        self.store = Warehouse.objects.create(code="ST", name="General store")
+        self.repair = Warehouse.objects.create(code="REPAIR", name="Out for repair", is_out_for_repair=True)
+        self.qc = Warehouse.objects.create(code="QC", name="Quarantine", is_quarantine=True)
+        self.stock(self.polymer, "100")
+
+    def stock(self, item, quantity):
+        StockMovement.objects.create(item=item, warehouse=self.store, uom=item.uom, quantity=D(quantity),
+                                     movement_type=MovementType.RECEIPT, unit_cost=D("10"), value=D(quantity) * 10,
+                                     occurred_at=timezone.now())
 
     def client_as(self, role):
         user = User.objects.create_user("api_" + role.replace(" ", "_").lower())
@@ -209,12 +220,13 @@ class GatePassTests(GateTestCase):
         self.motor = self.asset()
         self.controller = self.client_as("Controller")
         self.rollers = Item.objects.create(sku="ROLLER", name="Guide roller", uom=self.kg)
+        self.stock(self.rollers, "10")
 
     def returnable(self, visit, expected=None):
         made = self.ok(self.guard.post("/api/inventory/gate-passes/", {
             "kind": "returnable", "party_name": "Shree Rewinding Works", "purpose": "Rewind",
             "expected_return_date": str(expected or timezone.localdate() + datetime.timedelta(days=7)),
-            "visit": visit["id"]}, format="json"), 201)
+            "visit": visit["id"], "from_warehouse": self.store.pk}, format="json"), 201)
         for body in ({"asset": self.motor.pk, "quantity": "1"}, {"item": self.rollers.pk, "quantity": "3"}):
             self.ok(self.guard.post("/api/inventory/gate-pass-lines/", {"gate_pass": made["id"], **body},
                                     format="json"), 201)
@@ -246,8 +258,13 @@ class GatePassTests(GateTestCase):
         self.assertEqual(part["status"], "out")
         self.assertEqual(self.guard.post(url, {"line": roller, "quantity": "1", "condition": "damaged"},
                                          format="json").status_code, 400, "damage is said")
+        self.assertEqual(self.guard.post(url, {"line": roller, "quantity": "1", "condition": "damaged",
+                                               "note": "bearing seized"}, format="json").status_code, 400,
+                         "damaged stock goes somewhere said (O730)")
         self.ok(self.guard.post(url, {"line": roller, "quantity": "1", "condition": "damaged",
-                                      "note": "bearing seized"}, format="json"))
+                                      "note": "bearing seized", "warehouse": self.qc.pk}, format="json"))
+        self.assertEqual((self.rollers.on_hand_at(self.store), self.rollers.on_hand_at(self.qc),
+                          self.rollers.on_hand_at(self.repair)), (D("9"), D("1"), D("0")))
         back = self.ok(self.guard.post(url, {"line": motor, "quantity": "1"}, format="json"))
         self.assertEqual(back["status"], "returned")
         self.assertIsNone(self.out_on())
@@ -437,6 +454,7 @@ class ReviewFixesTests(GateTestCase):
 
     def pass_for(self, visit=None, kind="returnable", **line):
         made = GatePass.objects.create(kind=kind, party_name="Shree Rewinding Works", visit=visit,
+                                       from_warehouse=self.store if kind == "returnable" else None,
                                        expected_return_date=timezone.localdate() + datetime.timedelta(days=7)
                                        if kind == "returnable" else None)
         GatePassLine.objects.create(gate_pass=made, **(line or {"asset": self.lathe, "quantity": D("1")}))

@@ -954,6 +954,10 @@ ROLES["Stores Manager"] = [*ROLES["Stores Manager"], *_ISSUES,
                            *crud("purchasing", "purchaserequisition", actions=("add", "view")),
                            *view("purchasing", "purchaserequisitionline")]
 ROLES["Purchasing Clerk"] = [*ROLES["Purchasing Clerk"], *view("inventory", "indent", "indentline")]
+# O730: the store's head records what came back for repair damaged beyond use and writes it off there.
+ROLES["Stores Manager"] = [*ROLES["Stores Manager"], "inventory.add_gatepassreturn"]
+# O730: the guard names the shelf a returnable pass's goods leave and the bay damaged ones come back to.
+ROLES["Security Guard"] = [*ROLES["Security Guard"], "inventory.view_warehouse"]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
