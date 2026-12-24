@@ -29,7 +29,7 @@ export default function AttendanceForm() {
         { key: "time_in", label: "In", kind: "time" },
         { key: "time_out", label: "Out", kind: "time" },
         { key: "late_minutes", label: "Late by, minutes", kind: "integer", readOnly: true, existingOnly: true },
-        { key: "overtime_hours", label: "Overtime hours", kind: "decimal", places: 2, initial: "0", hint: "Agreed for the day, paid at the overtime rate" },
+        { key: "overtime_hours", label: "Overtime hours", kind: "decimal", places: 2, initial: "0", hint: "Agreed for the day; paid by the overtime component on their pay, and a pay run names anyone without one" },
         { key: "source", label: "From", readOnly: true, existingOnly: true },
         { key: "note", label: "Note", wide: true },
       ]}

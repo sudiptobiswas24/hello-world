@@ -110,6 +110,34 @@ class OnThePayslipTests(AttendanceTestCase):
                                 for line in run.payslips.get().lines.filter(component=self.overtime)),
                          [(Decimal("125.0000"), Decimal("500.00")), (Decimal("150.0000"), Decimal("300.00"))])
 
+    def test_overtime_nothing_pays_is_said_by_the_run(self):
+        # hr4: the overtime row ends on the 15th; 4 hours on the 8th are paid (500.00), 2 on the 20th by nothing.
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        row = EmployeeCompensation.objects.get(employee=self.worker, component=self.overtime)
+        row.effective_to = D(2026, 10, 15)
+        row.save()
+        self.mark(8, overtime_hours=Decimal("4"))
+        self.mark(20, overtime_hours=Decimal("2"))
+        run = self.october()
+        call_command("setup_roles", verbosity=0)
+        clerk = User.objects.create_user("kiran")
+        clerk.groups.add(Group.objects.get(name="Payroll Officer"))
+        api = APIClient()
+        api.force_authenticate(clerk)
+        answer = api.post(f"/api/hr/pay-runs/{run.pk}/calculate/", {}, format="json")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertEqual(answer.json()["overtime_unpaid"], [
+            f"W1 W1: overtime on the register (20-10-2026 2 h) is paid by nothing on their pay. Add an overtime "
+            "component to their pay, or the hours go unpaid."])
+        self.assertEqual(run.payslips.get().lines.get(component=self.overtime).amount, Decimal("500.00"))
+        # A rate from the 16th pays it, and nothing is said.
+        self.pay(self.worker, self.overtime, "150", since=D(2026, 10, 16))
+        answer = api.post(f"/api/hr/pay-runs/{run.pk}/calculate/", {}, format="json")
+        self.assertEqual(answer.json()["overtime_unpaid"], [])
+
     def test_an_absence_on_a_sunday_costs_nothing(self):
         self.mark(4, AttendanceStatus.ABSENT)
         run = self.october()

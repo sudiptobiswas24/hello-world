@@ -868,6 +868,20 @@ class PayRun(AuditModel):
             people = people.filter(pk__in=[person.pk for person in among])
         return list(people.exclude(payslips__run=self).select_related("party").order_by("employee_number"))
 
+    def overtime_unpaid(self):
+        """
+        Overtime on the register for people on this run that no pay row of theirs pays, in words (hr4): the run
+        paid nothing for it and passed in silence while the overtime register listed the hours as worked.
+        """
+        from .attendance import overtime_nothing_pays
+
+        people = Employee.objects.filter(payslips__run=self)
+        return [
+            f"{person.employee_number} {person.party.name}: overtime on the register ("
+            + ", ".join(f"{day:%d-%m-%Y} {format(hours.normalize(), 'f')} h" for day, hours in days)
+            + ") is paid by nothing on their pay. Add an overtime component to their pay, or the hours go unpaid."
+            for person, days in overtime_nothing_pays(self.period_start, self.period_end, employees=people)]
+
     def levies_not_taken(self):
         """
         The welfare fund on a person's pay that this run takes nothing for, because the fund has no
