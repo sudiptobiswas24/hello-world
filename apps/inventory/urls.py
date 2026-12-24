@@ -29,6 +29,7 @@ from .issues_api import (  # noqa: E402
     StoreReturnViewSet,
 )
 from .packaging_api import PackagingMovementViewSet, PackagingTypeViewSet  # noqa: E402
+from .classification_api import ClassificationRunViewSet  # noqa: E402
 
 router = DefaultRouter()
 router.register("warehouses", WarehouseViewSet)
@@ -60,6 +61,7 @@ router.register("store-returns", StoreReturnViewSet)
 router.register("store-return-lines", StoreReturnLineViewSet)
 router.register("packaging-types", PackagingTypeViewSet)
 router.register("packaging-movements", PackagingMovementViewSet)
+router.register("classification-runs", ClassificationRunViewSet)
 router.register("scan", ScanViewSet, basename="scan")
 router.register("stock-reports", StockReportViewSet, basename="stock-report")
 

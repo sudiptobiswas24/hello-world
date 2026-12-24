@@ -955,6 +955,12 @@ ROLES["Stores Manager"] = [*ROLES["Stores Manager"], *full("inventory", "packagi
                            *view("core", "party")]
 ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "packagingtype"),
                             *crud("inventory", "packagingmovement", actions=("add", "view")), *view("core", "party")]
+# ABC/XYZ classification (depth): the store's head runs and applies it; the store reads the classes (not the money,
+# HidesStockMoney) and raises the cycle count they say is due.
+ROLES["Stores Manager"] = [*ROLES["Stores Manager"],
+                           *crud("inventory", "classificationrun", actions=("add", "change", "view")),
+                           *view("inventory", "itemclassification")]
+ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "classificationrun", "itemclassification")]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
