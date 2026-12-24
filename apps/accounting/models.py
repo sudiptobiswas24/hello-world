@@ -1587,6 +1587,13 @@ def moved_through(entry, bank_account):
     return round_money((rows["debit"] or Decimal("0")) - (rows["credit"] or Decimal("0")))
 
 
+class Instrument(models.TextChoices):
+    CHEQUE = "cheque", "Cheque"
+    TRANSFER = "transfer", "Bank transfer (NEFT, RTGS, UPI)"
+    CASH = "cash", "Cash"
+    DRAFT = "draft", "Demand draft"
+
+
 class Payment(AuditModel):
     """
     Money actually moving, posted to the ledger. Deliberately generic and
@@ -1637,6 +1644,23 @@ class Payment(AuditModel):
         related_name="+", editable=False,
         help_text="The reversing entry, set when this payment is voided.",
     )
+    # How the money moved (L19, cheques.py). A cheque names its number and the date written on it; one dated
+    # ahead of the day it is received is post-dated, held as a draft in the register until it is deposited.
+    instrument = models.CharField(max_length=16, choices=Instrument.choices, blank=True, default="",
+                                  help_text="Cheque, transfer, cash or demand draft. Blank: not said.")
+    cheque_number = models.CharField(max_length=16, blank=True)
+    cheque_date = models.DateField(null=True, blank=True,
+                                   help_text="The date written on the cheque: it is not deposited before it.")
+    drawn_on = models.CharField(max_length=64, blank=True, help_text="The bank the cheque is drawn on.")
+    received_on = models.DateField(null=True, blank=True,
+                                   help_text="The day the cheque came into our hands (or left them, ours).")
+    # A cheque the bank returned unpaid, as bounce() booked it: the day, the charges the bank took, where they went.
+    bounced_on = models.DateField(null=True, blank=True, editable=False)
+    bounce_charges = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True, editable=False)
+    bounce_charges_account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT,
+                                               related_name="+", editable=False)
+    bounce_charges_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
+                                             related_name="+", editable=False)
 
     class Meta:
         ordering = ["-payment_date", "-id"]
@@ -1644,6 +1668,8 @@ class Payment(AuditModel):
         permissions = [("post_payment", "Can post and void payments")]
         constraints = [
             models.CheckConstraint(check=Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(check=Q(bounce_charges__isnull=True) | Q(bounce_charges__gte=0),
+                                   name="payment_bounce_charges_not_negative"),
             # Drafts share an empty number until posted.
             models.UniqueConstraint(
                 fields=["number"], condition=~Q(number=""), name="unique_payment_number"
@@ -1680,6 +1706,9 @@ class Payment(AuditModel):
             raise ValidationError({"bank_account": [
                 f"{self.bank_account} is the account this payment settles as well; money moves "
                 "between two accounts, not out of one and into it again."]})
+        from .cheques import refuse_cheque_without_particulars
+
+        refuse_cheque_without_particulars(self)
         if self.paid_to_id is not None:
             if self.is_receipt():
                 raise ValidationError({"paid_to": ["Money in goes into our account; it names none of theirs."]})
@@ -1755,6 +1784,9 @@ class Payment(AuditModel):
                 f"not {self.currency.code if self.currency_id else 'the base currency'}.")
 
         self.payment_date = to_date(self.payment_date)
+        from .cheques import refuse_before_the_cheque_date
+
+        refuse_before_the_cheque_date(self, self.payment_date)
         if not self.is_receipt():
             self._keep_where_it_went()
         # Money dated into a restated day would be open there at its own rate (the mirror of E).
@@ -1844,6 +1876,21 @@ class Payment(AuditModel):
         for follow_up in VOID_FOLLOW_UPS:
             follow_up(self, on_date)
         return entry
+
+    def deposit(self, day=None):
+        """
+        A cheque held, deposited (ours: presented) on `day`, never before its date nor on a day to come
+        (cheques.deposit). Not a correction: it posts the payment for the first time, on the day the money moves.
+        """
+        from .cheques import deposit
+
+        return deposit(self, day)
+
+    def bounce(self, on_date=None, charges=None, charges_account=None, memo=""):
+        """The bank returned the cheque unpaid: voided on the day, its charges booked (cheques.bounce)."""
+        from .cheques import bounce
+
+        return bounce(self, on_date=on_date, charges=charges, charges_account=charges_account, memo=memo)
 
     def base_amount(self):
         """What this payment moved through the bank in base currency."""

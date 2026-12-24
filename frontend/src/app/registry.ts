@@ -866,6 +866,10 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/accounts/PrepaidForm"),
       },
       {
+        path: "cheques", label: "Cheques held", permission: "accounting.view_payment",
+        keywords: "pdc post-dated cheque register deposit bounce held", load: () => import("../modules/accounts/Cheques"),
+      },
+      {
         path: "periods", label: "Accounting periods", permission: "accounting.view_accountingperiod",
         create: "accounting.add_accountingperiod",
         keywords: "period close month lock books closed reopen", load: () => import("../modules/accounts/Periods"),

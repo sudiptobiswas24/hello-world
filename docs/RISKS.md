@@ -683,8 +683,7 @@ on the owner's answer.
   covered: a note for only the kg kept (accountant to confirm, HANDOFF §2).
 - ~~L17 Weighbridge~~ — done: inventory/gate.py Weighing, weight claims (checked 23 December).
 - ~~L18 Gate register and gate passes~~ — done: inventory/gate.py GatePass (checked 23 December; O730 open).
-- **L19 Post-dated cheques:** a register of cheques held, deposit
-  reminders, bounce handling.
+- ~~L19 Post-dated cheques~~ — done: accounting/cheques.py, the register of cheques held, the morning's deposit reminder, bounce with the bank's charges.
 - **L20 Export papers** (the plant exports; owner, 14 October). There
   already: export supply types on the e-invoice (EXPWP/EXPWOP), the LUT
   as a fiscal position, exports zero-rated in the returns. Missing: the

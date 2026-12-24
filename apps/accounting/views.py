@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Prefetch
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -393,13 +394,21 @@ class PartyTaxProfileViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 class PaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["number", "reference", "memo", "party__code", "party__name"]
-    filter_fields = ["party", "direction", "posted", "bank_account"]
+    filter_fields = ["party", "direction", "posted", "bank_account", "instrument"]
     date_field = "payment_date"
-    ordering_fields = ["payment_date", "number", "amount"]
-    extra_params = ("unapplied",)  # ?unapplied=true: posted, standing, with money applied to nothing
+    ordering_fields = ["payment_date", "number", "amount", "cheque_date"]
+    # ?unapplied=true: posted, standing, with money applied to nothing. ?held=true: the register of cheques in hand
+    # (cheques.held), soonest date first; with ?due=true, those whose date has come (cheques.due_for_deposit).
+    extra_params = ("unapplied", "held", "due")
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
+        if flag(self.request.query_params, "held", False):
+            from .cheques import held
+
+            queryset = queryset.filter(pk__in=held().values("pk")).order_by("cheque_date", "pk")
+            if flag(self.request.query_params, "due", False):
+                queryset = queryset.filter(cheque_date__lte=timezone.localdate())
         if flag(self.request.query_params, "unapplied", False):
             from .settlement import unapplied
 
@@ -415,8 +424,27 @@ class PaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     action_permission_map = {
         "post_payment": "accounting.post_payment",
         "void": "accounting.post_payment",
+        "deposit": "accounting.post_payment",
+        "bounce": "accounting.post_payment",
         "send": "accounting.change_payment",
     }
+
+    @action(detail=True, methods=["post"])
+    def deposit(self, request, pk=None):
+        """A cheque held, deposited (ours: presented): {"date"}, today if left out; never before its date."""
+        takes_only(request.data, "date")
+        payment = self.get_object().deposit(day=request.data.get("date") or None)
+        return Response(self.get_serializer(self.get_queryset().get(pk=payment.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def bounce(self, request, pk=None):
+        """The bank returned the cheque unpaid: {"date", "charges", "charges_account", "memo"}."""
+        takes_only(request.data, "date", "charges", "charges_account", "memo")
+        charges = number(request.data, "charges", 2, sign=NOT_NEGATIVE, default=None)
+        payment = self.get_object().bounce(on_date=request.data.get("date") or None, charges=charges,
+                                           charges_account=request.data.get("charges_account") or None,
+                                           memo=str(request.data.get("memo") or ""))
+        return Response(self.get_serializer(self.get_queryset().get(pk=payment.pk)).data)
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, pk=None):
