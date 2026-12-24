@@ -1,6 +1,6 @@
-import { dateTime } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { APPROVAL_FIELD, approveAction } from "./approval";
+import { freezeText } from "./countFreeze";
 import { BIN, ITEM, LOT, REASON, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
@@ -39,8 +39,7 @@ export default function CountForm() {
         { key: "cycle_items", label: "Cycle count of", readOnly: true, existingOnly: true,
           show: (row) => { const raised = ((row.cycle_items as unknown[]) ?? []).length;
             return raised ? `${raised} item${raised === 1 ? "" : "s"} due by class: all must be counted` : "Not a cycle count"; } },
-        { key: "frozen_at", label: "Frozen since", readOnly: true, existingOnly: true,
-          show: (row) => (row.frozen_at ? dateTime(row.frozen_at as string) : "Not frozen") },
+        { key: "frozen_at", label: "Freeze", readOnly: true, existingOnly: true, show: freezeText },
         { key: "memo", label: "Memo", kind: "text", wide: true },
         APPROVAL_FIELD,
       ]}
