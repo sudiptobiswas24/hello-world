@@ -391,6 +391,60 @@ class DisposalTests(AssetTestCase):
         with self.assertRaisesMessage(ValidationError, "credit the invoice first"):
             FixedAsset.objects.get(pk=first.pk).reinstate()
 
+    def banked_lathe(self):
+        """Cost 50,000 with 40,000 charged (book value 10,000), sold for 16,000 paid into the bank: a 6,000 gain."""
+        from apps.accounting.models import BankStatement, BankStatementLine
+
+        asset = self.asset("50000", life=10)
+        asset.depreciate(through=datetime.date(2026, 8, 31))
+        self.assertEqual(asset.accumulated(), Decimal("40000.00"))
+        asset.dispose(on_date=datetime.date(2026, 9, 1), proceeds=Decimal("16000"), paid_into=self.bank)
+        september = BankStatement.objects.create(
+            bank_account=self.bank, start_date=datetime.date(2026, 9, 1), end_date=datetime.date(2026, 9, 30),
+            opening_balance=Decimal("0"), closing_balance=Decimal("16000"))
+        line = BankStatementLine.objects.create(statement=september, date=datetime.date(2026, 9, 2),
+                                                amount=Decimal("16000"))
+        return FixedAsset.objects.get(pk=asset.pk), september, line
+
+    def test_a_sale_paid_into_the_bank_is_matched_on_its_statement(self):
+        # Review of O729: the disposal was kept by the asset and registered with nothing, so its line could not be
+        # matched, nor seen as unpresented; only posted, and the bank then read 32,000 for 16,000 received.
+        asset, september, line = self.banked_lathe()
+        self.assertEqual((self.balance(self.bank), self.balance(self.disposal)), (Decimal("16000"), Decimal("-6000")))
+        client = self.as_role("Controller")
+        reply = client.post(f"/api/accounting/bank-statements/{september.pk}/match/",
+                            {"line": line.pk, "entry": asset.disposal_entry_id}, format="json")
+        self.assertEqual(reply.status_code, 200, reply.content)
+        report = september.reconciliation()
+        self.assertEqual((report["difference"], report["unresolved_lines"], self.balance(self.bank)),
+                         (Decimal("0"), [], Decimal("16000")))
+
+    def test_an_unmatched_sale_is_unpresented_and_reinstating_a_matched_one_is_refused(self):
+        asset, september, line = self.banked_lathe()
+        line.delete()
+        september.closing_balance = Decimal("0")
+        september.save()
+        report = september.reconciliation()
+        self.assertEqual((report["ledger_balance"], report["difference"]), (Decimal("16000"), Decimal("0")))
+        from apps.accounting.models import BankStatementLine
+
+        line = BankStatementLine.objects.create(statement=september, date=datetime.date(2026, 9, 2),
+                                                amount=Decimal("16000"))
+        line.match_entry(asset.disposal_entry)
+        # The bank shows the money: taking the sale back would credit the bank with 16,000 still in it.
+        with self.assertRaisesMessage(ValidationError, "unmatch it there before reversing it"):
+            FixedAsset.objects.get(pk=asset.pk).reinstate()
+        self.assertEqual(self.balance(self.bank), Decimal("16000"))
+        line.unmatch()
+        FixedAsset.objects.get(pk=asset.pk).reinstate()
+        self.assertEqual((self.balance(self.bank), self.balance(self.disposal)), (Decimal("0"), Decimal("0")))
+        # The sale and its reinstatement net to nothing and the reversal is the bank's to be matched as well.
+        reinstated = FixedAsset.objects.get(pk=asset.pk).reinstatement_entry
+        from apps.accounting.models import bank_movements
+
+        self.assertEqual(set(bank_movements(self.bank).values_list("pk", flat=True)),
+                         {asset.disposal_entry_id, reinstated.pk})
+
     def test_driven_through_the_api_by_whoever_disposes(self):
         asset = self.asset("12000", life=12)
         asset.depreciate(through=datetime.date(2026, 6, 30))
@@ -962,3 +1016,21 @@ class TheBooksOpenOnceTests(AssetTestCase):
         self.books_opened.opened_on = datetime.date(2026, 1, 1)
         with self.assertRaisesMessage(ValidationError, "on or before that day: opening balances were written against it"):
             self.books_opened.save()
+
+
+class TheAuditSeesAnUnregisteredDisposalTests(TestCase):
+    """`audit_invariants` reports a disposal paid into a bank whose entries no statement could be matched to."""
+
+    def findings(self, edit=lambda path, text: text):
+        from apps.core.management.commands.audit_invariants import Command, app_sources
+
+        sources = app_sources()
+        sources["assets"] = {path: edit(path, text) for path, text in sources["assets"].items()}
+        return [detail.split(" ")[0] for _, detail in Command().bank_movements_unregistered(["assets"], sources)]
+
+    def test_a_disposal_paid_into_the_bank_unregistered_is_reported(self):
+        self.assertEqual(self.findings(lambda path, text: text.replace("register_bank_movements(disposals_banked)", "")
+                                       if path.name == "apps.py" else text), ["assets.FixedAsset"])
+
+    def test_as_it_stands_it_is_not(self):
+        self.assertEqual(self.findings(), [])

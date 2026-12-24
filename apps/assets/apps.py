@@ -20,3 +20,10 @@ class AssetsConfig(AppConfig):
 
         # An account a category books fixed assets to is reported as property, plant and equipment (L30).
         register_heading_hint(schedule_headings)
+
+        from apps.accounting.models import register_bank_movements
+
+        from .models import disposals_banked
+
+        # A sale paid into a bank is matched on its statement, not posted there again (O729).
+        register_bank_movements(disposals_banked)
