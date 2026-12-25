@@ -255,7 +255,11 @@ class StockOnlyCompanyNeedsNoExpenseAccountTests(PurchasingLifecycleTestCase):
         )
         with self.assertRaises(ValidationError) as caught:
             bill.post()
-        self.assertIn("default purchase expense account", str(caught.exception))
+        # Who mends it and where (gst8): it said only what was missing.
+        self.assertIn("Consultancy is an expense, not stock received, and names no account to book it to; the "
+                      "company has no default for purchases either. Whoever keeps the company's settings sets its "
+                      "Default purchase expense account in Settings > Company, and the bill then posts.",
+                      str(caught.exception))
 
     def test_a_named_account_is_still_honoured_over_the_fallback(self):
         order, line = self.received_order()
