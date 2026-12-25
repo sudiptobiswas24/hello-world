@@ -228,6 +228,67 @@ class StageWastageTests(TargetTestCase):
         self.assertEqual((tape["through_kg"], tape["lost_kg"]), (Decimal("168.000"), Decimal("0.000")))
 
 
+class ADayIsReadAgainstTheNormsItsRunWasReleasedToTests(TargetTestCase):
+    """
+    T-LINE's run was released at 3% extrusion waste, 2% masterbatch and 10% regrind; the specification is then
+    edited in place to 2.5% and 2.5%, which rewrites its bill (calc_w2-mfg/o736_kept_norms.py).
+    """
+
+    def edit_the_specification(self):
+        self.tape_spec.extrusion_waste_percent = Decimal("2.5")
+        self.tape_spec.masterbatch_percent = Decimal("2.5")
+        self.tape_spec.save()
+
+    def test_an_edit_after_release_moves_no_past_day(self):
+        self.the_day()
+        self.edit_the_specification()
+        day = self.row(daily_against_target(TODAY), "E-1", "D")
+        self.assertEqual((day["waste_percent"], day["norm_percent"], day["over_norm"], day["masterbatch_norm"],
+                          day["regrind_norm"]),
+                         (Decimal("6.67"), Decimal("3.00"), Decimal("3.67"), Decimal("2"), Decimal("10")))
+        tape = next(row for row in stage_wastage(TODAY, TODAY) if row["stage"] == "tape")
+        self.assertEqual((tape["norm_percent"], tape["allowed_kg"], tape["over_kg"]),
+                         (Decimal("3.00"), Decimal("5.280"), Decimal("2.720")))
+
+    def test_a_run_released_after_the_edit_keeps_the_new_norms(self):
+        from .orders import WorkOrder
+
+        self.edit_the_specification()
+        later = WorkOrder.objects.create(item=self.tape_item, bom=self.tape_spec.bom, quantity_ordered=Decimal("500"),
+                                         uom=self.kg, warehouse=self.plant)
+        self.assertIsNone(later.norms)  # a draft keeps none
+        later.release(TODAY)
+        later.refresh_from_db()
+        # At the column's three places, as the specification keeps them.
+        self.assertEqual(later.norms["waste"], {"tape": "2.500"})
+        self.assertEqual(later.norms["blend"]["masterbatch"], {"item": self.colour.pk, "percent": "2.500"})
+        self.tape_run.refresh_from_db()
+        self.assertEqual(self.tape_run.norms["waste"], {"tape": "3.000"})
+
+    def test_a_run_released_before_norms_were_kept_reads_its_specification(self):
+        from .orders import WorkOrder
+
+        self.the_day()
+        self.edit_the_specification()
+        WorkOrder.objects.filter(pk=self.tape_run.pk).update(norms=None)
+        day = self.row(daily_against_target(TODAY), "E-1", "D")
+        self.assertEqual((day["norm_percent"], day["over_norm"], day["masterbatch_norm"]),
+                         (Decimal("2.50"), Decimal("4.17"), Decimal("2.5")))
+        tape = next(row for row in stage_wastage(TODAY, TODAY) if row["stage"] == "tape")
+        self.assertEqual((tape["allowed_kg"], tape["over_kg"]), (Decimal("4.400"), Decimal("3.600")))
+
+    def test_the_kept_norms_are_not_set_through_the_api(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(User.objects.create_superuser("root"))
+        url = f"/api/manufacturing/work-orders/{self.tape_run.pk}/"
+        client.patch(url, {"norms": {"waste": {"tape": "9"}}}, format="json")
+        self.tape_run.refresh_from_db()
+        self.assertEqual(self.tape_run.norms["waste"], {"tape": "3.000"})
+
+
 class TargetsAndTheReportsOverTheApiTests(TargetTestCase):
     """The planner sets targets; the floor reads the day against them; money is shown to who may see it."""
 

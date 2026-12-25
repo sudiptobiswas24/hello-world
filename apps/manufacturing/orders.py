@@ -730,6 +730,14 @@ class WorkOrder(AuditModel):
         help_text="The reversal raised when a closed order was reopened, so a "
                   "reader sees what undid the close rather than inferring it.",
     )
+    norms = models.JSONField(
+        null=True, blank=True, editable=False,
+        help_text="What its specification allowed when it was released (targets.norms_of): the waste per cent "
+                  "at each stage and a tape's blend, read by the report against target and wastage by stage "
+                  "(O736). A specification is edited in place and rewrites its bill; a past day stays read "
+                  "against what its run was released to. Blank on a draft and on a run released before they "
+                  "were kept, which read the specification as it stands.",
+    )
     notes = models.TextField(blank=True)
 
     class Meta:
@@ -1308,12 +1316,17 @@ class WorkOrder(AuditModel):
         )
         self.quantity_to_start = Decimal(started).quantize(Decimal("0.0001"))
         self.wip_account = ManufacturingSettings.get().wip_account
+        # The norms its output is read against, frozen with the recipe (O736).
+        from .targets import norms_of
+        from .traveller import specification_of
+
+        self.norms = norms_of(specification_of(self))
         self.status = WorkOrderStatus.RELEASED
         self.released_at = timezone.now()
         super().save(update_fields=[
             "number", "planned_unit_cost", "planned_material_cost",
             "planned_conversion_cost", "routing", "backflush",
-            "quantity_to_start", "wip_account", "status", "released_at", "updated_at",
+            "quantity_to_start", "wip_account", "norms", "status", "released_at", "updated_at",
         ])
         return self
 

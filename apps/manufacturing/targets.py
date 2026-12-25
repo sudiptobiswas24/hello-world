@@ -16,14 +16,16 @@ shift, with who ran it:
   is superseded from a date, never edited (quoting.DatedRate), so last
   month's report still reads against last month's target.
 - **The norm** is the specification the run's bill was computed from
-  (traveller.specification_of), at the stage the machine's section does:
+  (traveller.specification_of), as the run was released against it (kept on
+  the run, WorkOrder.norms: a specification is edited in place, and an edit
+  must not move a past day's reading), at the stage the machine's section does:
   extrusion, weaving, lamination, BOPP and conversion waste, each "of what
   is fed in", so the actual is what was booked spoiled over everything that
   came off (good and spoiled). A section says its stage (WorkCentre.stage);
   one that does not is taken to do what its run makes: tape is extruded,
   fabric woven, a sack cut and stitched.
 - **The blend** of a tape run (masterbatch and regrind per cent) is what was
-  issued to the run up to the day, against its specification.
+  issued to the run up to the day, against its specification as released.
 
 What was never booked, as output or as spoiled, is not here: the material
 issued to a run and never accounted for is its material variance, read on
@@ -130,16 +132,45 @@ def stage_of(entry, spec):
     return INFERRED.get(spec._meta.model_name) if spec is not None else None
 
 
-def norm_for(stage, spec):
-    """The specification's waste allowance at `stage`, per cent, or None where it states none."""
-    if stage not in NORMS or spec is None:
-        return None
-    model, field = NORMS[stage]
-    if spec._meta.model_name != model:
-        return None
-    if stage == "printing" and not spec.bopp_film_item_id:
-        return None  # printed straight on the fabric: no film, no film's waste
-    return getattr(spec, field)
+def norms_of(spec):
+    """
+    What a specification allows, as a run is released against it: the waste per cent at each stage it states, and
+    a tape's blend (the masterbatch and regrind item, and per cent). WorkOrder.release keeps it on the run.
+    """
+    if spec is None:
+        return {"waste": {}, "blend": {}}
+
+    def kept(field):
+        """The figure as its column stores it: the specification in hand may hold what was typed, 3 for 3.00."""
+        value = getattr(spec, field)
+        if value is None:
+            return None
+        return str(Decimal(value).quantize(Decimal(1).scaleb(-spec._meta.get_field(field).decimal_places)))
+
+    model = spec._meta.model_name
+    waste = {}
+    for stage, (owner, field) in NORMS.items():
+        if owner != model:
+            continue
+        if stage == "printing" and not spec.bopp_film_item_id:
+            continue  # printed straight on the fabric: no film, no film's waste
+        value = kept(field)
+        if value is not None:
+            waste[stage] = value
+    blend = {}
+    if model == "tapespecification":
+        for key, item_id, field in (("masterbatch", spec.masterbatch_item_id, "masterbatch_percent"),
+                                    ("regrind", spec.regrind_item_id, "regrind_percent")):
+            if item_id is None and not getattr(spec, field):
+                continue
+            blend[key] = {"item": item_id, "percent": kept(field)}
+    return {"waste": waste, "blend": blend}
+
+
+def norm_for(stage, norms):
+    """The waste allowance at `stage` in `norms` (norms_of), per cent, or None where none is stated."""
+    value = norms.get("waste", {}).get(stage) if stage else None
+    return Decimal(value) if value is not None else None
 
 
 def _specifications():
@@ -150,6 +181,20 @@ def _specifications():
     def of(order):
         if order.pk not in found:
             found[order.pk] = specification_of(order)
+        return found[order.pk]
+    return of
+
+
+def _norms(spec_of):
+    """
+    A run's norms: those it was released against, or, for a run released before they were kept and a draft, its
+    specification's as they stand (as WorkOrder.wip reads the setting for a run released before it kept one).
+    """
+    found = {}
+
+    def of(order):
+        if order.pk not in found:
+            found[order.pk] = order.norms if order.norms is not None else norms_of(spec_of(order))
         return found[order.pk]
     return of
 
@@ -184,10 +229,10 @@ def attribution(entries):
     return found
 
 
-def _blend(order, day):
+def _blend(order, day, norms):
     """{masterbatch, regrind: (actual per cent, norm per cent)} of a tape run as issued to it up to `day`."""
-    spec = _specifications()(order)
-    if spec is None or spec._meta.model_name != "tapespecification":
+    blend = norms.get("blend", {})
+    if not blend:
         return {}
     issued, total = defaultdict(lambda: ZERO), ZERO
     for issue in order.posted_issues().filter(issue_date__lte=day):
@@ -196,12 +241,12 @@ def _blend(order, day):
             issued[line.item_id] += kg
             total += kg
     found = {}
-    for key, item_id, norm in (("masterbatch", spec.masterbatch_item_id, spec.masterbatch_percent),
-                               ("regrind", spec.regrind_item_id, spec.regrind_percent)):
-        if item_id is None and not norm:
+    for key in ("masterbatch", "regrind"):
+        if key not in blend:
             continue
+        item_id, norm = blend[key]["item"], blend[key]["percent"]
         actual = (issued[item_id] / total * HUNDRED).quantize(PERCENT) if total and item_id else None
-        found[key] = (actual, norm)
+        found[key] = (actual, Decimal(norm) if norm is not None else None)
     return found
 
 
@@ -264,6 +309,7 @@ def daily_against_target(day):
     entries = _posted(day, day)
     who = attribution(entries)
     spec_of = _specifications()
+    norms_of_run = _norms(spec_of)
     kg_of = _kilograms(entries, day)
     targets = list(ProductionTarget.objects.filter(valid_from__lte=day).select_related("uom"))
 
@@ -288,9 +334,8 @@ def daily_against_target(day):
         else:
             cell["kg"] += made_kg
             cell["scrapped_kg"] += lost_kg
-            spec = spec_of(entry.work_order)
-            stage = stage_of(entry, spec)
-            norm = norm_for(stage, spec)
+            stage = stage_of(entry, spec_of(entry.work_order))
+            norm = norm_for(stage, norms_of_run(entry.work_order))
             if stage:
                 cell["stages"].add(stage)
             if norm is not None:
@@ -331,7 +376,7 @@ def daily_against_target(day):
             if target is not None else None
         blend = {}
         for order in cell["runs"].values():
-            blend.update(_blend(order, day))
+            blend.update(_blend(order, day, norms_of_run(order)))
         people = cell["people"]
         rows.append({
             "id": f"{machine.pk if machine else 's' + str(centre.pk if centre else 0)}-{shift.pk if shift else 0}"
@@ -371,13 +416,13 @@ def stage_wastage(start, end):
         raise ValidationError(f"A window from {start} to {end} runs backwards; it would show no loss at all.")
     entries = _posted(start, end)
     spec_of = _specifications()
+    norms_of_run = _norms(spec_of)
     cells = {}
     for entry in entries:
         kg_of = _kilograms([entry], entry.entry_date)
         made_kg = kg_of(entry, entry.quantity_produced) if entry.quantity_produced else ZERO
         lost_kg = kg_of(entry, entry.quantity_scrapped) if entry.quantity_scrapped else ZERO
-        spec = spec_of(entry.work_order)
-        stage = stage_of(entry, spec) or ""
+        stage = stage_of(entry, spec_of(entry.work_order)) or ""
         centre = entry.work_centre or (entry.machine.work_centre if entry.machine_id else None)
         key = (stage, centre.pk if centre else None)
         cell = cells.setdefault(key, {"stage": stage, "centre": centre, "through_kg": ZERO, "lost_kg": ZERO,
@@ -395,7 +440,7 @@ def stage_wastage(start, end):
         lost_value = to_paisa((entry.unit_cost or ZERO) * entry.scrapped_stock_quantity())
         cell["lost_value"] += lost_value
         cell["through_value"] += lost_value + (entry.stock_movement.value if entry.stock_movement_id else ZERO)
-        norm = norm_for(stage, spec)
+        norm = norm_for(stage, norms_of_run(entry.work_order))
         if norm is not None:
             cell["allowed_kg"] += (made_kg + lost_kg) * norm / HUNDRED
             cell["normed_kg"] += made_kg + lost_kg
