@@ -47,18 +47,18 @@ export function ExtraFields({ kind, value, set, errors, editable }: {
         return (
           <Field key={field.key} label={field.required ? `${field.label} *` : field.label} hint={editable ? field.hint : undefined}
             errors={errors[`extra.${field.key}`]}>
-            {(id) => !editable
-              ? <output id={id}>{field.field_type === "yes_no" ? (held === true ? "Yes" : held === false ? "No" : "—") : text || "—"}</output>
+            {(id, describedBy) => !editable
+              ? <output id={id} aria-describedby={describedBy}>{field.field_type === "yes_no" ? (held === true ? "Yes" : held === false ? "No" : "—") : text || "—"}</output>
               : field.field_type === "yes_no"
-                ? <input id={id} type="checkbox" checked={held === true} onChange={(event) => put(field.key, event.target.checked)} />
+                ? <input id={id} aria-describedby={describedBy} type="checkbox" checked={held === true} onChange={(event) => put(field.key, event.target.checked)} />
                 : field.field_type === "choice"
                   ? (
-                    <select id={id} value={text} onChange={(event) => put(field.key, event.target.value)}>
+                    <select id={id} aria-describedby={describedBy} value={text} onChange={(event) => put(field.key, event.target.value)}>
                       <option value="">—</option>
                       {field.choice_list.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
                     </select>
                   )
-                  : <input id={id} type={field.field_type === "date" ? "date" : "text"} inputMode={field.field_type === "number" ? "decimal" : undefined}
+                  : <input id={id} aria-describedby={describedBy} type={field.field_type === "date" ? "date" : "text"} inputMode={field.field_type === "number" ? "decimal" : undefined}
                       value={text} onChange={(event) => put(field.key, event.target.value)} />}
           </Field>
         );

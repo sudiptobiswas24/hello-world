@@ -113,7 +113,12 @@ export function useDraft<T extends Record<string, unknown>>(saved: T | undefined
   unsaved.current = dirty;
 
   const value = useMemo(() => ({ ...(saved ?? {}), ...changes }) as T, [saved, changes]);
+  // Every box the person has changed since the draft started, kept even where it was put back as it started: a new
+  // record's box typed in and cleared is not one left alone (bodyFor sends it empty, so a required figure is refused
+  // in words rather than given the server's default). A ref, read when Save is pressed.
+  const touched = useRef(new Set<string>());
   const set = useCallback(<K extends keyof T>(key: K, next: T[K]) => {
+    touched.current.add(key as string);
     setChanges((current) => {
       const updated = { ...current, [key]: next };
       if (saved && saved[key] === next) delete updated[key];
@@ -129,6 +134,7 @@ export function useDraft<T extends Record<string, unknown>>(saved: T | undefined
 
   const reset = useCallback(() => {
     unsaved.current = false;
+    touched.current = new Set();
     setChanges({});
     setErrors({});
   }, []);
@@ -142,12 +148,15 @@ export function useDraft<T extends Record<string, unknown>>(saved: T | undefined
   const typedNow = useRef(changes as Record<string, unknown>);
   typedNow.current = changes as Record<string, unknown>;
   useEffect(() => {
-    const entry: Typed = { unsaved, changes: typedNow, apply: (kept) => setChanges(kept as Partial<T>) };
+    const entry: Typed = { unsaved, changes: typedNow, apply: (kept) => {
+      for (const key of Object.keys(kept)) touched.current.add(key);
+      setChanges(kept as Partial<T>);
+    } };
     typed.push(entry);
     return () => { typed.splice(typed.indexOf(entry), 1); };
   }, []);
 
-  return { value, changes, set, dirty, reset, errors, failed };
+  return { value, changes, set, dirty, reset, errors, failed, touched: touched.current as ReadonlySet<string> };
 }
 
 /**

@@ -1,7 +1,9 @@
 import { type Query as Query_, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContext, useRef } from "react";
 
 import { useToast } from "../shell/Toasts";
 import { ApiError, get, list, send, toldAs, type Query } from "./client";
+import { FormLabels, labelsShown } from "./labels";
 
 /** One document, by id. */
 export function useRecord<T>(endpoint: string, id: string | number | undefined) {
@@ -84,7 +86,10 @@ export interface ActOptions<R> {
   /** What to tell the person when it worked. */
   done?: string | ((result: R) => string);
   onDone?: (result: R) => void;
-  /** The form's own names for its boxes, by the server's key: a refusal's toast says them (acct4). */
+  /**
+   * The form's own names for its boxes, by the server's key: a refusal's toast says them (acct4). Seldom needed: the
+   * toast also takes the names the screen gives (FormLabels) and those of the boxes showing the refusal (labels.ts).
+   */
   labels?: Record<string, string>;
   /**
    * Where the page goes once it is done, when what it shows is gone (a delete goes back to the list). Nothing is
@@ -103,6 +108,8 @@ export interface ActOptions<R> {
 export function useAct<R = unknown>() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const screenLabels = useRef<Record<string, string>>({});
+  screenLabels.current = useContext(FormLabels);
   const mutation = useMutation<R, ApiError, { method: "POST" | "PATCH" | "DELETE" | "PUT"; path: string; body?: unknown; options?: ActOptions<R> }>({
     mutationFn: ({ method, path, body }) => send<R>(method, path, body),
     onSuccess: async (result, { options, path }) => {
@@ -113,7 +120,15 @@ export function useAct<R = unknown>() {
       options?.away?.(result);
     },
     onError: (error, { options }) => {
-      if (error.kind !== "signed-out") toast.bad(toldAs(error, options?.labels));
+      if (error.kind === "signed-out") return;
+      // Worded as it is shown: the form shows the refusal beside its boxes after this, and each box's name is kept
+      // once found, so the toast does not go back to the server's key when the person corrects the box.
+      const named = { ...screenLabels.current, ...options?.labels };
+      const found: Record<string, string> = {};
+      toast.bad(() => {
+        Object.assign(found, labelsShown(error.fields));
+        return toldAs(error, { ...found, ...named });
+      });
     },
   });
   return {
