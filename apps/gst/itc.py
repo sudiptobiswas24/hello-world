@@ -290,11 +290,23 @@ def credit(start, end, state, recording=False):
 
 
 def refuse_taking_back_a_claim(bill, doing):
-    """Registered with accounting (GstConfig.ready): a document whose credit a filed return claimed stays."""
+    """
+    Registered with accounting (GstConfig.ready): a document whose credit a filed return claimed stays. Claimed is
+    what the ledger wrote at the filing, or, for a month filed before the ledger kept what each return claimed, a
+    document of that month posted before the filing, as credit() takes it (claimed_before_the_ledger). The bill of
+    entry's void asked its own month's filing instead, and refused an IGST no return claimed (O739).
+    """
     claim = CreditClaim.objects.filter(bill=bill).select_related("filing").first()
     if claim is not None:
         raise ValidationError(f"{doing}: its credit is claimed in GSTR-3B {claim.period}, filed on "
                               f"{claim.filing.filed_on}. Correct it in a later return instead.")
+    period = period_of(bill)
+    filings = Filings(period, recording=False)
+    if filings.claimed_before_the_ledger(bill, period):
+        filing = filings.by_period[period]
+        raise ValidationError(f"{doing}: its credit is in {filing}, filed on {filing.filed_on} before what each "
+                              "return claimed was kept here, so it is taken as claimed. Correct it in a later "
+                              "return instead.")
 
 
 def totals(rows, table):

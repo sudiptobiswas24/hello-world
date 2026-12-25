@@ -116,12 +116,23 @@ class ImportCreditIn4A1Tests(ImpgTestCase):
         claim = CreditClaim.objects.get()
         self.assertEqual((claim.bill_id, claim.period, claim.table, claim.igst),
                          (entry.duty_bill_id, "2026-11", "4A1", D("853142.00")))
-        # The claim check the void asks (BillOfEntry.void, after the be_date one): November claimed it.
-        from apps.accounting.gst import refuse_taking_back_claimed_credit
-
-        with self.assertRaisesMessage(ValidationError, "its credit is claimed in GSTR-3B 2026-11"):
-            refuse_taking_back_claimed_credit(entry.duty_bill, f"{entry} is not voided")
-        # The void itself is refused; with October filed, as it must be first, the be_date check answers before the
-        # claim check does (O739, open: it would refuse even had no return claimed the IGST).
-        with self.assertRaisesMessage(ValidationError, f"{entry} is not voided"):
+        # Refused by the claim, November's, not by October's filing (O739).
+        with self.assertRaisesMessage(ValidationError, f"{entry} is not voided: its credit is claimed in GSTR-3B "
+                                                       "2026-11"):
             entry.void(on_date=datetime.date(2026, 12, 1), reason="Wrong port")
+
+    def test_its_void_stands_when_its_months_return_is_filed_and_no_return_claimed_it(self):
+        # O739: asked by the bill of entry's own month, the void was refused for an IGST October never claimed (it
+        # was in no GSTR-2B), saying "its credit is in GSTR-3B 2026-10".
+        from apps.accounting.gst import GstReturnFiled
+        from apps.purchasing.imports import EntryStatus
+
+        from .itc import CreditClaim
+
+        entry = self.posted()
+        GstReturnFiled.objects.create(return_name="gstr3b", period="2026-10", filed_on=datetime.date(2026, 11, 20))
+        self.assertFalse(CreditClaim.objects.exists())
+        entry.void(on_date=datetime.date(2026, 12, 1), reason="Wrong port")
+        entry.refresh_from_db()
+        self.assertEqual((entry.status, entry.voided_on), (EntryStatus.VOID, datetime.date(2026, 12, 1)))
+        self.assertEqual((entry.void_note.reported_in, entry.void_note.total()), ("2026-12", entry.duty_bill.total()))
