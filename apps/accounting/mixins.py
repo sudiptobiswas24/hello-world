@@ -1282,6 +1282,18 @@ class PostedTaxDocumentMixin(models.Model):
                                   "it in.")
         return now
 
+    def month_to_report_in(self, late=False):
+        """
+        month_reported_in() for a document a return reports, '' for one none does (GST off, or
+        outside_the_returns). Asked by post() before the document takes its number, and again by
+        record_taxes(): a refusal names the draft as it stands, not a number it never gets (gst1).
+        """
+        from .gst import GstSettings
+
+        if GstSettings.active() is None or self.outside_the_returns():
+            return ""
+        return self.month_reported_in(late)
+
     def corrected_document(self):
         return None
 
@@ -1320,7 +1332,7 @@ class PostedTaxDocumentMixin(models.Model):
 
         under_gst = GstSettings.active() is not None
         # The month its return reports it, asked first: a document dated in a filed return is refused (O727).
-        reported_in = self.month_reported_in(late) if under_gst and not self.outside_the_returns() else ""
+        reported_in = self.month_to_report_in(late)
         original = self.corrected_document()
         if original is not None and original.taxes_recorded:
             self.party_gstin = original.party_gstin
