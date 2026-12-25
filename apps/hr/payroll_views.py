@@ -159,12 +159,28 @@ class PayRunSerializer(ModelSerializer):
     # What the run costs the company: gross and the employer's own contributions.
     total_cost = serializers.SerializerMethodField()
     unpaid_net = serializers.SerializerMethodField()
+    # What the run did not pay or take, in words, on the run itself: said only in the toast after "Work it out", so
+    # whoever posted the run never saw it (hr4). Worked out from the slips each time it is read: a run's own page
+    # and its actions answer it; a list of runs does not (None there, not "nothing").
+    overtime_unpaid = serializers.SerializerMethodField()
+    not_taken = serializers.SerializerMethodField()
 
     class Meta:
         model = PayRun
         fields = ["id", "number", "name", "period_start", "period_end", "pay_date", "status",
-                  "posted_at", "voided_at", "gross", "net", "employer_cost", "total_cost", "unpaid_net"]
+                  "posted_at", "voided_at", "gross", "net", "employer_cost", "total_cost", "unpaid_net",
+                  "overtime_unpaid", "not_taken"]
         read_only_fields = ["number", "status", "posted_at", "voided_at"]
+
+    def _one_run(self):
+        view = self.context.get("view")
+        return view is None or getattr(view, "action", None) != "list"
+
+    def get_overtime_unpaid(self, obj):
+        return obj.overtime_unpaid() if self._one_run() else None
+
+    def get_not_taken(self, obj):
+        return obj.levies_not_taken() if self._one_run() else None
 
     def get_gross(self, obj):
         return str(obj.gross())
@@ -322,12 +338,9 @@ class PayRunViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         # people chosen only, where some were (O365): the rest were not asked for, and their pay rows are not why.
         skipped = [{"id": person.pk, "employee_number": person.employee_number, "name": person.party.name}
                    for person in run.skipped(among=people)]
+        # The run's own not_taken (a levy with no schedule for the state) and overtime_unpaid (hr4) come with it.
         return Response({**self.get_serializer(run).data,
-                         "payslips": [_slip(slip) for slip in run.payslips.all()], "skipped": skipped,
-                         # A state levy on someone's pay with no schedule for their state: not taken, in words.
-                         "not_taken": run.levies_not_taken(),
-                         # Overtime on the register that nothing on the person's pay pays (hr4).
-                         "overtime_unpaid": run.overtime_unpaid()})
+                         "payslips": [_slip(slip) for slip in run.payslips.all()], "skipped": skipped})
 
     def _fresh(self, run):
         """The run read again: what was prefetched for it predates the action."""

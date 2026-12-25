@@ -142,6 +142,25 @@ class OnThePayslipTests(AttendanceTestCase):
         self.pay(self.worker, self.overtime, "150", since=D(2026, 10, 16))
         self.assertEqual(self.worked_out_by_the_officer(run), [])
 
+    def test_overtime_nothing_pays_is_on_the_run_whoever_reads_it_to_post(self):
+        # Review of hr4: it was said only in the calculate answer, the toast after "Work it out". The run carries
+        # it, so the Controller reading the run to post it reads it too; a list of runs does not work it out.
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        self.mark(20, overtime_hours=Decimal("2"))
+        run = self.october()
+        said = [f"W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip. {self.UNPAID_ADVICE}"]
+        self.assertEqual(self.worked_out_by_the_officer(run), said)
+        controller = User.objects.create_user("anita")
+        controller.groups.add(Group.objects.get(name="Controller"))
+        api = APIClient()
+        api.force_authenticate(controller)
+        read = api.get(f"/api/hr/pay-runs/{run.pk}/")
+        self.assertEqual(read.status_code, 200, read.content)
+        self.assertEqual((read.json()["status"], read.json()["overtime_unpaid"], read.json()["not_taken"]),
+                         ("calculated", said, []))
+        listed = api.get("/api/hr/pay-runs/")
+        self.assertEqual([(row["id"], row["overtime_unpaid"]) for row in listed.json()], [(run.pk, None)])
+
     def test_overtime_a_row_in_force_pays_nothing_for_is_said_by_the_run(self):
         # Review of hr4: an overtime row at the ordinary rate is in force, and none of the person's pay is marked
         # as ordinary wages, so its rate is nothing: 2 hours on the 20th paid 0.00, and the run said nothing.

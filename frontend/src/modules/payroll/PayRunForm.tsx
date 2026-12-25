@@ -25,6 +25,9 @@ interface Run {
   net: string;
   employer_cost: string;
   unpaid_net: string;
+  /** What the run did not pay or take, in words: on the run, so whoever posts it reads it (hr4). */
+  overtime_unpaid: string[] | null;
+  not_taken: string[] | null;
   [key: string]: unknown;
 }
 
@@ -87,8 +90,7 @@ export default function PayRunForm() {
     const skipped = (result as Run & { skipped?: { employee_number: string; name: string }[] }).skipped ?? [];
     // A state levy with no schedule for the state someone works in is not taken, and the run says so (O547).
     // So is overtime on the register that the person's slip paid nothing for (hr4).
-    const notTaken = [...((result as Run & { not_taken?: string[] }).not_taken ?? []),
-      ...((result as Run & { overtime_unpaid?: string[] }).overtime_unpaid ?? [])].map((line) => ` ${line}`).join("");
+    const notTaken = [...(result.not_taken ?? []), ...(result.overtime_unpaid ?? [])].map((line) => ` ${line}`).join("");
     return (skipped.length
       ? `Worked out. No slip for ${skipped.map((p) => `${p.employee_number} ${p.name}`).join(", ")}: no pay set up for the period.`
       : "Worked out") + (notTaken && `.${notTaken}`.replace("..", "."));
@@ -134,6 +136,12 @@ export default function PayRunForm() {
       </DocHeader>
       {dialog}
       {run && run.status !== "voided" && <Steps steps={["Opened", "Worked out", "Posted"]} at={AT[run.status] ?? 0} />}
+      {/* Said on the run, not only in the toast after Work it out: whoever posts it never saw it there (hr4). */}
+      {run && run.status !== "voided" && [...(run.not_taken ?? []), ...(run.overtime_unpaid ?? [])].length > 0 && (
+        <div className="note warn" role="note" aria-label="Not paid or taken">
+          <ul>{[...(run.not_taken ?? []), ...(run.overtime_unpaid ?? [])].map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>
+      )}
 
       <Sheet>
         <div className="field-grid">
