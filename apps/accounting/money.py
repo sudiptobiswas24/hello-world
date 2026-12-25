@@ -200,7 +200,11 @@ def refuse_what_a_payment_may_not_settle(user, party, account):
     """
     Refused, beside counterpart_account, unless `user` may book a payment to `party` against `account` (None: the
     company's receivable or payable, which Payment.save() fills in). Asked by the payments API as a draft is made
-    or changed; the server's own payments (payroll's, a bank rule's) name their accounts themselves.
+    or changed, and of a bank rule's payment as it is kept and as it is accepted; payroll's own payments name their
+    accounts themselves.
+
+    `user` None: only what nobody may, for a setting kept to be done later by whoever accepts it (a bank rule),
+    who is asked again then.
     """
     from .models import AccountType, BooksOpening
 
@@ -211,7 +215,7 @@ def refuse_what_a_payment_may_not_settle(user, party, account):
                 f"{party.name} is one of the staff, and owed nothing on what vendors or customers are: say what it "
                 "settles (net pay payable for pay or a leaver's settlement, staff advances for an advance)."]})
         return
-    if accounts_a_payment_may_settle(user, staff=staff).filter(pk=account.pk).exists():
+    if user is not None and accounts_a_payment_may_settle(user, staff=staff).filter(pk=account.pk).exists():
         return
     books = BooksOpening.get()
     if account.account_type in (AccountType.INCOME, AccountType.EXPENSE):
@@ -225,6 +229,8 @@ def refuse_what_a_payment_may_not_settle(user, party, account):
     elif staff and account.pk in trade_accounts():
         why = (f"{party.name} is one of the staff, and owed nothing on {account}: net pay payable for pay or a "
                "leaver's settlement, staff advances for an advance.")
+    elif user is None:
+        return
     else:
         why = (f"Booked against {account}, a payment is a journal entry through the bank, and is booked by "
                "whoever may post journal entries. Customers and vendors are paid against what they owe or are owed.")
