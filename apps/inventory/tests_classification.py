@@ -8,6 +8,7 @@ import datetime
 from decimal import Decimal
 
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
@@ -156,6 +157,41 @@ class ClassifiedByConsumptionAndCountedByClass(TestCase):
         self.assertEqual(ClassificationRun.in_force().pk, first["id"])
         again = self.stores.post(f"/api/inventory/classification-runs/{second['id']}/apply/")
         self.assertIn("withdrawn", str(again.data))
+
+
+class GoodsSentBackToTheirVendorAreNotUsed(ClassifiedByConsumptionAndCountedByClass):
+    """
+    O761, the return-to-vendor half: a return to the vendor books an ISSUE, and consumption counted every issue, so
+    3 bearings sent back in October read as used. A movement that undoes another names it (gives_back), and an
+    issue that gives a receipt back is not use. Numbers: /home/user/work/calc_w1g-inv/o761_consumption.py.
+    """
+
+    test_classes_worked_out_as_run_and_kept = test_the_cycle_count_counts_what_its_class_says_is_due = None
+
+    def test_a_return_to_the_vendor_is_not_consumed(self):
+        """BEARING keeps its 4 in November, 1,000.00 and 1.4142 (Z); counted, it read 7, 1,750.00 and 0.7284."""
+        bearing = self.items["BEARING"]
+        bought = StockMovement.objects.get(item=bearing, movement_type=MovementType.RECEIPT)
+        # As purchasing's return to vendor writes it: an issue of what the receipt brought, at the shelf's cost.
+        StockMovement.objects.create(
+            item=bearing, warehouse=self.store, uom=bearing.uom, quantity=D("-3"), movement_type=MovementType.ISSUE,
+            unit_cost=D("250"), value=D("-750"), gives_back=bought,
+            occurred_at=timezone.make_aware(datetime.datetime.combine(datetime.date(2026, 10, 12), AT)))
+        run = self.run_it()
+        row = next(row for row in run["rows"] if row["item_label"].startswith("BEARING"))
+        self.assertEqual((run["total_value"], row["consumption_quantity"], row["consumption_value"],
+                          row["months_used"], row["variation"], row["xyz"]),
+                         ("48000.00", "4.0000", "1000.00", 1, "1.4142", "Z"))
+
+    def test_only_the_same_goods_moved_the_other_way_are_given_back(self):
+        bearing, oil = self.items["BEARING"], self.items["OIL"]
+        bought = StockMovement.objects.get(item=bearing, movement_type=MovementType.RECEIPT)
+        moment = timezone.make_aware(datetime.datetime.combine(datetime.date(2026, 10, 12), AT))
+        for item, quantity in ((oil, "-1"), (bearing, "1")):
+            with self.assertRaisesMessage(ValidationError, "it gives back the same goods, moved the other way"):
+                StockMovement.objects.create(item=item, warehouse=self.store, uom=item.uom, quantity=D(quantity),
+                                             movement_type=MovementType.ADJUSTMENT, unit_cost=D("1"),
+                                             value=D(quantity), gives_back=bought, occurred_at=moment)
 
 
 class ConsumptionIsNetOfWhatCameBackToStores(ClassifiedByConsumptionAndCountedByClass):

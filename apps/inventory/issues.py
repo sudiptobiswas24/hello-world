@@ -697,7 +697,7 @@ class StoreReturnLine(AuditModel):
             item=line.item, warehouse=store_return.issue.warehouse, movement_type=MovementType.RECEIPT,
             uom=line.item.uom, lot=line.lot, bin=line.bin, quantity=self.quantity,
             unit_cost=(money / self.quantity).quantize(RATE), value=money, reference=store_return.number,
-            occurred_at=occurred_at, booked_on=store_return.return_date, notes=label)
+            occurred_at=occurred_at, booked_on=store_return.return_date, notes=label, gives_back=line.movement)
         super().save(update_fields=["posted_value", "movement", "updated_at"])
         return money
 
