@@ -70,11 +70,15 @@ class HrConfig(AppConfig):
         from .bank_file import SalaryTransfer, SalaryTransferFile
         from .gratuity import GratuityPayout
         from .payroll import Payslip, StatutoryRemittance
+        from .settlement import FullAndFinalSettlement
         from .shortfalls import ShortfallSettlement
 
         # The pay side's documents take their payment whole: applied, not money on account (O383). The one a
         # refused application left standing then reads as unapplied, where the Controller voids it.
         for model, field in ((Payslip, "payment"), (SalaryTransferFile, "payment"), (SalaryTransfer, "returned_by"),
                              (SalaryAdvance, "payment"), (StatutoryRemittance, "payment"),
-                             (GratuityPayout, "payment"), (ShortfallSettlement, "payment")):
+                             (GratuityPayout, "payment"), (ShortfallSettlement, "payment"),
+                             # A leaver's settlement too: the payment that paid it read as money applied to nothing,
+                             # so a settlement's Pay, asking unapplied, offered it again to the next.
+                             (FullAndFinalSettlement, "payment")):
             register_taking_field(model, field)
