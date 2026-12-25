@@ -770,6 +770,16 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/plant/ScheduleForm"),
       },
       {
+        path: "equipment", label: "Equipment register", permission: "manufacturing.view_equipment",
+        create: "manufacturing.add_equipment", singular: "equipment",
+        keywords: "equipment register asset serial maker vendor warranty manual invoice compressor chiller",
+        load: () => import("../modules/plant/EquipmentList"), detail: () => import("../modules/plant/EquipmentForm"),
+      },
+      {
+        path: "warranties", label: "Warranties ending", permission: "manufacturing.view_equipment",
+        keywords: "warranty ending expiring vendor claim equipment", load: () => import("../modules/plant/WarrantiesEnding"),
+      },
+      {
         path: "breakdowns", label: "Breakdowns", permission: "manufacturing.view_maintenancejob",
         keywords: "reliability mtbf mttr failures", load: () => import("../modules/plant/Reliability"),
       },
