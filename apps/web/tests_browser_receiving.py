@@ -264,3 +264,54 @@ class ReceivingToleranceInTheBrowserTests(ReceivingCase):
         self.assertEqual(GoodsReceipt.objects.get(pk=a.pk).weight_comparison()["net_kg"], Decimal("5964.000"))
         self.assertEqual(self.problems, [])
 
+
+class VendorScorecardInTheBrowserTests(ReceivingCase):
+    """O725: the buyer's manager reads each vendor by value, and opens one on the records behind its figures."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import UnitOfMeasure
+        from apps.inventory.models import ItemUnit
+        from apps.purchasing.models import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine
+
+        tonne = UnitOfMeasure.objects.create(code="MT", name="Tonne", category="weight")
+        ItemUnit.objects.create(item=self.polymer, uom=tonne, factor=Decimal("1000"))
+        day = datetime.date(2026, 10, 1)
+        self.receipts = []
+        for quantity, price, unit, came, days in (("16", "95000", tonne, "16", 10), ("16000", "95", self.kg, "8000", 20)):
+            order = PurchaseOrder.objects.create(vendor=self.supplier, order_date=day)
+            line = PurchaseOrderLine.objects.create(order=order, item=self.polymer, uom=unit, quantity=Decimal(quantity),
+                                                    unit_price=Decimal(price), expected_date=day + datetime.timedelta(days=10))
+            order.confirm()
+            receipt = GoodsReceipt.objects.create(purchase_order=order, receipt_date=day + datetime.timedelta(days=days))
+            GoodsReceiptLine.objects.create(receipt=receipt, order_line=line, warehouse=self.warehouse,
+                                            quantity_received=Decimal(came))
+            receipt.post()
+            self.receipts.append(receipt)
+
+    def test_by_value_and_down_to_its_records(self):
+        manager = self.sign_in(self.person("Purchase Manager"), "/app/purchasing/vendor-scorecard")
+        row = manager.locator("tbody tr", has_text="Polymer Supplier")
+        expect(row).to_contain_text("75.00%")
+        expect(row).to_contain_text("66.67%")
+        expect(row).to_contain_text("30,40,000.00")
+        row.get_by_role("link", name="Polymer Supplier").click()
+        manager.wait_for_url(re.compile(rf"/purchasing/vendor-scorecard/{self.supplier.pk}"))
+        figures = manager.get_by_label("Figures")
+        expect(figures).to_contain_text("30,40,000.00 on 2 lines, 1 open")
+        expect(figures).to_contain_text("75.00%, 22,80,000.00 received")
+        expect(figures).to_contain_text("66.67%; late by 10 days on average")
+        late = manager.locator("tbody tr", has_text=self.receipts[1].number)
+        expect(late).to_contain_text("7,60,000.00")
+        expect(late.locator("td").last).to_have_text("10")
+        on_time = manager.locator("tbody tr", has_text=self.receipts[0].number)
+        expect(on_time).to_contain_text("15,20,000.00")
+        expect(on_time.locator("td").last).to_have_text("0")
+        # Back to every vendor, the span kept.
+        manager.get_by_role("link", name="Every vendor").click()
+        expect(manager.locator("tbody tr", has_text="Polymer Supplier")).to_contain_text("75.00%")
+        self.assertEqual(self.problems, [])
+
+    def test_a_sales_rep_is_not_offered_it(self):
+        rep = self.sign_in(self.person("Sales Rep"), "/app/")
+        expect(self.links(rep, "Vendor scorecard")).to_have_count(0)

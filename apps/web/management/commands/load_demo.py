@@ -1312,6 +1312,8 @@ class Command(BaseCommand):
             M("purchasing.WeightClaim").objects.create(
                 receipt=copo_receipt, against="supplier", raised_on=day(-5),
                 note="Challan 10,140 kg, weighbridge 10,070 kg net")
+            from apps.web import demo_pur  # O733 and O725: one lorry, two orders, within half a per cent
+            demo_pur.load(day, sunita.user)
 
         with step("Maintenance: schedules, planned jobs and breakdowns"):
             for code, name, minutes, every in (("EXT-1", "Screen changer and die cleaning", 120, 30),

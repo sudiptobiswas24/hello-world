@@ -6839,26 +6839,28 @@ def _receipt_dates(order_line):
     ]
 
 
-def vendor_performance(start=None, end=None, vendor=None):
-    """
-    How each vendor actually behaved: on time, in full, at the agreed
-    price.
+def _line_worth(line_values, rates):
+    """What one unit of an order line is worth in base currency: its price after discount, at the order's rate."""
+    price = (line_values["unit_price"] or Decimal("0")) * (1 - (line_values["discount_percent"] or 0) / Decimal("100"))
+    return price * rates.get(line_values["pk"], Decimal("1"))
 
-    Every input already existed — receipt dates against expected dates,
-    received against ordered, billed price against ordered price. Nobody
-    had put them together, which meant the only way to know a vendor was
-    consistently late was to have noticed.
 
-    On-time is measured per receipt against the line's expected date,
-    weighted by quantity, so one late pallet out of ten does not read the
-    same as ten late pallets. Lines with no expected date are left out of
-    the on-time figure rather than counted as on time — a vendor who was
-    never given a date cannot be late, and scoring them as punctual would
-    flatter them.
+def _scorecard(start=None, end=None, vendor=None, keep=False):
     """
+    Every figure of the vendor scorecard and, with `keep`, the records behind each (O725).
+
+    Weighted by value, never by quantity: a line of 16 MT and one of 16,000 kg are the same polymer, and added as
+    16 beside 16,000 the kg line decided every rate. Each quantity is worth what a unit of its line cost after its
+    discount, in base currency at the order's rate on its day (the first receipt's, where no rate stood then).
+    """
+    from apps.quality.certificates import CertificateResult, SupplierCertificate
+
+    from .weight_claims import ClaimStatus, WeightClaim
+
     start, end = to_date(start), to_date(end)
-    lines = PurchaseOrderLine.objects.exclude(order__status=OrderStatus.CANCELLED).filter(
-        charge__isnull=True)
+    # Orders placed with the vendor: a draft is not yet sent, and counted it read as goods ordered and never come,
+    # under an order with no number (seen driving the demo plant); a cancelled one was never owed.
+    lines = PurchaseOrderLine.objects.filter(order__status=OrderStatus.CONFIRMED, charge__isnull=True)
     if vendor is not None:
         lines = lines.filter(order__vendor=vendor)
     if start:
@@ -6866,104 +6868,207 @@ def vendor_performance(start=None, end=None, vendor=None):
     if end:
         lines = lines.filter(order__order_date__lte=end)
 
-    # Plain rows, not model instances: over a year of lines, building the
-    # objects was 3.3 of the report's 3.4 seconds. Each sum below is the
-    # one quantity_received() and _receipt_dates() take.
+    facts = list(lines.order_by("pk").values(
+        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency", "item__sku",
+        "item__name", "uom__code", "quantity", "unit_price", "discount_percent", "expected_date",
+        "receiving_tolerance_percent", "closed_short_at"))
+    by_pk = {row["pk"]: row for row in facts}
     receipts = defaultdict(list)
-    for row in GoodsReceiptLine.objects.filter(
-            order_line__in=lines, receipt__posted=True).values_list(
-            "order_line", "receipt__receipt_date", "receipt__reverses", "quantity_received"):
-        receipts[row[0]].append(row[1:])
-    bills = defaultdict(list)
-    for row in BillLine.objects.filter(
-            order_line__in=lines, bill__posted=True, bill__debits__isnull=True).values_list(
-            "order_line", "unit_price", "quantity"):
-        bills[row[0]].append(row[1:])
-    vendors = Party.objects.in_bulk(set(lines.values_list("order__vendor", flat=True)))
+    first_rate = {}
+    for row in GoodsReceiptLine.objects.filter(order_line__in=lines, receipt__posted=True).order_by(
+            "receipt__receipt_date", "pk").values(
+            "pk", "order_line", "receipt", "receipt__number", "receipt__receipt_date", "receipt__reverses",
+            "receipt__exchange_rate", "quantity_received"):
+        receipts[row["order_line"]].append(row)
+        if row["receipt__reverses"] is None and row["receipt__exchange_rate"]:
+            first_rate.setdefault(row["order_line"], row["receipt__exchange_rate"])
+    currencies = {pk: currency for pk, currency in
+                  Currency.objects.in_bulk({row["order__currency"] for row in facts if row["order__currency"]}).items()}
+    rates, asked = {}, {}
+    for row in facts:
+        currency = currencies.get(row["order__currency"])
+        if currency is None or currency.is_base:
+            rates[row["pk"]] = Decimal("1")
+            continue
+        key = (currency.pk, row["order__order_date"])
+        if key not in asked:
+            try:
+                asked[key] = currency.rate_on(row["order__order_date"])
+            except ValidationError:
+                asked[key] = None
+        rates[row["pk"]] = asked[key] or first_rate.get(row["pk"]) or Decimal("1")
 
-    rows = {}
-    for pk, vendor_id, quantity, unit_price, expected_date, order_date in lines.order_by("pk").values_list(
-            "pk", "order__vendor", "quantity", "unit_price", "expected_date", "order__order_date"):
-        row = rows.setdefault(vendor_id, {
-            "vendor": vendors[vendor_id],
-            "order_lines": 0,
-            "quantity_ordered": Decimal("0"),
-            "quantity_received": Decimal("0"),
-            "quantity_returned": Decimal("0"),
-            "dated_quantity": Decimal("0"),
-            "on_time_quantity": Decimal("0"),
-            "late_days_weighted": Decimal("0"),
-            "lead_quantity": Decimal("0"),
-            "lead_days_weighted": Decimal("0"),
-            "price_variance": Decimal("0"),
-            "open_lines": 0,
-        })
+    vendors = Party.objects.in_bulk({row["order__vendor"] for row in facts})
+    rows, kept = {}, {}
+
+    def row_for(vendor_id):
+        if vendor_id not in rows:
+            rows[vendor_id] = {
+                "vendor": vendors[vendor_id], "order_lines": 0, "open_lines": 0,
+                "value_ordered": Decimal("0"), "value_received": Decimal("0"), "value_returned": Decimal("0"),
+                "dated_value": Decimal("0"), "on_time_value": Decimal("0"), "late_days_weighted": Decimal("0"),
+                "lead_value": Decimal("0"), "lead_days_weighted": Decimal("0"), "price_variance": Decimal("0"),
+                "rejected_inspections": 0, "value_rejected": Decimal("0"), "failed_certificates": 0,
+                "weight_claims": 0, "value_claimed": Decimal("0"),
+            }
+            kept[vendor_id] = {"lines": [], "receipts": [], "inspections": [], "certificates": [], "claims": [],
+                               "prices": []}
+        return rows[vendor_id], kept[vendor_id]
+
+    def item_of(fact):
+        return f"{fact['item__sku']} - {fact['item__name']}" if fact["item__sku"] else ""
+
+    for fact in facts:
+        row, records = row_for(fact["order__vendor"])
+        worth = _line_worth(fact, rates)
         row["order_lines"] += 1
-        row["quantity_ordered"] += quantity
-        received = sum((-moved if returned else moved
-                        for _, returned, moved in receipts[pk]), Decimal("0"))
-        row["quantity_received"] += received
-        if received < quantity:
-            row["open_lines"] += 1
-
-        # What came back counts against the vendor whatever the reason;
-        # days to deliver run from the order to each delivery, weighted.
-        for receipt_date, returned, moved in receipts[pk]:
-            if returned:
-                row["quantity_returned"] += moved
+        row["value_ordered"] += fact["quantity"] * worth
+        received = sum((-moved["quantity_received"] if moved["receipt__reverses"] else moved["quantity_received"]
+                        for moved in receipts[fact["pk"]]), Decimal("0"))
+        row["value_received"] += received * worth
+        tolerance = fact["receiving_tolerance_percent"] or Decimal("0")
+        is_open = fact["closed_short_at"] is None and received < fact["quantity"] * (100 - tolerance) / 100
+        row["open_lines"] += 1 if is_open else 0
+        if keep:
+            records["lines"].append({
+                "line": fact["pk"], "order": fact["order__number"], "order_id": fact["order"], "item": item_of(fact),
+                "uom": fact["uom__code"] or "", "quantity": fact["quantity"], "received": received,
+                "value_ordered": round_money(fact["quantity"] * worth), "value_received": round_money(received * worth),
+                "expected_date": fact["expected_date"], "open": is_open})
+        for moved in receipts[fact["pk"]]:
+            value = moved["quantity_received"] * worth
+            day = to_date(moved["receipt__receipt_date"])
+            late = None
+            if moved["receipt__reverses"]:
+                row["value_returned"] += value
             else:
-                row["lead_quantity"] += moved
-                row["lead_days_weighted"] += (
-                    Decimal((to_date(receipt_date) - to_date(order_date)).days) * moved)
+                row["lead_value"] += value
+                row["lead_days_weighted"] += Decimal((day - to_date(fact["order__order_date"])).days) * value
+                if fact["expected_date"]:
+                    late = (day - to_date(fact["expected_date"])).days
+                    row["dated_value"] += value
+                    if late <= 0:
+                        row["on_time_value"] += value
+                    else:
+                        row["late_days_weighted"] += Decimal(late) * value
+            if keep:
+                records["receipts"].append({
+                    "receipt": moved["receipt"], "number": moved["receipt__number"], "date": day,
+                    "order": fact["order__number"], "order_id": fact["order"], "item": item_of(fact),
+                    "uom": fact["uom__code"] or "", "quantity": moved["quantity_received"],
+                    "value": round_money(value), "returned": bool(moved["receipt__reverses"]),
+                    "expected_date": fact["expected_date"], "days_late": max(late, 0) if late is not None else None})
 
-        if expected_date:
-            for receipt_date, returned, moved in receipts[pk]:
-                if returned:
-                    continue
-                row["dated_quantity"] += moved
-                late = (to_date(receipt_date) - to_date(expected_date)).days
-                if late <= 0:
-                    row["on_time_quantity"] += moved
-                else:
-                    row["late_days_weighted"] += Decimal(late) * moved
+    for bill_line in BillLine.objects.filter(order_line__in=lines, bill__posted=True, bill__debits__isnull=True) \
+            .order_by("bill__bill_date", "pk").values("order_line", "bill", "bill__number", "bill__exchange_rate",
+                                                      "unit_price", "discount_percent", "quantity"):
+        fact = by_pk[bill_line["order_line"]]
+        row, records = row_for(fact["order__vendor"])
+        ordered = (fact["unit_price"] or Decimal("0")) * (1 - (fact["discount_percent"] or 0) / Decimal("100"))
+        billed = (bill_line["unit_price"] or Decimal("0")) * (1 - (bill_line["discount_percent"] or 0) / Decimal("100"))
+        variance = round_money((billed - ordered) * bill_line["quantity"] * (bill_line["bill__exchange_rate"] or 1))
+        row["price_variance"] += variance
+        if keep and variance:
+            records["prices"].append({
+                "bill": bill_line["bill"], "number": bill_line["bill__number"], "order": fact["order__number"],
+                "item": item_of(fact), "quantity": bill_line["quantity"], "ordered": round_money(ordered),
+                "billed": round_money(billed), "variance": variance})
 
-        for billed_price, billed_quantity in bills[pk]:
-            row["price_variance"] += round_money(
-                (billed_price - (unit_price or Decimal("0"))) * billed_quantity)
+    for inspection in ReceiptInspection.objects.filter(receipt_line__order_line__in=lines, accepted=False).order_by(
+            "inspected_on", "pk").values("pk", "receipt_line__order_line", "receipt_line__receipt",
+                                          "receipt_line__receipt__number", "quantity", "inspected_on", "note"):
+        fact = by_pk[inspection["receipt_line__order_line"]]
+        row, records = row_for(fact["order__vendor"])
+        value = inspection["quantity"] * _line_worth(fact, rates)
+        row["rejected_inspections"] += 1
+        row["value_rejected"] += value
+        if keep:
+            records["inspections"].append({
+                "inspection": inspection["pk"], "receipt": inspection["receipt_line__receipt"],
+                "number": inspection["receipt_line__receipt__number"], "item": item_of(fact),
+                "uom": fact["uom__code"] or "", "quantity": inspection["quantity"], "value": round_money(value),
+                "inspected_on": inspection["inspected_on"], "note": inspection["note"]})
+
+    # A certificate of analysis outside specification, for a batch these lines brought in, that stands (not voided).
+    received_lots = GoodsReceiptLine.objects.filter(order_line__in=lines, receipt__posted=True,
+                                                    receipt__reverses__isnull=True, lot__isnull=False)
+    lot_vendor = dict(received_lots.values_list("lot", "order_line__order__vendor"))
+    for certificate in SupplierCertificate.objects.filter(
+            lot__in=list(lot_vendor), posted=True, voided_at__isnull=True,
+            result=CertificateResult.OUTSIDE).select_related("lot").order_by("issued_on", "pk"):
+        vendor_id = lot_vendor[certificate.lot_id]
+        if certificate.vendor_id != vendor_id:
+            continue
+        row, records = row_for(vendor_id)
+        row["failed_certificates"] += 1
+        if keep:
+            records["certificates"].append({
+                "certificate": certificate.pk, "number": certificate.number, "lot": certificate.lot.code,
+                "issued_on": certificate.issued_on, "supplier_number": certificate.supplier_number,
+                "verdict": certificate.verdict_words()})
+
+    claimed = WeightClaim.objects.filter(receipt__lines__order_line__in=lines).exclude(
+        status=ClaimStatus.WITHDRAWN).distinct().select_related("receipt__purchase_order").order_by("raised_on", "pk")
+    for claim in claimed:
+        row, records = row_for(claim.receipt.purchase_order.vendor_id)
+        row["weight_claims"] += 1
+        row["value_claimed"] += claim.value
+        if keep:
+            records["claims"].append({
+                "claim": claim.pk, "number": claim.number, "receipt": claim.receipt_id,
+                "receipt_number": claim.receipt.number, "against": claim.get_against_display(),
+                "quantity": claim.quantity, "value": claim.value, "status": claim.get_status_display(),
+                "raised_on": claim.raised_on})
+
+    def rate(part, whole):
+        return round_money(part / whole * Decimal("100")) if whole else None
 
     results = []
-    for row in rows.values():
-        dated = row.pop("dated_quantity")
-        on_time = row.pop("on_time_quantity")
-        late_weighted = row.pop("late_days_weighted")
-        lead_quantity = row.pop("lead_quantity")
-        lead_weighted = row.pop("lead_days_weighted")
-        ordered = row["quantity_ordered"]
-        delivered = row["quantity_received"] + row["quantity_returned"]
-        results.append({
+    for vendor_id, row in rows.items():
+        dated, on_time = row.pop("dated_value"), row.pop("on_time_value")
+        late_weighted, lead_value, lead_weighted = (row.pop("late_days_weighted"), row.pop("lead_value"),
+                                                    row.pop("lead_days_weighted"))
+        delivered = row["value_received"] + row["value_returned"]
+        summary = {
             **row,
-            # None rather than 100%: a vendor never given a date cannot be
-            # late, and scoring them punctual would flatter them.
-            "on_time_rate": (
-                round_money(on_time / dated * Decimal("100")) if dated else None
-            ),
-            "average_days_late": (
-                round_money(late_weighted / (dated - on_time))
-                if dated - on_time > 0 else Decimal("0")
-            ),
-            "fill_rate": (
-                round_money(row["quantity_received"] / ordered * Decimal("100"))
-                if ordered else None
-            ),
-            "return_rate": (
-                round_money(row["quantity_returned"] / delivered * Decimal("100"))
-                if delivered else None
-            ),
-            "average_lead_days": (
-                round_money(lead_weighted / lead_quantity) if lead_quantity else None
-            ),
-        })
-    return sorted(results, key=lambda row: -row["quantity_ordered"])
+            "vendor_id": vendor_id,
+            # None rather than 100%: a vendor never given a date cannot be late, and scoring them punctual
+            # would flatter them.
+            "on_time_rate": rate(on_time, dated),
+            "average_days_late": round_money(late_weighted / (dated - on_time)) if dated - on_time > 0 else Decimal("0"),
+            "fill_rate": rate(row["value_received"], row["value_ordered"]),
+            "return_rate": rate(row["value_returned"], delivered),
+            "rejected_rate": rate(row["value_rejected"], delivered),
+            "average_lead_days": round_money(lead_weighted / lead_value) if lead_value else None,
+        }
+        for key in ("value_ordered", "value_received", "value_returned", "value_rejected", "value_claimed"):
+            summary[key] = round_money(summary[key])
+        if keep:
+            summary["records"] = kept[vendor_id]
+        results.append(summary)
+    return sorted(results, key=lambda row: (-row["value_ordered"], row["vendor"].name))
+
+
+def vendor_performance(start=None, end=None, vendor=None):
+    """
+    How each vendor actually behaved: on time, in full, at the agreed price, and what quality found (O725).
+
+    Every input already existed: receipt dates against expected dates, received against ordered, billed price
+    against ordered price, inspections rejected, certificates of analysis outside specification, weight claims.
+
+    On-time is measured per receipt against the line's expected date, weighted by value, so one late pallet out of
+    ten does not read the same as ten late pallets, and a line in tonnes counts as much as the same goods in kg.
+    Lines with no expected date are left out of the on-time figure rather than counted as on time: a vendor who was
+    never given a date cannot be late, and scoring them as punctual would flatter them.
+    """
+    return _scorecard(start=start, end=end, vendor=vendor)
+
+
+def vendor_performance_records(vendor, start=None, end=None):
+    """One vendor's scorecard with the records behind each figure: its lines, receipts and returns, the bills priced
+    over the order, the inspections rejected, the certificates outside specification and the weight claims."""
+    found = _scorecard(start=start, end=end, vendor=vendor, keep=True)
+    return found[0] if found else None
 
 
 def billed_not_held(vendor=None):

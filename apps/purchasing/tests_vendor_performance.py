@@ -101,7 +101,7 @@ class OnTimeTests(PerformanceTestCase):
         receipt = self.receive_on(order, "100", datetime.date(2026, 1, 20))
         receipt.create_return()
 
-        self.assertEqual(self.row_for()["quantity_received"], Decimal("0"))
+        self.assertEqual(self.row_for()["value_received"], Decimal("0"))
 
     def test_goods_sent_back_late_do_not_make_the_delivery_late(self):
         order = self.order(expected=datetime.date(2026, 1, 20))
@@ -109,8 +109,9 @@ class OnTimeTests(PerformanceTestCase):
         receipt.create_return({receipt.lines.get(): Decimal("40")})
 
         row = self.row_for()
-        self.assertEqual((row["quantity_received"], row["on_time_rate"], row["average_days_late"]),
-                         (Decimal("60"), Decimal("100.00"), Decimal("0")))
+        # By value since O725: 60 kept at 5 a unit.
+        self.assertEqual((row["value_received"], row["on_time_rate"], row["average_days_late"]),
+                         (Decimal("300.00"), Decimal("100.00"), Decimal("0")))
 
 
 class FillRateTests(PerformanceTestCase):
@@ -237,8 +238,9 @@ class QualityAndLeadTimeTests(PerformanceTestCase):
         receipt.create_return({receipt.lines.get(): Decimal("40")})
 
         row = self.row_for()
-        self.assertEqual((row["quantity_received"], row["quantity_returned"], row["return_rate"]),
-                         (Decimal("60"), Decimal("40"), Decimal("40.00")))
+        # By value since O725: 60 kept and 40 sent back, at 5 a unit.
+        self.assertEqual((row["value_received"], row["value_returned"], row["return_rate"]),
+                         (Decimal("300.00"), Decimal("200.00"), Decimal("40.00")))
 
     def test_days_to_deliver_run_from_the_order_weighted_by_quantity(self):
         order = self.order(expected=datetime.date(2026, 1, 20))  # ordered 1 January
@@ -250,5 +252,5 @@ class QualityAndLeadTimeTests(PerformanceTestCase):
     def test_nothing_received_has_no_days_and_no_return_rate(self):
         self.order()
         row = self.row_for()
-        self.assertEqual((row["average_lead_days"], row["return_rate"], row["quantity_returned"]),
+        self.assertEqual((row["average_lead_days"], row["return_rate"], row["value_returned"]),
                          (None, None, Decimal("0")))

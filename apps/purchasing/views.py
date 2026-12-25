@@ -752,6 +752,7 @@ class PurchasingReportViewSet(viewsets.ViewSet):
         return Response({
             "aging": "aging/",
             "vendor-performance": "vendor-performance/",
+            "vendor-performance-records": "vendor-performance-records/",
             "billed-not-held": "billed-not-held/",
             "reorder": "reorder/",
             "consignment": "consignment/",
@@ -850,8 +851,27 @@ class PurchasingReportViewSet(viewsets.ViewSet):
             vendor=record_or_404(Party, request.query_params.get("vendor"), "vendor", optional=True),
         )
         return Response([
-            {**row, "vendor": str(row["vendor"])} for row in rows
+            {**row, "vendor": str(row["vendor"]), "vendor_name": row["vendor"].name} for row in rows
         ])
+
+    @action(detail=False, methods=["get"], url_path="vendor-performance-records")
+    def performance_records(self, request):
+        """
+        ?vendor='s scorecard over ?start= to ?end=, with the records behind each figure (O725): its order lines,
+        receipts and returns, bills priced over the order, inspections rejected, certificates outside
+        specification and weight claims. Null where the vendor had no order line in the span.
+        """
+        from apps.core.models import Party
+
+        from .models import vendor_performance_records
+
+        vendor = record_or_404(Party, request.query_params.get("vendor"), "vendor")
+        row = vendor_performance_records(vendor, start=request.query_params.get("start"),
+                                         end=request.query_params.get("end"))
+        if row is None:
+            return Response({"vendor": str(vendor), "vendor_name": vendor.name, "vendor_id": vendor.pk,
+                             "records": None})
+        return Response({**row, "vendor": str(row["vendor"]), "vendor_name": row["vendor"].name})
 
     @action(detail=False, methods=["get"], url_path="billed-not-held")
     def billed_not_held_report(self, request):
