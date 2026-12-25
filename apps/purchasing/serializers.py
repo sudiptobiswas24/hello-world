@@ -68,6 +68,7 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
     lines = PurchaseOrderLineSerializer(many=True, read_only=True)
     # Named, so a list can say who without asking for every vendor.
     vendor_name = serializers.CharField(source="vendor.name", read_only=True)
+    buyer_name = serializers.CharField(source="buyer.name", read_only=True, default="")
     receipt_status = serializers.CharField(read_only=True)
     bill_status = serializers.CharField(read_only=True)
     subtotal = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
@@ -82,7 +83,7 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
             "payment_terms", "freight_terms", "incoterm", "port_of_loading",
             "shipping_note", "drop_ship_for", "subcontract_warehouse",
             "receipt_status", "bill_status", "subtotal", "tax_total", "total", "extra", "taxes_taken_under",
-            "not_cancellable",
+            "not_cancellable", "buyer", "buyer_name",
         ]
         # Status moves by confirm/cancel, which ask what they ask. Written
         # here, a clerk confirmed past the approval tiers. Sales always had
