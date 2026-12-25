@@ -83,3 +83,16 @@ class GstSettingsInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiv
         expect(page.get_by_role("heading", name="GSTR-3B 2026-10")).to_be_visible()
         expect(page.locator("main")).not_to_contain_text("GSTR3B")
         self.assertEqual(self.problems, [])
+
+    def test_an_opening_credit_cleared_on_a_saved_record_is_nil(self):
+        # gst6: clearing 'Opening cess credit' on a saved record was refused, 'This cannot be left empty.'
+        GstLedgers.objects.filter(pk=self.ledgers.pk).update(opening_cess=D("250.00"))
+        page = self.sign_in(self.person("Controller"), f"/app/accounts/gst-ledger-accounts/{self.ledgers.pk}")
+        box = page.get_by_label("Opening cess credit")
+        expect(box).to_have_value("250.00")
+        box.fill("")
+        page.get_by_role("button", name="Save").click()
+        self.toast(page, "Saved")
+        self.assertEqual(GstLedgers.objects.get(pk=self.ledgers.pk).opening_cess, D("0"))
+        expect(page.locator("main")).not_to_contain_text("cannot be left empty")
+        self.assertEqual(self.problems, [])

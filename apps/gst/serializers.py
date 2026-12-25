@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.core.api import ModelSerializer
@@ -95,7 +97,24 @@ class GstCashPaymentSerializer(ModelSerializer):
         read_only_fields = fields
 
 
+class NilWhenEmpty(serializers.DecimalField):
+    """
+    An opening credit left empty is nil, on a new record and a saved one alike (gst6): the model's default is 0,
+    and a cleared box sent null, refused on a save though the same box left empty on a create took the 0.
+    """
+
+    def validate_empty_values(self, data):
+        if data is None or (isinstance(data, str) and not data.strip()):
+            return True, Decimal("0")
+        return super().validate_empty_values(data)
+
+
 class GstLedgersSerializer(ModelSerializer):
+    opening_igst = NilWhenEmpty(max_digits=18, decimal_places=2, required=False)
+    opening_cgst = NilWhenEmpty(max_digits=18, decimal_places=2, required=False)
+    opening_sgst = NilWhenEmpty(max_digits=18, decimal_places=2, required=False)
+    opening_cess = NilWhenEmpty(max_digits=18, decimal_places=2, required=False)
+
     class Meta:
         model = GstLedgers
         fields = ["id", "input_igst", "input_cgst", "input_sgst", "input_cess", "output_igst", "output_cgst",
