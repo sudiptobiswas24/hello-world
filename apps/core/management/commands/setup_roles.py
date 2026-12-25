@@ -396,6 +396,7 @@ ROLES = {
         *crud("purchasing", "reorderrule"),
         *crud("purchasing", "budget", actions=("view",)),
         *crud("purchasing", "vendorprice", actions=("view",)),
+        *crud("purchasing", "receivingtolerance", actions=("view",)),
         *crud("purchasing", "purchaserequisition", actions=("change", "view")),
         *crud("purchasing", "purchaserequisitionline", actions=("view",)),
         *crud("purchasing", "blanketorder"),
@@ -557,6 +558,8 @@ ROLES = {
               "billline"),
         *crud("purchasing", "weightclaim", actions=("add", "change", "view")),
         "purchasing.settle_weightclaim",
+        # How far over or short each item may arrive, and from which vendor (O733): agreed by purchasing.
+        *crud("purchasing", "receivingtolerance"),
         *view("inventory", "gatevisit", "weighing"),
         # Polymer bought on circulars (L16): the contracts, the circulars as published, and the supplier's
         # rate-difference notes, drafted for the AP Manager to post.

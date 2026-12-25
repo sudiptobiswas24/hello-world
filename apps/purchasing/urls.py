@@ -16,6 +16,7 @@ from .masters_api import (
     ApprovalTierViewSet,
     BudgetViewSet,
     PurchaseApprovalPolicyViewSet,
+    ReceivingToleranceViewSet,
     ReorderRuleViewSet,
     VendorPriceViewSet,
 )
@@ -61,6 +62,7 @@ router.register("vendor-prices", VendorPriceViewSet)
 router.register("vendor-profiles", VendorProfileViewSet)
 router.register("vendors", NewVendorViewSet, basename="new-vendor")
 router.register("reorder-rules", ReorderRuleViewSet)
+router.register("receiving-tolerances", ReceivingToleranceViewSet)
 router.register("budgets", BudgetViewSet)
 router.register("approval-policies", PurchaseApprovalPolicyViewSet)
 router.register("approval-tiers", ApprovalTierViewSet)

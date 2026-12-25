@@ -46,7 +46,14 @@ class PurchaseOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
             "charge", "description", "inspect_on_receipt", "quantity_open", "label",
             "closed_short_at", "closed_short_reason", "rate_contract", "contract_index_value",
             "gross_amount", "discount_amount", "net_amount", "tax_total", "total",
+            "receiving_tolerance_percent", "most_receivable",
         ]
+
+    # The most a receipt may bring in on it: its quantity and the tolerance over it (O733).
+    most_receivable = serializers.SerializerMethodField()
+
+    def get_most_receivable(self, obj):
+        return obj.most_receivable() if obj.item_id else None
 
     def get_quantity_received(self, obj):
         return obj.quantity_received()
@@ -330,9 +337,11 @@ class GoodsReceiptSerializer(ModelSerializer):
             "weighing",
             "weighing_number",
             "documented_weight_kg",
+            "weighed_net_kg",
             "weight",
         ]
-        read_only_fields = ["reverses", "posted", "posted_at", "objected_on", "objection", "objection_removed_on"]
+        read_only_fields = ["reverses", "posted", "posted_at", "objected_on", "objection", "objection_removed_on",
+                            "weighed_net_kg"]
 
     def get_weight(self, receipt):
         """The weighbridge's net beside the invoice weight and what was received, in the stocking unit."""
