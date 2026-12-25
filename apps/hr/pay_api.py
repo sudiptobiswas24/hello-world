@@ -9,6 +9,7 @@ salary-files/           a run's bank file: POST {run} writes it; {id}/csv/; {id}
                         {id}/return_transfer/ {row, receipt}; DELETE while unpaid
 payslips/{id}/pdf/      the payslip on paper (pay roles)
 my-payslips/            the signed-in employee's own posted payslips, and {id}/pdf/
+payments/               read only: the payments a pay-side form may pick, narrowed by the record it settles
 """
 
 from django.http import HttpResponse
@@ -22,6 +23,7 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounting.views import PaymentViewSet
 from apps.core.audit import AuditableViewSetMixin
 from apps.core.models import to_date
 from apps.core.permissions import RequiredPermission
@@ -687,3 +689,80 @@ class GratuityPayoutViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         payout = self.get_object()
         _run(payout.void, on_date=to_date(request.data.get("on_date")))
         return Response(self.get_serializer(type(payout).objects.get(pk=payout.pk)).data)
+
+
+class PayingPaymentViewSet(PaymentViewSet):
+    """
+    payments/: the payments a pay-side form may pick, narrowed by the record it would settle, so a picker offers what
+    the record's own check would take and nothing else (review2 of hr0: Owed back's Paid back by, an advance's Paid
+    by and a bank file's Paid by and Received back by offered every payment in the company, drafts, the wrong way
+    round, other people's and ones a document had taken, refused only after the pick).
+
+    The payments list's own filters (?direction, ?unapplied, ?net_pay, ?party, ?counterpart_account) apply, and
+    the list is the base currency's alone, as every pay-side check asks. Besides, each naming the hr record:
+      ?employee=       paid to or received from that person;
+      ?recovered_by=   booked against the account that deduction recovers into (an advance's component);
+      ?owed_back_on=   from the payslip's person, against the account its run left their shortfall in;
+      ?paying=         of that bank file's total, while nothing has paid it;
+      ?returning=      from someone whose transfer on that bank file was paid and has not come back, of its amount.
+    One named and left empty, or naming what owes nothing, offers nothing: a form asks before its record is chosen.
+    Read only, the list and the one a picker shows by name; a payment is made, posted and voided on Money paid
+    and Money received.
+    """
+
+    http_method_names = ["get", "head", "options"]
+    extra_params = PaymentViewSet.extra_params + ("employee", "recovered_by", "owed_back_on", "paying", "returning")
+
+    @classmethod
+    def get_extra_actions(cls):
+        # The payment's own actions (its PDF, email, void) stay on the payments list: this one is a picker's.
+        return []
+
+    def filter_queryset(self, queryset):
+        from django.db.models import Exists, OuterRef, Q
+
+        from apps.core.models import Company
+
+        from .models import Employee
+        from .payroll import PayComponent
+        from .shortfalls import owed_back_line
+
+        queryset = super().filter_queryset(queryset)
+        if self.action != "list":
+            return queryset
+        params = self.request.query_params
+        base = Company.get().base_currency_id
+        queryset = queryset.filter(Q(currency__isnull=True) | Q(currency_id=base))
+        if "employee" in params:
+            person = _named(params, "employee", Employee)
+            queryset = queryset.filter(party_id=person.party_id) if person and person.party_id else queryset.none()
+        if "recovered_by" in params:
+            component = _named(params, "recovered_by", PayComponent)
+            account = component.liability_account_id if component else None
+            queryset = queryset.filter(counterpart_account_id=account) if account else queryset.none()
+        if "owed_back_on" in params:
+            slip = _named(params, "owed_back_on", Payslip)
+            line = owed_back_line(slip) if slip else None
+            queryset = (queryset.filter(party_id=slip.employee.party_id, counterpart_account_id=line.account_id)
+                        if line else queryset.none())
+        if "paying" in params:
+            file = _named(params, "paying", SalaryTransferFile)
+            queryset = queryset.filter(amount=file.total) if file and not file.payment_id else queryset.none()
+        if "returning" in params:
+            file = _named(params, "returning", SalaryTransferFile)
+            standing = (SalaryTransfer.objects.filter(file=file, file__payment__isnull=False)
+                        .filter(Q(returned_by__isnull=True) | Q(returned_by__voided_entry__isnull=False))
+                        .filter(payslip__employee__party_id=OuterRef("party_id"), amount=OuterRef("amount")))
+            queryset = queryset.filter(Exists(standing)) if file else queryset.none()
+        return queryset
+
+
+def _named(params, key, model):
+    """The `model` row ?key= names, or None for one left empty or not found; an id that is not a number is refused."""
+    value = str(params.get(key, "")).strip()
+    if not value:
+        return None
+    try:
+        return model.objects.filter(pk=int(value)).first()
+    except ValueError:
+        raise DRFValidationError({key: [f"{value!r} is not the id of a {model._meta.verbose_name}."]}) from None

@@ -1,10 +1,14 @@
 import { money } from "../../lib/format";
-import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { RecordScreen } from "../../views/RecordScreen";
+import { paymentPick } from "./payments";
 
 type Row = Record<string, unknown>;
 type Transfer = { id: number; employee: string; holder: string; amount: string; returned: boolean };
 
-const PAYMENT: FieldDef["pick"] = { endpoint: "/api/accounting/payments/", permission: "accounting.view_payment", label: (row: Row) => `${String(row.number)} · ${money(row.amount as string)}` };
+/** What pays the file: money paid out against net pay payable of the file's total, applied to nothing yet (review2). */
+const paidBy = (record: Row) => paymentPick({ direction: "disbursement", net_pay: "true", paying: String(record.id) });
+/** What brings a transfer back: received against net pay payable from someone on the file, of their transfer. */
+const receivedBack = (record: Row) => paymentPick({ direction: "receipt", net_pay: "true", returning: String(record.id) });
 
 /**
  * One run's bank file: what was sent to the bank, the one payment out that paid it, and a transfer
@@ -35,13 +39,13 @@ export default function SalaryFileForm() {
       links={[{ label: "CSV for the bank", href: (row) => `/api/hr/salary-files/${String(row.id)}/csv/`, same: true }]}
       actions={[
         { label: "Mark paid", path: "mark_paid", permission: "hr.post_payrun", primary: true, when: (row) => !row.payment,
-          done: "Marked paid", fields: [{ key: "payment", label: "Paid by", kind: "pick", pick: PAYMENT }] },
+          done: "Marked paid", fields: (record) => [{ key: "payment", label: "Paid by", kind: "pick", pick: paidBy(record) }] },
         { label: "Return a transfer", path: "return_transfer", permission: "hr.post_payrun", danger: true,
           when: (row) => Boolean(row.paid), done: "Returned",
           fields: (record) => [
             { key: "row", label: "Transfer", kind: "choice", choices: ((record.rows as Transfer[] | undefined) ?? [])
               .filter((row) => !row.returned).map((row) => [String(row.id), `${row.employee} · ${row.holder} · ${money(row.amount)}`]) },
-            { key: "receipt", label: "Received back by", kind: "pick", pick: PAYMENT },
+            { key: "receipt", label: "Received back by", kind: "pick", pick: receivedBack(record) },
           ] },
       ]}
       panels={[{
