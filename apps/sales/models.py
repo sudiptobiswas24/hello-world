@@ -277,6 +277,36 @@ class InvoicePolicy(models.TextChoices):
     DELIVERED = "delivered", "Bill what was delivered"
 
 
+class ShippingPolicy(models.TextChoices):
+    PARTS = "parts", "Ship in parts, as it is ready"
+    COMPLETE = "complete", "Ship complete, in one delivery"
+
+
+class ItemSalesTerms(AuditModel):
+    """
+    How an item is billed and shipped (L22), sales-side settings for an item held here as CustomerProfile holds
+    a party's. Written onto an order line as the line is made, where the line names none: a term of that order,
+    which a change here later does not reach (mistake 4). Billed: what was ordered (printing plates, billed up
+    front) or what was delivered (sacks, by the lorry); blank, the order's own. Shipped: in parts as it is ready,
+    or complete in one delivery (a printed job the customer takes whole); blank, in parts.
+    """
+
+    item = models.OneToOneField(Item, on_delete=models.CASCADE, related_name="sales_terms")
+    invoice_policy = models.CharField(
+        max_length=16, choices=InvoicePolicy.choices, blank=True,
+        help_text="Bill what was ordered or what was delivered. Blank: the order's.")
+    shipping_policy = models.CharField(
+        max_length=16, choices=ShippingPolicy.choices, blank=True,
+        help_text="Ship complete in one delivery, or in parts as it is ready. Blank: in parts.")
+
+    class Meta:
+        ordering = ["item"]
+        verbose_name_plural = "item sales terms"
+
+    def __str__(self):
+        return f"Selling terms of {self.item}"
+
+
 class CustomerProfile(AuditModel):
     """
     Sales-side settings for a Party. Held here rather than on core.Party for
@@ -1331,12 +1361,14 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             if line.quantity_invoiceable() > 0
         ]
         if not outstanding:
-            if self.invoice_policy == InvoicePolicy.DELIVERED and any(
-                line.quantity_uninvoiced() > 0 for line in self.lines.all()
-            ):
+            waiting = [line for line in self.lines.all()
+                       if line.bills_on_delivery() and line.quantity_uninvoiced() > 0]
+            if waiting:
                 raise ValidationError(
-                    "Nothing has shipped that isn't already invoiced. This order bills on "
-                    "delivery, so ship the goods first."
+                    "Nothing has shipped that isn't already invoiced."
+                    + (" This order bills on delivery," if self.invoice_policy == InvoicePolicy.DELIVERED else
+                       f" {', '.join(line.label() for line in waiting)} bill on delivery,")
+                    + " so ship the goods first."
                 )
             raise ValidationError("This order is already fully invoiced.")
 
@@ -1614,6 +1646,16 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         related_name="order_lines", editable=False,
         help_text="The quotation line this was accepted from: where its quoted cost is.",
     )
+    # How this line bills and ships (L22): its own, else the item's selling terms, written as the line is made.
+    # Blank bills as the order does and ships in parts, as every line did before.
+    invoice_policy = models.CharField(
+        max_length=16, choices=InvoicePolicy.choices, blank=True, default="",
+        help_text="Bill what was ordered or what was delivered. Blank: the order's. Taken from the item's "
+                  "selling terms when the line is written.")
+    shipping_policy = models.CharField(
+        max_length=16, choices=ShippingPolicy.choices, blank=True, default="",
+        help_text="Ship complete in one delivery, or in parts. Blank: in parts. Taken from the item's selling "
+                  "terms when the line is written.")
 
     def party_for_tax(self):
         return self.order.customer
@@ -1668,6 +1710,46 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
 
     def is_closed_short(self):
         return self.closed_short_at is not None
+
+    def billing_policy(self):
+        """What this line bills (L22): its own policy, else its order's."""
+        return self.invoice_policy or self.order.invoice_policy
+
+    def bills_on_delivery(self):
+        """Billed only as it ships. A charge has nothing to ship and never waits for a delivery."""
+        return not self.is_charge() and self.billing_policy() == InvoicePolicy.DELIVERED
+
+    def ships_complete(self):
+        """Shipped in one delivery, all of what is owed (L22)."""
+        return not self.is_charge() and self.shipping_policy == ShippingPolicy.COMPLETE
+
+    def _take_the_items_terms(self):
+        """The item's selling terms, where the line names none: written as the line is made (L22)."""
+        if not self.item_id or (self.invoice_policy and self.shipping_policy):
+            return
+        terms = ItemSalesTerms.objects.filter(item_id=self.item_id).first()
+        if terms is not None:
+            self.invoice_policy = self.invoice_policy or terms.invoice_policy
+            self.shipping_policy = self.shipping_policy or terms.shipping_policy
+
+    def _refuse_changing_terms_acted_on(self, previous):
+        """
+        A line's billing and shipping policy are terms of the order (L22): billed on another basis once something
+        is invoiced, the drawdown it billed on reads otherwise; made to ship complete once part has shipped, it
+        never can. Shipping in parts after all, the customer agreeing, is always allowed.
+        """
+        if previous is None:
+            return
+        before_billing = previous.invoice_policy or previous.order.invoice_policy
+        if before_billing != self.billing_policy() and self.quantity_invoiced():
+            raise ValidationError({"invoice_policy": [
+                f"{self.label()} has invoiced {format(self.quantity_invoiced().normalize(), 'f')}; what it bills "
+                "on cannot change now."]})
+        if (previous.shipping_policy != ShippingPolicy.COMPLETE and self.ships_complete()
+                and self.quantity_shipped()):
+            raise ValidationError({"shipping_policy": [
+                f"{self.label()} has shipped {format(self.quantity_shipped().normalize(), 'f')}; it cannot ship "
+                "complete now."]})
 
     def quantity_open(self):
         """
@@ -1922,6 +2004,10 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
                     f"{self} has {plain(called)} called off; it cannot be cut to "
                     f"{plain(self.quantity)}. "
                     "Take the call-offs down first.")
+        if self._state.adding:
+            self._take_the_items_terms()
+        elif self.pk:
+            self._refuse_changing_terms_acted_on(SalesOrderLine.objects.filter(pk=self.pk).first())
         if self.item_id and self.uom_id:
             # Refuse a unit the item cannot be counted in while the line is
             # still a quote, not when the picker is at the shelf. Purchasing
@@ -2140,8 +2226,9 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         """
         uninvoiced = self.quantity_uninvoiced()
         # A charge has nothing to ship, so waiting for a delivery that will
-        # never come would strand the freight on the order forever.
-        if self.order.invoice_policy != InvoicePolicy.DELIVERED or self.is_charge():
+        # never come would strand the freight on the order forever. The line's
+        # own policy, else its order's (L22).
+        if not self.bills_on_delivery():
             return uninvoiced
         return min(uninvoiced, self.quantity_shipped() - self.quantity_invoiced())
 
@@ -3526,7 +3613,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             if going[order_line.pk] > order_line.quantity_invoiceable():
                 shipped = order_line.quantity_shipped()
                 raise ValidationError(
-                    f"{order_line.order} bills on delivery: {plain(shipped)} of {order_line.item} has "
+                    f"{order_line.label()} on {order_line.order.number} bills on delivery: {plain(shipped)} has "
                     f"shipped and {plain(already)} is already invoiced, so {plain(going[order_line.pk])} "
                     "cannot be invoiced."
                 )
@@ -5370,6 +5457,13 @@ class Delivery(AuditModel):
                         f"exceed the ordered quantity ({line.order_line.quantity}, "
                         f"{over}% over accepted; {already_shipped} already shipped)."
                     )
+                if (not self.is_drop_ship and line.order_line.ships_complete()
+                        and already_shipped + shipping < line.order_line.least_accepted()):
+                    # One delivery, all of what is owed (L22). A drop-ship is what the vendor sent: not refused here.
+                    raise ValidationError(
+                        f"{line.order_line.label()} ships complete: "
+                        f"{plain(line.order_line.quantity_open())} is owed and this delivery ships {plain(shipping)}. "
+                        "Ship all of it in one delivery, or change the line to ship in parts.")
                 coming = awaited.get(line.order_line_id, Decimal("0"))
                 if coming > 0 and already_shipped + shipping + coming > most:
                     raise ValidationError(

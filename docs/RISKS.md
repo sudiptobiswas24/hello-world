@@ -761,8 +761,9 @@ on the owner's answer.
   duty, social welfare surcharge, IGST paid), the import IGST credit
   matched with GSTR-2B's IMPG table (read today but not matched), and
   the payable to the overseas supplier at its rate.
-- **L22 Billing and shipping policy per item:** ordered or delivered
-  quantity billed, ship complete or in parts.
+- ~~L22 Billing and shipping policy per item~~ — done in w2: sales/models.py ItemSalesTerms (bill ordered or
+  delivered, ship complete or in parts), written onto each order line as it is made and kept there; enforced as
+  the invoice is made and posts, and as the delivery ships.
 - ~~L23 Landed cost by weight~~ — done in g25 round B: an allocation names
   its basis (value, quantity or kg: the weighed net, else the conversion),
   kept on the application; a line with no weight refuses it by name.
