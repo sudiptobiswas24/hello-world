@@ -9,6 +9,12 @@ export interface Command {
   hint: string;
   href: string;
   keywords?: string;
+  /**
+   * The list a New entry makes one record of, by its name as the navigation reads it ("Output" for New production
+   * entry). Found as a keyword is; typed whole, it outranks a list that only shares a word of it: "new bills" is a
+   * bill, not a bill of entry, and "new employees" an employee, not a repayment by a former one.
+   */
+  list?: string;
 }
 
 const words = (text: string | undefined) => (text ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -26,17 +32,20 @@ export function score(command: Command, typed: string): number {
   const label = words(command.label);
   const hint = words(command.hint);
   const keywords = words(command.keywords);
+  const list = words(command.list);
   let total = 0;
+  // A word typed in the singular finds it in the plural: "leave policy" finds Leave policies (hr9). Not the other
+  // way: a part typed is cut short, and "pas" read as one of "pa" put Pay runs before Gate passes.
+  const starts = (part: string) => (word: string | undefined) =>
+    word !== undefined && (word.startsWith(part) || singularWord(word).startsWith(part));
   for (const part of parts) {
-    // A word typed in the singular finds it in the plural: "leave policy" finds Leave policies (hr9). Not the other
-    // way: a part typed is cut short, and "pas" read as one of "pa" put Pay runs before Gate passes.
-    const starts = (word: string | undefined) => word !== undefined && (word.startsWith(part) || singularWord(word).startsWith(part));
-    if (starts(label[0])) total += 8;
-    else if (label.some(starts)) total += 6;
-    else if (hint.some(starts)) total += 3;
-    else if (keywords.some(starts)) total += 1;
+    if (starts(part)(label[0])) total += 8;
+    else if (label.some(starts(part))) total += 6;
+    else if (hint.some(starts(part))) total += 3;
+    else if (list.some(starts(part)) || keywords.some(starts(part))) total += 1;
     else return 0;
   }
+  if (list.length > 0 && list.every((word) => parts.some((part) => starts(part)(word)))) total += 1;
   return total;
 }
 
