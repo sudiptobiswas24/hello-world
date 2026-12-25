@@ -408,6 +408,22 @@ the variation bill, billing the window again bills the difference (a rise) or cr
 latest invoice that has enough left to credit. A return goes back at the value now known for its delivery's day.
 Nothing here needs your answer; it is listed because it changes what an invoice for a past month can carry.
 
+**GSTR-3B: a month whose credit notes are more than its sales (built 25 December 2026).** A credit note declared
+in a month's return reduces that month's output tax (CGST Act s.34(2)). Where a month credits more than it sells
+under a head, table 3.1(a) comes out below nil. Illustration: 1,00,000 sold within the state in October and
+credited in full in November, with 20,000 sold to another state in November, makes November's 3.1(a) taxable
+value -80,000.00, IGST 3,600.00, CGST -9,000.00, SGST -9,000.00. The set-off pays the 3,600.00 IGST, pays nil
+CGST and SGST, and carries 9,000.00 under each head against that same head's output tax of the months after, as
+we understand the portal's negative liability statement carries it; table 6.1 shows what is brought and carried.
+3.1(a) itself is shown as the documents net it, below nil, and the return warns so whenever it happens
+(returns._below_nil; the carry is setoff.carry). The system builds no GSTR-3B file: the figures are typed into
+the portal. What was read here does not settle what 3.1(a) takes: GSTN's FAQ on GSTR-3B says such values arise
+from credit notes, and the negative liability statement lets a negative liability be entered and carried, but
+the advisory itself could not be opened from here. *Decide:* whether 3.1(a) is entered below nil, or at nil with
+the excess entered in the negative liability statement. *Confirm:* that the excess is set first against the same
+month's 3.1(b) tax under the same head, then carried head by head (CGST against CGST only) and used against the
+next months' output tax before any credit or cash. The same holds for 3.1(b) below nil.
+
 ## 16. Income tax on salary, built 19 December 2026: for you to confirm
 
 Section 392 of the 2025 Act (192 of the 1961 Act) was not built until now (O716): no slip deducted income tax.
