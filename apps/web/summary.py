@@ -212,17 +212,23 @@ def summarise(view, queryset, by, then=""):
             for name, exponent in figures.items()]
     money = [sum_["key"] for sum_ in sums if sum_["kind"] == "money"]
     every = [*groups.values(), *columns.values(), total, *(cell for line in cells.values() for cell in line.values())]
+    currencies = _currency_codes(row_currencies)
+    mixed = len(currencies) > 1
+    base = _base_code() if mixed else ""
     for group in every:
         for name in figures:
             group["sums"].setdefault(name, ZERO)
-        if len(group.pop("currencies", ())) > 1:
+        found = group.pop("currencies", set())
+        if len(found) > 1:
             # Its rows are in more than one currency: what they are worth together is not a sum of their amounts.
             for name in money:
                 group["sums"][name] = None
+        # In a list in two currencies, the one each group's, column's or cell's amounts are in, named on its own
+        # row: 18,240.00 among rupee totals is dollars, and says so. "" in a one-currency list (the note names it)
+        # and for one in two, whose money is withheld.
+        group["currency"] = (next(iter(found)) or base) if mixed and len(found) == 1 else ""
     ordered = _ordered(by, groups.values())
     _name_related(model, by, ordered)
-    currencies = _currency_codes(row_currencies)
-    mixed = len(currencies) > 1
     _shares(ordered, [name for name in figures if not (mixed and name in money)])
     answer = {"by": groupings(view, model), "grouped_by": by, "sums": sums, "rows": ordered, "total": total,
               "currencies": currencies, "note": _note(currencies, money)}
@@ -242,10 +248,15 @@ def _currency_codes(found):
     """The codes of the currencies the rows' amounts are in, the base named by its own code, in order."""
     if not found - {""}:
         return []  # all in the base, or no row says: nothing to say
+    base = _base_code()
+    return sorted(code or base for code in found)
+
+
+def _base_code():
+    """The base currency's code: what a row that names no currency (O611) is in."""
     from apps.core.models import Currency
 
-    base = Currency.objects.filter(is_base=True).values_list("code", flat=True).first() or "the base currency"
-    return sorted(code or base for code in found)
+    return Currency.objects.filter(is_base=True).values_list("code", flat=True).first() or "the base currency"
 
 
 def _note(currencies, money):

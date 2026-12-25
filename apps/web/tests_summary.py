@@ -196,6 +196,25 @@ class AmountsInTwoCurrenciesTests(ScreensTestCase):
         self.assertEqual([cell["sums"]["total"] for cell in acme["cells"]], ["1000.00", "300.00"])
         self.assertEqual([cell["sums"]["total"] for cell in other["cells"]], ["500.00"])
 
+    def test_each_group_column_and_cell_names_its_currency_where_the_list_has_two(self):
+        """
+        Found driving the demo: grouped by customer, Gulf Bulk Packaging's 18,240.00 (in dollars) stood among rupee
+        totals with nothing on its row to say so. In a list in two currencies each group, column and cell whose rows
+        share one is named with it; one in two (its money withheld) and the whole are named with none. W5 in
+        /home/user/work/calc_w2-plat/pivot_currencies.py.
+        """
+        data = self.ask(by="customer", then="invoice_date:month")
+        self.assertEqual([(row["label"], row["currency"]) for row in data["rows"]], [("Acme", "USD"), ("Other Mills", "EUR")])
+        self.assertEqual([(column["label"], column["currency"]) for column in data["columns"]],
+                         [("2026-03", ""), ("2026-04", "USD")])
+        acme, other = data["rows"]
+        self.assertEqual([cell["currency"] for cell in acme["cells"]], ["USD", "USD"])
+        self.assertEqual([cell["currency"] for cell in other["cells"]], ["EUR"])
+        self.assertEqual(data["total"]["currency"], "")
+        # In one currency nothing is named row by row: the note names a currency that is not the base.
+        one = self.ask(by="customer", currency=str(self.eur.pk))
+        self.assertEqual([row["currency"] for row in one["rows"]], [""])
+
     def test_by_currency_each_is_totalled(self):
         data = self.ask(by="currency")
         self.assertEqual(sorted((row["count"], row["sums"]["total"]) for row in data["rows"]),

@@ -108,11 +108,23 @@ class PivotInTheBrowserTests(BrowserTestCase):
         page = self.sign_in(self.person("AR Manager"), "/app/sales/invoices?group=customer")
         grouped = page.get_by_role("region", name="Invoices, grouped")
         expect(grouped).to_contain_text("These rows are in EUR and USD")
-        expect(grouped.locator("tbody tr", has_text="Acme")).to_contain_text("1,000.00")
-        expect(grouped.locator("tbody tr", has_text="Other Mills")).to_contain_text("500.00")
+        # Each customer's amount names its currency, as the list is in two (W5).
+        expect(grouped.locator("tbody tr", has_text="Acme")).to_contain_text("1,000.00 USD")
+        expect(grouped.locator("tbody tr", has_text="Other Mills")).to_contain_text("500.00 EUR")
         total = grouped.locator("tfoot tr").first
         expect(total).to_contain_text("—")
         expect(total).not_to_contain_text("1,500.00")
+        # The workbook: each amount a number at two places, its currency in a column of its own, the whole withheld.
+        from .tests_browser_excel import downloaded
+
+        _, book = downloaded(self, page, within=grouped)
+        header, *lines, foot = book["Invoices by Customer"]
+        labels = [label for label, _ in header]
+        at, currency = labels.index("Total"), labels.index("Currency")
+        self.assertEqual([(line[0][0], line[at], line[currency][0]) for line in lines],
+                         [("Acme", (Decimal("1000.00"), "#,##0.00"), "USD"),
+                          ("Other Mills", (Decimal("500.00"), "#,##0.00"), "EUR")])
+        self.assertEqual((foot[0][0], foot[at][0]), ("Total", None))
         page.get_by_label("Chart").select_option(label="Bars")
         expect(grouped).to_contain_text("Not charted: the total of these rows is in more than one currency")
         page.get_by_label("Showing").select_option(label="Count")
