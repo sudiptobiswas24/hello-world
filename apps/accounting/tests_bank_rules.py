@@ -186,3 +186,128 @@ class ARuleForALineTheBooksCarryTests(TestCase):
         rules = client.get("/api/accounting/bank-rules/").json()
         rows = rules["results"] if isinstance(rules, dict) else rules
         self.assertEqual({row["bank_account_name"] for row in rows}, {""})
+
+
+class ARuleForOneOfTheStaffTests(TestCase):
+    """
+    Review of hr0: a rule's payment took the company's receivable or payable, as one keyed by hand with the box left
+    empty does, so a rule for a staff member's refund or a leaver's NEFT booked it to trade receivables or payables
+    under the employee's name. A rule now says what the money settles, asked as any payment is. Figures in
+    calc_w1g-acct/item5_bank_rule.py.
+    """
+
+    balance = BankRuleTests.balance
+
+    def setUp(self):
+        BankRuleTests.setUp(self)  # the same statement and rules, without BankRuleTests' own tests
+        call_command("setup_roles", verbosity=0)
+        self.net_pay = Account.objects.create(code="2300", name="Net pay payable", account_type=AccountType.LIABILITY)
+        Company.objects.update(net_pay_account=self.net_pay)
+        self.ganesh = Party.objects.create(code="E-1", name="Ganesh More")
+        PartyRoleAssignment.objects.create(party=self.ganesh, role=PartyRole.EMPLOYEE)
+        self.staff_rule = BankRule.objects.create(name="Ganesh", narration_contains="GANESH MORE",
+                                                  action=RuleAction.PARTY, party=self.ganesh, account=self.net_pay)
+        line = lambda day, words, amount: BankStatementLine.objects.create(
+            statement=self.statement, date=D(2026, 12, day), description=words, amount=Decimal(amount))
+        self.paid = line(15, "NEFT-GANESH MORE FNF", "-60576.92")
+        self.handed_back = line(16, "NEFT-GANESH MORE REFUND", "12500.00")
+
+    def as_(self, role, *more):
+        user = User.objects.create_user(f"{role.lower().replace(' ', '-')}-{User.objects.count()}")
+        user.groups.add(Group.objects.get(name=role))
+        from django.contrib.auth.models import Permission
+
+        for codename in more:
+            user.user_permissions.add(Permission.objects.get(codename=codename))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def accept(self, client, line, rule):
+        return client.post("/api/accounting/bank-rules/accept/", {"line": line.pk, "rule": rule.pk}, format="json")
+
+    # -- refusals first -------------------------------------------------------------------------------
+
+    def test_kept_without_what_it_settles_or_against_what_they_are_never_owed_it_is_refused(self):
+        controller = self.as_("Controller")
+        body = {"name": "Ganesh again", "narration_contains": "GANESH", "action": "party", "party": self.ganesh.pk}
+        refused = controller.post("/api/accounting/bank-rules/", body, format="json")
+        self.assertEqual((refused.status_code, refused.json()), (400, {"account": [
+            "Ganesh More is one of the staff, and owed nothing on what vendors or customers are: say what it settles "
+            "(net pay payable for pay or a leaver's settlement, staff advances for an advance)."]}))
+        refused = controller.post("/api/accounting/bank-rules/", {**body, "account": self.ar.pk}, format="json")
+        self.assertEqual((refused.status_code, refused.json()), (400, {"account": [
+            "Ganesh More is one of the staff, and owed nothing on 1100 - Receivables: net pay payable for pay or a "
+            "leaver's settlement, staff advances for an advance."]}))
+        refused = controller.post("/api/accounting/bank-rules/", {**body, "account": self.interest.pk}, format="json")
+        self.assertEqual((refused.status_code, refused.json()), (400, {"account": [
+            "4800 - Interest is income: a payment settles what somebody owes or is owed. Post a journal entry for "
+            "anything else."]}))
+        self.assertEqual(BankRule.objects.filter(party=self.ganesh).count(), 1)
+
+    def test_a_rule_kept_before_it_said_is_refused_as_it_is_accepted(self):
+        BankRule.objects.filter(pk=self.staff_rule.pk).update(account=None)  # as one kept before this was asked
+        refused = self.accept(self.as_("Controller"), self.paid, self.staff_rule)
+        self.assertEqual((refused.status_code, refused.json()), (400, [
+            "The rule Ganesh records no payment: Ganesh More is one of the staff, and owed nothing on what vendors or "
+            "customers are: say what it settles (net pay payable for pay or a leaver's settlement, staff advances "
+            "for an advance)."]))
+        self.assertFalse(Payment.objects.filter(party=self.ganesh).exists())
+        self.assertIsNone(BankStatementLine.objects.get(pk=self.paid.pk).payment_id)
+
+    def test_against_net_pay_it_is_accepted_only_by_whoever_may_post_journal_entries(self):
+        keeper = self.as_("Bookkeeper", "post_payment")  # records payments, posts no journal entry
+        refused = self.accept(keeper, self.paid, self.staff_rule)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("The rule Ganesh records no payment: Booked against 2300 - Net pay payable, a payment is a "
+                      "journal entry through the bank", refused.json()[0])
+        self.assertFalse(Payment.objects.filter(party=self.ganesh).exists())
+        # A customer's money, against what customers owe, is the same person's to accept.
+        done = self.accept(keeper, self.part, self.hooghly_rule)
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertEqual(Payment.objects.get(pk=done.json()["payment"]).counterpart_account, self.ar)
+
+    # -- what it does ---------------------------------------------------------------------------------
+
+    def test_naming_net_pay_both_ways_it_records_each_payment_there(self):
+        said = {line.pk: (rule.pk, proposal["does"], proposal["says"])
+                for line, rule, proposal in proposals(self.statement) if rule == self.staff_rule}
+        self.assertEqual(said, {
+            self.paid.pk: (self.staff_rule.pk, "record",
+                           "Record a payment to E-1 - Ganesh More of 60576.92 against 2300 - Net pay payable and "
+                           "match it"),
+            self.handed_back.pk: (self.staff_rule.pk, "record",
+                                  "Record a receipt from E-1 - Ganesh More of 12500.00 against 2300 - Net pay payable "
+                                  "and match it"),
+        })
+        controller = self.as_("Controller")
+        for line in (self.paid, self.handed_back):
+            done = self.accept(controller, line, self.staff_rule)
+            self.assertEqual(done.status_code, 200, done.content)
+            self.assertTrue(done.json()["resolved"])
+        made = {payment.direction: (payment.amount, payment.counterpart_account_id, payment.posted)
+                for payment in Payment.objects.filter(party=self.ganesh)}
+        self.assertEqual(made, {
+            PaymentDirection.DISBURSEMENT: (Decimal("60576.92"), self.net_pay.pk, True),
+            PaymentDirection.RECEIPT: (Decimal("12500.00"), self.net_pay.pk, True),
+        })
+        self.assertEqual(self.balance(self.net_pay), Decimal("48076.92"))
+        self.assertEqual(self.balance(self.ar), Decimal("-20000.00"))  # the keyed receipt alone: nothing of Ganesh's
+        self.assertEqual(self.balance(self.bank), Decimal("-28076.92"))
+
+    def test_it_matches_only_a_payment_against_what_it_settles(self):
+        controller = self.as_("Controller")
+        made = controller.post("/api/accounting/payments/", {
+            "party": self.ganesh.pk, "direction": "disbursement", "payment_date": "2026-12-15", "amount": "60576.92",
+            "bank_account": self.bank.pk, "counterpart_account": self.net_pay.pk}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        Payment.objects.get(pk=made.json()["id"]).post()
+        said = {line.pk: proposal["does"] for line, rule, proposal in proposals(self.statement)
+                if rule == self.staff_rule}
+        self.assertEqual(said, {self.paid.pk: "match", self.handed_back.pk: "record"})
+        advances = Account.objects.create(code="1290", name="Advances to staff", account_type=AccountType.ASSET)
+        BankRule.objects.filter(pk=self.staff_rule.pk).update(account=advances)
+        self.staff_rule.refresh_from_db()
+        said = {line.pk: proposal["does"] for line, rule, proposal in proposals(self.statement)
+                if rule == self.staff_rule}
+        self.assertEqual(said, {self.paid.pk: "record", self.handed_back.pk: "record"})
