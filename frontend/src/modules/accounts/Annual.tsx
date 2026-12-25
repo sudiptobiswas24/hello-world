@@ -10,8 +10,8 @@ export interface Heading extends Pair { key: string; label: string; accounts: Ac
 export interface Inferred { account_id: number; code: string; name: string; heading: string; heading_label: string }
 
 /** A link that downloads the statement the screen shows as an Excel workbook, from the same address. */
-export function Download({ path, query, name }: { path: string; query: Query; name: string }) {
-  return <a className="btn" href={withQuery(path, { ...query, download: "xlsx" })} download={name}>Excel</a>;
+export function Download({ href, query, name }: { href: string; query: Query; name: string }) {
+  return <a className="btn" href={withQuery(href, { ...query, download: "xlsx" })} download={name}>Excel</a>;
 }
 
 export function PairCells({ pair, strong = false }: { pair: Pair; strong?: boolean }) {

@@ -235,7 +235,8 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
                 { key: "memo", label: "Why", hint: "Funds insufficient, signature differs" },
               ] });
             if (said === null) return;
-            const body: Record<string, unknown> = { ...said, ...(chargesAccount ? { charges_account: chargesAccount } : {}) };
+            const body: Record<string, unknown> = { date: said.date, charges: said.charges, memo: said.memo,
+              ...(chargesAccount ? { charges_account: chargesAccount } : {}) };
             void act.run("POST", `${ENDPOINT}${payment.id}/bounce/`, body, { done: "Returned unpaid: voided and the charges booked" });
           }}>Returned unpaid</ActionButton>
         )}

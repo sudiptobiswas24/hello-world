@@ -27,7 +27,7 @@ export default function ScheduleProfitLoss() {
       )}>
         <label className="inline">From <input type="date" value={values.start} onChange={(e) => set("start", e.target.value)} /></label>
         <label className="inline">To <input type="date" value={values.end} onChange={(e) => set("end", e.target.value)} /></label>
-        <Download path={PATH} query={query} name={`profit-and-loss-${values.end}.xlsx`} />
+        <Download href={PATH} query={query} name={`profit-and-loss-${values.end}.xlsx`} />
       </StatementHead>
       {report.isError ? <ErrorPanel error={report.error} retry={() => void report.refetch()} /> : !data ? <div className="loading">Adding up…</div> : (
         <>
