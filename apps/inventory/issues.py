@@ -270,7 +270,8 @@ class StoreIssue(ApprovedAboveALimit, AuditModel):
     department = models.ForeignKey("hr.Department", on_delete=models.PROTECT, related_name="store_issues")
     cost_centre = models.ForeignKey("accounting.CostCentre", null=True, blank=True, on_delete=models.PROTECT,
                                     related_name="+",
-                                    help_text="Blank takes the indent's, else the department's.")
+                                    help_text="Filling an indent, the indent's, blank included; on an issue of "
+                                              "its own, blank takes the department's.")
     expense_account = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
     machine = models.CharField(max_length=32, blank=True)
     receiver = models.ForeignKey("hr.Employee", on_delete=models.PROTECT, related_name="store_issues",
@@ -499,7 +500,16 @@ class StoreIssueLine(AuditModel):
         nothing else (the approve-then-add-a-line hole). Saved with no indent line, it takes the indent's line for
         its item where there is one; posted, a line with none is refused.
         """
-        if not issue.indent_id or self.indent_line_id:
+        if self.indent_line_id:
+            # Asked when it is added, beside the line chosen, as post() asks it again.
+            if self.indent_line.indent_id != issue.indent_id:
+                raise ValidationError({"indent_line": f"That line is {self.indent_line.indent}'s, not the line of "
+                                                      f"an indent this issue fills."})
+            if self.indent_line.item_id != self.item_id:
+                raise ValidationError({"indent_line": f"{self.indent_line.indent} asked for "
+                                                      f"{self.indent_line.item} on that line, not {self.item}."})
+            return
+        if not issue.indent_id:
             return
         asked = list(IndentLine.objects.filter(indent_id=issue.indent_id, item_id=self.item_id)[:2])
         if not asked:
@@ -561,7 +571,14 @@ class StoreIssueLine(AuditModel):
         from apps.core.models import answer_to_its_document
 
         answer_to_its_document(self, "issue", "A posted issue's lines do not change; return what came back.")
-        if self.uom_id is None and self.item_id:
+        if self.item_id is None and self.indent_line_id:
+            # Added by the indent line it fills, the line says what it is (inv0): two lines of one item on an
+            # indent are told apart only so.
+            self.item_id = self.indent_line.item_id
+        if self.item_id is None:
+            raise ValidationError({"item": "Say what is issued, or on an issue filling an indent which of its lines "
+                                           "this fills."})
+        if self.uom_id is None:
             self.uom = self.item.uom
         self.item.check_uom(self.uom)
         self.answers_to_the_indent(self.issue)

@@ -397,6 +397,39 @@ class AnIssueFillingAnIndentIsHeldToWhatItApproved(TheFlowThroughTheApiAsThePeop
             read = manager.get(f"/api/inventory/store-issues/{issue['id']}/").json()
             self.assertEqual((read["total_value"], priced.call_count), ("1000.00", 1))
 
+    def test_a_line_is_added_by_the_indent_line_it_fills(self):
+        """
+        The round 2 review of inv0: an indent asking OIL-68 for two looms on two lines refused a line naming only the
+        item ("say which this fills"), and the screen's adder could not say. A line is added by the indent line it
+        fills, which says the item; one naming a line of another indent, or another item, is refused as it is added.
+        Numbers: /home/user/work/calc_w1g-inv/inv0_two_lines.py.
+        """
+        indent = Indent.objects.create(indent_date=TODAY, department=self.maint, warehouse=self.store,
+                                       expense_account=self.lubricants, requested_by=self.ganesh, machine="LOOM-03")
+        loom3 = IndentLine.objects.create(indent=indent, item=self.oil, quantity=D("2"), notes="LOOM-03")
+        loom5 = IndentLine.objects.create(indent=indent, item=self.oil, quantity=D("3"), notes="LOOM-05")
+        indent.approve(by=self.boss)
+        self.indent_for = indent
+        issue = self.fill()
+        self.assertEqual([(line["indent_line"], line["quantity"]) for line in issue["lines"]],
+                         [(loom3.pk, "2.0000"), (loom5.pk, "3.0000")])
+        second = issue["lines"][1]["id"]
+        self.assertEqual(self.store_staff.delete(f"/api/inventory/store-issue-lines/{second}/").status_code, 204)
+        url = "/api/inventory/store-issue-lines/"
+        by_item = self.store_staff.post(url, {"issue": issue["id"], "item": self.oil.pk, "quantity": "3"},
+                                        format="json")
+        self.assertEqual((by_item.status_code, list(by_item.json())), (400, ["indent_line"]))
+        elsewhere = self.store_staff.post(url, {"issue": issue["id"], "indent_line": self.indent("1").lines.get().pk,
+                                                "quantity": "1"}, format="json")
+        self.assertEqual((elsewhere.status_code, list(elsewhere.json())), (400, ["indent_line"]))
+        added = self.store_staff.post(url, {"issue": issue["id"], "indent_line": loom5.pk, "quantity": "3",
+                                            "lot": None, "bin": None, "notes": ""}, format="json")
+        self.assertEqual(added.status_code, 201, added.content)
+        self.assertEqual((added.json()["item"], added.json()["indent_line"]), (self.oil.pk, loom5.pk))
+        posted = self.store_staff.post(f"/api/inventory/store-issues/{issue['id']}/post/")
+        self.assertEqual(posted.status_code, 200, posted.content)
+        self.assertEqual((self.oil.on_hand_at(self.store), self.balance(self.lubricants)), (D("5"), D("500.00")))
+
     def test_its_charge_does_not_change(self):
         issue = self.fill()
         url = f"/api/inventory/store-issues/{issue['id']}/"
