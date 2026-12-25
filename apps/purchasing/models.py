@@ -2108,6 +2108,12 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         max_length=16, choices=BillPolicy.choices, default=BillPolicy.RECEIVED,
         help_text="Accept a bill for the whole order, or only for what has actually arrived.",
     )
+    buyer = models.ForeignKey(
+        Party, null=True, blank=True, on_delete=models.PROTECT, related_name="purchase_orders_bought",
+        help_text="The employee who chases this order with the vendor: whose lines the pending-lines report "
+                  "lists under them. Blank on a new order, the employee whose login raises it. Changed at any "
+                  "time: who chases an order is not a term of it.",
+    )
     # The terms the order was placed on, as the vendor's stood that day: facts of the order, printed on it,
     # and what its bills take, never re-read from the vendor afterwards.
     payment_terms = models.ForeignKey(PaymentTerms, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -2157,6 +2163,18 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
     def _check_vendor(self):
         if names_another(self, "vendor"):
             require_role(self.vendor, PartyRole.VENDOR)
+        if self.buyer_id and names_another(self, "buyer"):
+            require_role(self.buyer, PartyRole.EMPLOYEE)
+
+    def _default_buyer(self):
+        """Blank on a new order, whoever's login raises it, where that login is an employee's."""
+        from apps.core.scoping import party_of
+
+        if self.buyer_id or not self.created_by_id:
+            return
+        party = party_of(self.created_by)
+        if party is not None and party.role_assignments.filter(role=PartyRole.EMPLOYEE).exists():
+            self.buyer = party
 
     # Shared rule A (apps.core.models.refuse_changing_what_moved), the mirror
     # of the sales order's: confirmed with one vendor in one currency, with
@@ -2181,6 +2199,8 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
 
     @transaction.atomic
     def save(self, *args, **kwargs):
+        if self._state.adding:
+            self._default_buyer()
         self._check_vendor()
         if self._state.adding and self.vendor_id:
             if not self.currency_id:

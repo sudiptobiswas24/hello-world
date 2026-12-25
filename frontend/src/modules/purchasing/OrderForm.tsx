@@ -9,6 +9,7 @@ import { ActionButton, DocHeader, Sheet, Steps, Totals } from "../../forms/Docum
 import { Field, today } from "../../forms/fields";
 import { Lines, NewLines, lineBody, type NewLine, type TradeLine } from "../../forms/Lines";
 import { PartyPicker } from "../../forms/PartyPicker";
+import { RecordPicker } from "../../forms/RecordPicker";
 import { RelatedList } from "../../forms/Related";
 import { useDraft } from "../../forms/useDraft";
 import { owesWithoutAWarehouse, WarehouseChoice } from "../../forms/WarehouseChoice";
@@ -27,6 +28,9 @@ interface PurchaseOrder {
   number: string;
   vendor: number | null;
   vendor_name: string;
+  // Who chases it with the vendor (the pending-lines report lists it under them): reassigned at any time.
+  buyer: number | null;
+  buyer_name: string;
   order_date: string;
   reference: string;
   old_number?: string;
@@ -79,6 +83,8 @@ export default function OrderForm() {
   if (!isNew && !order) return <div className="loading">Opening…</div>;
 
   const editable = isNew || (order?.status === "draft" && can("purchasing.change_purchaseorder"));
+  // Who chases the order is not a term of it: changed on a confirmed order as well.
+  const buyerEditable = editable || (order?.status === "confirmed" && can("purchasing.change_purchaseorder"));
   const value = draft.value;
   const newLines = ((value as Record<string, unknown>).new_lines as NewLine[] | undefined) ?? [];
   const waiting = approval.data?.status === "pending";
@@ -87,6 +93,7 @@ export default function OrderForm() {
     if (isNew) {
       const outcome = await act.run("POST", ENDPOINT, {
         vendor: value.vendor, order_date: value.order_date, reference: value.reference,
+        ...(value.buyer ? { buyer: value.buyer } : {}),
         new_lines: newLines.map(lineBody),
       }, { done: "Order created" });
       if (outcome.ok) {
@@ -108,7 +115,7 @@ export default function OrderForm() {
       <DocHeader back="/purchasing/orders" backLabel="Purchase orders" title="New purchase order" number={order?.number}
         state={order ? order.status : undefined}
         tone={order?.status === "confirmed" ? "confirmed" : order?.status === "cancelled" ? "cancelled" : "draft"}>
-        {editable && (draft.dirty || isNew) && (
+        {buyerEditable && (draft.dirty || isNew) && (
           <ActionButton primary pending={act.pending} onClick={() => void save()}>{isNew ? "Create" : "Save"}</ActionButton>
         )}
         {order?.status === "draft" && waiting && can("purchasing.approve_purchaseorder") && (
@@ -169,6 +176,15 @@ export default function OrderForm() {
             {(fid) => editable
               ? <input id={fid} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} placeholder="Their quotation number" />
               : <output id={fid}>{order?.reference || "—"}</output>}
+          </Field>
+          <Field label="Buyer" errors={draft.errors.buyer}>
+            {(fid) => buyerEditable
+              ? <RecordPicker<{ id: number; name: string; code: string }> id={fid} endpoint="/api/core/parties/"
+                  fixed={{ role_assignments__role: "employee", is_active: "true" }}
+                  value={(value.buyer as number | null) ?? null} invalid={!!draft.errors.buyer}
+                  onChange={(v) => draft.set("buyer", v as never)} label={(row) => row.name} detail={(row) => row.code}
+                  placeholder={isNew ? "You, if left blank" : "Type an employee's name or code"} />
+              : <output id={fid}>{order?.buyer_name || "—"}</output>}
           </Field>
           {/* Brought in with the order book at go-live (O713): the number its people knew it by. */}
           {order?.old_number && (
