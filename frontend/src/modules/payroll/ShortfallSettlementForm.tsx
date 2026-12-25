@@ -1,5 +1,6 @@
 import { money } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { chosen, paymentPick } from "./payments";
 
 type Row = Record<string, unknown>;
 
@@ -9,7 +10,8 @@ const SLIP: FieldDef["pick"] = {
   endpoint: "/api/hr/payslips/", permission: "hr.view_payslip", query: { owed_back: "true" },
   label: (row: Row) => `${String(row.employee ?? "")} · ${String(row.name ?? "")} · ${String(row.run_number || row.run_name || "")}`,
 };
-const PAYMENT: FieldDef["pick"] = { endpoint: "/api/accounting/payments/", permission: "accounting.view_payment", label: (row: Row) => `${String(row.number)} · ${money(row.amount as string)}` };
+/** Money paid back: received from the slip's person, against the account their shortfall is owed into (review2). */
+const paidBack = (value: Row) => paymentPick({ direction: "receipt", owed_back_on: chosen(value.payslip) });
 
 /**
  * A former employee's shortfall settled: paid back by a posted payment in, or written off by the
@@ -30,11 +32,11 @@ export default function ShortfallSettlementForm() {
         { label: "Void", path: "void", permission: "hr.void_shortfallsettlement", danger: true, when: (row) => row.stands === true,
           done: "Voided", fields: [{ key: "on_date", label: "Voided on", kind: "date" }] },
       ]}
-      fields={[
+      fields={(value) => [
         { key: "payslip", label: "Final slip", kind: "pick", pick: SLIP },
         { key: "kind", label: "Settled by", kind: "choice", choices: [["receipt", "Paid back"], ["write_off", "Written off"]] },
         { key: "amount", label: "Amount", kind: "money" },
-        { key: "payment", label: "Paid back by", kind: "pick", pick: PAYMENT, hint: "Paid back: the posted payment in from them" },
+        { key: "payment", label: "Paid back by", kind: "pick", pick: paidBack(value), hint: "Paid back: the posted payment in from them, once the slip is chosen" },
         { key: "date", label: "Written off on", kind: "date", hint: "Written off: today if left empty" },
         { key: "reason", label: "Why written off" },
       ]}
