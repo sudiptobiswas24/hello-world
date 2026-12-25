@@ -585,6 +585,8 @@ ROLES = {
         # Readings are the scale's to post (the "Scale bridge" role), never a person's (O271):
         # a reading posted by hand is a typed weight without the PIN and the reason.
         *view("manufacturing", "scalereading"),
+        # A counter's readings are its bridge's (L25); a reset or a wrong reading is the supervisor's to record.
+        *crud("manufacturing", "counterreading", actions=("change", "view")),
         *crud("manufacturing", "taperunsetting", actions=("add", "view")),
         # The shift register is the supervisor's to mark.
         *crud("hr", "attendanceday", actions=("add", "change", "view")),
@@ -637,6 +639,8 @@ ROLES = {
               "tool", "scrapreason", "downtimereason", "setupfamily", "changeoverrule"),
         # A recipe in use changes by a change order: a new version with a first day.
         *full("manufacturing", "bomchangeorder"),
+        # What the machines' counters say each run made, beside what was weighed (L25).
+        *view("manufacturing", "counterreading"),
         "manufacturing.apply_bomchangeorder",
         # What the customer's sack is made of and printed with: the
         # specifications write the recipes, so they are the engineer's.
@@ -933,6 +937,8 @@ for _role in ROLES:
 # signs in as. It posts what the scale reads and nothing else, so it is
 # added after the rights every person's role is given above (O271).
 ROLES["Scale bridge"] = ["manufacturing.add_scalereading"]
+# The machines' counter bridges (L25): loom picks and extruder kilogrammes, posted and nothing else.
+ROLES["Counter bridge"] = ["manufacturing.add_counterreading"]
 
 # The edit log (apps/core/history.py): every change to every record, old and new values, by whom and through
 # what. The Controller reads it; so does the auditor, who reads the books and changes nothing. Added after the

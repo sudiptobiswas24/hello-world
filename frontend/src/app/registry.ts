@@ -778,6 +778,16 @@ export const MODULES: Module[] = [
         keywords: "kwh power energy idle units", load: () => import("../modules/plant/Energy"),
       },
       {
+        path: "machine-counters", label: "Machine counters", permission: "manufacturing.view_counterreading",
+        keywords: "counter picks extruder kg bridge automatic last reading", load: () => import("../modules/plant/MachineCounters"),
+      },
+      {
+        path: "counter-readings", label: "Counter readings", permission: "manufacturing.view_counterreading",
+        create: "manufacturing.change_counterreading", singular: "counter reset",
+        keywords: "counter picks extruder reset replaced void", load: () => import("../modules/plant/CounterReadings"),
+        detail: () => import("../modules/plant/CounterReadingForm"),
+      },
+      {
         path: "idle-energy", label: "Electricity with nothing booked", permission: "manufacturing.view_energymeter",
         keywords: "idle kwh units power waste stoppage left running", load: () => import("../modules/plant/IdleEnergy"),
       },
