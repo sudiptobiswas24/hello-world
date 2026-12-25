@@ -5173,6 +5173,16 @@ def ar_aging(as_of=None, invoices=None):
     return aging(side("receivable"), as_of=as_of, documents=invoices)
 
 
+class ReturnReason(models.TextChoices):
+    """Why goods came back from a customer (O721), said as they are taken back into a bay."""
+
+    DAMAGED = "damaged", "Damaged in transit"
+    DEFECTIVE = "defective", "Quality defect"
+    WRONG = "wrong", "Wrong goods sent"
+    EXCESS = "excess", "More than was ordered"
+    OTHER = "other", "Another reason"
+
+
 class Delivery(AuditModel):
     """
     Outbound shipment — the mirror of Purchasing's GoodsReceipt. Posting
@@ -5197,6 +5207,15 @@ class Delivery(AuditModel):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="backorders",
         help_text="Set when this delivery carries what an earlier shipment left behind.",
     )
+    # A customer return's reason, and a replacement's return (O721): set as the goods are taken back, and as the
+    # replacement is drafted, never typed.
+    return_reason = models.CharField(max_length=16, choices=ReturnReason.choices, blank=True, editable=False)
+    return_note = models.CharField(max_length=255, blank=True, editable=False)
+    replaces = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replacements", editable=False,
+        help_text="On a replacement, the customer return whose goods it sends again.")
+    credited = models.BooleanField(
+        default=False, editable=False, help_text="On a customer return, whether credit notes were raised for it.")
     posted = models.BooleanField(default=False)
     posted_at = models.DateTimeField(null=True, blank=True)
 
@@ -5524,6 +5543,14 @@ class Delivery(AuditModel):
             # goods went out, nor on a day still to come. A goods receipt's return to its vendor alike.
             self.delivery_date = correction_date(self.delivery_date, self.reverses.delivery_date,
                                                  f"{self.reverses.number} is not taken back on", "it went out")
+            # Goods waiting in a bay for inspection say why they came back (O721), however the return was made.
+            if not self.return_reason and any(line.warehouse.nobody_picks_from() for line in lines):
+                raise ValidationError({"return_reason": ["Say why the goods came back: they wait for inspection."]})
+        if self.replaces_id:
+            # A replacement sends again what came back (O721): never dated before the goods came back, nor on a
+            # day still to come.
+            self.delivery_date = correction_date(self.delivery_date, self.replaces.delivery_date,
+                                                 f"{self.replaces.number} is not sent again on", "it came back")
         if not is_return and self.sales_order.status != OrderStatus.CONFIRMED:
             raise ValidationError(
                 f"Only a confirmed order can be shipped; this one is {self.sales_order.status}."
@@ -5961,12 +5988,17 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first="locked_before_returning")
     @takes_back
-    def create_return(self, credit_invoices=True, quantities=None, post_notes=True):
+    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None):
         """
         Take goods back: reverse the stock movement and, unless this is a
         replacement rather than a refund, credit whatever was invoiced for
         them. The credit notes raised are attached to the returned delivery
         as `credit_notes_created`.
+
+        Where the goods wait (O721): in `into`, a warehouse nobody picks from, else in the inspection area of the
+        warehouse each line left (its quality_warehouse), saying why they came back (`reason`, a ReturnReason, and
+        a `note`); inspected there (ReturnInspection) before anybody can pick them again. A warehouse with no
+        inspection area, and nothing named, takes them back onto the shelf they left, as before.
 
         All of what is left by default; `quantities` as {delivery_line:
         quantity} takes back part, and a delivery can be returned in as
@@ -5994,6 +6026,14 @@ class Delivery(AuditModel):
                         f"back {format(quantity.normalize(), 'f')}.")
         if not selected:
             raise ValidationError("There is nothing left on this delivery to take back.")
+        bays = {line.pk: self._returns_bay(line, into) for line, _quantity in selected}
+        reason, note = (reason or "").strip(), (note or "").strip()
+        if reason and reason not in ReturnReason.values:
+            raise ValidationError({"reason": [f"{reason} is not a reason goods come back."]})
+        if any(bays.values()) and not reason:
+            raise ValidationError({"reason": ["Say why the goods came back: they wait for inspection."]})
+        if reason == ReturnReason.OTHER and not note:
+            raise ValidationError({"note": ["Say what the other reason is."]})
 
         customer_return = Delivery.objects.create(
             sales_order=self.sales_order,
@@ -6006,8 +6046,11 @@ class Delivery(AuditModel):
             # never moved — inventing quantity on the way back in.
             is_drop_ship=self.is_drop_ship,
             reverses=self,
+            return_reason=reason,
+            return_note=note[:255],
         )
         for line, quantity in selected:
+            bay = bays[line.pk]
             DeliveryLine.objects.create(
                 delivery=customer_return,
                 order_line=line.order_line,
@@ -6017,9 +6060,10 @@ class Delivery(AuditModel):
                 # and got away with it only while every shipment named its
                 # own batch by hand.
                 reverses_line=line,
-                warehouse=line.warehouse,
+                # Into the bay, off any shelf: the bin is the warehouse's it left (O721).
+                warehouse=bay or line.warehouse,
                 lot=line.lot,
-                bin=line.bin,
+                bin=None if bay else line.bin,
                 quantity_shipped=quantity,
                 unit_cost=line.unit_cost,
             )
@@ -6035,7 +6079,48 @@ class Delivery(AuditModel):
         customer_return.credit_notes_created = (
             customer_return._credit_returned_goods(post=post_notes) if credit_invoices else []
         )
+        if customer_return.credit_notes_created:
+            # Kept, so a replacement is never drafted for goods already credited (O721).
+            customer_return.credited = True
+            Delivery.objects.filter(pk=customer_return.pk).update(credited=True)
         return customer_return
+
+    def _returns_bay(self, line, into):
+        """Where `line`'s goods wait when they come back: `into`, else its warehouse's inspection area, else None."""
+        if self.is_drop_ship:
+            return None  # they never were on a shelf of the plant's: they go back as they came
+        if into is not None:
+            if not into.is_active or not into.nobody_picks_from():
+                raise ValidationError({"into": [f"{into} is a shelf anybody picks from; returned goods wait where "
+                                                "nobody does until they are inspected."]})
+            return into
+        return line.warehouse.quality_warehouse
+
+    @transaction.atomic
+    def draft_replacement(self):
+        """
+        A return taken back without a credit is replaced (O721): a draft delivery on the same order of what came
+        back, from the warehouses it first went out from, kept as this return's replacement. Shipped as any
+        delivery; deleted while a draft, it may be drafted again.
+        """
+        lock_rows(self)
+        if not self.is_return() or not self.posted:
+            raise ValidationError("Only a posted customer return is replaced.")
+        if self.is_drop_ship:
+            raise ValidationError(f"{self.number} was drop-shipped: the vendor sends its replacement.")
+        if self.credited:
+            raise ValidationError(f"{self.number} was credited; what is credited is not sent again.")
+        if self.replacements.exists():
+            raise ValidationError(f"{self.number} is being replaced already.")
+        replacement = Delivery.objects.create(
+            sales_order=self.sales_order, delivery_date=max(timezone.localdate(), self.delivery_date),
+            reference=self.reference, shipping_address=self.shipping_address, replaces=self)
+        for line in self.lines.select_related("reverses_line").order_by("pk"):
+            first = line.reverses_line
+            DeliveryLine.objects.create(delivery=replacement, order_line=line.order_line,
+                                        warehouse=first.warehouse if first else line.warehouse,
+                                        quantity_shipped=line.quantity_shipped)
+        return replacement
 
 
 def pick_list_for(deliveries, warehouse=None):
@@ -6178,8 +6263,9 @@ class DeliveryLine(AuditModel):
             taken = min(left, remaining)
             # The allocation's own total, in proportion: total first,
             # divide last, and the last return takes whatever is left.
-            plan.append((allocation.lot, allocation.bin, taken,
-                         allocation.value_through(already + taken) - allocation.value_through(already)))
+            # Home to its shelf, or into a bay off any shelf (O721): a bin is its own warehouse's.
+            plan.append((allocation.lot, allocation.bin if self.warehouse_id == original.warehouse_id else None,
+                         taken, allocation.value_through(already + taken) - allocation.value_through(already)))
             remaining -= taken
         if remaining > 0:
             if not allocations:
@@ -7575,3 +7661,4 @@ from .teams import SalesTarget, SalesTeam, rep_label  # noqa: E402,F401
 
 # A tax added to or taken off a confirmed order's line asks the policy again (review F3).
 asks_its_policy_when_taxes_change(SalesOrderLine)
+from .returns import ReturnInspection  # noqa: E402,F401

@@ -3446,6 +3446,7 @@ class Command(BaseCommand):
         "purchasing.BillLine.debits_line": "Bill._check_against_its_bill",
         "purchasing.GoodsReceipt.reverses": "GoodsReceipt.post",
         "purchasing.GoodsReceiptLine.reverses_line": "GoodsReceipt.post",
+        "sales.Delivery.replaces": "Delivery.post",
         "sales.Delivery.reverses": "Delivery.post",
         "sales.DeliveryLine.reverses_line": "Delivery.post",
         "sales.Invoice.credits": "Invoice._check_against_its_original",

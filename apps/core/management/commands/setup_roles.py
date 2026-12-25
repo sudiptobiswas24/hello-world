@@ -257,6 +257,7 @@ ROLES = {
         *crud("sales", "pricelist", actions=("view",)),
         *crud("sales", "pricelistitem", actions=("view",)),
         *crud("sales", "itemsalesterms", actions=("view",)),  # how an item bills and ships (L22, w2-sal)
+        *view("sales", "returninspection"),  # what came back and was found fit (O721, w2-sal)
         *crud("accounting", "chargetype", actions=("view",)),
         *crud("sales", "approvalpolicy", actions=("view",)),
         # deliberately NOT sales.approve_order: a rep cannot sign off
@@ -293,6 +294,7 @@ ROLES = {
         *crud("sales", "pricelist"),
         *crud("sales", "pricelistitem"),
         *crud("sales", "itemsalesterms"),  # how an item bills and ships (L22, w2-sal)
+        *view("sales", "returninspection"),  # what came back and was found fit (O721, w2-sal)
         *crud("accounting", "chargetype", actions=("view",)),
         *crud("sales", "approvalpolicy", actions=("view",)),
         "sales.approve_order",
@@ -460,6 +462,7 @@ ROLES = {
     ],
     "Warehouse Staff": [
         *REFERENCE,
+        *view("sales", "returninspection"),  # what came back and was found fit (O721, w2-sal)
         *crud("inventory", "warehouse", actions=("view",)),
         *crud("inventory", "item", actions=("view",)),
         *view("inventory", "stockmovement"),
@@ -501,6 +504,7 @@ ROLES = {
         *full("inventory", "stockcount", "stockcountline", "stocktransfer", "stocktransferline",
               "stockadjustment", "stockadjustmentline", "storagebin"),
         *crud("inventory", "adjustmentreason", actions=("add", "change", "view")),
+        *crud("sales", "returninspection", actions=("add", "change", "view")),  # returns inspected (O721, w2-sal)
         *crud("inventory", "lot", actions=("add", "change", "view")),
         # The item master and where it is kept: nobody else made an item
         # or a warehouse from the office before these screens.
@@ -673,6 +677,7 @@ ROLES = {
     ],
     "Quality Inspector": [
         *REFERENCE,
+        *crud("sales", "returninspection", actions=("add", "view")),  # returns inspected (O721, w2-sal)
         *HOW_IT_IS_MADE,
         *crud("quality", "inspection", actions=("add", "change", "view")),
         *crud("quality", "reading", actions=("add", "change", "view")),

@@ -16,6 +16,17 @@ import { PartyPicker } from "../../forms/PartyPicker";
 import { RecordPicker } from "../../forms/RecordPicker";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 
+/** On a return into a bay (O721): waiting for inspection, or what its live inspection found. */
+interface Inspection {
+  waiting: boolean;
+  id?: number;
+  accepted?: string;
+  rejected?: string;
+  accepted_to?: string;
+  inspected_on?: string;
+  note?: string;
+}
+
 interface DeliveryLine {
   id: number;
   order_line: number;
@@ -23,6 +34,7 @@ interface DeliveryLine {
   warehouse: number;
   quantity_shipped: string;
   lot: number | null;
+  inspection: Inspection | null;
 }
 
 interface Delivery {
@@ -54,6 +66,50 @@ interface Delivery {
   credit_released_at: string | null;
   credit_released_for: string | null;
   credit_release_reason: string;
+  /** Why it came back, and what replaces it (O721). */
+  return_reason: string;
+  return_reason_label: string;
+  return_note: string;
+  replacement: { id: number; number: string; posted: boolean } | null;
+  replaces: number | null;
+}
+
+const REASONS: [string, string][] = [
+  ["damaged", "Damaged in transit"], ["defective", "Quality defect"], ["wrong", "Wrong goods sent"],
+  ["excess", "More than was ordered"], ["other", "Another reason"],
+];
+
+/**
+ * Returned goods waiting in a bay, looked at (O721): how much is fit, moved to a shelf to be picked again (the
+ * one it left, unless another is chosen), and how much is not, left in the bay for the stores to write off.
+ */
+function Inspect({ line, shelves, done }: { line: DeliveryLine; shelves: Warehouse[]; done: () => void }) {
+  const act = useAct();
+  const [fit, setFit] = useState(line.quantity_shipped);
+  const [unfit, setUnfit] = useState("0");
+  const [to, setTo] = useState("");
+  const [note, setNote] = useState("");
+  const save = async () => {
+    const outcome = await act.run("POST", "/api/sales/return-inspections/inspect/", {
+      return_line: line.id, accepted: fit, rejected: unfit, to: to || null, note,
+    }, { done: "Inspected" });
+    if (outcome.ok) done();
+  };
+  return (
+    <form className="return-box" aria-label={`Inspect ${line.description}`} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <Field label="Fit">{(fid) => <DecimalInput id={fid} value={fit} onChange={setFit} />}</Field>
+      <Field label="Not fit">{(fid) => <DecimalInput id={fid} value={unfit} onChange={setUnfit} />}</Field>
+      <Field label="Fit goods go to">{(fid) => (
+        <select id={fid} value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">The shelf they left</option>
+          {shelves.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+        </select>
+      )}</Field>
+      <Field label="What was found">{(fid) => <input id={fid} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+      <ActionButton primary pending={act.pending} onClick={() => void save()}>Record the inspection</ActionButton>
+      <button type="button" className="btn" onClick={done}>Not now</button>
+    </form>
+  );
 }
 
 /** Bales scanned onto a draft delivery, one label at a time: the bale's bundles become its lines. */
@@ -299,6 +355,10 @@ interface Warehouse {
   id: number;
   code: string;
   name: string;
+  is_quarantine?: boolean;
+  is_transit?: boolean;
+  is_out_for_repair?: boolean;
+  is_active?: boolean;
 }
 
 const ENDPOINT = "/api/sales/deliveries/";
@@ -318,6 +378,12 @@ export default function DeliveryForm() {
   const { ask, dialog } = useAsk();
   const [returning, setReturning] = useState<Record<number, string> | null>(null);
   const [credit, setCredit] = useState(true);
+  // Why it came back, where it waits, and whether it is sent again (O721).
+  const [reason, setReason] = useState("");
+  const [returnNote, setReturnNote] = useState("");
+  const [into, setInto] = useState("");
+  const [replace, setReplace] = useState(false);
+  const [inspecting, setInspecting] = useState<number | null>(null);
   // Shipping takes the pick list away before the answer comes: the write
   // refreshes every open panel, and a pick list asked for once the goods
   // have gone is refused.
@@ -328,6 +394,15 @@ export default function DeliveryForm() {
   if (!delivery) return <div className="loading">Opening…</div>;
 
   const editable = !delivery.posted && can("sales.change_delivery");
+  const bays = (warehouses.data ?? []).filter((w) => w.is_quarantine && w.is_active !== false);
+  const shelves = (warehouses.data ?? []).filter((w) => !w.is_quarantine && !w.is_transit && !w.is_out_for_repair && w.is_active !== false);
+  const undoInspection = async (inspection: number) => {
+    const said = await ask({ title: "Undo the inspection", submit: "Undo it", danger: true,
+      note: "What was found fit goes back into the bay, and the goods wait to be inspected again.",
+      fields: [{ key: "reason", label: "Why is the inspection undone?" }] });
+    const why = said?.reason?.trim();
+    if (why) await act.run("POST", `/api/sales/return-inspections/${inspection}/undo/`, { reason: why }, { done: "Inspection undone" });
+  };
   const warehouseName = (wid: number) => warehouses.data?.find((w) => w.id === wid)?.code ?? `#${wid}`;
   const state = delivery.reverses ? "Return" : delivery.posted ? "Shipped" : "Draft";
 
@@ -365,8 +440,8 @@ export default function DeliveryForm() {
     const quantities = Object.fromEntries(Object.entries(returning ?? {}).filter(([, q]) => aboveZero(q)));
     if (Object.keys(quantities).length === 0) return;
     const outcome = await act.run("POST", `${ENDPOINT}${delivery.id}/customer_return/`, {
-      quantities, credit_invoices: credit,
-    }, { done: credit ? "Return posted and credited" : "Return posted" });
+      quantities, credit_invoices: credit, reason, note: returnNote, into: into || null, replace: !credit && replace,
+    }, { done: credit ? "Return posted and credited" : !credit && replace ? "Return posted and its replacement drafted" : "Return posted" });
     if (outcome.ok) {
       setReturning(null);
       navigate(`/sales/deliveries/${outcome.data.id}`);
@@ -417,6 +492,19 @@ export default function DeliveryForm() {
             )}</Field>
           ) : null}
           {delivery.reverses && <Field label="Returns">{(fid) => <output id={fid}><Link to={`/sales/deliveries/${delivery.reverses}`}>The original delivery</Link></output>}</Field>}
+          {delivery.reverses && delivery.return_reason && (
+            <Field label="Why it came back">{(fid) => (
+              <output id={fid}>{delivery.return_reason_label}{delivery.return_note ? `: ${delivery.return_note}` : ""}</output>
+            )}</Field>
+          )}
+          {delivery.replacement && (
+            <Field label="Replaced by">{(fid) => (
+              <output id={fid}><Link to={`/sales/deliveries/${delivery.replacement!.id}`}>
+                {delivery.replacement!.number}{delivery.replacement!.posted ? "" : " (to ship)"}
+              </Link></output>
+            )}</Field>
+          )}
+          {delivery.replaces && <Field label="Replaces">{(fid) => <output id={fid}><Link to={`/sales/deliveries/${delivery.replaces}`}>The return it sends again</Link></output>}</Field>}
         </div>
 
         <div className="lines">
@@ -427,6 +515,7 @@ export default function DeliveryForm() {
                 <th scope="col">From</th>
                 <th scope="col" className="k-quantity">Quantity</th>
                 {returning !== null && <th scope="col" className="k-quantity">Coming back</th>}
+                {delivery.lines.some((line) => line.inspection) && <th scope="col">Inspection</th>}
               </tr>
             </thead>
             <tbody>
@@ -446,18 +535,61 @@ export default function DeliveryForm() {
                         value={returning[line.id] ?? ""} onChange={(q) => setReturning({ ...returning, [line.id]: q })} />
                     </td>
                   )}
+                  {delivery.lines.some((row) => row.inspection) && (
+                    <td>
+                      {!line.inspection ? null : line.inspection.waiting ? (
+                        <>
+                          <span className="pill">Waiting for inspection</span>{" "}
+                          {can("sales.add_returninspection") && inspecting !== line.id && (
+                            <button type="button" className="btn" onClick={() => setInspecting(line.id)}>Inspect</button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {quantity(line.inspection.accepted ?? "0")} fit to {line.inspection.accepted_to || "—"},{" "}
+                          {quantity(line.inspection.rejected ?? "0")} not fit{line.inspection.note ? `: ${line.inspection.note}` : ""}{" "}
+                          {can("sales.change_returninspection") && (
+                            <button type="button" className="btn" disabled={act.pending}
+                              onClick={() => void undoInspection(line.inspection!.id!)}>Undo</button>
+                          )}
+                        </>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         {editable && !delivery.reverses && can("manufacturing.change_bale") && <LoadBales delivery={delivery} />}
+        {inspecting !== null && delivery.lines.filter((line) => line.id === inspecting).map((line) => (
+          <Inspect key={line.id} line={line} shelves={shelves} done={() => setInspecting(null)} />
+        ))}
         {returning !== null && (
           <div className="return-box">
+            <Field label="Why it came back">{(fid) => (
+              <select id={fid} value={reason} onChange={(e) => setReason(e.target.value)}>
+                <option value="">Choose…</option>
+                {REASONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            )}</Field>
+            <Field label="What the customer said">{(fid) => <input id={fid} value={returnNote} onChange={(e) => setReturnNote(e.target.value)} />}</Field>
+            <Field label="Waits in">{(fid) => (
+              <select id={fid} value={into} onChange={(e) => setInto(e.target.value)}>
+                <option value="">Its warehouse's inspection area</option>
+                {bays.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+              </select>
+            )}</Field>
             <label className="check">
               <input type="checkbox" checked={credit} onChange={(e) => setCredit(e.target.checked)} />
               Credit the customer for what comes back (clear this for a replacement)
             </label>
+            {!credit && (
+              <label className="check">
+                <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+                Send the same again: draft its replacement
+              </label>
+            )}
             <ActionButton primary pending={act.pending} onClick={() => void sendBack()}>Post the return</ActionButton>
             <button type="button" className="btn" onClick={() => setReturning(null)}>Not now</button>
           </div>

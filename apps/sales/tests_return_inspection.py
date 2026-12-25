@@ -1,0 +1,207 @@
+"""
+O721 (calc_w2-sal/o721.py): 100 Widget shipped from WH1 at 4.00; 20 come back damaged into the inspection area QC,
+at 4.00 (80.00): WH1 400, QC 20. Inspected, 15 fit go back to WH1 and 5 stay rejected: WH1 415, QC 5 (20.00).
+Undone, WH1 400 and QC 20; inspected again, all 20 fit: WH1 420, QC 0. Nobody picks from QC meanwhile.
+Taken back without credit and replaced: a draft delivery of 20 from WH1; shipped, the order line is met again.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from rest_framework.test import APIClient
+
+from apps.inventory.models import StockMovement, Warehouse
+
+from .models import Delivery, DeliveryLine, ReturnInspection, ReturnReason
+from .tests_base import SalesTestCase
+
+
+class ReturnTestCase(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+        self.bay = Warehouse.objects.create(code="QC", name="Returns bay", is_quarantine=True)
+        self.warehouse.quality_warehouse = self.bay
+        self.warehouse.save()
+        self.order = self.make_order(quantity="100")
+
+        self.delivery = self.ship(self.order, "100")
+        self.stores = self.person("Stores Manager", "sunil")
+
+    def person(self, role, name):
+        user = User.objects.create_user(name)
+        user.groups.add(Group.objects.get(name=role))
+        return User.objects.get(pk=user.pk)  # its permissions read afresh
+
+    def at(self, warehouse):
+        return self.item.on_hand_at(warehouse)
+
+    def value_at(self, warehouse):
+        return sum((row.value for row in StockMovement.objects.filter(item=self.item, warehouse=warehouse)),
+                   Decimal("0"))
+
+    def take_back(self, quantity="20", **kwargs):
+        kwargs.setdefault("reason", ReturnReason.DAMAGED)
+        kwargs.setdefault("credit_invoices", False)
+        return self.delivery.create_return(quantities={self.delivery.lines.get(): Decimal(quantity)}, **kwargs)
+
+
+class TakenBackIntoTheBayTests(ReturnTestCase):
+    def test_refused_without_a_reason_into_a_shelf_or_for_another_reason_unsaid(self):
+        with self.assertRaisesMessage(ValidationError, "Say why the goods came back"):
+            self.take_back(reason="")
+        with self.assertRaisesMessage(ValidationError, "WH1 - Main is a shelf anybody picks from"):
+            self.take_back(into=self.warehouse)
+        with self.assertRaisesMessage(ValidationError, "Say what the other reason is."):
+            self.take_back(reason=ReturnReason.OTHER)
+        with self.assertRaisesMessage(ValidationError, "is not a reason goods come back"):
+            self.take_back(reason="weather")
+        self.assertFalse(Delivery.objects.filter(reverses=self.delivery).exists())
+
+    def test_the_goods_wait_in_the_bay_at_what_they_left_at_and_nobody_picks_them(self):
+        returned = self.take_back(note="Torn in the lorry")
+        self.assertEqual((returned.return_reason, returned.return_note, returned.lines.get().warehouse),
+                         ("damaged", "Torn in the lorry", self.bay))
+        self.assertEqual((self.at(self.warehouse), self.at(self.bay), self.value_at(self.bay)),
+                         (Decimal("400"), Decimal("20"), Decimal("80.00")))
+        picking = Delivery.objects.create(sales_order=self.order, delivery_date=datetime.date(2026, 3, 5))
+        DeliveryLine.objects.create(delivery=picking, order_line=self.order.lines.get(), warehouse=self.bay,
+                                    quantity_shipped=Decimal("5"))
+        with self.assertRaises(ValidationError):
+            picking.post()
+
+    def test_a_typed_return_into_a_bay_says_why_too(self):
+        typed = Delivery.objects.create(sales_order=self.order, delivery_date=datetime.date(2026, 3, 4),
+                                        reverses=self.delivery)
+        DeliveryLine.objects.create(delivery=typed, order_line=self.order.lines.get(), warehouse=self.bay,
+                                    reverses_line=self.delivery.lines.get(), quantity_shipped=Decimal("5"))
+        with self.assertRaisesMessage(ValidationError, "Say why the goods came back"):
+            typed.post()
+
+    def test_a_warehouse_without_a_bay_takes_them_back_onto_its_shelf(self):
+        self.warehouse.quality_warehouse = None
+        self.warehouse.save()
+        returned = self.take_back(reason="")
+        self.assertEqual((returned.lines.get().warehouse, self.at(self.warehouse)), (self.warehouse, Decimal("420")))
+
+
+class InspectedTests(ReturnTestCase):
+    def setUp(self):
+        super().setUp()
+        self.returned = self.take_back()
+        self.line = self.returned.lines.get()
+
+    def test_refusals(self):
+        with self.assertRaisesMessage(ValidationError, "20 of WDG-1 - Widget came back: say how much"):
+            ReturnInspection.inspect(self.line, "15", "4", by=self.stores)
+        with self.assertRaisesMessage(ValidationError, "QC - Returns bay is not a shelf"):
+            ReturnInspection.inspect(self.line, "15", "5", to=self.bay, by=self.stores)
+        with self.assertRaisesMessage(ValidationError, "is for somebody who may"):
+            ReturnInspection.inspect(self.line, "15", "5", by=self.person("Sales Rep", "dana"))
+        ReturnInspection.inspect(self.line, "15", "5", by=self.stores)
+        with self.assertRaisesMessage(ValidationError, "is inspected already: undo that first"):
+            ReturnInspection.inspect(self.line, "20", "0", by=self.stores)
+        with self.assertRaisesMessage(ValidationError, "stays on the return; undo it instead"):
+            self.line.inspections.get().delete()
+
+    def test_fit_back_on_the_shelf_rejected_left_in_the_bay_undone_and_again(self):
+        inspection = ReturnInspection.inspect(self.line, "15", "5", note="Five torn through", by=self.stores)
+        self.assertEqual((inspection.accepted_to, self.at(self.warehouse), self.at(self.bay), self.value_at(self.bay)),
+                         (self.warehouse, Decimal("415"), Decimal("5"), Decimal("20.00")))
+        with self.assertRaisesMessage(ValidationError, "Say why the inspection is undone."):
+            inspection.undo(" ", by=self.stores)
+        with self.assertRaisesMessage(ValidationError, "is for somebody who may"):
+            inspection.undo("Counted wrong", by=self.person("Quality Inspector", "qi"))
+        inspection.undo("Counted wrong", by=self.stores)
+        self.assertEqual((self.at(self.warehouse), self.at(self.bay)), (Decimal("400"), Decimal("20")))
+        with self.assertRaisesMessage(ValidationError, "undone already"):
+            ReturnInspection.objects.get(pk=inspection.pk).undo("Again", by=self.stores)
+        ReturnInspection.inspect(self.line, "20", "0", by=self.person("Quality Inspector", "qi2"))
+        self.assertEqual((self.at(self.warehouse), self.at(self.bay)), (Decimal("420"), Decimal("0")))
+
+    def test_an_undo_waits_for_the_goods_found_fit_to_be_on_the_shelf(self):
+        inspection = ReturnInspection.inspect(self.line, "15", "5", by=self.stores)
+        # Everything at WH1 ships but 10: the 15 found fit are not all there to go back.
+        rest = self.make_order(quantity="405")
+
+        self.ship(rest, "405")
+        with self.assertRaisesMessage(ValidationError, "Only 10 of WDG-1 - Widget is at WH1 - Main now; the 15 found "
+                                                       "fit cannot go back into QC - Returns bay."):
+            inspection.undo("Counted wrong", by=self.stores)
+
+
+class ReplacedTests(ReturnTestCase):
+    def test_taken_back_without_credit_and_sent_again(self):
+        returned = self.take_back()
+        replacement = returned.draft_replacement()
+        line = replacement.lines.get()
+        self.assertEqual((replacement.replaces, replacement.posted, line.warehouse, line.quantity_shipped),
+                         (returned, False, self.warehouse, Decimal("20.0000")))
+        with self.assertRaisesMessage(ValidationError, "is being replaced already"):
+            returned.draft_replacement()
+        replacement.delete()  # a draft: it may be drafted again
+        replacement = returned.draft_replacement()
+        replacement.post()
+        self.assertEqual(self.order.lines.get().quantity_shipped(), Decimal("100"))
+        self.assertEqual(self.at(self.warehouse), Decimal("380"))
+
+    def test_a_replacement_is_not_sent_before_the_goods_came_back(self):
+        returned = self.take_back()
+        replacement = returned.draft_replacement()
+        replacement.delivery_date = datetime.date(2026, 3, 4)
+        replacement.save()
+        with self.assertRaisesMessage(ValidationError, f"{returned.number} is not sent again on 2026-03-04: it came "
+                                                       f"back on {returned.delivery_date}."):
+            replacement.post()
+        self.assertEqual(self.at(self.warehouse), Decimal("400"))
+
+    def test_what_was_credited_is_not_sent_again(self):
+        self.bill(self.order)
+        returned = self.take_back(credit_invoices=True)
+        self.assertTrue(returned.credited)
+        with self.assertRaisesMessage(ValidationError, "was credited; what is credited is not sent again"):
+            returned.draft_replacement()
+
+
+class OverTheApiTests(ReturnTestCase):
+    def client_for(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_the_stores_take_back_replace_and_inspect(self):
+        floor = self.client_for(self.person("Warehouse Staff", "wes"))
+        url = f"/api/sales/deliveries/{self.delivery.pk}/customer_return/"
+        line = self.delivery.lines.get()
+        refused = floor.post(url, {"quantities": {str(line.pk): "20"}, "credit_invoices": False}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Say why the goods came back", str(refused.json()))
+        refused = floor.post(url, {"quantities": {str(line.pk): "20"}, "reason": "damaged", "replace": True},
+                             format="json")
+        self.assertEqual(refused.status_code, 400)
+        made = floor.post(url, {"quantities": {str(line.pk): "20"}, "credit_invoices": False, "reason": "damaged",
+                                "note": "Torn", "replace": True, "into": self.bay.pk}, format="json")
+        self.assertEqual(made.status_code, 200, made.content)
+        body = made.json()
+        self.assertEqual((body["return_reason_label"], body["return_note"], body["replacement"]["posted"],
+                          body["lines"][0]["inspection"]), ("Damaged in transit", "Torn", False, {"waiting": True}))
+        return_line = body["lines"][0]["id"]
+        self.assertEqual(floor.post("/api/sales/return-inspections/inspect/",
+                                    {"return_line": return_line, "accepted": "20", "rejected": "0"},
+                                    format="json").status_code, 403)
+        stores = self.client_for(self.stores)
+        done = stores.post("/api/sales/return-inspections/inspect/",
+                           {"return_line": return_line, "accepted": "15", "rejected": "5", "note": "Five torn"},
+                           format="json")
+        self.assertEqual(done.status_code, 201, done.content)
+        self.assertEqual((done.json()["accepted"], done.json()["accepted_to_code"]), ("15.0000", "WH1"))
+        seen = floor.get(f"/api/sales/deliveries/{body['id']}/").json()["lines"][0]["inspection"]
+        self.assertEqual((seen["accepted"], seen["rejected"], seen["accepted_to"]), ("15.0000", "5.0000", "WH1"))
+        undone = stores.post(f"/api/sales/return-inspections/{done.json()['id']}/undo/", {"reason": "Recount"},
+                             format="json")
+        self.assertEqual((undone.status_code, self.at(self.bay)), (200, Decimal("20")))
+        self.assertEqual(floor.get(f"/api/sales/deliveries/{body['id']}/").json()["lines"][0]["inspection"],
+                         {"waiting": True})
