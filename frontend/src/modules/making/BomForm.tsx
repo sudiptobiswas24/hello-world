@@ -1,7 +1,13 @@
+import { isNegative, quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { BYPRODUCT_VALUATIONS, ITEM, ROUTING, UOM } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
+
+/** One batch, as the recipe is written for it. */
+const batch = (record: Row) => encodeURIComponent(String(record.quantity_produced ?? "1"));
+/** A report's rows, which carry no id of their own. */
+const numbered = (data: unknown): Row[] => (data as Record<string, unknown>[]).map((row, index) => ({ ...row, id: index + 1 }));
 
 /**
  * One recipe: what a batch of the item takes, what else comes off it,
@@ -129,6 +135,41 @@ export default function BomForm() {
             ],
             body: (values, record) => ({ bom: record.id, ...values }) },
           remover: { permission: "manufacturing.delete_alternaterouting", url: (row) => `/api/manufacturing/alternate-routings/${row.id}/` },
+        },
+        // What the recipe works out to for one batch, read off the server's own arithmetic (bom.py): every level, the
+        // leaves against what the shelves hold, and the recovery beside the requirement.
+        {
+          title: "Every level of a batch", permission: "manufacturing.view_billofmaterials", endpoint: "", query: () => ({}),
+          read: { path: (record) => `/api/manufacturing/boms/${String(record.id)}/explosion/?quantity=${batch(record)}`, rows: numbered },
+          columns: [
+            { key: "level", label: "Level", width: "5rem" },
+            { key: "item", label: "Item", width: "10rem" },
+            { key: "name", label: "Name", render: (row) => `${String(row.name)}${row.is_byproduct ? " (comes off it)" : ""}` },
+            { key: "quantity", label: "Quantity", kind: "quantity", width: "9rem", render: (row) => `${quantity(row.quantity as string)} ${String(row.uom)}` },
+          ],
+        },
+        {
+          title: "What a batch must find on the shelves", permission: "manufacturing.view_billofmaterials", endpoint: "", query: () => ({}),
+          read: { path: (record) => `/api/manufacturing/boms/${String(record.id)}/requirements/?quantity=${batch(record)}`, rows: numbered },
+          columns: [
+            { key: "item", label: "Item", width: "10rem" },
+            { key: "name", label: "Name" },
+            { key: "required", label: "Needed", kind: "quantity", width: "9rem", render: (row) => `${quantity(row.required as string)} ${String(row.uom)}` },
+            { key: "on_hand", label: "On the shelves", kind: "quantity", width: "9rem", render: (row) => quantity(row.on_hand as string) },
+            { key: "short_by", label: "Short by", kind: "quantity", width: "9rem", render: (row) => quantity(row.short_by as string) },
+          ],
+        },
+        {
+          title: "Needed against recovered", permission: "manufacturing.view_billofmaterials", endpoint: "", query: () => ({}),
+          read: { path: (record) => `/api/manufacturing/boms/${String(record.id)}/material-balance/?quantity=${batch(record)}`, rows: numbered },
+          columns: [
+            { key: "item", label: "Item", width: "10rem" },
+            { key: "name", label: "Name" },
+            { key: "required", label: "Needed", kind: "quantity", width: "9rem", render: (row) => quantity(row.required as string) },
+            { key: "produced", label: "Comes back", kind: "quantity", width: "9rem", render: (row) => quantity(row.produced as string) },
+            { key: "net", label: "To find", kind: "quantity", width: "9rem",
+              render: (row) => (isNegative(row.net as string) ? `${quantity(String(row.net).replace("-", ""))} spare` : quantity(row.net as string)) },
+          ],
         },
       ]}
     />

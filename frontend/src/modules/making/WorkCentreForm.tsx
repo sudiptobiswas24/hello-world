@@ -1,5 +1,15 @@
+import { today } from "../../forms/fields";
+import { quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { SPEED_BASES, STAGES, UOM } from "./refs";
+
+type Row = Record<string, unknown> & { id: number };
+
+/** The plant's day `days` on from today, as the server's dates are written. */
+function daysOn(days: number): string {
+  const [y, m, d] = today().split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
 
 /**
  * A bank of like machines: what it can do, the hours it works, and what
@@ -49,6 +59,20 @@ export default function WorkCentreForm() {
           { key: "code", label: "Machine", width: "9rem" },
           { key: "name", label: "Name" },
           { key: "is_active", label: "", width: "7rem", render: (row) => (row.is_active ? "" : "Inactive") },
+        ],
+      }, {
+        // routing.capacity_report over the coming seven days: what its runs ask of it against the hours it works.
+        title: "The coming week's load", permission: "manufacturing.view_workcentre", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/manufacturing/work-centres/${String(record.id)}/capacity/?start=${today()}&end=${daysOn(6)}`,
+          rows: (data) => [{ ...(data as Row), id: 1 }] },
+        columns: [
+          { key: "load_minutes", label: "Asked (min)", kind: "quantity", render: (row) => quantity(row.load_minutes as string, 0) },
+          { key: "available_minutes", label: "It works (min)", kind: "quantity", render: (row) => quantity(row.available_minutes as string, 0) },
+          { key: "spare_minutes", label: "Spare (min)", kind: "quantity", render: (row) => quantity(row.spare_minutes as string, 0) },
+          { key: "utilisation_percent", label: "Loaded", kind: "quantity",
+            render: (row) => (row.utilisation_percent === null ? "" : `${quantity(row.utilisation_percent as string, 2)}%`) },
+          { key: "unscheduled_minutes", label: "Queued with no date (min)", kind: "quantity", render: (row) => quantity(row.unscheduled_minutes as string, 0) },
+          { key: "runs", label: "Runs", render: (row) => ((row.runs as string[]) ?? []).join(", ") },
         ],
       }]}
     />

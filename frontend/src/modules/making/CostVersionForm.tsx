@@ -1,5 +1,8 @@
+import { quantity, rate } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { ITEM } from "./refs";
+
+type Row = Record<string, unknown> & { id: number };
 
 const draft = (row: Record<string, unknown>) => !row.published_on;
 
@@ -55,6 +58,19 @@ export default function CostVersionForm() {
           body: (values, record) => ({ version: record.id, ...values }) },
         remover: { permission: "manufacturing.delete_standardcost", when: draft,
           url: (row) => `/api/manufacturing/standard-costs/${row.id}/` },
+      }, {
+        // costing.against_actual: each standard against what a unit stands at on the shelves now, worst first.
+        title: "Standard against the shelf", permission: "manufacturing.view_standardcost", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/manufacturing/cost-versions/${String(record.id)}/against_actual/`,
+          rows: (data) => (data as Row[]).map((row) => ({ ...row, id: Number(row.item) })) },
+        columns: [
+          { key: "sku", label: "Item" },
+          { key: "standard", label: "Standard", kind: "money", width: "9rem", render: (row) => rate(row.standard as string) },
+          { key: "actual", label: "On the shelf", kind: "money", width: "9rem", render: (row) => (row.actual === null ? "Nothing held" : rate(row.actual as string)) },
+          { key: "difference", label: "Drift", kind: "money", width: "9rem", render: (row) => (row.difference === null ? "" : rate(row.difference as string)) },
+          { key: "difference_percent", label: "Drift %", kind: "quantity", width: "7rem",
+            render: (row) => (row.difference_percent === null || row.difference_percent === undefined ? "" : `${quantity(row.difference_percent as string, 2)}%`) },
+        ],
       }]}
     />
   );

@@ -79,6 +79,15 @@ class ManufacturingApiTests(RunTestCase):
         # 7,731.96 kg wanted against 2,000 on the shelf.
         self.assertGreater(Decimal(str(virgin["short_by"])), Decimal("5000"))
 
+    def test_the_requirements_read_every_shelf_when_no_warehouse_is_named(self):
+        # O736: on_hand_at(None) asked for the movements of no warehouse, and a bill read without one had nothing
+        # on hand. One batch wants 77.319588 kg of virgin against the 2,000 on the plant's shelves.
+        response = self.client.get(f"/api/manufacturing/boms/{self.bom.pk}/requirements/?quantity=100")
+        self.assertEqual(response.status_code, 200)
+        virgin = [r for r in response.data if r["item"] == "PP-RAFFIA"][0]
+        self.assertEqual((Decimal(str(virgin["on_hand"])), Decimal(str(virgin["short_by"]))),
+                         (Decimal("2000"), Decimal("0")))
+
     def test_the_material_balance_is_reachable(self):
         response = self.client.get(
             f"/api/manufacturing/boms/{self.bom.pk}/material-balance/?quantity=1000"

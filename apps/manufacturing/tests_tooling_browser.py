@@ -7,6 +7,7 @@ from its own record and the cylinder reads worn again (1,000 used, -200
 left). The floor supervisor reads the cylinder and can do neither.
 """
 
+import datetime
 import re
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -96,3 +97,18 @@ class ReEngravingInTheBrowserTests(BrowserMixin, ToolingTestCase, StaticLiveServ
         expect(page.get_by_role("heading", name="Re-engravings")).to_be_visible()
         expect(self.links(page, "New")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+    def test_the_engineer_reads_what_is_wearing_out_and_a_re_engraving_takes_it_off(self):
+        """Rated 800, 1,000 printed: 125% used and 200 over; re-engraved, its life is new and it leaves the list."""
+        tool = self.worn_cylinder()
+        page = self.sign_in(self.person("Process Engineer"), "/app/making/wearing-out")
+        row = page.locator("tbody tr").filter(has_text="CYL-1")
+        expect(row).to_have_count(1)
+        self.assertEqual([text.strip() for text in row.locator("td").all_inner_texts()],
+                         ["CYL-1", tool.name, "Its first engraving", "125%", "-200"])
+        # Back the next day: what it printed on the 1st stays on the old engraving.
+        ToolRenewal.objects.create(tool=tool, renewed_on=TODAY + datetime.timedelta(days=1))
+        page.reload()
+        expect(page.get_by_text("No tool is past that share of its life.")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
