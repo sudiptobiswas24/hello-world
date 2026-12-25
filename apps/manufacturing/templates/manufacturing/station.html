@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ station.code }} · Loom exit</title>
+{# An icon of its own: without one the tablet asks the server for /favicon.ico, a 404 every time it opens. #}
+<link rel="icon" href="data:,">
 <style>
   :root {
     --paper: #EFECE4; --ink: #16181A; --muted: #4A4F55; --line: #D5D0C4; --soft: #E6E2D8;
@@ -165,6 +167,7 @@
     <button type="button" class="secondary" id="btn-waste" data-t="waste"></button>
     <button type="button" class="secondary" id="btn-count" data-t="tape_count"></button>
     <button type="button" class="secondary" id="btn-meter" data-t="meter_read"></button>
+    <button type="button" class="secondary" id="btn-fault" data-t="report_fault"></button>
   </footer>
 </section>
 
@@ -216,6 +219,18 @@
     <button type="button" class="primary" id="e-save" data-t="save" style="flex:0 0 auto;padding:0 22px"></button></div>
 </dialog>
 
+<dialog id="dlg-fault">
+  <h2 data-t="report_fault"></h2>
+  <label for="f-machine" data-t="loom"></label><select id="f-machine" class="big"></select>
+  <label for="f-fault" data-t="fault_what"></label><input id="f-fault" class="big" autocomplete="off">
+  <label class="row" style="justify-content:flex-start;gap:14px"><input type="checkbox" id="f-stopped"
+    style="width:28px;height:28px"> <span data-t="fault_stopped"></span></label>
+  <div id="f-standing" class="explain"></div>
+  <div class="error" id="f-error" role="alert"></div>
+  <div class="actions"><button type="button" class="secondary" data-close data-t="cancel"></button>
+    <button type="button" class="primary" id="f-save" data-t="send" style="flex:0 0 auto;padding:0 22px"></button></div>
+</dialog>
+
 <div id="print-area"></div>
 
 <script>
@@ -250,6 +265,9 @@ const T = {
     closes_day: "Shift-day this count closes", saved: "Saved",
     scale_offline: "Scale not connected", calibration: "Scale under calibration",
     does_not_fit: "Roll does not fit platform", other: "Other, with a note",
+    report_fault: "Report a fault", fault_what: "What is wrong", fault_stopped: "The machine has stopped",
+    already_reported: "Already reported on {loom}:", fault_sent: "Sent to maintenance", send: "Send",
+    state_open: "not yet taken up", state_in_hand: "a fitter has it",
   },
   bn: {
     sign_in_title: "আপনার পিন দিন",
@@ -276,6 +294,9 @@ const T = {
     closes_day: "এই গণনা কোন দিনের", saved: "সংরক্ষিত",
     scale_offline: "স্কেল যুক্ত নয়", calibration: "স্কেল ক্যালিব্রেশনে",
     does_not_fit: "রোল প্ল্যাটফর্মে আঁটে না", other: "অন্য কারণ, নোটসহ",
+    report_fault: "ত্রুটি জানান", fault_what: "কী সমস্যা", fault_stopped: "মেশিন বন্ধ হয়ে গেছে",
+    already_reported: "{loom}-এ আগেই জানানো হয়েছে:", fault_sent: "রক্ষণাবেক্ষণে পাঠানো হয়েছে", send: "পাঠান",
+    state_open: "এখনও নেওয়া হয়নি", state_in_hand: "মিস্ত্রি নিয়েছে",
   },
   hi: {
     sign_in_title: "अपना पिन डालें",
@@ -302,6 +323,9 @@ const T = {
     closes_day: "यह गिनती किस दिन की है", saved: "सहेजा गया",
     scale_offline: "तराज़ू जुड़ा नहीं", calibration: "तराज़ू कैलिब्रेशन में",
     does_not_fit: "रोल प्लेटफ़ॉर्म पर नहीं आता", other: "अन्य, टिप्पणी के साथ",
+    report_fault: "खराबी बताएँ", fault_what: "क्या खराबी है", fault_stopped: "मशीन बंद हो गई है",
+    already_reported: "{loom} पर पहले ही बताया गया:", fault_sent: "रखरखाव को भेजा गया", send: "भेजें",
+    state_open: "अभी लिया नहीं गया", state_in_hand: "मिस्त्री ने लिया",
   },
 };
 const LANG_NAMES = { en: "EN", bn: "বাংলা", hi: "हिंदी" };
@@ -655,6 +679,37 @@ async function saveCount() {
   } catch (e) { document.getElementById("c-error").textContent = e.message; }
 }
 
+// -- a fault reported to maintenance (L11) -------------------------------------------
+function fillFaultMachines() {
+  const select = document.getElementById("f-machine");
+  select.innerHTML = "";
+  station.looms.forEach((l) => {
+    const o = document.createElement("option"); o.value = l.code; o.textContent = l.code; select.appendChild(o);
+  });
+  if (loom) select.value = loom.loom;
+  renderStanding();
+}
+function renderStanding() {
+  // What is already reported on the chosen machine, so the same fault is not sent twice.
+  const code = document.getElementById("f-machine").value;
+  const rows = (station.requests || []).filter((r) => r.machine === code);
+  const box = document.getElementById("f-standing");
+  box.textContent = rows.length
+    ? `${t("already_reported", { loom: code })} ${rows.map((r) => `${r.fault} (${t("state_" + r.state)})`).join("; ")}`
+    : "";
+}
+async function saveFault() {
+  try {
+    await api("maintenance-request/", { body: { machine: document.getElementById("f-machine").value,
+                                                fault: document.getElementById("f-fault").value,
+                                                stopped: document.getElementById("f-stopped").checked } });
+    document.getElementById("dlg-fault").close();
+    document.getElementById("f-fault").value = ""; document.getElementById("f-stopped").checked = false;
+    station = await api("");
+    flash(t("fault_sent"), true);
+  } catch (e) { document.getElementById("f-error").textContent = e.message; }
+}
+
 // -- start ---------------------------------------------------------------------------
 async function start() {
   const langs = document.getElementById("langs");
@@ -696,6 +751,9 @@ async function start() {
   document.getElementById("m-approve").addEventListener("click", approveManual);
   document.getElementById("w-save").addEventListener("click", saveWaste);
   document.getElementById("c-save").addEventListener("click", saveCount);
+  document.getElementById("btn-fault").addEventListener("click", () => { fillFaultMachines(); openDialog("dlg-fault"); });
+  document.getElementById("f-machine").addEventListener("change", renderStanding);
+  document.getElementById("f-save").addEventListener("click", saveFault);
   document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
 }
 start();

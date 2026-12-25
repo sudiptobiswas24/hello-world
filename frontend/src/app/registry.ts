@@ -770,6 +770,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/plant/ScheduleForm"),
       },
       {
+        path: "faults", label: "Faults reported", permission: "manufacturing.view_maintenancerequest",
+        create: "manufacturing.add_maintenancerequest", singular: "fault report",
+        keywords: "fault report request operator station breakdown noise repair maintenance request",
+        load: () => import("../modules/plant/MaintenanceRequests"), detail: () => import("../modules/plant/MaintenanceRequestForm"),
+      },
+      {
         path: "equipment", label: "Equipment register", permission: "manufacturing.view_equipment",
         create: "manufacturing.add_equipment", singular: "equipment",
         keywords: "equipment register asset serial maker vendor warranty manual invoice compressor chiller",

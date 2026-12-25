@@ -582,6 +582,8 @@ ROLES = {
               "processroll", "rollmount", "loomwaste", "machineclock", "crewassignment",
               "meterreading", "spareissue", "toolusage"),
         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
+        # A fault an operator reports at the station, raised here on their behalf or withdrawn when wrong (L11).
+        *crud("manufacturing", "maintenancerequest", actions=("add", "change", "view")),
         # Readings are the scale's to post (the "Scale bridge" role), never a person's (O271):
         # a reading posted by hand is a typed weight without the PIN and the reason.
         *view("manufacturing", "scalereading"),
@@ -615,6 +617,8 @@ ROLES = {
               "energymeter", "machineposition"),
         # The equipment register (L11): who sold it, its serial, its warranty and its papers.
         *full("manufacturing", "equipment"),
+        # Faults the floor reports (L11): taken up as a job, declined, or withdrawn when raised by mistake.
+        *crud("manufacturing", "maintenancerequest", actions=("add", "change", "view")),
         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
         *crud("manufacturing", "meterreading", actions=("add", "change", "view")),
         *view("manufacturing", "energytariff", "downtime", "timebooking"),
@@ -673,7 +677,7 @@ ROLES = {
         # What each machine should make in a shift (O736): the plan's figure, set from a day, never edited.
         *crud("manufacturing", "productiontarget", actions=("add", "delete", "view")),
         *view("manufacturing", "crewassignment", "maintenancejob", "maintenanceschedule",
-              "productionentry", "downtime"),
+              "productionentry", "downtime", "maintenancerequest"),
         *view("inventory", "stockmovement", "stockposition", "stockreservation"),
         "inventory.view_stock_value",
         *view("sales", "salesorder", "salesorderline", "calloff", "quotation", "supplieditem"),
