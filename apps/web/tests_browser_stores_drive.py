@@ -18,7 +18,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
     expect = None
 
 from apps.inventory.gate import GatePass, GatePassLine, PassStatus
-from apps.inventory.models import StockTransfer, StockTransferLine, Warehouse
+from apps.inventory.models import Item, StockTransfer, StockTransferLine, Warehouse
 from apps.inventory.tests_gate import GateTestCase
 
 from .tests_browser import BrowserMixin
@@ -68,4 +68,25 @@ class TheStoresDeadEndsInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveS
         # Present first, then absent: an absence counted before the record is drawn proves nothing.
         expect(page.get_by_role("button", name="Delete")).to_be_visible()
         expect(page.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+    def test_the_movement_summary_finds_its_item_by_typing(self):
+        """
+        Round 2 review of inv10: the Item parameter was a select fed one page of 500 items, so on a plant with more
+        stocked items the summary could never be narrowed to any item past them. It is searched as typed now.
+        """
+        import re
+
+        bearing = Item.objects.create(sku="BRG-6205", name="Bearing 6205", uom=self.kg)
+        self.stock(bearing, "3")
+        page = self.sign_in(self.person("Stores Manager"), "/app/stores/movement-summary")
+        # Every receipt in kg on one row: the fixture's 100 of raffia and the bearing's 3, two movements.
+        expect(page.get_by_role("cell", name="103", exact=True)).to_be_visible()
+        page.get_by_role("combobox", name="Item").fill("BRG")
+        page.get_by_role("option", name=re.compile("^BRG-6205 · Bearing 6205")).click()
+        # Narrowed to the bearing's own receipt: 3 in, one movement.
+        expect(page.get_by_role("cell", name="3", exact=True)).to_be_visible()
+        expect(page.get_by_role("cell", name="103", exact=True)).to_have_count(0)
+        expect(page.get_by_role("cell", name="1", exact=True)).to_be_visible()
+        self.assertIn(f"item={bearing.pk}", page.url)
         self.assertEqual(self.problems, [])
