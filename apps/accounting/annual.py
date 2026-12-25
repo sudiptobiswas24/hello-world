@@ -24,6 +24,7 @@ from django.utils import timezone
 from apps.core.models import Company, to_date
 
 from .models import Account, AccountType, BooksOpening, JournalEntry, JournalLine, PartyTaxProfile
+from .reports import window
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -293,7 +294,7 @@ def balance_sheet(as_of=None, previous=None):
     year_start = year_start_for(as_of)
     previous = to_date(previous) or (year_start - datetime.timedelta(days=1))
     if previous >= as_of:
-        raise ValidationError(f"The comparative date {previous} is not before {as_of}.")
+        raise ValidationError(f"The comparative date {previous:%d-%m-%Y} is not before {as_of:%d-%m-%Y}.")
     classified = Classification()
     dates = (as_of, previous)
     balances = [_balances(end=day) for day in dates]
@@ -373,10 +374,7 @@ def _profit(start, end, entries=None):
 
 def _year(start, end):
     end = to_date(end) or timezone.localdate()
-    start = to_date(start) or year_start_for(end)
-    if start > end:
-        raise ValidationError(f"The year starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
-    return start, end
+    return window(to_date(start) or year_start_for(end), end, "The year")
 
 
 def _previous_year(start, end):
@@ -734,9 +732,7 @@ def cash_flow(start=None, end=None):
 
 def day_book(start=None, end=None):
     """Every posted entry dated in the window, in date order, its lines with it."""
-    start, end = to_date(start), to_date(end)
-    if start and end and start > end:
-        raise ValidationError(f"The day book starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
+    start, end = window(start, end, "The day book")
     entries = JournalEntry.objects.filter(posted=True)
     if start:
         entries = entries.filter(date__gte=start)

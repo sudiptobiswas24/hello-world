@@ -70,6 +70,18 @@ def natural_balance(account_type, balance):
     return balance if account_type in DEBIT_TYPES else -balance
 
 
+def window(start, end, what="The window"):
+    """
+    `start` and `end` as days, refused in the dates the screens show when the window is typed backwards. Answered,
+    such a window read zeros: a profit of 0.00, costs by centre that 'foot' (drive acct9 and its review). Every
+    report over a window asks here, where it is worked out, so no screen or caller of it can miss the check.
+    """
+    start, end = to_date(start), to_date(end)
+    if start and end and start > end:
+        raise ValidationError(f"{what} starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
+    return start, end
+
+
 def trial_balance(as_of=None, start=None, include_zero=False):
     """
     Every account's opening balance, movement and closing balance.
@@ -78,11 +90,7 @@ def trial_balance(as_of=None, start=None, include_zero=False):
     equal total credits the ledger is broken, not the report, and
     `balanced` says so rather than leaving it to be noticed.
     """
-    as_of = to_date(as_of)
-    start = to_date(start)
-
-    if start and as_of and start > as_of:
-        raise ValidationError(f"The period starts on {start}, after it ends on {as_of}.")
+    start, as_of = window(start, as_of, "The period")
     # Opening is what stood before the window opened: the first day's
     # entries are movement. Counted in both, opening + debits - credits
     # fell short of the closing balance by exactly that day's business.
@@ -162,7 +170,7 @@ def profit_and_loss(start=None, end=None, windows=None):
     a span of time, which is the whole reason they do not appear on the
     balance sheet.
     """
-    start, end = to_date(start), to_date(end)
+    start, end = window(start, end)
     windows = windows if windows is not None else _Windows()
     income, income_total = _grouped([AccountType.INCOME], start, end, windows)
     expense, expense_total = _grouped([AccountType.EXPENSE], start, end, windows)
