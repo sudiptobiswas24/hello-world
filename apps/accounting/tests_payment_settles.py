@@ -128,3 +128,36 @@ class WhatAPaymentMaySettleTests(TestCase):
         listed = controller.get(PAYMENTS, {"net_pay": "true"}).json()
         rows = listed["results"] if isinstance(listed, dict) else listed
         self.assertEqual([row["id"] for row in rows], [wages])
+
+    def test_a_settlements_pay_is_offered_the_employees_posted_unapplied_net_pay_disbursements(self):
+        """
+        What the settlement screen's Pay picker asks (hr0, left for the HR fixer): money paid out, posted and not
+        voided, applied to nothing, against net pay payable, to the employee whose settlement it is. Asked as the
+        Controller, who pays a leaver's settlement.
+        """
+        controller = self.as_("Controller")
+        other = self.party("E-2", "Sunil Patil", PartyRole.EMPLOYEE)
+
+        def made(party, account, amount="60576.92", post=True, direction="disbursement"):
+            body = {"party": party.pk, "direction": direction, "payment_date": "2026-06-30", "amount": amount,
+                    "bank_account": self.bank.pk, "counterpart_account": account.pk}
+            reply = controller.post(PAYMENTS, body, format="json")
+            self.assertEqual(reply.status_code, 201, reply.content)
+            payment = Payment.objects.get(pk=reply.json()["id"])
+            if post:
+                payment.post()
+            return payment
+
+        wages = made(self.employee, self.net_pay)
+        made(self.employee, self.net_pay, post=False)  # a draft
+        made(self.employee, self.net_pay, amount="1000.00").void(memo="Recalled", on_date=datetime.date(2026, 6, 30))
+        made(other, self.net_pay)  # another person's
+        made(self.employee, self.advances, amount="5000.00")  # an advance
+        made(self.employee, self.net_pay, amount="2500.00", direction="receipt")  # pay handed back
+        listed = controller.get(PAYMENTS, {"direction": "disbursement", "unapplied": "true", "net_pay": "true",
+                                           "party": self.employee.pk})
+        self.assertEqual(listed.status_code, 200, listed.content)
+        body = listed.json()
+        rows = body["results"] if isinstance(body, dict) else body
+        self.assertEqual([(row["id"], row["amount"], row["unallocated"]) for row in rows],
+                         [(wages.pk, "60576.92", "60576.92")])
