@@ -56,9 +56,18 @@ def is_day_off(employee, day):
 
 def hours_taken_off(employee, start, end):
     """{day: overtime hours taken as time off} by standing grants, for the days from `start` to `end`."""
-    rows = CompOffGrant.objects.filter(employee=employee, earned_by=EarnedBy.OVERTIME, voided_at__isnull=True,
-                                       worked_on__range=(start, end)).values("worked_on").annotate(hours=Sum("hours"))
-    return {row["worked_on"]: row["hours"] for row in rows}
+    return hours_taken_off_by([employee], start, end).get(employee.pk, {})
+
+
+def hours_taken_off_by(employees, start, end):
+    """{employee id: {day: hours}}, hours_taken_off for each of `employees`, in one query whoever they are."""
+    rows = CompOffGrant.objects.filter(employee__in=employees, earned_by=EarnedBy.OVERTIME, voided_at__isnull=True,
+                                       worked_on__range=(start, end)).values("employee", "worked_on").annotate(
+        hours=Sum("hours"))
+    found = {}
+    for row in rows:
+        found.setdefault(row["employee"], {})[row["worked_on"]] = row["hours"]
+    return found
 
 
 def short_of_grants(employee, adding=None, besides=None):

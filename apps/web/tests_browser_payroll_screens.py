@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 
 from apps.accounting.models import Account, AccountType
 from apps.hr.advances import SalaryAdvance
+from apps.hr.tests_attendance import AttendanceTestCase
 from apps.hr.tests_pay_outputs import OutputsTestCase
 from apps.hr.tests_settlement import SettlementTestCase
 from apps.manufacturing import tests_piecework as piecework
@@ -234,4 +235,20 @@ class ALeaverSettledFromTheScreensTests(KiransRoles, BrowserMixin, SettlementTes
         self.assertEqual(settlement.payment_id, paid.pk)
         # Asked once the page says it is paid; counted by its text, folded or shown (NoAbsenceIsAskedOfWhatIsShown).
         expect(page.locator("a", has_text="Make the payment")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+class TheRunSaysWhatItDidNotPayTests(BrowserMixin, AttendanceTestCase, StaticLiveServerTestCase):
+    def test_whoever_posts_the_run_reads_the_overtime_it_paid_nothing_for(self):
+        # hr4: said only in the toast after "Work it out", so the Controller posting the run never read it.
+        from apps.hr.payroll import EmployeeCompensation
+
+        EmployeeCompensation.objects.filter(employee=self.worker, component=self.overtime).delete()
+        self.mark(20, overtime_hours=Decimal("2"))
+        run = self.october()
+        run.calculate()
+        page = self.sign_in(self.login_for("Controller"), f"/app/payroll/runs/{run.pk}")
+        note = page.get_by_role("note", name="Not paid or taken")
+        expect(note).to_contain_text("W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip.")
+        expect(page.get_by_role("button", name="Post", exact=True)).to_be_visible()
         self.assertEqual(self.problems, [])
