@@ -96,3 +96,31 @@ class GstSettingsInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiv
         self.assertEqual(GstLedgers.objects.get(pk=self.ledgers.pk).opening_cess, D("0"))
         expect(page.locator("main")).not_to_contain_text("cannot be left empty")
         self.assertEqual(self.problems, [])
+
+
+class ReverseChargeWarningInTheBrowserTests(BrowserMixin, LedgerTestCase, StaticLiveServerTestCase):
+    def test_the_warning_writes_its_amounts_as_the_screen_does(self):
+        # gst0: 'Reverse charge IGST: 18000.00 owed for the period, 0 paid in cash' beside a held warning in lakhs.
+        # Figures from /home/user/work/calc_w1g-gst/gst0_rcm_warning.py: 5% of 3,60,000.
+        from apps.purchasing.models import Bill, BillLine
+
+        rcm = Account.objects.create(code="2290", name="GST payable on reverse charge",
+                                     account_type=AccountType.LIABILITY)
+        itc = Account.objects.create(code="1390", name="GST input on reverse charge", account_type=AccountType.ASSET)
+        waiting = Account.objects.create(code="1391", name="Reverse-charge credit waiting",
+                                         account_type=AccountType.ASSET)
+        gta = Tax.objects.create(code="IGST5RC", name="IGST 5% reverse charge", rate=D("5"), gst_head="igst",
+                                 scope=TaxScope.PURCHASE, paid_account=itc, reverse_charge=True,
+                                 reverse_charge_account=rcm, reverse_charge_waiting_account=waiting)
+        trucker = self.party("TRUCKER", role=PartyRole.VENDOR, gst_state="27", gst_registration="unregistered")
+        bill = Bill.objects.create(vendor=trucker, bill_date=datetime.date(2026, 9, 15), payable_account=self.ap,
+                                   reference="LR/1")
+        line = BillLine.objects.create(bill=bill, charge=self.freight, quantity=D("1"), unit_price=D("360000"),
+                                       expense_account=self.expense)
+        line.taxes.set([gta])
+        bill.post()
+        page = self.sign_in(self.person("GST Officer"), "/app/accounts/gst?period=2026-09")
+        warning = page.locator(".note.warn")
+        expect(warning).to_contain_text("Reverse charge IGST: 18,000.00 owed for the period, 0.00 paid in cash")
+        expect(warning).not_to_contain_text("18000.00")
+        self.assertEqual(self.problems, [])

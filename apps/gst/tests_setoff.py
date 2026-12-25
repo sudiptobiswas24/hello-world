@@ -420,9 +420,9 @@ class FiledInTheirOrderTests(CreditLedgerTestCase):
             {"added": nil, "liability": nil, "reverse_charge": nil}))
         figures = {"4C": nil, "3.1a": nil, "3.1b": nil, "3.1d": heads("0", "100.00", "100.00")}
         self.assertEqual(moved_from_the_set_off("2026-10", figures),
-                         "2026-10 is set off from other figures than its GSTR-3B's (reverse charge CGST 0 then, 100.00 "
-                         "now; reverse charge SGST 0 then, 100.00 now): void the set-off and set it off again from the "
-                         "return.")
+                         "2026-10 is set off from other figures than its GSTR-3B's (reverse charge CGST 0.00 then, "
+                         "100.00 now; reverse charge SGST 0.00 then, 100.00 now): void the set-off and set it off "
+                         "again from the return.")
         self.assertEqual(moved_from_the_set_off("2026-10", {**figures, "3.1d": nil}), "")
 
 
