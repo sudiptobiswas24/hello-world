@@ -195,6 +195,7 @@ class InvoiceSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSer
             "is_down_payment", "is_opening_balance", "corrects_old_supply", "old_invoice_value",
             "party_gstin", "not_sendable", "extra", "taxes_taken_under",
             "disputed_at", "disputed_by_name", "dispute_reason", "terms_from", "terms_from_receipt",
+            "freight_terms",
         ]
         read_only_fields = [
             "taxes_taken_under", "disputed_at", "dispute_reason", "terms_from", "terms_from_receipt",
@@ -282,6 +283,13 @@ class DeliverySerializer(ModelSerializer):
     # Why it came back, and the replacement sending it again (O721): set by the return, never typed.
     return_reason_label = serializers.CharField(source="get_return_reason_display", read_only=True)
     replacement = serializers.SerializerMethodField()
+    # Who pays the transporter for this load, by its order's freight terms (freight.py, w2-sal).
+    freight_borne_by = serializers.SerializerMethodField()
+
+    def get_freight_borne_by(self, delivery):
+        from .freight import BORNE_BY
+
+        return BORNE_BY.get(delivery.sales_order.freight_terms, BORNE_BY[""])
 
     def get_replacement(self, delivery):
         if not delivery.reverses_id:
@@ -307,6 +315,7 @@ class DeliverySerializer(ModelSerializer):
             "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_released_by_name",
             "credit_released_at", "credit_released_for", "credit_release_reason",
             "return_reason", "return_reason_label", "return_note", "replaces", "replacement", "credited",
+            "freight_borne_by",
         ]
         read_only_fields = ["weighing", "number", "reverses", "backorder_of", "posted", "posted_at",
                             "returned_under_release", "invoice", "credit_released_by", "credit_released_at",

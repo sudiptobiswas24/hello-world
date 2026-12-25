@@ -247,6 +247,12 @@ export const MODULES: Module[] = [
         path: "bad-debts", label: "Bad debts", permission: "sales.view_invoicewriteoff",
         keywords: "write off bad debt recovered", load: () => import("../modules/sales/BadDebt"),
       },
+      // w2-sal, part 2: freight terms, brokers, tenders, samples and artwork, CRM basics.
+      {
+        path: "sales-settings", label: "Sales settings", permission: "sales.view_salessettings",
+        keywords: "freight charge samples brokerage commission accounts settings",
+        load: () => import("../modules/sales/SalesSettingsList"), detail: () => import("../modules/sales/SalesSettingsForm"),
+      },
     ],
   },
   {

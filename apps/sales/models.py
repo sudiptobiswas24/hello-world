@@ -20,7 +20,7 @@ from apps.accounting.models import (
         round_money,
 )
 from apps.accounting.restatement import AsksTheRestatement
-from apps.accounting.trade_terms import FreightTerms, Incoterm
+from apps.accounting.trade_terms import Incoterm
 from apps.core.approvals import (
     CostWords,
     holds_any,
@@ -135,6 +135,7 @@ from apps.accounting.settlement import (
 )
 
 from .pricing import resolve_price
+from .freight import SalesFreightTerms, goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -462,7 +463,7 @@ class CustomerProfile(AuditModel):
     industry = models.CharField(max_length=16, choices=Industry.choices, blank=True,
                                 help_text="What they fill the sacks with; the sales report groups by it.")
     # How the goods travel. A new order records them as they are that day, and its papers print them.
-    freight_terms = models.CharField(max_length=16, choices=FreightTerms.choices, blank=True)
+    freight_terms = models.CharField(max_length=16, choices=SalesFreightTerms.choices, blank=True)
     incoterm = models.CharField(max_length=3, choices=Incoterm.choices, blank=True,
                                 help_text="For an export customer.")
     port_of_discharge = models.CharField(max_length=64, blank=True, help_text="For an export customer: Jebel Ali.")
@@ -870,7 +871,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     )
     # How the goods travel and are packed, as the customer's terms stood when the order was written: a fact
     # of the order, printed on its papers and its runs' cards, never re-read from the customer afterwards.
-    freight_terms = models.CharField(max_length=16, choices=FreightTerms.choices, blank=True)
+    freight_terms = models.CharField(max_length=16, choices=SalesFreightTerms.choices, blank=True)
     incoterm = models.CharField(max_length=3, choices=Incoterm.choices, blank=True)
     port_of_discharge = models.CharField(max_length=64, blank=True)
     sacks_per_bale = models.PositiveIntegerField(null=True, blank=True)
@@ -969,6 +970,13 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                 # Goods have travelled, and been billed, on the terms the papers printed.
                 raise ValidationError(f"{self} has shipped; its freight terms and Incoterm cannot change now.")
         self._check_ship_to()
+        if before and before["freight_terms"] != self.freight_terms and self.freight_terms:
+            # Terms that bill no freight, on an order already carrying a freight line: the line goes first.
+            from .freight import freight_charge_id
+
+            charge = freight_charge_id()
+            if charge is not None and self.lines.filter(charge_id=charge).exists():
+                refuse_freight_on(self.freight_terms, self)
         if before and before["status"] != OrderStatus.DRAFT and to_date(before["order_date"]) != to_date(
                 self.order_date):
             self._refuse_leaving_its_rate_contracts()
@@ -1527,6 +1535,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             shipping_address=self.shipping_address,
             port_address=self.port_address,
             sales_rep=self.sales_rep,
+            freight_terms=self.freight_terms,
         )
         for line, remaining in outstanding:
             InvoiceLine.objects.create(
@@ -1740,6 +1749,12 @@ class SuppliedItem(AuditModel):
 
 class SalesOrderLine(TaxedLineMixin, AuditModel):
     TAX_SIDE = "sales"  # which of an item's default taxes it takes (O395)
+
+    def default_taxes(self, *args, **kwargs):
+        # Freight billed is part of the goods' value and bears their tax (freight.py).
+        taxes = goods_taxes_for(self)
+        return super().default_taxes(*args, **kwargs) if taxes is None else taxes
+
     order = models.ForeignKey(SalesOrder, related_name="lines", on_delete=models.CASCADE)
     item = models.ForeignKey(
         Item, null=True, blank=True, on_delete=models.PROTECT, related_name="sales_order_lines"
@@ -2186,6 +2201,8 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
             # sides, so a fix to either is a fix to both.
             self.item.check_uom(self.uom)
         self._take_the_rate_contract()
+        if self.order_id and is_freight(self):
+            refuse_freight_on(self.order.freight_terms, self.order)
         if self.is_charge():
             self.take_its_charges_account()  # shared with every charge line (O496)
             if self.unit_price is None:
@@ -2429,6 +2446,11 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
     sales_order = models.ForeignKey(
         SalesOrder, null=True, blank=True, on_delete=models.PROTECT, related_name="invoices"
     )
+    # Whether freight is billed here, and who bears the transporter's bill (freight.py): its order's terms, else
+    # the customer's as the draft is made; a note keeps its invoice's.
+    freight_terms = models.CharField(
+        max_length=16, choices=SalesFreightTerms.choices, blank=True,
+        help_text="Blank: its order's, else the customer's. Only 'paid' bills freight on the invoice.")
     receivable_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
     currency = models.ForeignKey(
         Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -3553,7 +3575,28 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                 self.receivable_account = default_account("receivable", "receivable_account")
         refuse_money_kept_as(self, "receivable_account")
         self._check_against_its_original()
+        self._take_its_freight_terms()
         super().save(*args, **kwargs)
+
+    def _take_its_freight_terms(self):
+        """
+        Its order's freight terms, else the customer's, where it names none; a note keeps its invoice's. An invoice
+        on an order is billed on the terms the order was agreed on: other terms are refused, not quietly kept.
+        """
+        original = self.credits or self.debits
+        if original is not None:
+            self.freight_terms = original.freight_terms
+            return
+        order = self.sales_order
+        if order is not None:
+            if self.freight_terms and self.freight_terms != order.freight_terms:
+                agreed = order.get_freight_terms_display().split(":")[0] if order.freight_terms else "no freight terms"
+                raise ValidationError({"freight_terms": [f"{order} was agreed on {agreed}; its invoices bill on "
+                                                         "those terms. Change the order's while it is a draft."]})
+            self.freight_terms = order.freight_terms
+        elif not self.freight_terms and self.customer_id:
+            self.freight_terms = (CustomerProfile.objects.filter(party_id=self.customer_id)
+                                  .values_list("freight_terms", flat=True).first() or "")
 
     def _check_against_its_original(self):
         """A note on its invoice's receivable account, dated by correction_date (O298); asked at save and post."""
@@ -3702,6 +3745,13 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
 
             refuse_untaxed_lines(self.lines.all(), self.customer, f"{self.number or 'This invoice'} is not posted")
             self.refuse_taxes_taken_under_another_position()
+            # Its terms bill freight or not, and freight billed bears the goods' tax (freight.py). Asked again
+            # here: the order's terms or the invoice's lines may have changed since the draft was made.
+            self._take_its_freight_terms()
+            if not self.is_debit_note():
+                from .freight import refuse_at_posting
+
+                refuse_at_posting(self)
         elif self.is_credit_note():
             from apps.accounting.gst import refuse_untaxed_lines
 
@@ -3866,7 +3916,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                 "entered_back_from",
                 "posted", "posted_at", "taxes_recorded", "party_gstin", "party_registration",
                 "place_of_supply", "issued_as", "tcs_amount", "b2cl_limit", "posted_total", "updated_at",
-                "delivery_state", "port",
+                "delivery_state", "port", "freight_terms",
             ]
         )
 
@@ -4306,6 +4356,11 @@ INVOICE_FIGURES = (
 
 class InvoiceLine(PostedLineMixin, TaxedLineMixin, AuditModel):
     TAX_SIDE = "sales"  # which of an item's default taxes it takes (O395)
+
+    def default_taxes(self, *args, **kwargs):
+        # Freight billed is part of the goods' value and bears their tax (freight.py).
+        taxes = goods_taxes_for(self)
+        return super().default_taxes(*args, **kwargs) if taxes is None else taxes
     invoice = models.ForeignKey(Invoice, related_name="lines", on_delete=models.CASCADE)
     held_base = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True, editable=False,
@@ -4412,6 +4467,9 @@ class InvoiceLine(PostedLineMixin, TaxedLineMixin, AuditModel):
         answer_to_its_document(
             self, "invoice", "Cannot modify a line on a posted invoice. Issue a credit note instead.")
         refuse_naming_another_order_line(self, self.invoice, "customer", "sales_order")
+        # Freight on an invoice whose terms bill none (freight.py); a note gives back what its invoice billed.
+        if not (self.invoice.credits_id or self.invoice.debits_id) and is_freight(self):
+            refuse_freight_on(self.invoice.freight_terms, self.invoice)
         # Before the note's checks, so a typed note line's charge account is asked against its original's (O496).
         self.take_its_charges_account()
         refuse_correcting_another_line(self, self.invoice, "credits_line", "credits", fill=True)
@@ -7712,3 +7770,4 @@ from .teams import SalesTarget, SalesTeam, rep_label  # noqa: E402,F401
 # A tax added to or taken off a confirmed order's line asks the policy again (review F3).
 asks_its_policy_when_taxes_change(SalesOrderLine)
 from .returns import ReturnInspection  # noqa: E402,F401
+from .sales_settings import SalesSettings  # noqa: E402,F401

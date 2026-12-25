@@ -1087,3 +1087,12 @@ for _role, _extra in (
         ("Controller", [*crud("gst", "gstledgers", actions=("add", "change", "view")), "gst.view_creditreversal",
                         "gst.view_gstsetoff", "gst.view_blockedcredit"])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# w2-sal, part 2: freight terms, broker commission, tenders, samples and artwork, CRM basics. The sales settings
+# (which charge is freight, where samples and brokerage land) are the Controller's to keep and the sales side's
+# to read.
+for _role, _extra in (
+        ("Controller", [*crud("sales", "salessettings", actions=("change", "view"))]),
+        ("Sales Manager", [*view("sales", "salessettings")]),
+        ("AR Manager", [*view("sales", "salessettings")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]
