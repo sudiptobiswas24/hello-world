@@ -598,12 +598,16 @@ class TheStoresAndPlanningShowTheDemoTests(SignsInAsTheDemo, TestCase):
 
     def test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in(self):
         visits = self.read("raju", "/api/inventory/gate-visits/")
+        # Two lorries in with goods: the copolymer's, and the raffia lorry with two orders (apps/web/demo_pur.py).
         self.assertEqual(sorted((visit["purpose"], visit["status"]) for visit in visits),
-                         [("gate_pass", "out"), ("inward_order", "out"), ("visitor", "in")])
-        (weighing,) = self.read("sunita", "/api/inventory/weighings/")
+                         [("gate_pass", "out"), ("inward_order", "out"), ("inward_order", "out"), ("visitor", "in")])
+        weighings = self.read("sunita", "/api/inventory/weighings/")
         # The copolymer's lorry: 19,450 in, 9,380 out, 10,070 kg net (the claim on it is read with the trading lists).
-        self.assertEqual((weighing["gross_kg"], weighing["tare_kg"], weighing["net_kg"], weighing["state"]),
-                         ("19450.000", "9380.000", "10070.000", "weighed"))
+        # The raffia lorry: 26,050 in, 16,020 out, 10,030 kg net, split over its two orders' receipts (tests_demo_pur).
+        self.assertEqual(sorted((weighing["gross_kg"], weighing["tare_kg"], weighing["net_kg"], weighing["state"])
+                                for weighing in weighings),
+                         [("19450.000", "9380.000", "10070.000", "weighed"),
+                          ("26050.000", "16020.000", "10030.000", "weighed")])
         (laptop,) = self.read("sunita", "/api/inventory/gate-passes/")
         self.assertEqual((laptop["kind"], laptop["status"], laptop["approved_by_name"],
                           [line["outstanding"] for line in laptop["lines"]]),
