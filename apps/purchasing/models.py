@@ -4735,6 +4735,9 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             # taxed as its order line: asked of what it varies (O617).
             refuse_untaxed_lines(self.lines.filter(varies__isnull=False), self.vendor,
                                  f"{self.number or 'This debit note'} is not posted", purchase=True)
+        # Its return month before its number: a bill dated in a filed month is refused as the draft it is,
+        # and the refusal takes no number from the series (gst1). record_taxes() asks again as it writes.
+        self.month_to_report_in(late)
         if not self.number:
             if self.is_debit_note():
                 self.number = DocumentSequence.next_for(

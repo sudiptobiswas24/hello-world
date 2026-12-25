@@ -3524,6 +3524,9 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                     f"shipped and {plain(already)} is already invoiced, so {plain(going[order_line.pk])} "
                     "cannot be invoiced."
                 )
+        # Its return month before its number: a sale dated in a filed month is refused as the draft it is,
+        # and the refusal takes no number from the series (gst1). record_taxes() asks again as it writes.
+        self.month_to_report_in()
         if not self.number:
             if self.is_credit_note() and self.credits.is_down_payment:
                 # An advance given back is a refund voucher (Rule 51), in its own series (review F3).

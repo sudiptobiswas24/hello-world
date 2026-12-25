@@ -110,3 +110,64 @@ class APostIntoAFiledReturnIsRefusedTests(LedgerTestCase):
         self.assertEqual(posted.status_code, 200, posted.content)
         bill.refresh_from_db()
         self.assertEqual((bill.posted, bill.reported_in), (True, this_month()))
+
+
+class ARefusedPostIsNamedAsTheDraftItIsTests(LedgerTestCase):
+    """
+    gst1: the filed-month refusal is asked before the document takes its number. It named a number the draft
+    never got (BILL-2026-00014), and the draft in hand kept it after the refusal had rolled the series back.
+    """
+
+    def buyer(self):
+        return self.party("BUY", gstin=gstin("27AAACB1234K1Z"), gst_registration="regular")
+
+    def draft_bill(self, day=LATE_DAY):
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=day, payable_account=self.ap, reference="LATE/2")
+        line = BillLine.objects.create(bill=bill, item=self.sack, quantity=D("1"), unit_price=D("2000"),
+                                       expense_account=self.expense)
+        line.taxes.set(self.pair)
+        return bill
+
+    def test_a_bill(self):
+        self.file("2026-09")
+        bill = self.draft_bill()
+        with self.assertRaisesMessage(ValidationError, f"BILL-draft-{bill.pk} VREG"):
+            bill.post()
+        self.assertEqual(bill.number, "")
+        # The series gave nothing away: the next bill posted is the first.
+        self.assertEqual(self.bill_on(self.vendor, "2000", datetime.date(2026, 10, 2)).number, "BILL-2026-00001")
+        late = Bill.objects.get(pk=bill.pk)
+        late.post(late=True)
+        self.assertEqual(late.number, "BILL-2026-00002")
+
+    def test_a_debit_note(self):
+        bill = self.bill_on(self.vendor, "2000", datetime.date(2026, 8, 20))
+        note = bill.create_debit_note(memo="Short", supplier_note_number="SCN/1",
+                                      supplier_note_date=LATE_DAY, on_date=LATE_DAY, post=False)
+        self.file("2026-08")
+        self.file("2026-09")
+        with self.assertRaisesMessage(ValidationError, f"DN-draft-{note.pk} VREG"):
+            note.post()
+        self.assertEqual(note.number, "")
+
+    def test_an_invoice(self):
+        self.file("2026-09", name="gstr1")
+        buyer = self.buyer()
+        invoice = Invoice.objects.create(customer=buyer, invoice_date=datetime.date(2026, 9, 25),
+                                         receivable_account=self.ar, currency=self.inr)
+        line = invoice.lines.create(item=self.sack, quantity=D("1"), unit_price=D("1000"),
+                                    revenue_account=self.revenue)
+        line.taxes.set(self.pair)
+        with self.assertRaisesMessage(ValidationError, f"INV-draft-{invoice.pk} BUY"):
+            invoice.post()
+        self.assertEqual(invoice.number, "")
+        self.assertEqual(self.sell(buyer, "1000", day=datetime.date(2026, 10, 1)).number, "INV-2026-00001")
+
+    def test_a_credit_note(self):
+        invoice = self.sell(self.buyer(), "1000", day=datetime.date(2026, 8, 25))
+        note = invoice.create_credit_note(memo="Returned", on_date=LATE_DAY, post=False)
+        self.file("2026-08", name="gstr1")
+        self.file("2026-09", name="gstr1")
+        with self.assertRaisesMessage(ValidationError, f"CN-draft-{note.pk} BUY"):
+            note.post()
+        self.assertEqual(note.number, "")
