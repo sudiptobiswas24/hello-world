@@ -357,15 +357,17 @@ class BillOfEntry(AuditModel):
     @takes_back
     def void(self, on_date=None, reason="", superseded=False):
         """Release its landings and debit its duty bill in full, dated by correction_date."""
-        from apps.accounting.gst import refuse_in_a_filed_return, refuse_taking_back_claimed_credit
+        from apps.accounting.gst import refuse_taking_back_claimed_credit
 
         if self.status != EntryStatus.POSTED:
             raise ValidationError(f"{self} is {self.status}.")
         if not (reason or "").strip():
             raise ValidationError({"reason": "Say why the bill of entry is voided."})
         day = correction_date(on_date, self.be_date, f"{self} is not voided on", "it was assessed")
-        refuse_in_a_filed_return(self.be_date, f"{self} is not voided")
-        # Its IGST may be claimed in a later month than its own, once GSTR-2B showed it (O534): that claim too.
+        # Refused only where a filed GSTR-3B claimed its IGST, in whichever month that was (O534: once GSTR-2B
+        # showed it). Asked by its own month's filing as well, it was refused for an IGST no return claimed, the
+        # entry never in a 2B, and said "its credit is in" a return that held none of it (O739). Its void note is
+        # dated in a month still open (correction_date, and the note's own month check as it posts).
         refuse_taking_back_claimed_credit(self.duty_bill, f"{self} is not voided")
         bill = self.duty_bill
         lock_rows(bill)

@@ -719,12 +719,3 @@ def refuse_taking_back_claimed_credit(bill, doing):
     """Refuse `doing` to a bill whose credit a filed GSTR-3B claimed, in whichever month it claimed it."""
     for check in CLAIM_CHECKS:
         check(bill, doing)
-
-
-def refuse_in_a_filed_return(day, doing, name="gstr3b"):
-    """Refuse `doing` to what `day`'s month reported in a return already filed."""
-    period = f"{day:%Y-%m}"
-    filed = GstReturnFiled.objects.filter(return_name=name, period=period).first()
-    if filed is not None:
-        raise ValidationError(f"{doing}: its credit is in {filed}, filed on {filed.filed_on}. "
-                              "Correct it in a later return instead.")
