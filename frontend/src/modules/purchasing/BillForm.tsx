@@ -36,11 +36,13 @@ const CARRIED: PanelDef = {
       query: { transporter: String(bill.vendor), freight_charge__isnull: "true", posted: "true" },
       label: (row: Record<string, unknown>) => `${String(row.number)} · ${String(row.customer_name)} · ${String(row.lr_number || "no LR")}` } }],
     body: (values) => values,
-    when: (bill) => !bill.debits,
+    // Posted, what it charges for stands (O723): a charge made in error is a debit note on it.
+    when: (bill) => !bill.debits && !bill.posted,
   },
   remover: {
     permission: "purchasing.change_bill",
     url: (row) => `/api/purchasing/bills/${String(row.bill)}/carried/?delivery=${String(row.delivery)}`,
+    when: (bill) => !bill.posted,
   },
 };
 

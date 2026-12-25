@@ -21,9 +21,23 @@ class FreightDelivery(AuditModel):
         return f"{self.delivery} on {self.bill}"
 
 
+def refuse_changing_a_posted_bill(bill, doing):
+    """
+    What a freight bill charges for is part of it: posted, it is immutable, and a delivery is neither added
+    to it nor taken off (O723). The correction is the reversal: a debit note on the bill for what it charged
+    in error. Asked of both directions, carry and uncarry, under the bill's lock, held after the delivery's.
+    """
+    lock_rows(bill)
+    if bill.posted:
+        raise ValidationError(
+            f"{bill.number or bill} is posted: what it charges for stands, so no delivery is {doing} it. "
+            "Raise a debit note on it for a charge made in error.")
+
+
 def carry(bill, delivery):
     with transaction.atomic():
         lock_rows(delivery)
+        refuse_changing_a_posted_bill(bill, "added to")
         if not delivery.posted or delivery.reverses_id:
             raise ValidationError("Only a posted delivery out is carried and charged for.")
         if bill.is_debit_note():
@@ -40,6 +54,7 @@ def uncarry(bill, delivery):
     """Take a delivery off a freight bill it was charged for on; refused where it was not."""
     with transaction.atomic():
         lock_rows(delivery)
+        refuse_changing_a_posted_bill(bill, "taken off")
         gone, _ = FreightDelivery.objects.filter(bill=bill, delivery=delivery).delete()
         if not gone:
             raise ValidationError({"delivery": f"{delivery.number} is not on this bill."})
