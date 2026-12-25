@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from rest_framework.generics import get_object_or_404
 from rest_framework import viewsets
 
@@ -706,6 +706,7 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
         "release_credit": "sales.release_credit",
         "withdraw_credit_release": "sales.release_credit",
         "customer_return": "sales.post_delivery",
+        "replace": "sales.post_delivery",
         # Whether what a short shipment left is still owed: the shipper's
         # decision, beside posting it.
         "backorder": "sales.post_delivery",
@@ -907,22 +908,42 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
         {"credit_invoices": false} is passed (a replacement, not a refund).
         {"quantities": {"<delivery_line_id>": "20"}} takes back part.
         """
-        takes_only(request.data, "credit_invoices", "quantities")
+        takes_only(request.data, "credit_invoices", "quantities", "reason", "note", "into", "replace")
         delivery = self.get_object()
         credit = flag(request.data, "credit_invoices", True)
+        replace = flag(request.data, "replace", False)
+        if replace and credit:
+            raise DRFValidationError({"replace": ["A replacement is for goods not credited: clear the credit."]})
         quantities = quantities_by_line(request.data.get("quantities"), delivery.lines.all(), "delivery")
+        into = request.data.get("into") or None
+        into = record_or_404(Warehouse, into, "into", optional=True)
         try:
-            # Its credit notes post only for whoever may post invoices; anyone else's wait as drafts (O292).
-            returned = delivery.create_return(credit_invoices=credit, quantities=quantities,
-                                              post_notes=posts_its_notes(request.user, Invoice))
+            with transaction.atomic():
+                # Its credit notes post only for whoever may post invoices; anyone else's wait as drafts (O292).
+                returned = delivery.create_return(credit_invoices=credit, quantities=quantities,
+                                                  post_notes=posts_its_notes(request.user, Invoice),
+                                                  reason=request.data.get("reason") or "",
+                                                  note=request.data.get("note") or "", into=into)
+                if replace:
+                    returned.draft_replacement()
         except DjangoValidationError as exc:
-            raise DRFValidationError(exc.messages)
+            raise DRFValidationError(exc.message_dict if hasattr(exc, "error_dict") else exc.messages)
         payload = self.get_serializer(returned).data
         payload["credit_notes"] = [
             {"id": note.pk, "number": note.number, "total": str(note.total())}
             for note in returned.credit_notes_created
         ]
         return Response(payload)
+
+    @action(detail=True, methods=["post"])
+    def replace(self, request, pk=None):
+        """A return taken back without a credit, replaced (O721): its draft replacement delivery, to ship."""
+        takes_only(request.data)
+        try:
+            replacement = self.get_object().draft_replacement()
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.messages)
+        return Response(self.get_serializer(replacement).data, status=201)
 
 
 class DeliveryLineViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):

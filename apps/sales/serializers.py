@@ -239,8 +239,21 @@ class DeliveryLineSerializer(ModelSerializer):
         read_back_lists = ["lots_shipped"]
         model = DeliveryLine
         fields = ["id", "delivery", "order_line", "description", "warehouse", "quantity_shipped",
-            "bin", "lot", "lot_code", "lots_shipped",
+            "bin", "lot", "lot_code", "lots_shipped", "inspection",
         ]
+
+    # On a return into a bay (O721): whether it waits for inspection, or what its live inspection found.
+    inspection = serializers.SerializerMethodField()
+
+    def get_inspection(self, obj):
+        if not obj.delivery.reverses_id or not obj.warehouse.nobody_picks_from():
+            return None
+        live = next((row for row in obj.inspections.all() if row.undone_at is None), None)
+        if live is None:
+            return {"waiting": True}
+        return {"waiting": False, "id": live.pk, "accepted": live.accepted, "rejected": live.rejected,
+                "accepted_to": live.accepted_to.code if live.accepted_to_id else "",
+                "inspected_on": live.inspected_on, "note": live.note}
 
     def get_description(self, obj):
         return obj.order_line.description or obj.order_line.label()
@@ -266,6 +279,15 @@ class DeliverySerializer(ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True, default="")
     port = serializers.SerializerMethodField()
     credit_released_by_name = serializers.SerializerMethodField()
+    # Why it came back, and the replacement sending it again (O721): set by the return, never typed.
+    return_reason_label = serializers.CharField(source="get_return_reason_display", read_only=True)
+    replacement = serializers.SerializerMethodField()
+
+    def get_replacement(self, delivery):
+        if not delivery.reverses_id:
+            return None
+        sent = delivery.replacements.order_by("pk").first()
+        return {"id": sent.pk, "number": sent.number or "Draft", "posted": sent.posted} if sent else None
 
     def get_credit_released_by_name(self, delivery):
         """Who in accounts let it past the customer's credit (g115)."""
@@ -284,6 +306,7 @@ class DeliverySerializer(ModelSerializer):
             "returned_under_release", "transporter", "transporter_name", "lr_number", "lr_date", "vehicle_number",
             "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_released_by_name",
             "credit_released_at", "credit_released_for", "credit_release_reason",
+            "return_reason", "return_reason_label", "return_note", "replaces", "replacement", "credited",
         ]
         read_only_fields = ["weighing", "number", "reverses", "backorder_of", "posted", "posted_at",
                             "returned_under_release", "invoice", "credit_released_by", "credit_released_at",
