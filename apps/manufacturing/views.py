@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, Sum
 from django.http import HttpResponse
 from rest_framework.generics import get_object_or_404
 from django.utils import timezone
@@ -21,7 +21,7 @@ from apps.core.audit import AuditableViewSetMixin
 from apps.core.models import Party, to_date
 from apps.core.scoping import scoped
 from apps.core.permissions import ActionPermission, RequiredPermission
-from apps.inventory.models import Item, Lot, StockAdjustmentLine, Warehouse
+from apps.inventory.models import Item, Lot, StockAdjustmentLine, Warehouse, summed_quantity
 from apps.sales.models import SalesOrderLine
 
 from .documents import render_issue_pdf
@@ -816,7 +816,10 @@ class BillOfMaterialsViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
                 raise DRFValidationError([f"No warehouse with code {code}."])
         rows = []
         for item, needed, uom in _run(net_requirements, bom, quantity, bom.uom):
-            on_hand = item.on_hand_at(warehouse)
+            # Named, that warehouse's shelves; not named, every warehouse's. on_hand_at(None) asks for the
+            # movements of no warehouse, and answered nothing on hand to a bill read without one (O736).
+            on_hand = item.on_hand_at(warehouse) if warehouse is not None else summed_quantity(
+                item.movements.aggregate(total=Sum("quantity"))["total"])
             rows.append({
                 "item": item.sku,
                 "name": item.name,
@@ -1336,7 +1339,9 @@ class WorkCentreViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     # The day's output is the floor's record, not the bank's master data.
     action_permission_map = {"daily": "manufacturing.view_productionentry",
                              "against_target": "manufacturing.view_productionentry",
-                             "stage_wastage": "manufacturing.view_productionentry"}
+                             "stage_wastage": "manufacturing.view_productionentry",
+                             # Who is crewed and who is on leave is the crew register's, not the bank's (O736).
+                             "crew": "manufacturing.view_crewassignment"}
 
     @action(detail=False, methods=["get"])
     def daily(self, request):

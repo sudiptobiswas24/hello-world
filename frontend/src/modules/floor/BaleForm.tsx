@@ -1,3 +1,4 @@
+import { quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown> & { id: number };
@@ -35,6 +36,24 @@ export default function BaleForm() {
         columns: [
           { key: "lot", label: "Batch" },
           { key: "bags", label: "Bags", kind: "quantity", width: "8rem" },
+        ],
+      }, {
+        // bales.trace (O736): back from each batch to the machine, the operator, the weighing and the polymer.
+        title: "Where each batch came from", permission: "manufacturing.view_bale", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/manufacturing/bales/${String(record.id)}/trace/`,
+          rows: (data) => (((data as Row).bundles as Row[]) ?? []).map((bundle, index) => ({ ...bundle, id: index }) as Row) },
+        columns: [
+          { key: "lot", label: "Batch" },
+          { key: "machine", label: "Machine", render: (row) => String(row.machine ?? "") },
+          { key: "operator", label: "Operator", render: (row) => String(row.operator ?? "") },
+          { key: "run", label: "Run", render: (row) => String(row.run ?? "") },
+          { key: "inspection", label: "Weighed in", render: (row) => String(row.inspection ?? "") },
+          { key: "mean_grams", label: "Bag (g)", kind: "quantity",
+            render: (row) => (row.mean_grams == null ? "" : quantity(row.mean_grams as string, 3)) },
+          { key: "target_grams", label: "Target (g)", kind: "quantity",
+            render: (row) => (row.target_grams == null ? "" : quantity(row.target_grams as string, 3)) },
+          { key: "made_from", label: "Made from",
+            render: (row) => ((row.made_from as Row[]) ?? []).map((step) => `${String(step.lot)} (${String(step.item)})`).join(", ") },
         ],
       }]}
     />

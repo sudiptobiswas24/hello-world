@@ -12,7 +12,7 @@ const PARAMS: ParamDef[] = [
     ref: { endpoint: "/api/manufacturing/work-centres/", permission: "manufacturing.view_workcentre",
       label: (row) => `${String(row.code)} · ${String(row.name)}`, value: (row) => String(row.id) } },
   { key: "by", label: "By", kind: "choice", required: true, initial: "machine",
-    choices: [["machine", "Machine"], ["shift", "Shift"]] },
+    choices: [["machine", "Machine"], ["shift", "Shift"], ["centre", "The whole centre"]] },
   { key: "start", label: "From", kind: "date", initial: "-7" },
   { key: "end", label: "To", kind: "date", initial: "today" },
 ];
@@ -25,7 +25,8 @@ const PARAMS: ParamDef[] = [
  */
 export default function Losses() {
   const columns: Column<Row>[] = [
-    { key: "label", label: "Machine or shift", render: (row) => String(row.machine ?? row.shift_name ?? "Not attributed") },
+    { key: "label", label: "Machine or shift",
+      render: (row) => String(row.whole ? "The whole centre" : row.machine ?? row.shift_name ?? "Not attributed") },
     { key: "oee", label: "OEE", width: "6rem", render: (row) => percent(row.oee) },
     { key: "availability", label: "Availability", width: "8rem", render: (row) => percent(row.availability) },
     { key: "performance", label: "Speed", width: "6rem", render: (row) => percent(row.performance) },
@@ -35,12 +36,15 @@ export default function Losses() {
     { key: "planned", label: "Stopped, planned (h)", width: "9rem", kind: "quantity", render: (row) => hours(row.planned_stop_minutes) },
   ];
   return (
-    <ReportView<Row[], Row>
+    <ReportView<Row[] | Row, Row>
       title="Machine effectiveness"
-      endpoint={(values) => values.centre ? `/api/manufacturing/work-centres/${values.centre}/by-${values.by || "machine"}/` : null}
+      endpoint={(values) => !values.centre ? null : values.by === "centre"
+        // effectiveness (O736): the centre's own figure, one row, not the sum of its machines' ratios.
+        ? `/api/manufacturing/work-centres/${values.centre}/effectiveness/`
+        : `/api/manufacturing/work-centres/${values.centre}/by-${values.by || "machine"}/`}
       params={PARAMS}
       send={(values) => ({ start: values.start, end: values.end })}
-      rows={(data) => data}
+      rows={(data) => (Array.isArray(data) ? data : [{ ...(data as Row), whole: true }])}
       columns={columns}
       waiting="Choose a work centre."
       empty="Nothing ran in these days."

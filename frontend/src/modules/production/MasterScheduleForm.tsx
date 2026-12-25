@@ -1,3 +1,4 @@
+import { quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown> & { id: number };
@@ -34,6 +35,17 @@ export default function MasterScheduleForm() {
           when: (row) => Boolean(row.committed_at) && !row.withdrawn_at, done: "Withdrawn",
           fields: [{ key: "reason", label: "Why", kind: "text" }] },
       ]}
+      panels={[{
+        // MasterScheduleEntry.rough_cut: what the week asks of each section against the minutes it has free.
+        title: "What the week asks of each section", permission: "planning.view_masterscheduleentry", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/planning/master-schedule/${String(record.id)}/rough-cut/`,
+          rows: (data) => (data as Row[]).map((row, index) => ({ ...row, id: index + 1 })) },
+        columns: [
+          { key: "work_centre", label: "Section" },
+          { key: "needed_minutes", label: "Needs (min)", kind: "quantity", width: "9rem", render: (row) => quantity(row.needed_minutes as string, 2) },
+          { key: "free_minutes", label: "Free (min)", kind: "quantity", width: "9rem", render: (row) => quantity(row.free_minutes as string, 2) },
+        ],
+      }]}
     />
   );
 }

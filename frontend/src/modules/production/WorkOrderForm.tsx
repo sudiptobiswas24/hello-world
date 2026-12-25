@@ -9,6 +9,7 @@ import { date, money, quantity } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPanel } from "../../views/RecordScreen";
 
+import { MATERIAL_AGAINST_RECIPE, WASTE_AGAINST_RECIPE } from "./runAnalysis";
 import { TAPE_SETTINGS_PANEL } from "./tapeSettings";
 import { Trail } from "../../views/Trail";
 
@@ -152,6 +153,12 @@ export default function WorkOrderForm() {
       </Sheet>
       {order.status !== "draft" && order.status !== "cancelled" && (
         <RecordPanel panel={TAPE_SETTINGS_PANEL} record={order as unknown as Record<string, unknown> & { id: number }} />
+      )}
+      {order.status !== "draft" && (
+        <>
+          <RecordPanel panel={MATERIAL_AGAINST_RECIPE} record={order as unknown as Record<string, unknown> & { id: number }} />
+          <RecordPanel panel={WASTE_AGAINST_RECIPE} record={order as unknown as Record<string, unknown> & { id: number }} />
+        </>
       )}
       {order && <Trail model="manufacturing.workorder" id={order.id} />}
     </article>
