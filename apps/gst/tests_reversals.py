@@ -179,6 +179,30 @@ class ReviewThroughTheApiTests(CreditLedgerTestCase):
         self.assertEqual(officer.get("/api/gst/ledger-accounts/").status_code, 200)
         self.assertEqual(self.as_("Purchasing Clerk").get("/api/gst/ledger-accounts/").status_code, 403)
 
+    def test_an_opening_credit_cleared_is_nil_on_a_new_record_and_a_saved_one(self):
+        # gst6: a cleared box sends null; refused on a saved record ('This cannot be left empty.'), though the
+        # opening's default is 0 and the same box left empty on a new record took it.
+        self.ledgers.delete()
+        payload = {field: getattr(self.ledgers, f"{field}_id") for field in (
+            "input_igst", "input_cgst", "input_sgst", "output_igst", "output_cgst", "output_sgst", "cash_ledger",
+            "credit_on_hold", "blocked_credit", "lapsed_credit", "interest", "late_fee")}
+        controller = self.as_("Controller")
+        made = controller.post("/api/gst/ledger-accounts/", {**payload, "opening_cgst": "1500.00",
+                                                              "opening_cess": None, "opening_igst": ""},
+                               format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual((made.json()["opening_cess"], made.json()["opening_igst"]), ("0.00", "0.00"))
+        url = f"/api/gst/ledger-accounts/{made.json()['id']}/"
+        self.assertEqual(controller.patch(url, {"opening_cess": "250.00"}, format="json").json()["opening_cess"],
+                         "250.00")
+        cleared = controller.patch(url, {"opening_cess": None, "opening_cgst": None}, format="json")
+        self.assertEqual(cleared.status_code, 200, cleared.content)
+        self.assertEqual((cleared.json()["opening_cess"], cleared.json()["opening_cgst"]), ("0.00", "0.00"))
+        self.assertEqual(GstLedgers.objects.get().opening(), {"igst": D("0"), "cgst": D("0"), "sgst": D("0"),
+                                                              "cess": D("0")})
+        # A figure that is not one is still refused, beside its field.
+        self.assertIn("opening_cess", controller.patch(url, {"opening_cess": "abc"}, format="json").json())
+
 
 class BlockedCreditTests(CreditLedgerTestCase):
     """Section 17(5), figures from /home/user/work/calc_w1-gst/s17_5_s16_4.py."""
