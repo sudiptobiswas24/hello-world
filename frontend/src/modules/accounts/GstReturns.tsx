@@ -41,12 +41,15 @@ interface Gstr3b {
   warnings: string[];
 }
 
-type Working = "payable" | "credit_may_set_off" | "taken_back" | "credit_of_the_period" | "cash_only" | "paid_in_cash" | "still_to_pay_in_cash";
+type Working = "payable" | "credit_may_set_off" | "brought" | "carried" | "taken_back" | "credit_of_the_period" | "cash_only" | "paid_in_cash" | "still_to_pay_in_cash";
 
 const ROWS_6: [Working, string][] = [
   ["payable", "Tax payable"],
   ["credit_may_set_off", "of it, other than reverse charge: credit may pay it"],
   ["taken_back", "of that, 4(C) below nil: credit taken back beyond the month's, payable as tax"],
+  // 3.1 below nil under a head, as the set-off works it (setoff.carry): it once showed tax payable below nil.
+  ["brought", "Output below nil, brought from the month before's set-off, taken off it"],
+  ["carried", "Output below nil, carried to the months after"],
   ["cash_only", "of it, reverse charge: paid in cash only"],
   ["paid_in_cash", "Reverse charge paid in cash by challan"],
   ["still_to_pay_in_cash", "Reverse charge still to pay in cash"],

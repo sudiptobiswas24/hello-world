@@ -429,9 +429,9 @@ class FiledInTheirOrderTests(CreditLedgerTestCase):
 class OutputTaxBelowNilIsCarriedTests(CreditLedgerTestCase):
     """
     A month whose 3.1 output tax is below nil under a head: a credit note beyond the month's tax (review of gst4).
-    It used to refuse the set-off for good, and with gst4 the filing too, and so every month after it. The portal
-    files 3.1 at nil under that head and carries the excess against the same head's output tax of the months after
-    (its negative liability statement). Figures from /home/user/work/calc_w1f-gst/review/negative_output.py.
+    It used to refuse the set-off for good, and with gst4 the filing too, and so every month after it. The set-off
+    clears nil under that head and carries the excess against the same head's output tax of the months after (the
+    portal's negative liability statement). Figures from /home/user/work/calc_w1f-gst/review/negative_output.py.
     """
 
     def setUp(self):
@@ -446,6 +446,50 @@ class OutputTaxBelowNilIsCarriedTests(CreditLedgerTestCase):
     def comes_back(self, invoice, day):
         with on(day):
             invoice.create_credit_note(on_date=day)
+
+    def test_gstr3b_s_6_1_works_the_carry_as_its_set_off_does_and_3_1_below_nil_is_said(self):
+        # 6.1 took 3.1 as compiled: November showed tax payable of -9,000.00 CGST and SGST beside a set-off that
+        # cleared nil and carried the 9,000.00. Figures from /home/user/work/calc_w1g-gst/below_nil_61.py.
+        returned = self.sale(self.intra, "100000", datetime.date(2026, 10, 5))
+        self.sale(self.inter, "50000", datetime.date(2026, 10, 6))
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            self.file("2026-10")
+        self.comes_back(returned, datetime.date(2026, 11, 10))
+        returned = self.sale(self.inter, "20000", datetime.date(2026, 11, 12))
+        day = datetime.date(2026, 12, 20)
+        with on(day):
+            three = gstr3b(*month("2026-11"))
+            asked = working("2026-11", day)
+        # 3.1(a) as the documents net it; whether the portal takes it below nil is the tax adviser's to say.
+        self.assertEqual(three["3.1a"], {**heads("3600.00", "-9000.00", "-9000.00"), "taxable": D("-80000.00")})
+        six = three["6.1_working"]
+        self.assertEqual(six["brought"], heads("0", "0", "0"))
+        self.assertEqual(six["carried"], heads("0", "-9000.00", "-9000.00"))
+        self.assertEqual(six["credit_may_set_off"], heads("3600.00", "0", "0"))
+        self.assertEqual(six["payable"], heads("3600.00", "0", "0"))
+        self.assertEqual((six["brought"], six["carried"], six["credit_may_set_off"]),
+                         (asked["brought"], asked["carried"], asked["payable"]))
+        self.assertIn("Below nil: 3.1(a) taxable value -80,000.00, CGST -9,000.00, SGST -9,000.00. The month's credit "
+                      "notes are more than its supplies; the set-off clears nil under the head and carries the rest "
+                      "against its output tax of the months after (CGST Act s.34(2)), as 6.1 shows. Whether the portal "
+                      "takes the figure below nil, into its negative liability statement, or at nil is for the tax "
+                      "adviser to say before this return is filed.", three["warnings"])
+
+        with on(day):
+            GstSetOff.make("2026-11", day, bank_account=self.bank, cpin="26122000012345")
+            self.file("2026-11")
+        self.sale(self.intra, "50000", datetime.date(2026, 12, 5))
+        self.comes_back(returned, datetime.date(2026, 12, 8))
+        day = datetime.date(2027, 1, 20)
+        with on(day):
+            six = gstr3b(*month("2026-12"))["6.1_working"]
+            asked = working("2026-12", day)
+        self.assertEqual(six["brought"], heads("0", "-9000.00", "-9000.00"))
+        self.assertEqual(six["carried"], heads("-3600.00", "-4500.00", "-4500.00"))
+        self.assertEqual((six["credit_may_set_off"], six["payable"]), (heads("0", "0", "0"), heads("0", "0", "0")))
+        self.assertEqual((six["brought"], six["carried"], six["credit_may_set_off"]),
+                         (asked["brought"], asked["carried"], asked["payable"]))
 
     def test_the_excess_is_carried_by_head_and_every_month_is_set_off_and_filed(self):
         from apps.accounting.gst import GstReturnFiled

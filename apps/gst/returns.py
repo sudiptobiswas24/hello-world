@@ -716,15 +716,21 @@ def gstr3b(start, end, recording=False):
     from .reverse_charge import owed_against_the_ledger
 
     # A 4(C) below nil is tax payable other than reverse charge, added to 6.1 as the portal does (setoff.py).
-    from .setoff import paid_by
+    # Output tax below nil under a head is carried as the set-off carries it, by the set-off's own rule
+    # (setoff.carry): 6.1 once took 3.1 as compiled, and a month whose credit notes passed its sales showed tax
+    # payable of -9,000.00 beside a set-off that cleared nil and carried the 9,000.00.
+    from .setoff import carry, paid_by
 
     taken_back = {head: max(-result["4C"][head], ZERO) for head in HEADS}
-    output = {head: result["3.1a"][head] + result["3.1b"][head] + taken_back[head] for head in HEADS}
+    carried = carry(f"{start:%Y-%m}", {head: result["3.1a"][head] + result["3.1b"][head] for head in HEADS})
+    output = {head: carried["output"][head] + taken_back[head] for head in HEADS}
     credit = dict(result["4C"])
     footing = owed_against_the_ledger()
     result["6.1_working"] = {
         "payable": {head: output[head] + payable[head] for head in HEADS},
         "credit_may_set_off": output,
+        "brought": carried["brought"],
+        "carried": carried["carried"],
         "taken_back": taken_back,
         "credit_of_the_period": credit,
         "cash_only": payable,
@@ -734,6 +740,9 @@ def gstr3b(start, end, recording=False):
         # What the month's standing set-off paid of the rest, from credit and by its challan (drive gst5).
         "set_off": paid_by(f"{start:%Y-%m}"),
     }
+    below = _below_nil(result)
+    if below:
+        result["warnings"].append(below)
     if not footing["agrees"]:
         result["warnings"].append(
             f"Reverse charge still to pay in cash is {grouped(footing['to_pay'])} by the bills and challans, and "
@@ -747,6 +756,30 @@ def gstr3b(start, end, recording=False):
         result["warnings"].append(moved)
     result["warnings"] = sorted(set(result["warnings"]))
     return result
+
+
+def _below_nil(result):
+    """
+    A sentence if table 3.1(a) or (b) is below nil anywhere, else "". The month's credit notes are more than its
+    supplies: s.34(2) of the CGST Act lets a credit note declared in the return reduce the tax liability, and the
+    set-off clears nil under the head and carries the rest against the same head's output tax of the months after
+    (setoff.carry), as the portal's negative liability statement carries it. What the return itself shows is not
+    settled here: GSTN's FAQ on GSTR-3B says such a value arises from credit notes and that a negative GSTR-2B value
+    is filled in as nil, while the negative liability statement lets a negative liability be entered and carries it.
+    The figures stay as the documents net them, and the question is said, for the tax adviser.
+    """
+    parts = []
+    for table, name in (("3.1a", "3.1(a)"), ("3.1b", "3.1(b)")):
+        below = [(field, result[table][field]) for field in ("taxable", *HEADS) if result[table][field] < 0]
+        if below:
+            parts.append(f"{name} " + ", ".join(
+                f"{'taxable value' if field == 'taxable' else field.upper()} {grouped(value)}" for field, value in below))
+    if not parts:
+        return ""
+    return (f"Below nil: {'; '.join(parts)}. The month's credit notes are more than its supplies; the set-off clears "
+            "nil under the head and carries the rest against its output tax of the months after (CGST Act s.34(2)), "
+            "as 6.1 shows. Whether the portal takes the figure below nil, into its negative liability statement, or "
+            "at nil is for the tax adviser to say before this return is filed.")
 
 
 def _reversals(result, start, recording):
