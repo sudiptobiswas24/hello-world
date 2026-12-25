@@ -38,6 +38,24 @@ class InvoicesInTheBrowserTests(BrowserMixin, LedgerTestCase, StaticLiveServerTe
         line.taxes.set(self.pair)
         return invoice
 
+    def test_a_draft_invoice_is_deleted_and_a_posted_one_offers_no_delete(self):
+        # gst8: the bill screen offered Delete draft, the invoice screen nothing, though Invoice.delete allows a draft.
+        buyer = self.buyer()
+        draft = self.draft(buyer, datetime.date(2026, 11, 5))
+        posted = self.sell(buyer, "2000", day=datetime.date(2026, 11, 6))
+        page = self.sign_in(self.person("AR Manager"), f"/app/sales/invoices/{posted.pk}")
+        expect(page.locator("main")).to_contain_text(posted.number)  # the posted invoice is drawn: then ask what is absent
+        expect(page.get_by_role("button", name="Delete draft")).to_have_count(0)
+        page.goto(f"{self.live_server_url}/app/sales/invoices/{draft.pk}")
+        with self.answering(page, "") as asked:
+            page.get_by_role("button", name="Delete draft").click()
+            self.toast(page, "Draft deleted")
+        self.assertIn("Delete this draft invoice? It was never posted", asked[0])
+        page.wait_for_url(f"{self.live_server_url}/app/sales/invoices")
+        self.assertFalse(Invoice.objects.filter(pk=draft.pk).exists())
+        self.assertTrue(Invoice.objects.filter(pk=posted.pk).exists())
+        self.assertEqual(self.problems, [])
+
     def test_a_sale_dated_in_a_filed_month_is_refused_as_the_draft_it_is(self):
         # gst1: the refusal named INV-2026-00001, a number the draft never got.
         GstReturnFiled.objects.create(return_name="gstr1", period="2026-09", filed_on=datetime.date(2026, 10, 11))
