@@ -783,7 +783,8 @@ class RoutingOperationSerializer(ModelSerializer):
         model = RoutingOperation
         fields = ["id", "routing", "sequence", "name", "work_centre",
                   "is_outside", "outside_lead_days", "outside_cost_per_unit",
-                  "setup_minutes", "units_per_hour", "rate_uom", "notes", "work_centre_name"]
+                  "setup_minutes", "units_per_hour", "rate_uom", "notes", "instructions", "photo_checks",
+                  "work_centre_name"]
 
 
 class CrewAssignmentSerializer(ModelSerializer):
@@ -909,7 +910,8 @@ class WorkOrderOperationSerializer(HidesStockMoney, ModelSerializer):
         fields = ["id", "work_order", "sequence", "name", "work_centre",
                   "is_outside", "outside_lead_days", "planned_outside_cost",
                   "machine", "setup_minutes", "units_per_hour", "planned_minutes",
-                  "planned_hours", "minutes_booked", "quantity_completed"]
+                  "planned_hours", "minutes_booked", "quantity_completed", "instructions", "photo_checks"]
+        read_only_fields = ["instructions", "photo_checks"]
 
     def get_planned_hours(self, obj):
         return round(obj.planned_minutes / 60, 2)

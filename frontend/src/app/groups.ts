@@ -27,7 +27,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Configuration", ["reorder-rules", "budgets", "approval-policies", "customs-valuation"]],
   ],
   production: [
-    ["Shop floor", ["work-orders", "board", "schedule", "gantt", "issues", "output", "time", "bales", "rolls", "fabric-metres", "rebatches"]],
+    ["Shop floor", ["work-orders", "photo-checks", "board", "schedule", "gantt", "issues", "output", "time", "bales", "rolls", "fabric-metres", "rebatches"]],
     ["Planning", ["plan", "planned", "plan-actions", "planned-for", "promise", "master-schedule", "forecasts",
       "forecast-from-history", "shipment-history", "levels", "uncovered", "forecast-coverage"]],
     ["Reporting", ["station-report", "operator-yield", "scrap", "step-counts", "profitability", "still-out"]],
@@ -35,7 +35,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
   ],
   making: [
     ["Specifications", ["bags", "fabrics", "tapes", "films", "liners", "designs"]],
-    ["Bills and routings", ["boms", "change-orders", "routings"]],
+    ["Bills and routings", ["boms", "change-orders", "routings", "routing-steps"]],
     ["Costing", ["cost-sheets", "cost-versions", "why-it-costs", "material-rates", "stage-rates", "quote-policies"]],
     ["Floor setup", ["work-centres", "machines", "shifts", "crews", "crew-on-a-day", "tools", "re-engravings", "wearing-out", "setup-families", "changeovers"]],
     ["Configuration", ["manufacturing-settings", "scrap-reasons", "stoppage-reasons"]],

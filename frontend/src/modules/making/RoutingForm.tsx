@@ -29,7 +29,11 @@ export default function RoutingForm() {
           { key: "work_centre_name", label: "Where", render: (row) => (row.is_outside ? "Outside" : String(row.work_centre_name || "")) },
           { key: "setup_minutes", label: "Setup min", kind: "quantity", width: "8rem" },
           { key: "units_per_hour", label: "Per hour", kind: "quantity", width: "8rem" },
+          { key: "photo_checks", label: "Photo checks", width: "8rem",
+            render: (row) => String(String(row.photo_checks || "").split("\n").filter((line) => line.trim()).length || "") },
         ],
+        // The step's instructions and photo checks are written on its own page (L11).
+        href: (row) => `/making/routing-steps/${String(row.id)}`,
         adder: { label: "Add a step", permission: "manufacturing.add_routingoperation",
           url: () => "/api/manufacturing/routing-operations/",
           fields: [
@@ -42,6 +46,8 @@ export default function RoutingForm() {
             { key: "setup_minutes", label: "Setup minutes", kind: "decimal", initial: "0" },
             { key: "units_per_hour", label: "Units an hour", kind: "decimal", hint: "With the unit it counts in, below" },
             { key: "rate_uom", label: "Rate unit", kind: "ref", ref: UOM },
+            { key: "instructions", label: "Instructions", kind: "textarea", hint: "Shown to the operator at the station" },
+            { key: "photo_checks", label: "Photo checks", kind: "textarea", hint: "One check a line, each a photo every run takes" },
           ],
           body: (values, record) => ({ routing: record.id, ...values }) },
         remover: { permission: "manufacturing.delete_routingoperation", url: (row) => `/api/manufacturing/routing-operations/${row.id}/` },

@@ -160,6 +160,13 @@ class RoutingOperation(AuditModel):
                   "one.",
     )
     notes = models.CharField(max_length=255, blank=True)
+    # L11: what the station shows the operator at this step, and the photographs the step asks for. Copied to each
+    # run at release with everything else, so a step rewritten next month does not change what a run was shown.
+    instructions = models.TextField(
+        blank=True, help_text="What the operator is shown at the station for this step, in plain words.")
+    photo_checks = models.TextField(
+        blank=True, help_text="One check a line: each a photograph the operator takes at the station on every run "
+                              "(\"First metre against the standard\"). A run is not closed until each is taken.")
 
     class Meta:
         ordering = ["routing", "sequence", "id"]
@@ -207,6 +214,13 @@ class RoutingOperation(AuditModel):
                 name="outside_charge_says_what_it_counts",
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        self.photo_checks = "\n".join(photo_checks_in(self.photo_checks))
+        if self.photo_checks and self.is_outside:
+            raise ValidationError({"photo_checks": [
+                "A step a vendor does is photographed by nobody here: no station serves it."]})
+        super().save(*args, **kwargs)
 
     def __str__(self):
         if self.is_outside:
@@ -436,3 +450,26 @@ def capacity_report(work_centre, start, end):
         ),
         "runs": sorted({row.work_order for row in operations}, key=lambda o: o.pk),
     }
+
+
+PHOTO_CHECK_LENGTH = 120
+
+
+def photo_checks_in(text):
+    """
+    The checks a step's text names, one a line, each once. Refused rather than tidied where two lines are the same
+    check or one is too long to name: a run asks each line as a photograph, and two of one is a photo nobody can
+    tell apart from the other.
+    """
+    checks = [" ".join(line.split()) for line in (text or "").splitlines()]
+    checks = [check for check in checks if check]
+    seen = set()
+    for check in checks:
+        if len(check) > PHOTO_CHECK_LENGTH:
+            raise ValidationError({"photo_checks": [
+                f"{check[:40]}... is longer than {PHOTO_CHECK_LENGTH} letters; name the check, and put the "
+                "explanation in the instructions."]})
+        if check.casefold() in seen:
+            raise ValidationError({"photo_checks": [f"{check!r} is named twice."]})
+        seen.add(check.casefold())
+    return checks
