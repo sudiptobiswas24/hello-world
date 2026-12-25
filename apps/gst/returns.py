@@ -669,11 +669,20 @@ def gstr3b(start, end, recording=False):
     result["4A1"] = totals(result["itc"]["claimed"], "4A1")
     result["4A5"] = totals(result["itc"]["claimed"], "4A5")
     if found["held"]:
-        waiting = sum((row[head] for row in found["held"] for head in HEADS), ZERO)
-        result["warnings"].append(
-            f"{len(found['held'])} purchase document(s) carry {grouped(waiting)} of input credit not claimed this "
-            "month: credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)). Each is listed "
-            "under Credit held, with its reason.")
+        # A debit note waiting with its held bill is listed below nil (credit_of signs it): said apart, not netted
+        # into what the bills carry, which read 0.00 held for a bill whose whole note waited with it (O738).
+        bills = [row for row in found["held"] if sum((row[head] for head in HEADS), ZERO) >= 0]
+        notes = [row for row in found["held"] if row not in bills]
+        said = []
+        if bills:
+            waiting = sum((row[head] for row in bills for head in HEADS), ZERO)
+            said.append(f"{len(bills)} purchase document(s) carry {grouped(waiting)} of input credit not claimed this "
+                        "month: credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)).")
+        if notes:
+            back = -sum((row[head] for row in notes for head in HEADS), ZERO)
+            said.append(f"{len(notes)} debit note(s) waiting with their bills take back {grouped(back)} of it once "
+                        "those are claimed.")
+        result["warnings"].append(" ".join([*said, "Each is listed under Credit held, with its reason."]))
     # Reverse charge is paid in cash, never from credit (s.2(82), s.49(4)), and its credit is taken once
     # paid (Rule 36(1)(b)): 6.1 and 4(A)(3) read the challans standing for the period, not the bills (mistake 4).
     from .reverse_charge import credit_claimed, paid_in_cash
