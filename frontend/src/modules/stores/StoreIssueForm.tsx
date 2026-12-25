@@ -1,10 +1,35 @@
-import { money, rate } from "../../lib/format";
-import { RecordScreen } from "../../views/RecordScreen";
+import { money, quantity, rate } from "../../lib/format";
+import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 import { APPROVAL_FIELD, approveAction } from "./approval";
 import { BIN, COST_CENTRE, DEPARTMENT, EMPLOYEE, EXPENSE_ACCOUNT, ITEM, LOT, WAREHOUSE } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
 const draft = (row: Row) => !row.posted;
+// Filling an indent, the issue takes the indent's store, department, cost centre and expense account, and the
+// server refuses any other (held_to_its_indent): shown, not offered (inv0).
+const fillsAnIndent = (row: Row) => Boolean(row.indent);
+
+/**
+ * What a line is added with. Filling an indent, it is chosen by the indent's line it fills, which says the item:
+ * an indent may ask for one item on two lines (for two looms), and a line naming only the item was refused there
+ * with nothing on the screen to answer it (inv0). On an issue of its own, by the item.
+ */
+function lineFields(record: Row): FieldDef[] {
+  const what: FieldDef = fillsAnIndent(record)
+    ? { key: "indent_line", label: "Fills", kind: "ref",
+        ref: { endpoint: "/api/inventory/indent-lines/", permission: "inventory.view_indentline",
+          query: { indent: String(record.indent) },
+          label: (row) => `${String(row.item_label)} · ${quantity(row.quantity as string)} ${String(row.uom_code)}`
+            + `${row.notes ? ` · ${String(row.notes)}` : ""} · ${quantity(row.outstanding as string)} still to issue` } }
+    : { key: "item", label: "Item", kind: "pick", pick: ITEM };
+  return [
+    what,
+    { key: "quantity", label: "Quantity", kind: "decimal" },
+    { key: "lot", label: "Batch", kind: "pick", pick: LOT },
+    { key: "bin", label: "Bin", kind: "ref", ref: BIN },
+    { key: "notes", label: "Notes", kind: "text" },
+  ];
+}
 
 /**
  * Stock off the shelf to a department, at what the shelf holds it at, charged to an expense under the cost centre
@@ -23,10 +48,11 @@ export default function StoreIssueForm() {
       editable={draft}
       fields={[
         { key: "issue_date", label: "Date", kind: "date" },
-        { key: "warehouse", label: "Store", kind: "ref", ref: WAREHOUSE },
-        { key: "department", label: "Department", kind: "ref", ref: DEPARTMENT },
-        { key: "cost_centre", label: "Cost centre", kind: "ref", ref: COST_CENTRE, hint: "Blank takes the department's" },
-        { key: "expense_account", label: "Charged to", kind: "pick", pick: EXPENSE_ACCOUNT },
+        { key: "warehouse", label: "Store", kind: "ref", ref: WAREHOUSE, createOnly: fillsAnIndent },
+        { key: "department", label: "Department", kind: "ref", ref: DEPARTMENT, createOnly: fillsAnIndent },
+        { key: "cost_centre", label: "Cost centre", kind: "ref", ref: COST_CENTRE, createOnly: fillsAnIndent,
+          hint: "Blank takes the department's" },
+        { key: "expense_account", label: "Charged to", kind: "pick", pick: EXPENSE_ACCOUNT, createOnly: fillsAnIndent },
         { key: "receiver", label: "Taken by", kind: "pick", pick: EMPLOYEE },
         { key: "machine", label: "Machine", kind: "text", hint: "Its code, where it is for one" },
         { key: "indent_number", label: "Indent", readOnly: true, existingOnly: true },
@@ -59,14 +85,9 @@ export default function StoreIssueForm() {
         ],
         adder: { label: "Add a line", permission: "inventory.add_storeissueline", when: draft,
           url: () => "/api/inventory/store-issue-lines/",
-          fields: [
-            { key: "item", label: "Item", kind: "pick", pick: ITEM },
-            { key: "quantity", label: "Quantity", kind: "decimal" },
-            { key: "lot", label: "Batch", kind: "pick", pick: LOT },
-            { key: "bin", label: "Bin", kind: "ref", ref: BIN },
-            { key: "notes", label: "Notes", kind: "text" },
-          ],
-          body: (values, record) => ({ issue: record.id, item: values.item, quantity: values.quantity,
+          fields: lineFields,
+          body: (values, record) => ({ issue: record.id, item: values.item || undefined,
+            indent_line: values.indent_line || null, quantity: values.quantity,
             lot: values.lot || null, bin: values.bin || null, notes: values.notes }) },
         remover: { permission: "inventory.delete_storeissueline", when: draft,
           url: (row) => `/api/inventory/store-issue-lines/${row.id}/` },

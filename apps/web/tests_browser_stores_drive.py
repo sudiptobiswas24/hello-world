@@ -7,9 +7,11 @@ inv7: a draft transfer offered Cancel, which the server always refuses there (de
 """
 
 import datetime
+import re
 from decimal import Decimal
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.management import call_command
 from django.utils import timezone
 
 try:
@@ -18,8 +20,10 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
     expect = None
 
 from apps.inventory.gate import GatePass, GatePassLine, PassStatus
+from apps.inventory.issues import Indent, IndentLine, StoreIssue
 from apps.inventory.models import Item, StockTransfer, StockTransferLine, Warehouse
 from apps.inventory.tests_gate import GateTestCase
+from apps.inventory.tests_store_issues import TODAY, StoreIssueTestCase
 
 from .tests_browser import BrowserMixin
 
@@ -75,8 +79,6 @@ class TheStoresDeadEndsInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveS
         Round 2 review of inv10: the Item parameter was a select fed one page of 500 items, so on a plant with more
         stocked items the summary could never be narrowed to any item past them. It is searched as typed now.
         """
-        import re
-
         bearing = Item.objects.create(sku="BRG-6205", name="Bearing 6205", uom=self.kg)
         self.stock(bearing, "3")
         page = self.sign_in(self.person("Stores Manager"), "/app/stores/movement-summary")
@@ -113,4 +115,48 @@ class TheStoresDeadEndsInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveS
         moved.refresh_from_db()
         self.assertEqual((moved.status, self.polymer.on_hand_at(self.store), self.polymer.on_hand_at(godown)),
                          ("cancelled", Decimal("100"), Decimal("0")))
+        self.assertEqual(self.problems, [])
+
+
+class AnIssueFillingAnIndentInTheBrowserTests(BrowserMixin, StoreIssueTestCase, StaticLiveServerTestCase):
+    """
+    inv0, as the store's staff meet it: an issue filling an indent takes the indent's store, department, cost
+    centre and expense account, and the server refuses any other, so the screen shows them and offers no change.
+    An indent asking for one item on two lines (two looms) refused a line naming only the item, and the line adder
+    could not say which: it adds by the indent's line now. Numbers: /home/user/work/calc_w1g-inv/inv0_two_lines.py.
+    """
+
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+
+    def test_the_store_takes_a_line_off_and_adds_it_back_by_the_line_it_fills(self):
+        self.receive("10", "100")
+        indent = Indent.objects.create(indent_date=TODAY, department=self.maint, warehouse=self.store,
+                                       expense_account=self.lubricants, requested_by=self.ganesh, machine="LOOM-03")
+        IndentLine.objects.create(indent=indent, item=self.oil, quantity=Decimal("2"), notes="LOOM-03")
+        loom5 = IndentLine.objects.create(indent=indent, item=self.oil, quantity=Decimal("3"), notes="LOOM-05")
+        indent.approve(by=self.boss)
+        issue = StoreIssue.from_indent(indent, receiver=self.ganesh)
+        page = self.sign_in(self.person("Warehouse Staff"), f"/app/stores/issues/{issue.pk}")
+        # Present first, then absent: the memo is still the store's to write; the four the indent fixed are shown.
+        expect(page.get_by_label("Memo")).to_be_editable()
+        for fixed in ("Store", "Department", "Cost centre", "Charged to"):
+            expect(page.get_by_role("combobox", name=fixed, exact=True)).to_have_count(0)
+        expect(page.locator("main")).to_contain_text("Lubricants consumed")
+        page.get_by_role("row", name=re.compile("OIL-68 .* 3")).get_by_role("button", name="Remove the line").click()
+        expect(page.get_by_role("row", name=re.compile("OIL-68"))).to_have_count(1)
+        page.get_by_role("button", name="Add a line").click()
+        form = page.get_by_role("form", name="Add a line")
+        form.get_by_label("Fills").select_option(str(loom5.pk))
+        form.get_by_label("Quantity").fill("3")
+        form.get_by_role("button", name="Add a line").click()
+        expect(page.get_by_role("row", name=re.compile("OIL-68"))).to_have_count(2)
+        self.assertEqual(sorted(issue.lines.values_list("indent_line_id", "quantity")),
+                         sorted([(indent.lines.get(notes="LOOM-03").pk, Decimal("2")), (loom5.pk, Decimal("3"))]))
+        page.get_by_role("button", name="Post", exact=True).click()
+        self.toast(page, "Posted")
+        issue.refresh_from_db()
+        self.assertEqual((issue.posted, self.oil.on_hand_at(self.store), self.balance(self.lubricants)),
+                         (True, Decimal("5"), Decimal("500.00")))
         self.assertEqual(self.problems, [])
