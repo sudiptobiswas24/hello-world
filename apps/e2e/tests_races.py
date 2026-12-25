@@ -3486,7 +3486,7 @@ class ASecondMadeWhileTheFirstIsUncommittedRaceTests(RaceCase):
 
         # Validated behind the numbering row, the name's own unique check sees the first, now committed.
         outcomes = asked_before_the_first_commits(*self.integrations())
-        self.assertEqual(outcomes, ["done", 'refused: 400: {"name":["integration with this name already exists."]}'])
+        self.assertEqual(outcomes, ["done", 'refused: 400: {"name":["Another integration already has this name."]}'])
         self.assertEqual(Integration.objects.count(), 1)
 
     def test_with_the_lock_taken_away_the_database_refuses_its_login(self):
