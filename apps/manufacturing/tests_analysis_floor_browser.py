@@ -14,7 +14,6 @@ its machine, operator and weighing. Figures worked in /home/user/work/calc_w2-mf
 """
 
 import datetime
-from decimal import Decimal
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.utils import timezone

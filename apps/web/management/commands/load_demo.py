@@ -1192,6 +1192,7 @@ class Command(BaseCommand):
                     currency=inr, is_primary=True)
                 # Paid into once a second person has confirmed it: the accountant, who entered neither.
                 account.confirm(by=controller)
+            __import__("apps.web.demo_mfg", fromlist=["load"]).load(day)  # O736/O724: stages, targets, a re-engraving
 
         with step("Stoppages"):
             for code, when, reason, minutes, shift, note in (
