@@ -31,10 +31,10 @@ export function FieldSection({ title, fields, value, set, errors, prefix, editab
         {fields.map((field) => (
           <Field key={field.key} label={field.label} hint={field.hint} errors={errors[at(field.key)]}
             wide={field.wide || field.kind === "textarea"}>
-            {(id) => editable && !field.readOnly
+            {(id, describedBy) => editable && !field.readOnly
               ? <Input field={field} value={value[field.key]} set={(next) => set(field.key, next)} id={id}
-                  refs={refs[field.key]} invalid={Boolean(errors[at(field.key)])} />
-              : <output id={id}>{shown(field, value as Ref, refs[field.key])}</output>}
+                  describedBy={describedBy} refs={refs[field.key]} invalid={Boolean(errors[at(field.key)])} />
+              : <output id={id} aria-describedby={describedBy}>{shown(field, value as Ref, refs[field.key])}</output>}
           </Field>
         ))}
         {children}

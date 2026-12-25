@@ -1,23 +1,33 @@
 """
 What every record screen does, driven as the people who use them: a new form sends no time for a time left alone,
-and a figure it started with and was cleared is refused, not put back; a deleted record is not read again on the way
-back to its list.
+and a figure it started with and was cleared is refused, not put back, beside the box and read with it; a deleted
+record is not read again on the way back to its list; a refused action's toast names the box as the sheet does; a
+fixed pick reads as its picker did; the palette offers one new record of each list in words.
 """
 
 import datetime
 import re
+from decimal import Decimal
+
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.utils import timezone
 
 try:
     from playwright.sync_api import expect
 except ImportError:  # pragma: no cover - the base class skips, saying why
     expect = None
 
+from apps.accounting.models import Account, AccountType
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
 from apps.hr.attendance import AttendanceDay
-from apps.hr.models import Employee
+from apps.hr.models import Department, Employee
+from apps.inventory.gate import GatePass, GatePassLine, PassStatus
+from apps.inventory.issues import Indent
+from apps.inventory.models import Warehouse
+from apps.inventory.tests_gate import GateTestCase
 from apps.purchasing.imports import BillOfEntry
 
-from .tests_browser import BrowserTestCase
+from .tests_browser import BrowserMixin, BrowserTestCase
 
 
 class RecordScreenInTheBrowserTests(BrowserTestCase):
@@ -66,6 +76,8 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         page.get_by_role("button", name="Create", exact=True).click()
         said = page.locator(".field", has=surcharge).locator(".field-error")
         expect(said).to_have_text("This cannot be left empty.")
+        # Read with the box, not only drawn under it: a screen reader said "Social welfare surcharge" and no more.
+        expect(surcharge).to_have_accessible_description("This cannot be left empty.")
         duty = page.locator(".field", has=page.get_by_label("Basic customs duty %"))
         expect(duty.locator(".field-error")).to_have_count(0)
         self.assertTrue(page.url.endswith("/purchasing/bills-of-entry/new"), page.url)
@@ -84,6 +96,20 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         self.assertEqual(AttendanceDay.objects.count(), 0)
         self.assertEqual(self.problems, [])
 
+    def test_a_fixed_pick_reads_as_its_picker_did_code_and_all(self):
+        # review of inv5: an approved indent's 'Charged to' read 'Repairs and maintenance' and 'Asked by' 'Rohit
+        # Bhosale', the names the server sends beside the ids, where the draft's pickers said '5400 · Repairs and
+        # maintenance' and 'W1 · Rohit Bhosale'.
+        repairs = Account.objects.create(code="5400", name="Repairs and maintenance", account_type=AccountType.EXPENSE)
+        upkeep = Department.objects.create(code="MNT", name="Maintenance")
+        indent = Indent.objects.create(indent_date=datetime.date(2026, 12, 21), department=upkeep,
+                                       warehouse=self.warehouse, expense_account=repairs, requested_by=self.worker)
+        Indent.objects.filter(pk=indent.pk).update(status="approved")
+        page = self.sign_in(self.person("Stores Manager"), f"/app/stores/indents/{indent.pk}")
+        expect(page.get_by_label("Charged to")).to_have_text("5400 · Repairs and maintenance")
+        expect(page.get_by_label("Asked by")).to_have_text("W1 · Rohit Bhosale")
+        self.assertEqual(self.problems, [])
+
     def test_the_palette_offers_one_new_record_of_a_list_in_words(self):
         # hr9 review: 'New call and visit', 'New login and role', 'New TDS by customers'. A screen whose label does
         # not make one record says what one is.
@@ -97,3 +123,17 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         page.wait_for_url(re.compile(r"/sales/activities/new$"))
         self.assertEqual(self.problems, [])
 
+
+class ARefusedActionInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveServerTestCase):
+    def test_the_toast_names_the_box_as_the_sheet_does(self):
+        # acct4/inv2 toast: a record screen's own action passed the toast no labels, so a pass refused for its repair
+        # warehouse said "Repair warehouse:" where the sheet's box says "Out for repair at".
+        Warehouse.objects.filter(pk=self.repair.pk).update(is_out_for_repair=False)
+        made = GatePass.objects.create(kind="returnable", party_name="Shree Rewinding Works", from_warehouse=self.store,
+                                       expected_return_date=timezone.localdate() + datetime.timedelta(days=7))
+        GatePassLine.objects.create(gate_pass=made, item=self.polymer, quantity=Decimal("3"))
+        page = self.sign_in(self.person("Stores Manager"), f"/app/stores/gate-passes/{made.pk}")
+        page.get_by_role("button", name="Approve").click()
+        expect(page.locator(".toast-bad")).to_contain_text("Out for repair at: Open a warehouse marked out for repair")
+        expect(page.locator(".toast-bad")).not_to_contain_text("Repair warehouse")
+        self.assertEqual(GatePass.objects.get(pk=made.pk).status, PassStatus.DRAFT)
