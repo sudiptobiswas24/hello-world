@@ -16,6 +16,7 @@ from .pending_orders import PendingOrdersViewSet
 from .returns_api import ReturnInspectionViewSet
 from .terms_api import ItemSalesTermsViewSet
 from .settings_api import SalesSettingsViewSet
+from .brokers_api import BrokerBillViewSet, BrokerCommissionViewSet, BrokerSchemeViewSet
 from .views import (
     SalesTargetViewSet,
     SalesTeamViewSet,
@@ -80,6 +81,9 @@ router.register("leads", LeadViewSet)
 router.register("opportunities", OpportunityViewSet)
 router.register("activities", ActivityViewSet)
 router.register("sales-settings", SalesSettingsViewSet)
+router.register("broker-schemes", BrokerSchemeViewSet)
+router.register("broker-commissions", BrokerCommissionViewSet)
+router.register("broker-bills", BrokerBillViewSet)
 router.register("campaigns", CampaignViewSet)
 router.register("pending-orders", PendingOrdersViewSet, basename="pending-orders")
 router.register("return-inspections", ReturnInspectionViewSet)

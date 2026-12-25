@@ -15,6 +15,7 @@ import { date, money, quantity } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { useRefs } from "../../views/RecordScreen";
 import { orderTermFields } from "../parties/tradeTerms";
+import { ORDER_BROKER_FIELDS } from "./brokerRefs";
 import { RelatedList } from "../../forms/Related";
 import { Trail } from "../../views/Trail";
 import { SmartButtons } from "../../views/SmartButtons";
@@ -87,6 +88,7 @@ export default function OrderForm() {
   const waiting = approval.data?.status === "pending";
 
   const refs = useRefs(TERM_FIELDS);
+  const brokerRefs = useRefs(ORDER_BROKER_FIELDS);
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
   if (!isNew && !order) return <div className="loading">Opening…</div>;
 
@@ -218,6 +220,9 @@ export default function OrderForm() {
         {/* The order's own, taken from the party's terms when it was made: a new order has them once it is saved. */}
         {!isNew && <FieldSection title="Terms" fields={TERM_FIELDS} value={value} set={(key, next) => draft.set(key, next as never)}
           errors={draft.errors} editable={editable} refs={refs} />}
+        {/* The broker who brought it and their commission, accrued as each invoice posts (w2-sal, brokers). */}
+        {!isNew && <FieldSection title="Broker" fields={ORDER_BROKER_FIELDS} value={value}
+          set={(key, next) => draft.set(key, next as never)} errors={draft.errors} editable={editable} refs={brokerRefs} />}
         {/* Which of the customer's sites the goods go to: a grinding unit, a depot. Its own addresses only (g100). */}
         {!isNew && (
           <div className="field-grid">
