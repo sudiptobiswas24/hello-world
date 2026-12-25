@@ -24,7 +24,9 @@ export const INCOTERMS: [string, string][] = [
 export function freightTerms(side: "sell" | "buy"): [string, string][] {
   return side === "sell"
     ? [none, ["ex_works", "Ex works: they collect"], ["for_destination", "FOR destination: we deliver, the freight is ours"],
-      ["to_pay", "To pay: we send, they pay the transporter"]]
+      ["to_pay", "To pay: we send, they pay the transporter"],
+      // Only a sale: we pay the transporter and bill the freight on the invoice, taxed as the goods (w2-sal).
+      ["paid", "Paid: we pay the transporter and bill the freight"]]
     : [none, ["ex_works", "Ex works: we collect"], ["for_destination", "FOR destination: they deliver, the freight is theirs"],
       ["to_pay", "To pay: they send, we pay the transporter"]];
 }

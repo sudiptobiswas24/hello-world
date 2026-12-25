@@ -15,6 +15,7 @@ from .crm_api import ActivityViewSet, CampaignViewSet, LeadViewSet, OpportunityV
 from .pending_orders import PendingOrdersViewSet
 from .returns_api import ReturnInspectionViewSet
 from .terms_api import ItemSalesTermsViewSet
+from .settings_api import SalesSettingsViewSet
 from .views import (
     SalesTargetViewSet,
     SalesTeamViewSet,
@@ -78,6 +79,7 @@ router.register("price-variation-bills", PriceVariationBillViewSet, basename="pr
 router.register("leads", LeadViewSet)
 router.register("opportunities", OpportunityViewSet)
 router.register("activities", ActivityViewSet)
+router.register("sales-settings", SalesSettingsViewSet)
 router.register("campaigns", CampaignViewSet)
 router.register("pending-orders", PendingOrdersViewSet, basename="pending-orders")
 router.register("return-inspections", ReturnInspectionViewSet)

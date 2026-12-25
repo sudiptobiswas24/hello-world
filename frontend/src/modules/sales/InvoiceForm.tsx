@@ -17,6 +17,7 @@ import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPicker } from "../../forms/RecordPicker";
 import { Consignments } from "../gst/Consignments";
 import { PORT, PORT_HINT, addressLabel } from "../gst/ports";
+import { FREIGHT_TERMS } from "./customerTerms";
 import { CustomerPicker } from "./OrderForm";
 
 export interface Invoice {
@@ -106,7 +107,7 @@ export default function InvoiceForm() {
     if (isNew) {
       const outcome = await act.run("POST", ENDPOINT, {
         customer: value.customer, invoice_date: value.invoice_date, reference: value.reference,
-        new_lines: newLines.map(lineBody),
+        freight_terms: value.freight_terms, new_lines: newLines.map(lineBody),
       }, { done: "Invoice created" });
       if (outcome.ok) {
         draft.reset();
@@ -239,6 +240,15 @@ export default function InvoiceForm() {
             {(fid) => editable
               ? <input id={fid} value={String(value.reference ?? "")} onChange={(e) => draft.set("reference", e.target.value as never)} />
               : <output id={fid}>{invoice?.reference || "—"}</output>}
+          </Field>
+          {/* Only 'paid' bills freight on the invoice, taxed as the goods; an order's invoice bills on its terms (w2-sal). */}
+          <Field label="Freight" hint={editable && !invoice?.sales_order && !invoice?.credits ? "Only paid bills freight here: blank takes the customer's" : undefined}
+            errors={draft.errors.freight_terms}>
+            {(fid) => editable && !invoice?.sales_order && !invoice?.credits
+              ? <select id={fid} value={String(value.freight_terms ?? "")} onChange={(e) => draft.set("freight_terms", e.target.value as never)}>
+                  {FREIGHT_TERMS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              : <output id={fid}>{FREIGHT_TERMS.find(([key]) => key === String(invoice?.freight_terms ?? ""))?.[1] ?? "—"}</output>}
           </Field>
           {invoice?.disputed_at && (
             <Field label="In dispute">{(fid) => (

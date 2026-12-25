@@ -72,6 +72,8 @@ interface Delivery {
   return_note: string;
   replacement: { id: number; number: string; posted: boolean } | null;
   replaces: number | null;
+  /** Who pays the transporter for this load, by its order's freight terms (w2-sal). */
+  freight_borne_by: string;
 }
 
 const REASONS: [string, string][] = [
@@ -315,6 +317,10 @@ function Transport({ delivery, editable }: { delivery: Delivery; editable: boole
           {(fid) => editable
             ? <input id={fid} value={value.vehicle_number} onChange={(e) => setValue({ ...value, vehicle_number: e.target.value })} />
             : <output id={fid}>{delivery.vehicle_number || "—"}</output>}
+        </Field>
+        {/* Who pays the transporter for this load: the order's freight terms decide (w2-sal). */}
+        <Field label="Freight borne by">
+          {(fid) => <output id={fid}>{delivery.freight_borne_by || "—"}</output>}
         </Field>
       </div>
       {editable && <ActionButton pending={act.pending} onClick={save}>Save transport</ActionButton>}
