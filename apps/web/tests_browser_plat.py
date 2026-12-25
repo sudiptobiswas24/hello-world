@@ -2,7 +2,8 @@
 What every record screen does, driven as the people who use them: a new form sends no time for a time left alone,
 and a figure it started with and was cleared is refused, not put back, beside the box and read with it; a deleted
 record is not read again on the way back to its list; a refused action's toast names the box as the sheet does; a
-fixed pick reads as its picker did; the palette offers one new record of each list in words.
+fixed pick reads as its picker did; the palette offers one new record of each list in words; Enter in a picker
+chooses from what the search typed finds.
 """
 
 import datetime
@@ -121,6 +122,35 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_text("New call and visit")).to_have_count(0)
         page.keyboard.press("Enter")
         page.wait_for_url(re.compile(r"/sales/activities/new$"))
+        self.assertEqual(self.problems, [])
+
+    def test_enter_on_a_code_typed_chooses_what_its_search_finds_not_the_list_before(self):
+        # review of O495: while the search for what was typed is out, the rows of the one before stay on the list, and
+        # Enter took the first of them. The search for 'W1' is held here until Enter has been pressed, as a slow server
+        # would: 'A1 · Anil Kadam' heads the list before it, and the day was entered for him.
+        party = Party.objects.create(code="P-A1", name="Anil Kadam")
+        PartyRoleAssignment.objects.create(party=party, role=PartyRole.EMPLOYEE)
+        Employee.objects.create(party=party, employee_number="A1", hire_date=datetime.date(2020, 1, 1),
+                                working_days="123456", paid_by_attendance=True)
+        typed = re.compile(r"/api/hr/employees/\?.*search=W1")
+        held = []
+        self.page.route(typed, lambda route: held.append(route))
+        page = self.sign_in(self.person("HR Admin"), "/app/payroll/attendance/new")
+        who = page.get_by_role("combobox", name="Who")
+        who.click()
+        expect(page.get_by_role("option", name=re.compile("A1 · Anil Kadam"))).to_be_visible()
+        with page.expect_request(typed):
+            who.fill("W1")
+        who.press("Enter")
+        expect(who).to_have_value("W1")
+        self.assertEqual(len(held), 1)
+        held[0].continue_()
+        expect(who).to_have_value("W1 · Rohit Bhosale")
+        page.get_by_label("Day").fill("2026-10-05")
+        page.get_by_label("Came in").select_option(label="Absent")
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.wait_for_url(re.compile(r"/payroll/attendance/\d+$"))
+        self.assertEqual(AttendanceDay.objects.get().employee, self.worker)
         self.assertEqual(self.problems, [])
 
 

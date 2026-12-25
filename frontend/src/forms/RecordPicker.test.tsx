@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -39,8 +39,7 @@ function Shown({ fixed }: { fixed?: Record<string, string> }) {
   );
 }
 
-function show(fixed?: Record<string, string>) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(fixed?: Record<string, string>, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const drawn = render(<QueryClientProvider client={client}><Shown fixed={fixed} /></QueryClientProvider>);
   return (next: Record<string, string>) =>
     drawn.rerender(<QueryClientProvider client={client}><Shown fixed={next} /></QueryClientProvider>);
@@ -85,5 +84,80 @@ describe("the record picker while the next search is asked", () => {
     expect(screen.getByText("Searching…")).toBeTruthy();
     server.release();
     expect(await screen.findByRole("option", { name: /PKG · Packing/ }, WAIT)).toBeTruthy();
+  }, SLOW);
+});
+
+/**
+ * Enter chooses from rows that answer what is in the box. With the last search's rows kept while the next is out
+ * (above), Enter took the first of them: an account code typed and entered on a slow server booked the line to the
+ * first account of the list before, one that does not match what was typed (review of O495). Inside the pause before
+ * the search goes out it did so even before rows were kept.
+ */
+describe("Enter in the record picker before the search typed has answered", () => {
+  const typedCode = (url: string) => (url.includes("search=PKG") ? [PACKING] : [FREIGHT]);
+
+  it("chooses nothing from the last search's rows, and the first the typed search finds when it answers", async () => {
+    const server = serve(typedCode);
+    show();
+    const box = screen.getByRole("combobox", { name: "Charge" });
+    fireEvent.focus(box);
+    await screen.findByRole("option", { name: /FRT · Freight/ }, WAIT);
+    fireEvent.change(box, { target: { value: "PKG" } });
+    await waitFor(() => expect(server.asked.some((url) => url.includes("search=PKG"))).toBe(true), WAIT);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByLabelText("Chosen").textContent).toBe("");
+    server.release();
+    await waitFor(() => expect(screen.getByLabelText("Chosen").textContent).toBe("Packing"), WAIT);
+  }, SLOW);
+
+  it("asks what is typed at once when Enter comes inside the pause, and chooses from its answer", async () => {
+    const server = serve(typedCode);
+    show();
+    const box = screen.getByRole("combobox", { name: "Charge" });
+    fireEvent.focus(box);
+    await screen.findByRole("option", { name: /FRT · Freight/ }, WAIT);
+    fireEvent.change(box, { target: { value: "PKG" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByLabelText("Chosen").textContent).toBe("");
+    await waitFor(() => expect(server.asked.some((url) => url.includes("search=PKG"))).toBe(true), WAIT);
+    server.release();
+    await waitFor(() => expect(screen.getByLabelText("Chosen").textContent).toBe("Packing"), WAIT);
+  }, SLOW);
+
+  it("calls the wait off when the box is typed in again before the answer", async () => {
+    const server = serve(typedCode);
+    show();
+    const box = screen.getByRole("combobox", { name: "Charge" });
+    fireEvent.focus(box);
+    await screen.findByRole("option", { name: /FRT · Freight/ }, WAIT);
+    fireEvent.change(box, { target: { value: "PKG" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    // A character typed and taken back: the box reads what the Enter was for again, but no Enter is pressed for it.
+    fireEvent.change(box, { target: { value: "PKG-" } });
+    fireEvent.change(box, { target: { value: "PKG" } });
+    await waitFor(() => expect(server.asked.some((url) => url.includes("search=PKG"))).toBe(true), WAIT);
+    server.release();
+    expect(await screen.findByRole("option", { name: /PKG · Packing/ }, WAIT)).toBeTruthy();
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+    expect(screen.getByLabelText("Chosen").textContent).toBe("");
+  }, SLOW);
+
+  it("chooses nothing in a box the person has left before the answer came", async () => {
+    const server = serve(typedCode);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    show(undefined, client);
+    const box = screen.getByRole("combobox", { name: "Charge" });
+    fireEvent.focus(box);
+    await screen.findByRole("option", { name: /FRT · Freight/ }, WAIT);
+    fireEvent.change(box, { target: { value: "PKG" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.blur(box);
+    await waitFor(() => expect(server.asked.some((url) => url.includes("search=PKG"))).toBe(true), WAIT);
+    server.release();
+    // The answer is in, and every render it causes has run, before nothing chosen is read.
+    await waitFor(() => expect(client.getQueryState(["pick", "/api/accounting/charge-types/", undefined, "PKG"])?.status)
+      .toBe("success"), WAIT);
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+    expect(screen.getByLabelText("Chosen").textContent).toBe("");
   }, SLOW);
 });
