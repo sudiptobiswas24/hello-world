@@ -977,6 +977,13 @@ class StockMovement(AuditModel):
                   "sent to a subcontractor. Recorded by move_stock() as the goods move, so what "
                   "was put on them is followed to where they went (O210).",
     )
+    gives_back = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="given_back_by",
+        editable=False,
+        help_text="On a movement that undoes another, the one it undoes, said by its writer as the goods move: a "
+                  "return to stores gives back its issue, a return to the vendor its receipt. What was used is an "
+                  "issue less what gave it back, and a give-back is never use (O761).",
+    )
 
     class Meta:
         ordering = ["-occurred_at", "-id"]
@@ -1028,6 +1035,7 @@ class StockMovement(AuditModel):
             self._check_bin()
             self._check_tracking()
             self._check_on_hand()
+            self._check_what_it_gives_back()
             if self.uom_id is None:
                 raise ValidationError(
                     f"A stock movement for {self.item} must say which unit its "
@@ -1061,6 +1069,18 @@ class StockMovement(AuditModel):
             self._check_the_method_it_was_booked_by()
             super().save(*args, **kwargs)
         self._keep_valuation_foldable()
+
+    def _check_what_it_gives_back(self):
+        """A give-back undoes a movement of the same goods the other way: a return to stores is a receipt of what
+        an issue took, a return to the vendor an issue of what a receipt brought. Anything else would net the
+        wrong item's use, or count a second issue as giving one back."""
+        given = self.gives_back
+        if given is None:
+            return
+        if given.item_id != self.item_id or (given.quantity > 0) == (self.quantity > 0) or not given.quantity:
+            raise ValidationError(
+                f"A movement of {self.quantity} {self.item} cannot give back {given.quantity} {given.item}: it gives "
+                "back the same goods, moved the other way.")
 
     def _check_the_method_it_was_booked_by(self):
         """
