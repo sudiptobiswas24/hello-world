@@ -482,6 +482,11 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/production/WorkOrderForm"),
       },
       {
+        path: "photo-checks", label: "Photo checks", permission: "manufacturing.view_photocheck",
+        singular: "photo check", keywords: "photo picture camera tablet station check step evidence",
+        load: () => import("../modules/production/PhotoChecks"), detail: () => import("../modules/production/PhotoCheckForm"),
+      },
+      {
         path: "board", label: "Run board", permission: "manufacturing.view_workorder",
         keywords: "kanban board runs running waiting close", load: () => import("../modules/production/Board"),
       },
@@ -646,6 +651,11 @@ export const MODULES: Module[] = [
         create: "manufacturing.add_routing",
         keywords: "steps operations process route", load: () => import("../modules/making/Routings"),
         detail: () => import("../modules/making/RoutingForm"),
+      },
+      {
+        path: "routing-steps", label: "Routing steps", permission: "manufacturing.view_routingoperation",
+        singular: "routing step", keywords: "step instructions photo checks station operator",
+        load: () => import("../modules/making/RoutingSteps"), detail: () => import("../modules/making/RoutingStepForm"),
       },
       {
         path: "work-centres", label: "Work centres", permission: "manufacturing.view_workcentre",

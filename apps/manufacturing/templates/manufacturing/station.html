@@ -98,6 +98,10 @@
     .label .bars { width: 88mm; height: 42mm; } .label .bars svg { width: 100%; height: 100%; }
     .label .code { font: 600 7mm/1 "IBM Plex Mono", ui-monospace, monospace; }
   }
+  #steps h4 { margin: 10px 0 4px; font-size: 20px; }
+  #steps .instructions { white-space: pre-line; font-size: 18px; }
+  .btn-photo { display: inline-block; padding: 10px 22px; border-radius: 12px; background: var(--ink, #16181A);
+    color: #fff; font-weight: 700; cursor: pointer; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #signin .side { display: none; } }
 </style>
 </head>
@@ -159,6 +163,10 @@
       <input id="declared" class="big mono" inputmode="decimal" autocomplete="off">
       <div class="row"><span data-t="variance"></span><span id="variance" class="variance mono">--</span></div>
       <div id="variance-text" class="explain"></div>
+    </div>
+    <div class="card" id="steps" hidden style="grid-column: 1 / -1">
+      <h3 data-t="steps"></h3>
+      <div id="steps-list"></div>
     </div>
   </main>
   <footer>
@@ -265,6 +273,7 @@ const T = {
     closes_day: "Shift-day this count closes", saved: "Saved",
     scale_offline: "Scale not connected", calibration: "Scale under calibration",
     does_not_fit: "Roll does not fit platform", other: "Other, with a note",
+    steps: "This step", take_photo: "Take photo", photo_taken: "Taken by {who} at {time}", photo_kept: "Photo kept",
     report_fault: "Report a fault", fault_what: "What is wrong", fault_stopped: "The machine has stopped",
     already_reported: "Already reported on {loom}:", fault_sent: "Sent to maintenance", send: "Send",
     state_open: "not yet taken up", state_in_hand: "a fitter has it",
@@ -294,6 +303,7 @@ const T = {
     closes_day: "এই গণনা কোন দিনের", saved: "সংরক্ষিত",
     scale_offline: "স্কেল যুক্ত নয়", calibration: "স্কেল ক্যালিব্রেশনে",
     does_not_fit: "রোল প্ল্যাটফর্মে আঁটে না", other: "অন্য কারণ, নোটসহ",
+    steps: "এই ধাপ", take_photo: "ছবি তুলুন", photo_taken: "{who} {time}-এ তুলেছেন", photo_kept: "ছবি রাখা হয়েছে",
     report_fault: "ত্রুটি জানান", fault_what: "কী সমস্যা", fault_stopped: "মেশিন বন্ধ হয়ে গেছে",
     already_reported: "{loom}-এ আগেই জানানো হয়েছে:", fault_sent: "রক্ষণাবেক্ষণে পাঠানো হয়েছে", send: "পাঠান",
     state_open: "এখনও নেওয়া হয়নি", state_in_hand: "মিস্ত্রি নিয়েছে",
@@ -323,6 +333,7 @@ const T = {
     closes_day: "यह गिनती किस दिन की है", saved: "सहेजा गया",
     scale_offline: "तराज़ू जुड़ा नहीं", calibration: "तराज़ू कैलिब्रेशन में",
     does_not_fit: "रोल प्लेटफ़ॉर्म पर नहीं आता", other: "अन्य, टिप्पणी के साथ",
+    steps: "यह चरण", take_photo: "फ़ोटो लें", photo_taken: "{who} ने {time} पर ली", photo_kept: "फ़ोटो रखी गई",
     report_fault: "खराबी बताएँ", fault_what: "क्या खराबी है", fault_stopped: "मशीन बंद हो गई है",
     already_reported: "{loom} पर पहले ही बताया गया:", fault_sent: "रखरखाव को भेजा गया", send: "भेजें",
     state_open: "अभी लिया नहीं गया", state_in_hand: "मिस्त्री ने लिया",
@@ -360,7 +371,12 @@ async function api(path, options = {}) {
   const init = { credentials: "same-origin", headers: { Accept: "application/json" }, ...options };
   // A poll is not a person at the PC: it keeps the session open no longer (apps/core/session_limits.py, review F6).
   if (options.check) init.headers["X-Session-Check"] = "1";
-  if (options.body !== undefined) {
+  if (options.form !== undefined) {
+    // A photo goes as a form, so the file travels as itself; the browser writes the boundary into the type.
+    init.method = "POST";
+    init.headers["X-CSRFToken"] = cookie("csrftoken");
+    init.body = options.form;
+  } else if (options.body !== undefined) {
     init.method = options.method || "POST";
     init.headers["Content-Type"] = "application/json";
     init.headers["X-CSRFToken"] = cookie("csrftoken");
@@ -563,6 +579,7 @@ function showWeigh() {
 // -- the roll -------------------------------------------------------------------
 async function loadLoom(code) {
   loom = null;
+  renderSteps();
   ["contractor", "spec", "tape", "previous"].forEach((id) => { document.getElementById(id).textContent = ""; });
   renderCheck();
   if (!code) return;
@@ -578,13 +595,60 @@ async function loadLoom(code) {
       document.getElementById("previous").textContent =
         t("previous", { loom: loom.loom, code: loom.previous_roll.code, time });
     }
+    renderSteps();
     document.getElementById("declared").focus();
   } catch (e) { flash(e.message, false); }
   renderCheck();
 }
 
+// -- the run's steps on this loom: what to do, and the photos it asks (L11) ------------
+function renderSteps() {
+  const card = document.getElementById("steps");
+  const list = document.getElementById("steps-list");
+  list.replaceChildren();
+  const steps = (loom && loom.steps) || [];
+  card.hidden = !steps.some((step) => step.instructions || step.checks.length);
+  steps.forEach((step) => {
+    const head = document.createElement("h4"); head.textContent = `${step.sequence} ${step.name}`; list.appendChild(head);
+    if (step.instructions) {
+      const words = document.createElement("p"); words.className = "explain instructions";
+      words.textContent = step.instructions; list.appendChild(words);
+    }
+    step.checks.forEach((check) => {
+      const row = document.createElement("div"); row.className = "row photo-check";
+      row.dataset.check = check.check;
+      const name = document.createElement("span"); name.textContent = check.check; row.appendChild(name);
+      if (check.taken) {
+        const time = new Date(check.taken_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const done = document.createElement("span"); done.className = "pill ok";
+        done.textContent = t("photo_taken", { who: check.taken_by.number, time }); row.appendChild(done);
+      } else {
+        const take = document.createElement("label"); take.className = "btn-photo"; take.textContent = t("take_photo");
+        const input = document.createElement("input");
+        input.type = "file"; input.accept = "image/jpeg,image/png"; input.setAttribute("capture", "environment");
+        input.hidden = true; input.setAttribute("aria-label", `${t("take_photo")}: ${check.check}`);
+        input.addEventListener("change", () => sendPhoto(step, check, input));
+        take.appendChild(input); row.appendChild(take);
+      }
+      list.appendChild(row);
+    });
+  });
+}
+async function sendPhoto(step, check, input) {
+  if (!input.files.length) return;
+  const form = new FormData();
+  form.append("loom", loom.loom); form.append("operation", step.operation);
+  form.append("check", check.check); form.append("photo", input.files[0]);
+  try {
+    const answer = await api("photo-check/", { form });
+    loom.steps = answer.steps; renderSteps();
+    flash(t("photo_kept"), true);
+  } catch (e) { input.value = ""; flash(e.message, false); }
+}
+
 function resetRoll() {
   loom = null;
+  renderSteps();
   ["loom", "declared"].forEach((id) => { document.getElementById(id).value = ""; });
   ["contractor", "spec", "tape", "previous"].forEach((id) => { document.getElementById(id).textContent = ""; });
   renderCheck();
