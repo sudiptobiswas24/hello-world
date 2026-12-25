@@ -22,7 +22,10 @@ export default function PayRevisionForm() {
       permissions={{ add: "hr.add_payrevision" }}
       fields={[
         { key: "employee", label: "Employee", kind: "pick", pick: EMPLOYEE, createOnly: true },
-        { key: "component", label: "Component", kind: "ref", ref: COMPONENT, createOnly: true },
+        // Saved, it reads its own code and name: the list offers only components with an open rate today, so one
+        // whose rate has since ended read "#1" (review of hr10).
+        { key: "component", label: "Component", kind: "ref", ref: COMPONENT, createOnly: true,
+          show: (row) => `${String(row.component_code ?? "")} · ${String(row.component_name ?? "")}` },
         { key: "amount", label: "Revised amount", kind: "money", createOnly: true },
         { key: "effective_from", label: "Applies from", kind: "date", createOnly: true, hint: "A paid period's first day, or any later day" },
         { key: "replaced_amount", label: "Replaced", kind: "money", readOnly: true, existingOnly: true },

@@ -127,12 +127,16 @@ class ArrearsMonthSerializer(ModelSerializer):
 class PayRevisionSerializer(ModelSerializer):
     employee_name = serializers.CharField(source="employee.party.name", read_only=True)
     component_code = serializers.CharField(source="component.code", read_only=True)
+    # The component by name on its own record: the form's list offers only components with an open rate, so one
+    # whose rate has since ended read "#1" (review of hr10).
+    component_name = serializers.CharField(source="component.name", read_only=True)
     months = ArrearsMonthSerializer(many=True, read_only=True)
 
     class Meta:
         model = PayRevision
         fields = ["id", "employee", "component", "amount", "effective_from", "note", "replaced", "replaced_amount",
-                  "new_rate", "withdrawn_at", "withdrawn_by", "employee_name", "component_code", "months"]
+                  "new_rate", "withdrawn_at", "withdrawn_by", "employee_name", "component_code", "component_name",
+                  "months"]
         read_only_fields = ["replaced", "replaced_amount", "new_rate", "withdrawn_at", "withdrawn_by"]
 
 
