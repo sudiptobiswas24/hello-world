@@ -21,7 +21,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Orders", ["requisitions", "to-quote", "rfqs", "orders", "blanket-orders", "reorder", "rate-contracts", "rate-differences"]],
     ["Receiving", ["goods-in", "receive-by-scan", "weight-claims", "unbilled-freight"]],
     ["Bills", ["bills", "payments", "bills-of-entry"]],
-    ["Vendors", ["vendors", "vendor-prices"]],
+    ["Vendors", ["vendors", "vendor-prices", "receiving-tolerances"]],
     ["Reporting", ["aging", "vendor-scorecard"]],
     ["Configuration", ["reorder-rules", "budgets", "approval-policies", "customs-valuation"]],
   ],

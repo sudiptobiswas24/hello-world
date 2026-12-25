@@ -28,7 +28,7 @@ class AReceiptTakesNoMoreOfAnOrderLineOnTwoLinesTests(PurchasingLifecycleTestCas
 
     def test_two_lines_together_past_the_order_are_refused(self):
         line, receipt = self.two_lines("6")
-        with self.assertRaisesMessage(ValidationError, "Receiving 12.0000 of"):
+        with self.assertRaisesMessage(ValidationError, "Receiving 12 of"):
             receipt.post()
         self.assertEqual((line.quantity_received(), self.item.on_hand_at(self.warehouse)),
                          (Decimal("0"), Decimal("0")))

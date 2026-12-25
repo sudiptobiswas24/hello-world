@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.core.audit import AuditableViewSetMixin
 
-from .models import ApprovalTier, Budget, PurchaseApprovalPolicy, ReorderRule, VendorPrice
+from .models import ApprovalTier, Budget, PurchaseApprovalPolicy, ReceivingTolerance, ReorderRule, VendorPrice
 
 
 class VendorPriceSerializer(ModelSerializer):
@@ -40,6 +40,28 @@ class VendorPriceViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["item__sku", "item__name", "vendor__name", "vendor_item_code"]
     date_field = "valid_from"
     ordering_fields = ["valid_from", "unit_price"]
+
+
+class ReceivingToleranceSerializer(ModelSerializer):
+    """How far over or short an item may arrive (O733): the item's, or one vendor's for it."""
+
+    item_label = serializers.SerializerMethodField()
+    vendor_name = serializers.CharField(source="vendor.name", read_only=True, default="")
+
+    class Meta:
+        model = ReceivingTolerance
+        fields = ["id", "item", "vendor", "percent", "note", "item_label", "vendor_name"]
+
+    def get_item_label(self, obj):
+        return f"{obj.item.sku} · {obj.item.name}"
+
+
+class ReceivingToleranceViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    queryset = ReceivingTolerance.objects.select_related("item", "vendor")
+    serializer_class = ReceivingToleranceSerializer
+    filter_fields = ["item", "vendor"]
+    search_fields = ["item__sku", "item__name", "vendor__name"]
+    ordering_fields = ["percent"]
 
 
 class ReorderRuleSerializer(ModelSerializer):

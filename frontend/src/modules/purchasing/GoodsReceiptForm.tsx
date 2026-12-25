@@ -45,6 +45,8 @@ interface Receipt {
 interface WeightComparison {
   weighing: string; typed: boolean; unit: string; net: string; documented: string | null; received: string;
   shortage: string | null; allowance: string; tolerance_percent: string; beyond_tolerance: boolean;
+  // One truck, several orders (O733): the truck's whole net, and the other receipts it brought.
+  truck_net_kg: string; net_kg: string; shared_with: string[];
 }
 
 interface WeighingRow { id: number; number: string; vehicle_number: string; state: string; net_kg: string | null }
@@ -149,6 +151,8 @@ export default function GoodsReceiptForm() {
             <Field label="Weighed">{(fid) => (
               <output id={fid} className="weight-comparison">
                 {quantity(receipt.weight!.net)} {receipt.weight!.unit} net{receipt.weight!.typed ? " (typed)" : ""}
+                {receipt.weight!.shared_with.length > 0 && <> (its share of the truck's {quantity(receipt.weight!.truck_net_kg)} kg,
+                  split with {receipt.weight!.shared_with.join(", ")} by invoice weight)</>}
                 {receipt.weight!.documented && <>; invoice {quantity(receipt.weight!.documented)}</>}
                 ; received {quantity(receipt.weight!.received)}
                 {receipt.weight!.shortage && <>; short {quantity(receipt.weight!.shortage)}

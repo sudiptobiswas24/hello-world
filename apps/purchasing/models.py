@@ -245,6 +245,60 @@ def refuse_held_payment(payment):
     return f"{payment.party}'s payments are held ({reason}): nothing is paid to them until purchasing lifts it."
 
 
+class ReceivingTolerance(AuditModel):
+    """
+    How far over or short of the quantity ordered an item may arrive, in per cent either way (O733): polymer
+    by weight arrives within half a per cent. Over it, within the tolerance, is received and billed; short of
+    it, within the tolerance, the line is met and nothing more is awaited. Beyond it either way stands as
+    before: refused over, still awaited short. One row an item, and one for an item from a vendor, which
+    overrides it; an order line overrides both.
+
+    Read once, as an order line is saved, and written down on the line: a term of that order, which a row
+    edited or deleted later does not re-open or re-close.
+    """
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="receiving_tolerances")
+    vendor = models.ForeignKey(
+        Party, null=True, blank=True, on_delete=models.CASCADE, related_name="receiving_tolerances",
+        help_text="Blank for every vendor of the item; named, this vendor's goods only, over the item's.")
+    percent = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        help_text="In per cent of the quantity ordered, over or short: 0.50 for polymer by weight.")
+    note = models.CharField(max_length=255, blank=True, help_text="Where it was agreed, if anywhere.")
+
+    class Meta:
+        ordering = ["item__sku", "vendor__name", "id"]
+        constraints = [
+            models.CheckConstraint(check=Q(percent__gte=0) & Q(percent__lt=100), name="receiving_tolerance_sensible"),
+            models.UniqueConstraint(fields=["item"], condition=Q(vendor__isnull=True),
+                                    name="one_receiving_tolerance_per_item"),
+            models.UniqueConstraint(fields=["item", "vendor"], condition=Q(vendor__isnull=False),
+                                    name="one_receiving_tolerance_per_item_and_vendor"),
+        ]
+
+    def __str__(self):
+        return f"{self.item} within {self.percent}%" + (f" from {self.vendor}" if self.vendor_id else "")
+
+    def save(self, *args, **kwargs):
+        if self.percent is not None and not (Decimal("0") <= Decimal(self.percent) < Decimal("100")):
+            raise ValidationError({"percent": ["A tolerance is from nothing to less than a hundred per cent."]})
+        if names_another(self, "vendor"):
+            require_role(self.vendor, PartyRole.VENDOR)
+        super().save(*args, **kwargs)
+
+
+def tolerance_for(item, vendor):
+    """The receiving tolerance an order for `item` from `vendor` takes: the vendor's for it, the item's, or none."""
+    if item is None:
+        return Decimal("0")
+    rows = dict(ReceivingTolerance.objects.filter(item=item).filter(Q(vendor=vendor) | Q(vendor__isnull=True))
+                .values_list("vendor_id", "percent"))
+    vendor_id = getattr(vendor, "pk", vendor)
+    if vendor_id in rows:
+        return rows[vendor_id]
+    return rows.get(None, Decimal("0"))
+
+
 class VendorPrice(AuditModel):
     """
     A price this vendor has agreed for this item — the purchase-side
@@ -2795,6 +2849,12 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         max_digits=12, decimal_places=4, null=True, blank=True, editable=False,
         help_text="The index value the line was priced at, kept: a circular revised later is a rate "
                   "difference against this, never a new price.")
+    # O733: how far over or short the goods may come, in per cent either way, a term of this order.
+    receiving_tolerance_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="How far over or short of the quantity the vendor may deliver, in per cent either way: over it "
+                  "within this is received and billed, short of it within this the line is met. Blank takes the "
+                  "item's for this vendor, written down then.")
 
     def party_for_tax(self):
         return self.order.vendor
@@ -2809,10 +2869,52 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
             models.CheckConstraint(
                 check=Q(quantity__gt=0), name="po_line_quantity_positive"
             ),
+            models.CheckConstraint(
+                check=Q(receiving_tolerance_percent__isnull=True)
+                | (Q(receiving_tolerance_percent__gte=0) & Q(receiving_tolerance_percent__lt=100)),
+                name="po_line_receiving_tolerance_sensible",
+            ),
         ]
 
     def __str__(self):
         return f"{self.label()} x{self.quantity}"
+
+    # -- the receiving tolerance (O733) ---------------------------------
+
+    def takes_no_tolerance(self):
+        """
+        Why this line is received to its quantity exactly, or "": a charge never arrives; a drop-ship delivers
+        what the customer ordered; job work and an outside step come back as made from what was sent.
+        """
+        if self.is_charge():
+            return "a charge is not received"
+        if self.sales_order_line_id:
+            return "a drop-ship delivers what the customer ordered"
+        if self.bom_id:
+            return "job work comes back as made from the components sent"
+        if self.work_order_operation_id:
+            return "an outside step comes back as the run sent it"
+        return ""
+
+    def receiving_tolerance(self):
+        """In per cent either way: the line's own, written down as it was saved, or the item's for this vendor."""
+        if self.takes_no_tolerance():
+            return Decimal("0")
+        if self.receiving_tolerance_percent is not None:
+            return self.receiving_tolerance_percent
+        return tolerance_for(self.item, self.order.vendor_id if self.order_id else None)
+
+    def most_receivable(self):
+        """
+        The most this line may receive: its quantity and the tolerance over it, cut to the quantity's four places.
+        The one answer a receipt posting and an edit of the line ask (O733), so neither can be met without the other.
+        """
+        over = self.quantity * (Decimal("100") + self.receiving_tolerance()) / Decimal("100")
+        return over.quantize(Decimal("0.0001"), rounding=ROUND_FLOOR)
+
+    def least_accepted(self):
+        """Received this far, the line is met: its quantity less the tolerance short of it."""
+        return self.quantity * (Decimal("100") - self.receiving_tolerance()) / Decimal("100")
 
     def _check_outside_step(self):
         """
@@ -3018,6 +3120,7 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
                 f"No agreed price for {self.label()} from {self.order.vendor}: add a "
                 "vendor price, or give the line an explicit unit price."
             )
+        self._write_down_the_tolerance()
         # A confirmed line could be edited below what had already been
         # received or billed, silently breaking every drawdown guard that
         # reads it. Sales has had this since its own audit; the purchase
@@ -3028,15 +3131,23 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
                 if self.blanket_line_id:
                     self._call_off_within_the_agreement(previous)
                 committed = max(self.quantity_received(), self.quantity_billed())
-                if self.quantity < committed:
+                # Measured against what the line may receive, its tolerance with it (O733): the same answer a
+                # receipt posting asks, so an overrun inside the tolerance is not an edit below it, and an edit
+                # of the tolerance below what came is refused as an edit of the quantity is.
+                if self.most_receivable() < committed:
+                    from apps.core.api import plain
+
+                    tolerance = self.receiving_tolerance()
                     raise ValidationError(
-                        f"{committed} of this line has already been received or billed; "
-                        "the quantity cannot drop below that."
-                    )
+                        f"{plain(committed)} of this line has already been received or billed; "
+                        + (f"the quantity, with its {plain(tolerance)}% tolerance, cannot drop below that."
+                           if tolerance else "the quantity cannot drop below that."))
                 repriced = (
                     self.unit_price != previous.unit_price
                     or self.quantity != previous.quantity
                     or self.discount_percent != previous.discount_percent
+                    # What may be received and billed: a term the approval looked at as much as the price.
+                    or self.receiving_tolerance_percent != previous.receiving_tolerance_percent
                 )
                 # An approval covers the order someone looked at: re-price a draft afterwards
                 # and it is for something else. A confirmed order keeps it: a change within what
@@ -3093,6 +3204,30 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
             for row in list(self.components.filter(is_computed=True)):
                 row._rebuilding = True
                 row.delete()
+
+    def _write_down_the_tolerance(self):
+        """
+        The tolerance is a term of this order, written down as the line is saved (O733): the item's or the
+        vendor's changing later does not re-open or re-close lines already agreed. Given on a line that
+        takes none, refused in words; a line moved to another item takes that item's, unless one was typed.
+        """
+        why = self.takes_no_tolerance()
+        given = self.receiving_tolerance_percent
+        if why:
+            if given:
+                raise ValidationError({"receiving_tolerance_percent": [
+                    f"{self.label()} is received to its quantity exactly: {why}."]})
+            self.receiving_tolerance_percent = None if self.is_charge() else Decimal("0")
+            return
+        if given is not None and not (Decimal("0") <= Decimal(given) < Decimal("100")):
+            raise ValidationError({"receiving_tolerance_percent": [
+                "A tolerance is from nothing to less than a hundred per cent."]})
+        if self.pk and given is not None:
+            stored = PurchaseOrderLine.objects.filter(pk=self.pk).values_list("item_id", "receiving_tolerance_percent").first()
+            if stored and stored[0] != self.item_id and stored[1] == given:
+                given = None  # the item changed and the tolerance was the old item's, not typed
+        self.receiving_tolerance_percent = (
+            given if given is not None else tolerance_for(self.item, self.order.vendor_id))
 
     def _check_bom(self):
         """
@@ -3302,8 +3437,8 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         return received - returned
 
     def is_fully_received(self):
-        """Everything came, or the rest never will (closed short)."""
-        return self.is_closed_short() or self.quantity_received() >= self.quantity
+        """Everything came, within its tolerance short of it (O733), or the rest never will (closed short)."""
+        return self.is_closed_short() or self.quantity_received() >= self.least_accepted()
 
     def is_closed_short(self):
         return self.closed_short_at is not None
@@ -3316,7 +3451,11 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         """What is still to come from the vendor: nothing for a charge or once closed short."""
         if self.charge_id is not None or self.is_closed_short():
             return Decimal("0")
-        return max(self.quantity - self.quantity_received(), Decimal("0"))
+        received = self.quantity_received()
+        # Met within its tolerance (O733): the last half per cent of a polymer order is not awaited for ever.
+        if received >= self.least_accepted():
+            return Decimal("0")
+        return max(self.quantity - received, Decimal("0"))
 
     @serialised("closed_short_at", held_first=True)
     def close_short(self, reason):
@@ -3402,7 +3541,11 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         Sales' invoice_limit(); closing short promised it and nothing held to it, so a line billed
         as ordered went on billing goods that would never come.
         """
-        return self.quantity_received() if self.is_closed_short() else self.quantity
+        received = self.quantity_received()
+        if self.is_closed_short():
+            return received
+        # What came over the quantity, within the tolerance the receipt held it to, is billed (O733).
+        return max(self.quantity, received)
 
     def bill_limit(self):
         """
@@ -7214,6 +7357,23 @@ def _apportion(remaining, total):
     return shares
 
 
+def split_by_weight(net, weights):
+    """
+    `net` kilogrammes split in proportion to `weights`, to the gramme, summing to `net` exactly: what rounding
+    leaves goes to the largest remainders, the earliest on a tie (O733, one truck's net over its receipts).
+    """
+    step = Decimal("0.001")
+    base = sum(weights, Decimal("0"))
+    if base <= 0:
+        raise ValidationError("A truck's net is split by the weight each invoice or challan says: they say none.")
+    exact = [net * weight / base for weight in weights]
+    shares = [(value / step).to_integral_value(rounding=ROUND_FLOOR) * step for value in exact]
+    left = int(((net - sum(shares, Decimal("0"))) / step).to_integral_value())
+    for index in sorted(range(len(exact)), key=lambda i: (shares[i] - exact[i], i))[:left]:
+        shares[index] += step
+    return shares
+
+
 def _consumed_note(receipt, line):
     """
     What a subcontract receipt writes on the components it consumes for
@@ -7276,6 +7436,13 @@ class GoodsReceipt(AuditModel):
     documented_weight_kg = models.DecimalField(
         max_digits=12, decimal_places=3, null=True, blank=True,
         help_text="The weight the supplier's invoice or challan says, in kilogrammes.")
+    # O733: one truck may bring several orders' goods. Its net is split over their receipts by the weight each
+    # invoice or challan says, and each receipt keeps its share as it posts: the comparison, a claim and a cost
+    # landed by weight read it, never the truck's whole net nor a split worked again later.
+    weighed_net_kg = models.DecimalField(
+        max_digits=12, decimal_places=3, null=True, blank=True, editable=False,
+        help_text="What the weighbridge's net came to for this receipt, in kilogrammes, kept as it posted: the "
+                  "whole net, or its share of a truck that brought several orders' goods.")
     # MSMED Act s.2(b): an objection in writing within 15 days of delivery
     # moves acceptance to the day it is removed. A routine inspection is
     # not one (O160). Recorded on the posted receipt by record_objection().
@@ -7322,9 +7489,6 @@ class GoodsReceipt(AuditModel):
             models.UniqueConstraint(
                 fields=["number"], condition=~Q(number=""), name="unique_goods_receipt_number"
             ),
-            # One truck's weighing is one receipt's: two compared with one net would each claim its shortage.
-            models.UniqueConstraint(fields=["weighing"], condition=Q(reverses__isnull=True, weighing__isnull=False),
-                                    name="one_receipt_per_weighing"),
         ]
 
     def __str__(self):
@@ -7367,7 +7531,93 @@ class GoodsReceipt(AuditModel):
             raise ValidationError(
                 "This goods receipt is posted and immutable. Create a return instead."
             )
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            if not self.reverses_id and not (updating and "weighing" not in updating
+                                             and "documented_weight_kg" not in updating):
+                self._keep_the_trucks_split()
+            super().save(*args, **kwargs)
+
+    # -- one truck, several orders (O733) -------------------------------
+
+    def _posted_on_the_truck(self, weighing_id):
+        return (GoodsReceipt.objects.filter(weighing_id=weighing_id, reverses__isnull=True, posted=True)
+                .exclude(pk=self.pk).order_by("pk").first())
+
+    def _keep_the_trucks_split(self, deleting=False):
+        """
+        The truck's net is split once, over the receipts that name its weighing, when the first of them posts:
+        after that none joins it, none leaves it, and none changes the weight its invoice says, or the share
+        each posted receipt kept would no longer be its part of the net. Asked of the edit and the delete of
+        a draft alike, under the visit's lock, which posting takes too (check_weighing_for).
+        """
+        from apps.inventory.gate import GateVisit
+
+        stored = (GoodsReceipt.objects.filter(pk=self.pk).values_list("weighing_id", "documented_weight_kg").first()
+                  if self.pk else None)
+        before_weighing, before_documented = stored if stored else (None, None)
+        if deleting:
+            touched = [before_weighing]
+        elif before_weighing == self.weighing_id and (
+                self.weighing_id is None or before_documented == self.documented_weight_kg):
+            return
+        else:
+            touched = [before_weighing, self.weighing_id]
+        for weighing_id in [pk for pk in dict.fromkeys(touched) if pk]:
+            from apps.inventory.gate import Weighing
+
+            weighing = Weighing.objects.get(pk=weighing_id)
+            lock_rows(GateVisit(pk=weighing.visit_id), refresh=False)
+            posted = self._posted_on_the_truck(weighing_id)
+            if posted is None:
+                continue
+            if weighing_id != before_weighing:
+                raise ValidationError({"weighing": [
+                    f"{weighing.number}'s net was split over its receipts when {posted.number} posted: a receipt "
+                    "joins the truck before the first of its receipts posts."]})
+            raise ValidationError(
+                f"{posted.number} kept its share of {weighing.number} counting this receipt's "
+                f"{format((before_documented or Decimal('0')).normalize(), 'f')} kg: post this receipt as it "
+                "stands, and return what did not come.")
+
+    def trucks_receipts(self):
+        """The receipts, not returns, that name this receipt's weighing, by key: what one truck brought."""
+        if not self.weighing_id:
+            return []
+        return list(GoodsReceipt.objects.filter(weighing_id=self.weighing_id, reverses__isnull=True).order_by("pk"))
+
+    def share_of_the_weighing(self, check=False):
+        """
+        The weighbridge's net this receipt answers for, in kilogrammes (O733). Kept as it posted; before that, the
+        net less what the truck's posted receipts kept, split over the rest by the weight each invoice or challan
+        says, to the gramme, what rounding leaves to the largest remainders (_apportion). The whole net when the
+        truck brought this receipt alone. None without a complete weighing, or (unchecked) while a receipt on the
+        truck says no weight. Posted before the share was kept: the whole net, one receipt a weighing as it was.
+        """
+        if self.posted and self.weighed_net_kg is not None:
+            return self.weighed_net_kg
+        if not self.weighing_id:
+            return None
+        net = self.weighing.net_kg()
+        if net is None:
+            return None
+        if self.posted:
+            return net
+        receipts = self.trucks_receipts()
+        if len(receipts) <= 1:
+            return net
+        kept = sum((row.weighed_net_kg or Decimal("0") for row in receipts if row.posted), Decimal("0"))
+        drafts = [row for row in receipts if not row.posted]
+        for row in drafts:
+            if row.pk == self.pk:
+                row.documented_weight_kg = self.documented_weight_kg
+            if row.documented_weight_kg is None:
+                if check:
+                    raise ValidationError(
+                        f"{row} came on the same truck and says no invoice or challan weight: the net of "
+                        f"{self.weighing.number} is split by what each says.")
+                return None
+        shares = split_by_weight(net - kept, [row.documented_weight_kg for row in drafts])
+        return next(share for row, share in zip(drafts, shares) if row.pk == self.pk)
 
     def _keep_bills_due(self):
         """
@@ -7455,6 +7705,8 @@ class GoodsReceipt(AuditModel):
     def delete(self, *args, **kwargs):
         if self.posted:
             raise ValidationError("Posted goods receipts cannot be deleted. Create a return instead.")
+        if not self.reverses_id:
+            self._keep_the_trucks_split(deleting=True)
         super().delete(*args, **kwargs)
 
     def weight_comparison(self, lines=None, check=False):
@@ -7482,7 +7734,9 @@ class GoodsReceipt(AuditModel):
         kg = kilogramme()
         if kg is None:
             raise ValidationError("There is no kilogramme unit to weigh in.")
-        net_kg = weighing.net_kg()
+        truck_net_kg = weighing.net_kg()
+        # Its own part of the truck's net (O733): the whole of it when the truck brought this receipt alone.
+        net_kg = self.share_of_the_weighing(check=check)
         received = sum((item.to_stock_quantity(line.quantity_received, line.order_line.uom) for line in lines),
                        Decimal("0"))
         if net_kg is None:
@@ -7497,11 +7751,15 @@ class GoodsReceipt(AuditModel):
             if self.documented_weight_kg is None:
                 raise ValidationError({"documented_weight_kg": "Write the weight the invoice or challan says."})
             if received > net + allowance:
+                shared = f" for this receipt, its share of the truck's {format(truck_net_kg.normalize(), 'f')} kg" \
+                    if truck_net_kg != net_kg else ""
                 raise ValidationError(
-                    f"{weighing.number} weighed {format(net.normalize(), 'f')} {item.uom} net; "
+                    f"{weighing.number} weighed {format(net.normalize(), 'f')} {item.uom} net{shared}; "
                     f"{format(received.normalize(), 'f')} {item.uom} cannot be received on it.")
+        truck = [str(row) for row in self.trucks_receipts() if row.pk != self.pk]
         return {
             "weighing": weighing.number, "typed": weighing.typed(), "unit": str(item.uom),
+            "truck_net_kg": truck_net_kg, "shared_with": truck,
             "net_kg": net_kg, "net": net, "documented_kg": self.documented_weight_kg, "documented": documented,
             "received": received, "shortage": shortage, "tolerance_percent": tolerance, "allowance": allowance,
             "beyond_tolerance": shortage is not None and shortage > allowance,
@@ -7612,15 +7870,24 @@ class GoodsReceipt(AuditModel):
                     raise ValidationError(
                         f"{line.order_line.label()} was closed short: "
                         f"{line.order_line.closed_short_reason}. Reopen it to receive more.")
-                if already_received + going[line.order_line_id] > line.order_line.quantity:
+                # Up to the quantity and its tolerance over it (O733), the answer an edit of the line asks too.
+                most = line.order_line.most_receivable()
+                if already_received + going[line.order_line_id] > most:
+                    from apps.core.api import plain
+
+                    tolerance = line.order_line.receiving_tolerance()
+                    within = (f", and {plain(tolerance)}% over it accepted: at most {plain(most)}" if tolerance
+                              else "")
                     raise ValidationError(
-                        f"Receiving {going[line.order_line_id]} of {line.order_line.item} would "
-                        f"exceed the ordered quantity ({line.order_line.quantity}; "
-                        f"{already_received} already received)."
+                        f"Receiving {plain(going[line.order_line_id])} of {line.order_line.item} would "
+                        f"exceed the ordered quantity ({plain(line.order_line.quantity)}{within}; "
+                        f"{plain(already_received)} already received)."
                     )
 
         if not is_return and self.weighing_id:
-            self.weight_comparison(lines, check=True)
+            compared = self.weight_comparison(lines, check=True)
+            # Its part of the truck's net, kept (O733): a sibling posted later, a claim or a landed cost reads this.
+            self.weighed_net_kg = compared["net_kg"] if compared else None
 
         if self.is_opening_balance:
             return self._post_opening(lines)
@@ -7833,7 +8100,7 @@ class GoodsReceipt(AuditModel):
         self.posted_at = timezone.now()
         super(GoodsReceipt, self).save(
             update_fields=[
-                "number", "receipt_date", "exchange_rate", "posted",
+                "number", "receipt_date", "exchange_rate", "posted", "weighed_net_kg",
                 "posted_at", "posted_by", "journal_entry", "price_difference_entry", "updated_at",
             ]
         )
@@ -7904,7 +8171,7 @@ class GoodsReceipt(AuditModel):
         self.posted_at = timezone.now()
         super(GoodsReceipt, self).save(update_fields=[
             "number", "receipt_date", "exchange_rate", "posted", "posted_at", "posted_by", "journal_entry",
-            "updated_at"])
+            "weighed_net_kg", "updated_at"])
 
     def _freeze_accrual(self, line):
         """
@@ -8071,7 +8338,7 @@ class GoodsReceipt(AuditModel):
         self.posted_at = timezone.now()
         super(GoodsReceipt, self).save(
             update_fields=[
-                "number", "receipt_date", "exchange_rate", "posted",
+                "number", "receipt_date", "exchange_rate", "posted", "weighed_net_kg",
                 "posted_at", "journal_entry", "updated_at",
             ]
         )
@@ -9629,7 +9896,8 @@ def weight_in_kg(receipt_line):
     order_line = receipt_line.order_line
     item = order_line.item
     receipt = receipt_line.receipt
-    net = receipt.weighing.net_kg() if receipt.weighing_id else None
+    # Its own share of the truck's net, never the whole truck's when it brought other orders' goods (O733).
+    net = receipt.share_of_the_weighing() if receipt.weighing_id else None
     if net is not None:
         lines = list(receipt.lines.select_related("order_line__item", "order_line__uom").order_by("pk"))
         received = sum((line.order_line.item.to_stock_quantity(line.quantity_received, line.order_line.uom)

@@ -344,6 +344,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/purchasing/VendorPriceForm"),
       },
       {
+        path: "receiving-tolerances", label: "Receiving tolerances", permission: "purchasing.view_receivingtolerance",
+        create: "purchasing.add_receivingtolerance",
+        keywords: "tolerance over short excess receipt weight polymer per cent", load: () => import("../modules/purchasing/ReceivingTolerances"),
+        detail: () => import("../modules/purchasing/ReceivingToleranceForm"),
+      },
+      {
         path: "vendor-scorecard", label: "Vendor scorecard", permission: "purchasing.view_purchaseorder",
         keywords: "vendor performance on time fill rate returns lead time late", load: () => import("../modules/purchasing/VendorScorecard"),
       },
