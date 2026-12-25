@@ -29,7 +29,7 @@ from django.utils import timezone
 from apps.core.models import AuditModel, DocumentSequence, correction_date, serialised, to_date
 
 from .locking import lock_positions
-from .models import Item, MovementType, StockMovement, Warehouse
+from .models import Item, MovementType, StockMovement, Warehouse, shown_quantity
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -558,9 +558,9 @@ class StockTransferLine(AuditModel):
         )
         if quantity > on_hand and not source.allow_negative_stock:
             raise ValidationError(
-                f"Only {on_hand} {item.uom} of "
+                f"Only {shown_quantity(on_hand)} {item.uom} of "
                 f"{self.lot.code if self.lot_id else item} at {source}; "
-                f"cannot move {quantity}."
+                f"cannot move {shown_quantity(quantity)}."
             )
 
         out, into = move_stock(
@@ -699,8 +699,8 @@ class StockTransferStep(AuditModel):
         )
         if self.quantity > on_hand and not self.destination.allow_negative_stock:
             raise ValidationError(
-                f"Only {on_hand} {item.uom} of {item} remains at {self.destination}; "
-                f"cannot send back {self.quantity}."
+                f"Only {shown_quantity(on_hand)} {item.uom} of {item} remains at {self.destination}; "
+                f"cannot send back {shown_quantity(self.quantity)}."
             )
         from .tracking import refuse_drawing_what_is_promised
 
