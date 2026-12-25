@@ -39,9 +39,9 @@ class CostCentre(AuditModel):
 def costs_by_centre(start=None, end=None):
     """Posted expenses in a window by the centre that incurred them; what carries none is unallocated, and the total foots to the profit and loss account."""
     from .models import AccountType, JournalLine
-    from .reports import profit_and_loss
+    from .reports import profit_and_loss, window
 
-    start, end = to_date(start), to_date(end)
+    start, end = window(start, end)
     lines = JournalLine.objects.filter(entry__posted=True, account__account_type=AccountType.EXPENSE)
     if start:
         lines = lines.filter(entry__date__gte=start)
