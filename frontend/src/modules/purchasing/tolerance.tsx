@@ -1,6 +1,6 @@
 import { useAct } from "../../api/hooks";
 import { CommitDecimal } from "../../forms/fields";
-import { quantity } from "../../lib/format";
+import { isNegative, quantity } from "../../lib/format";
 
 interface ToleranceLine {
   id: number; item: number | null; label?: string; description?: string; quantity: string;
@@ -45,4 +45,15 @@ export function LineTolerances({ lines, editable }: { lines: ToleranceLine[]; ed
       </table>
     </section>
   );
+}
+
+/**
+ * The weighbridge against the invoice, in words. A truck lighter than its invoice is short, within the tolerance or
+ * beyond it (a claim); a heavier one is over it. Once one weighing could carry several orders and a share come in
+ * over its invoice within tolerance, the heavier truck read "short -18" (seen driving the demo plant).
+ */
+export function againstTheInvoice(shortage: string, beyond: boolean): string {
+  if (quantity(shortage).replace("-", "") === "0") return "as invoiced";
+  if (isNegative(shortage)) return `over the invoice by ${quantity(shortage.replace("-", ""))}`;
+  return `short ${quantity(shortage)}${beyond ? ", beyond the tolerance: a claim" : ", within the tolerance"}`;
 }

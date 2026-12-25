@@ -11,6 +11,7 @@ import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPanel } from "../../views/RecordScreen";
 
 import { INSPECTION_PANELS } from "./inspection";
+import { againstTheInvoice } from "./tolerance";
 import { Trail } from "../../views/Trail";
 
 interface ReceiptLine {
@@ -155,8 +156,7 @@ export default function GoodsReceiptForm() {
                   split with {receipt.weight!.shared_with.join(", ")} by invoice weight)</>}
                 {receipt.weight!.documented && <>; invoice {quantity(receipt.weight!.documented)}</>}
                 ; received {quantity(receipt.weight!.received)}
-                {receipt.weight!.shortage && <>; short {quantity(receipt.weight!.shortage)}
-                  {receipt.weight!.beyond_tolerance ? ", beyond the tolerance: a claim" : ", within the tolerance"}</>}
+                {receipt.weight!.shortage && <>; {againstTheInvoice(receipt.weight!.shortage, receipt.weight!.beyond_tolerance)}</>}
               </output>
             )}</Field>
           )}

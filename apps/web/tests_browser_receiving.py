@@ -231,6 +231,10 @@ class ReceivingToleranceInTheBrowserTests(ReceivingCase):
             expect(store.get_by_label("Weighbridge slip")).to_have_value(str(weighing.pk))
             store.get_by_label("Invoice weight (kg)").fill(invoiced)
             store.get_by_label("Invoice weight (kg)").press("Enter")
+            # Committed, the box shows what is stored until the save is read back: wait for it, or the quantity's
+            # save overlapped this one on a loaded machine and the line still read 4000 fifteen seconds later.
+            expect(store.get_by_label("Invoice weight (kg)")).to_have_value(
+                re.compile(invoiced[0] + ",?" + invoiced[1:]))
             box = store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia")
             box.fill(quantity)
             box.press("Enter")
@@ -243,6 +247,8 @@ class ReceivingToleranceInTheBrowserTests(ReceivingCase):
         weighed = store.get_by_label("Weighed")
         expect(weighed).to_contain_text("5,964")
         expect(weighed).to_contain_text("its share of the truck's 9,940 kg")
+        # 36 kg short of its 6,000 kg challan, against 30 allowed at the item's 0.5% (scenarios.py W5).
+        expect(weighed).to_contain_text("short 36, beyond the tolerance: a claim")
         store.get_by_role("button", name="Post receipt").click()
         expect(store.locator(".pill", has_text="Received")).to_be_visible()
         store.goto(self.url(f"/purchasing/goods-in/{b.pk}"))
@@ -262,6 +268,37 @@ class ReceivingToleranceInTheBrowserTests(ReceivingCase):
         store.goto(self.url(f"/purchasing/goods-in/{a.pk}"))
         expect(store.get_by_label("Weighed")).to_contain_text("5,964")
         self.assertEqual(GoodsReceipt.objects.get(pk=a.pk).weight_comparison()["net_kg"], Decimal("5964.000"))
+        self.assertEqual(self.problems, [])
+
+    def test_a_truck_heavier_than_its_invoice_reads_over_it(self):
+        from apps.purchasing.models import GoodsReceipt, ReceivingTolerance
+
+        # The demo's lorry with one order: 26,050 in, 16,020 out, 10,030 kg net against a challan of 10,000, received
+        # within the half per cent agreed (at most 10,050). The screen read "short -30" (scenarios.py W9).
+        ReceivingTolerance.objects.create(item=self.polymer, percent=Decimal("0.50"))
+        weighing = self.weighing(gross="26050", tare="16020")
+        order = self.order("10000")
+        store = self.sign_in(self.person("Warehouse Staff"), f"/app/purchasing/orders/{order.pk}")
+        store.get_by_role("button", name="Receive", exact=True).click()
+        store.wait_for_url(re.compile(r"/purchasing/goods-in/\d+$"))
+        receipt = int(store.url.rsplit("/", 1)[1])
+        store.get_by_label("Weighbridge slip").select_option(value=str(weighing.pk))
+        expect(store.get_by_label("Weighbridge slip")).to_have_value(str(weighing.pk))
+        store.get_by_label("Invoice weight (kg)").fill("10000")
+        store.get_by_label("Invoice weight (kg)").press("Enter")
+        expect(store.get_by_label("Invoice weight (kg)")).to_have_value(re.compile("10,?000"))
+        box = store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia")
+        box.fill("10030")
+        box.press("Enter")
+        expect(box).to_have_value(re.compile("10,?030"))
+        store.get_by_role("button", name="Post receipt").click()
+        expect(store.locator(".pill", has_text="Received")).to_be_visible()
+        weighed = store.get_by_label("Weighed")
+        expect(weighed).to_contain_text("over the invoice by 30")
+        expect(weighed).not_to_contain_text("short")
+        posted = GoodsReceipt.objects.get(pk=receipt)
+        self.assertEqual((posted.weighed_net_kg, posted.weight_comparison()["shortage"]),
+                         (Decimal("10030.000"), Decimal("-30.000")))
         self.assertEqual(self.problems, [])
 
 
