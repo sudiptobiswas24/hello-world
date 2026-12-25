@@ -5,10 +5,12 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ApiError, get, list, type Page, type Query } from "../api/client";
 import { useAct } from "../api/hooks";
 import { csvText, downloadCsv } from "../lib/csv";
+import { asText, MOST_ROWS, sheetOf } from "../lib/excel";
 import { count, date, money, quantity } from "../lib/format";
 import { useAccess } from "../auth/me";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { Grouped } from "./Grouped";
+import { useExcel } from "./useExcel";
 
 export type Kind = "text" | "money" | "quantity" | "date" | "status";
 
@@ -58,14 +60,15 @@ export interface ListAction {
 }
 
 const SIZES = [50, 100, 200];
-// Not narrowings: where in the list one is, and how it is looked at. "group" is what it is grouped by.
-const RESERVED = new Set(["q", "page", "size", "ordering", "group"]);
+// Not narrowings: where in the list one is, and how it is looked at. "group" is what it is grouped by, "then" the
+// second field it is crossed with, "show" the figure a crossed table or a chart shows, "chart" bars or a line.
+const RESERVED = new Set(["q", "page", "size", "ordering", "group", "then", "show", "chart"]);
 const SAVED = "/api/core/saved-filters/";
 
-interface SavedRow { id: number; name: string; query: Record<string, string> }
+interface SavedRow { id: number; name: string; query: Record<string, string>; shared_with: string | null; kept_by: string; mine: boolean }
 
 /** What one narrowing reads as: "Customer: Acme", "From: 01 Mar 2026". */
-function described(key: string, value: string, labels: Record<string, string>, sample: Record<string, unknown> | undefined) {
+export function described(key: string, value: string, labels: Record<string, string>, sample: Record<string, unknown> | undefined) {
   const label = key === "from" ? "From" : key === "to" ? "To"
     : labels[key] ?? key.replace(/__/g, " ").replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase());
   const named = sample?.[`${key}_name`];
@@ -78,9 +81,12 @@ function described(key: string, value: string, labels: Record<string, string>, s
 
 /**
  * How the list is narrowed now, each removable, with a way back to all of
- * it; and the person's own kept views of this list, opened with a click
- * and kept from what is on the screen. A list narrowed from another page
- * (a customer's orders) says so, rather than looking like the whole list.
+ * it; and the kept views of this list, opened with a click: the person's
+ * own, kept from what is on the screen and shared, if they say so, with a
+ * role they hold; and those others shared with one of theirs, named with
+ * who kept them, which only their keeper stops sharing or forgets. A list
+ * narrowed from another page (a customer's orders) says so, rather than
+ * looking like the whole list.
  */
 function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
   endpoint: string;
@@ -107,11 +113,17 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
     queryFn: async ({ signal }) => (await list<SavedRow>(SAVED, { screen: location.pathname, page_size: 200 }, signal)).rows,
     staleTime: 60_000,
   });
+  const { me } = useAccess();
   const [naming, setNaming] = useState<string | null>(null);
+  const [sharing, setSharing] = useState("");
   const keep = async () => {
     const query = Object.fromEntries([...params.entries()].filter(([key]) => key !== "page"));
-    const outcome = await act.run("POST", SAVED, { screen: location.pathname, name: naming, query }, { done: "View kept" });
-    if (outcome.ok) setNaming(null);
+    const outcome = await act.run("POST", SAVED, { screen: location.pathname, name: naming, query, shared_with: sharing || null },
+      { done: sharing ? `View kept and shared with ${sharing}` : "View kept" });
+    if (outcome.ok) {
+      setNaming(null);
+      setSharing("");
+    }
   };
   const labels = labelsQuery.data ?? {};
   const views = saved.data ?? [];
@@ -127,11 +139,25 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
       {filtered && (
         <button type="button" className="facet clear" onClick={() => setParams(new URLSearchParams())}>Clear</button>
       )}
-      {views.map((view) => (
+      {views.map((view) => view.mine ? (
         <span key={view.id} className="facet saved">
           <button type="button" className="link" onClick={() => setParams(new URLSearchParams(view.query))}>★ {view.name}</button>
+          {view.shared_with && (
+            <>
+              <small>shared with {view.shared_with}</small>
+              <button type="button" className="link" aria-label={`Stop sharing the view ${view.name}`}
+                onClick={() => void act.run("PATCH", `${SAVED}${view.id}/`, { shared_with: null }, { done: "View no longer shared" })}>
+                Stop sharing
+              </button>
+            </>
+          )}
           <button type="button" aria-label={`Forget the view ${view.name}`}
             onClick={() => void act.run("DELETE", `${SAVED}${view.id}/`, undefined, { done: "View forgotten" })}>×</button>
+        </span>
+      ) : (
+        <span key={view.id} className="facet saved shared">
+          <button type="button" className="link" onClick={() => setParams(new URLSearchParams(view.query))}>☆ {view.name}</button>
+          <small>from {view.kept_by}</small>
         </span>
       ))}
       {keepable && naming === null && (
@@ -141,6 +167,12 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
         <form className="keep-view" onSubmit={(event) => { event.preventDefault(); void keep(); }}>
           <input aria-label="Name of the view" value={naming} autoFocus placeholder="Unpaid over 60 days"
             onChange={(event) => setNaming(event.target.value)} />
+          {me.roles.length > 0 && (
+            <select aria-label="Share with" value={sharing} onChange={(event) => setSharing(event.target.value)}>
+              <option value="">Only me</option>
+              {me.roles.map((role) => <option key={role} value={role}>Everyone in {role}</option>)}
+            </select>
+          )}
           <button type="submit" className="btn primary" disabled={act.pending || !naming.trim()}>Keep</button>
           <button type="button" className="btn" onClick={() => setNaming(null)}>Cancel</button>
         </form>
@@ -300,20 +332,40 @@ export function ListView<T>(props: ListViewProps<T>) {
   // Every row the list would show, page after page, as a file: what the
   // screen shows and nothing it does not.
   const [exporting, setExporting] = useState(false);
+  const everyRow = async () => {
+    const all: T[] = [];
+    for (let next = 1; ; next += 1) {
+      const got = await list<T>(endpoint, { ...query, page: next, page_size: 500 });
+      all.push(...got.rows);
+      if (all.length >= got.total || got.rows.length === 0) break;
+    }
+    return all;
+  };
   const exportAll = async () => {
     setExporting(true);
     try {
-      const all: T[] = [];
-      for (let next = 1; ; next += 1) {
-        const got = await list<T>(endpoint, { ...query, page: next, page_size: 500 });
-        all.push(...got.rows);
-        if (all.length >= got.total || got.rows.length === 0) break;
-      }
-      downloadCsv(title, csvText(columns, all as unknown as Record<string, unknown>[]));
+      downloadCsv(title, csvText(columns, (await everyRow()) as unknown as Record<string, unknown>[]));
     } finally {
       setExporting(false);
     }
   };
+  // The same rows as a workbook (lib/excel, apps/web/export.py): figures as numbers, days as dates, and how the
+  // list was narrowed said on its About sheet. The server reads the list again as the person before it writes.
+  const excel = useExcel();
+  const narrowedAs = () => {
+    const labels = queryClient.getQueryData<Record<string, string>>(["reference", "summary-labels", endpoint]) ?? {};
+    return [
+      ...(q ? [`Search: ${q}`] : []),
+      ...facets.filter((facet) => facetOn(facet)).map((facet) => facet.label),
+      ...loose.map(([name, value]) => described(name, value, labels, rows[0] as Record<string, unknown> | undefined)),
+    ];
+  };
+  const exportExcel = () => void excel.run(async () => {
+    if (total > MOST_ROWS) return `${count(total)} ${noun[1]} is more than one download holds (${count(MOST_ROWS)}); narrow the list first.`;
+    const sheet = sheetOf(columns, await everyRow());
+    return { endpoint, query: asText({ ...fixed, ...narrowing, search: q, ordering }), title,
+      columns: sheet.columns, rows: sheet.rows, narrowing: narrowedAs(), notes: sheet.notes };
+  });
 
   return (
     <section className="list" aria-busy={result.isFetching}>
@@ -332,7 +384,11 @@ export function ListView<T>(props: ListViewProps<T>) {
           <button type="button" className="btn" disabled={exporting} onClick={() => void exportAll()}>CSV</button>
         )}
         {total > 0 && (
-          <button type="button" className="btn" aria-pressed={grouping} onClick={() => set({ group: grouping ? null : "*" })}>Group</button>
+          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>Excel</button>
+        )}
+        {total > 0 && (
+          <button type="button" className="btn" aria-pressed={grouping}
+            onClick={() => set(grouping ? { group: null, then: null, show: null, chart: null } : { group: "*" })}>Group</button>
         )}
         <div className="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
@@ -379,8 +435,12 @@ export function ListView<T>(props: ListViewProps<T>) {
         keepable={filtered || grouping} onRemove={(name) => set({ [name]: null })} />
       {grouping && (
         <Grouped title={title} endpoint={endpoint} narrowing={{ ...fixed, ...narrowing, search: q }}
-          by={groupParam && groupParam !== "*" ? groupParam : ""} onBy={(by) => set({ group: by || "*" })}
-          onDrill={(changes) => set({ ...changes, group: null })} />
+          by={groupParam && groupParam !== "*" ? groupParam : ""} then={params.get("then") ?? ""}
+          show={params.get("show") ?? ""} chart={params.get("chart") ?? ""}
+          figures={columns.filter((column) => column.kind === "money" || column.kind === "quantity")
+            .map((column) => ({ key: column.key, label: column.label }))}
+          narrowedAs={narrowedAs} onChange={set}
+          onDrill={(changes) => set({ ...changes, group: null, then: null, show: null, chart: null })} />
       )}
       <div className={result.isFetching && !result.isPending ? "progress on" : "progress"} />
       {result.isError ? (
