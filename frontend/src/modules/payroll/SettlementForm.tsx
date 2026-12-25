@@ -2,6 +2,7 @@ import { useAccess } from "../../auth/me";
 import { positive } from "../../lib/decimal";
 import { date, money } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { paymentPick } from "./payments";
 import { advanceSaid } from "./words";
 
 type Row = Record<string, unknown>;
@@ -11,11 +12,8 @@ const EMPLOYEE: FieldDef["pick"] = { endpoint: "/api/hr/employees/", permission:
  * What can pay the settlement, as Pay checks it: money paid out to this employee, posted and applied to nothing,
  * against net pay payable. Pay offered every payment, receipts and drafts included (hr0).
  */
-const paymentFor = (row: Row): FieldDef["pick"] => ({
-  endpoint: "/api/accounting/payments/", permission: "accounting.view_payment",
-  query: { direction: "disbursement", unapplied: "true", net_pay: "true", party: String(row.employee_party) },
-  label: (payment: Row) => `${String(payment.number)} · ${money(payment.amount as string)} · ${date(payment.payment_date as string)}`,
-});
+const paymentFor = (row: Row): FieldDef["pick"] =>
+  paymentPick({ direction: "disbursement", net_pay: "true", party: String(row.employee_party) });
 /** Owed and not yet paid: the net is a money string, compared as one (never Number()). */
 const owing = (row: Row) => !row.voided_at && !row.paid && positive(String(row.net ?? "0"));
 export const REASONS: [string, string][] = [

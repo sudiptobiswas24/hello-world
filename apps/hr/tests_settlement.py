@@ -419,3 +419,62 @@ class PayOffersOnlyWhatCanPayTheSettlementTests(SettlementTestCase):
         self.assertEqual(paid.status_code, 200, paid.content)
         self.assertEqual(paid.json()["payment_number"], right.number)
         self.assertEqual(offered(), [])
+
+
+class PayingPaymentsAreWhatEachPaySideCheckTakesTests(SettlementTestCase):
+    """
+    review2 of hr0: an advance's Paid by, like Owed back's and a bank file's pickers, asked the payments list with no
+    query and offered every payment in the company. /api/hr/payments/ narrows by the pay-side record a form is
+    making: the person (?employee), the account the advance's component recovers into (?recovered_by), with the
+    payments list's own direction and unapplied. Figures: calc_w1g-hr/review2_payment_pickers.py.
+    """
+
+    def test_an_advance_is_offered_only_a_standing_payment_out_to_the_person_against_its_components_account(self):
+        from apps.accounting.models import PaymentDirection
+
+        person = self.k()
+        other = self.person("L", D(2019, 6, 1))
+        day = D(2026, 12, 2)
+        right = self.money(person, "2000", account=self.receivable, day=day)
+        self.money(other, "2000", account=self.receivable, day=day)  # to somebody else
+        net_pay = self.money(person, "2000", account=self.net_pay, day=day)  # against what payroll owes, not advances
+        self.money(person, "2000", account=self.receivable, day=day, direction=PaymentDirection.RECEIPT)
+        self.money(person, "2000", account=self.receivable, day=day, post=False)  # a draft
+        voided = self.money(person, "2000", account=self.receivable, day=day)
+        voided.void()
+        # And the payment that gave K's December advance: taken by it, so it gives nothing else.
+        controller = self.as_role("Controller")
+
+        def offered(**asked):
+            answer = controller.get("/api/hr/payments/", asked)
+            self.assertEqual(answer.status_code, 200, answer.content)
+            return [row["id"] for row in answer.json()]
+
+        advance = {"direction": "disbursement", "unapplied": "true", "employee": person.pk}
+        self.assertEqual(offered(**advance, recovered_by=self.adv.pk), [right.pk])
+        # Before the component is chosen, the person alone narrows: theirs against net pay is still among them.
+        self.assertEqual({right.pk, net_pay.pk} - set(offered(**advance)), set())
+        # Asked before the person or the component is chosen: nothing, not everybody's.
+        self.assertEqual(offered(direction="disbursement", unapplied="true", employee=""), [])
+        self.assertEqual(offered(**advance, recovered_by=""), [])
+        self.assertEqual(offered(**advance, recovered_by=self.bonus.pk), [])  # an earning recovers into nothing
+        refused = controller.get("/api/hr/payments/", {"employee": "K"})
+        self.assertEqual(refused.status_code, 400, refused.content)
+        # The one a picker shows by name is read whatever it settles: the advance's own, taken, still reads.
+        read = controller.get(f"/api/hr/payments/{self.advance.payment_id}/")
+        self.assertEqual((read.status_code, read.json()["number"]), (200, self.advance.payment.number))
+        # Read only: a payment is made on Money paid.
+        made = controller.post("/api/hr/payments/", {"amount": "1"}, format="json")
+        self.assertEqual(made.status_code, 405, made.content)
+
+    def test_a_settlements_pay_asks_the_same_list_and_is_offered_the_one_payment(self):
+        person = self.k()
+        settlement = self.settle(person)
+        right = self.money(person, "60576.92", account=self.net_pay, day=D(2026, 12, 2))
+        controller = self.as_role("Controller")
+        asked = {"direction": "disbursement", "unapplied": "true", "net_pay": "true", "party": person.party_id}
+        answer = controller.get("/api/hr/payments/", asked)
+        self.assertEqual([row["id"] for row in answer.json()], [right.pk])
+        paid = controller.post(f"/api/hr/final-settlements/{settlement.pk}/pay/", {"payment": right.pk}, format="json")
+        self.assertEqual(paid.status_code, 200, paid.content)
+        self.assertEqual(controller.get("/api/hr/payments/", asked).json(), [])

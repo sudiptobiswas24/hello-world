@@ -26,6 +26,7 @@ from apps.hr.tests_registers import RegistersTestCase
 from apps.hr.tests_settlement import SettlementTestCase
 from apps.manufacturing import tests_piecework as piecework
 
+from . import tests_browser_people as people_screens
 from .tests_browser import BrowserMixin
 
 D = datetime.date
@@ -160,6 +161,180 @@ class OwedBackPicksTheLeaversFinalSlipTests(KiransRoles, BrowserMixin, _ALeaverW
         self.assertEqual((written.payslip_id, written.amount), (self.slip.pk, Decimal("400.00")))
         expect(page.get_by_text(f"EMP-0300 · Weaver · {self.final.number}")).to_be_visible()
         self.assertEqual(self.problems, [])
+
+
+class _AndPaymentsAroundIt(_ALeaverWhoOwesBack):
+    """
+    review2 of hr0: what stands around the weaver's 400.00 owed into 1390 (calc_w1g-hr/review2_payment_pickers.py).
+    Only the first can pay it back: posted, from the weaver, into 1390, applied to nothing.
+    """
+
+    def payments(self):
+        from apps.accounting.models import Payment, PaymentDirection
+
+        self.leave()
+        bank = Account.objects.create(code="1010", name="Bank", account_type=AccountType.ASSET, holds_money=True)
+        net_pay = Account.objects.get(code="2300")
+
+        def money(party, direction, counterpart, post=True):
+            payment = Payment.objects.create(party=party, direction=direction, payment_date=SEP(30),
+                                             amount=Decimal("400.00"), bank_account=bank, counterpart_account=counterpart)
+            if post:
+                payment.post()
+            return Payment.objects.get(pk=payment.pk)
+
+        receipt, out = PaymentDirection.RECEIPT, PaymentDirection.DISBURSEMENT
+        self.right = money(self.weaver.party, receipt, self.receivable)
+        money(self.weaver.party, receipt, self.receivable, post=False)  # a draft
+        money(self.other.party, receipt, self.receivable)  # from somebody else
+        money(self.weaver.party, receipt, net_pay)  # into net pay payable, not what they owe
+        money(self.weaver.party, out, self.receivable)  # paid out to them
+
+
+_without_inherited_tests(_AndPaymentsAroundIt, piecework.ATakeBackOutsideAFinalRunTests)
+
+
+class OwedBackIsOfferedWhatPaysItBackTests(_AndPaymentsAroundIt):
+    def test_the_list_offers_the_one_receipt_that_can_pay_the_slip_back_and_nothing_once_it_has(self):
+        from django.core.management import call_command
+
+        from apps.hr.payroll import Payslip
+
+        self.payments()
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("controller-paid-back")
+        user.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(user)
+
+        def offered(slip):
+            answer = client.get("/api/hr/payments/", {"direction": "receipt", "unapplied": "true", "owed_back_on": slip})
+            self.assertEqual(answer.status_code, 200, answer.content)
+            return [row["id"] for row in answer.json()]
+
+        self.assertEqual(offered(self.slip.pk), [self.right.pk])
+        # A slip that owes nothing back, and none chosen yet: nothing.
+        self.assertEqual(offered(Payslip.objects.get(employee=self.other).pk), [])
+        self.assertEqual(offered(""), [])
+        made = client.post("/api/hr/shortfall-settlements/", {"payslip": self.slip.pk, "kind": "receipt",
+                                                              "amount": "400.00", "payment": self.right.pk}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual(made.json()["owed_back"], "0.00")
+        self.assertEqual(offered(self.slip.pk), [])
+
+
+class OwedBackPaidBackFromTheScreenTests(KiransRoles, BrowserMixin, _AndPaymentsAroundIt, StaticLiveServerTestCase):
+    def test_the_controller_is_offered_the_weavers_receipt_alone_and_settles_with_it(self):
+        from apps.hr.shortfalls import ShortfallSettlement
+
+        self.payments()
+        page = self.sign_in(self.login_for("Controller"), "/app/payroll/owed-back/new")
+        page.get_by_role("combobox", name="Final slip").fill("Weaver")
+        page.get_by_role("option", name=f"EMP-0300 · Weaver · {self.final.number}").click()
+        page.get_by_label("Settled by").select_option("receipt")
+        page.get_by_label("Amount", exact=True).fill("400.00")
+        page.get_by_role("combobox", name="Paid back by").click()
+        option = page.get_by_role("option", name=re.compile(re.escape(f"{self.right.number} · 400.00")))
+        expect(option).to_be_visible()
+        expect(page.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        expect(option).to_have_text(f"{self.right.number} · 400.00 · 30 Sep 2026 · Weaver")
+        option.click()
+        page.get_by_role("button", name="Create").click()
+        page.wait_for_url(re.compile(r"/payroll/owed-back/\d+$"))
+        paid_back = ShortfallSettlement.objects.get()
+        self.assertEqual((paid_back.payment_id, paid_back.amount), (self.right.pk, Decimal("400.00")))
+        expect(page.locator(".pill", has_text="Still owed 0.00")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+
+class AnAdvanceIsOfferedWhatGivesItTests(KiransRoles, BrowserMixin, OutputsTestCase, StaticLiveServerTestCase):
+    """review2 of hr0: an advance's Paid by offered every payment; now what is paid out to the person, against the
+    account its component recovers into, standing and applied to nothing."""
+
+    def test_the_controller_picks_the_person_and_the_component_and_is_offered_the_one_payment(self):
+        from apps.accounting.models import PaymentDirection
+
+        person = self.employee("W1")
+        other = self.employee("W2")
+        right = self.money(person.party, "12000", counterpart=self.advances, day=D(2026, 5, 20))
+        self.money(other.party, "12000", counterpart=self.advances, day=D(2026, 5, 20))  # to somebody else
+        self.money(person.party, "12000", day=D(2026, 5, 20))  # against net pay payable
+        self.money(person.party, "12000", counterpart=self.advances, direction=PaymentDirection.RECEIPT,
+                   day=D(2026, 5, 20))
+        self.money(person.party, "12000", counterpart=self.advances, day=D(2026, 5, 20), post=False)  # a draft
+        page = self.sign_in(self.login_for("Controller"), "/app/payroll/advances/new")
+        page.get_by_role("combobox", name="Employee").fill("W1")
+        page.get_by_role("option", name=re.compile(r"^W1 · ")).click()
+        page.get_by_role("combobox", name="Recovered by").fill(self.recovery.code)
+        page.get_by_role("option", name=re.compile(rf"^{self.recovery.code} · ")).click()
+        page.get_by_role("combobox", name="Paid by").click()
+        option = page.get_by_role("option", name=re.compile(re.escape(f"{right.number} · 12,000.00")))
+        expect(option).to_be_visible()
+        expect(page.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        expect(option).to_contain_text(f"{right.number} · 12,000.00 · 20 May 2026 · ")
+        option.click()
+        page.get_by_label("Amount", exact=True).fill("12000")
+        page.get_by_label("Instalment").fill("2000")
+        page.get_by_label("Recover from").fill("2026-06-01")
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.wait_for_url(re.compile(r"/payroll/advances/\d+$"))
+        self.assertEqual(SalaryAdvance.objects.get().payment_id, right.pk)
+        self.assertEqual(self.problems, [])
+
+
+class ABankFileIsOfferedWhatPaysItAndWhatCameBackTests(people_screens.PayrollScreensInTheBrowserTests):
+    """
+    review2 of hr0: the bank file's Paid by and Received back by offered every payment in the company. June's file
+    of 23,825.50 (12,000.00 + 8,450.50 + 3,375.00) is paid by money out against net pay payable, applied to nothing;
+    E2's transfer of 8,450.50 comes back by a receipt against net pay payable from someone on the file.
+    """
+
+    def test_the_controller_is_offered_the_one_payment_and_the_one_receipt(self):
+        from apps.accounting.models import Payment
+        from apps.hr.bank_file import SalaryTransferFile
+
+        staff = [self.staff(code, amount) for code, amount in (("E1", "12000"), ("E2", "8450.50"), ("E3", "3375"))]
+        made = SalaryTransferFile.prepare(self.june())
+        self.assertEqual(made.total, Decimal("23825.50"))
+        outsider = self.staff("X9", "1000", banked=False)
+        bulk = self.money(staff[0].party, "23825.50")
+        self.money(staff[0].party, "23825.50", counterpart=self.wages)  # against wages, not net pay payable
+        self.money(staff[0].party, "23825.50", direction="receipt")  # money in
+        self.money(staff[0].party, "12000")  # E1's own pay, not the file's total
+        Payment.objects.create(party=staff[0].party, direction="disbursement", payment_date=D(2026, 6, 30),
+                               amount=Decimal("23825.50"), currency=self.currency, bank_account=self.bank,
+                               counterpart_account=self.net_pay)  # a draft
+        page = self.sign_in(self.person("Controller"), f"/app/payroll/salary-files/{made.pk}")
+        page.get_by_role("button", name="Mark paid", exact=True).click()
+        form = page.get_by_role("form", name="Mark paid")
+        form.get_by_role("combobox", name="Paid by").click()
+        option = page.get_by_role("option", name=re.compile(re.escape(f"{bulk.number} · 23,825.50")))
+        expect(option).to_be_visible()
+        expect(page.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        option.click()
+        form.get_by_role("button", name="Mark paid", exact=True).click()
+        self.toast(page, "Marked paid")
+
+        receipt = self.money(staff[1].party, "8450.50", direction="receipt")
+        self.money(outsider.party, "8450.50", direction="receipt")  # from nobody on the file
+        self.money(staff[1].party, "8450.50", direction="receipt", counterpart=self.wages)  # into wages
+        self.money(staff[1].party, "8000", direction="receipt")  # not the transfer's amount
+        page.get_by_role("button", name="Return a transfer", exact=True).click()
+        form = page.get_by_role("form", name="Return a transfer")
+        form.get_by_label("Transfer").select_option(str(made.rows.get(payslip__employee=staff[1]).pk))
+        form.get_by_role("combobox", name="Received back by").click()
+        option = page.get_by_role("option", name=re.compile(re.escape(f"{receipt.number} · 8,450.50")))
+        expect(option).to_be_visible()
+        expect(page.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        option.click()
+        form.get_by_role("button", name="Return a transfer", exact=True).click()
+        self.toast(page, "Returned")
+        made.refresh_from_db()
+        self.assertEqual(made.rows.get(payslip__employee=staff[1]).returned_by_id, receipt.pk)
+        self.assertEqual(self.problems, [])
+
+
+_without_inherited_tests(ABankFileIsOfferedWhatPaysItAndWhatCameBackTests, people_screens.PayrollScreensInTheBrowserTests)
 
 
 class ALeaverSettledFromTheScreensTests(KiransRoles, BrowserMixin, SettlementTestCase, StaticLiveServerTestCase):

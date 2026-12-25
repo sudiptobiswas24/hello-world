@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .attendance_api import AttendanceDayViewSet
 from .pay_api import (AdvanceViewSet, BonusDeclarationViewSet, BonusStatementView, GratuityPayoutViewSet, FigureViewSet, MinimumWageViewSet, MyPayslipsView, PayDetailsViewSet, RegisterView,
                       EmployeeTaxYearViewSet, MyTaxYearView, SalaryTaxReturnView, SalaryTaxScheduleViewSet, SalaryTaxYearView,
-                      ShortfallSettlementViewSet,
+                      PayingPaymentViewSet, ShortfallSettlementViewSet,
                       TransferFileViewSet)
 from .contract_labour_api import ContractWorkerViewSet, LabourContractorViewSet
 from .people_api import (ApplicantViewSet, AppraisalViewSet, ExpenseClaimViewSet, ExpenseLineViewSet, JobOpeningViewSet,
@@ -66,6 +66,8 @@ router.register("statutory-registers", RegisterView, basename="statutory-registe
 router.register("salary-advances", AdvanceViewSet)
 router.register("shortfall-settlements", ShortfallSettlementViewSet)
 router.register("salary-files", TransferFileViewSet)
+# The payments a pay-side form may pick (review2 of hr0); the payments themselves are accounting's.
+router.register("payments", PayingPaymentViewSet, basename="paying-payment")
 router.register("my-payslips", MyPayslipsView, basename="my-payslips")
 router.register("labour-contractors", LabourContractorViewSet)
 router.register("contract-workers", ContractWorkerViewSet)
