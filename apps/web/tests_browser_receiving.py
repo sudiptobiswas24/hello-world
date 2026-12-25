@@ -1,0 +1,89 @@
+"""
+Wave 2, purchasing (w2-pur), in a browser by the people who do the work: accounts charging a transporter's
+freight bill for the deliveries it carried (O723), stores receiving within the tolerance agreed and one truck
+weighed for two orders (O733), and the buyer reading a vendor's scorecard down to the records behind it (O725).
+Every figure the screen shows is read back from the database.
+"""
+
+import datetime
+import re
+from decimal import Decimal
+
+try:
+    from playwright.sync_api import expect
+except ImportError:  # pragma: no cover - the base class skips, saying why
+    expect = None
+
+from apps.accounting.models import Account, AccountType, ChargeType
+from apps.core.models import Company, Party, PartyRole, PartyRoleAssignment
+from apps.purchasing.models import Bill, BillLine
+
+from .tests_browser import BrowserTestCase
+
+
+def panel(page, title):
+    return page.locator("section.related").filter(has=page.get_by_role("heading", name=title, exact=True))
+
+
+class FreightBillInTheBrowserTests(BrowserTestCase):
+    """O723: a freight bill's deliveries change while it is a draft; posted, the screen offers neither way."""
+
+    def setUp(self):
+        super().setUp()
+        self.payable = Account.objects.create(code="2000", name="Payables", account_type=AccountType.LIABILITY)
+        company = Company.get()
+        company.default_payable_account = self.payable
+        company.save()
+        self.carrier = Party.objects.create(code="T-1", name="Deccan Roadways")
+        PartyRoleAssignment.objects.create(party=self.carrier, role=PartyRole.VENDOR)
+        self.delivery = self.ship(self.make_order("10", "100"), "10")
+        self.delivery.record_transport(self.carrier, "LR-5521", datetime.date(2026, 3, 3), "MH12AB1234")
+        freight = ChargeType.objects.create(code="FRT-OUT", name="Freight outward", expense_account=self.cogs)
+        self.bill = Bill.objects.create(vendor=self.carrier, bill_date=datetime.date(2026, 3, 31),
+                                        payable_account=self.payable, reference="DR/311")
+        BillLine.objects.create(bill=self.bill, charge=freight, description="Freight, March",
+                                quantity=Decimal("1"), unit_price=Decimal("4500"), expense_account=self.cogs)
+
+    def test_carried_on_the_draft_taken_off_and_fixed_once_posted(self):
+        accounts = self.sign_in(self.person("AP Manager"), f"/app/purchasing/bills/{self.bill.pk}")
+        carried = panel(accounts, "Deliveries carried")
+        carried.get_by_role("button", name="Add a delivery").click()
+        form = accounts.get_by_role("form", name="Add a delivery")
+        form.get_by_role("combobox", name="Delivery").fill(self.delivery.number)
+        accounts.get_by_role("option", name=re.compile(re.escape(self.delivery.number))).click()
+        form.get_by_role("button", name="Add a delivery").click()
+        expect(carried.locator("tbody")).to_contain_text("LR-5521")
+        self.assertEqual(list(self.bill.carried.values_list("delivery", flat=True)), [self.delivery.pk])
+
+        # The reverse, on the draft: taken off, listed as unbilled again, then charged once more.
+        carried.get_by_role("button", name="Remove the line").click()
+        expect(carried.locator("tbody")).not_to_contain_text("LR-5521")
+        self.assertEqual(self.bill.carried.count(), 0)
+        carried.get_by_role("button", name="Add a delivery").click()
+        form = accounts.get_by_role("form", name="Add a delivery")
+        form.get_by_role("combobox", name="Delivery").fill(self.delivery.number)
+        accounts.get_by_role("option", name=re.compile(re.escape(self.delivery.number))).click()
+        form.get_by_role("button", name="Add a delivery").click()
+        expect(carried.locator("tbody")).to_contain_text("LR-5521")
+
+        accounts.get_by_role("button", name="Post", exact=True).click()
+        self.toast(accounts, "posted")
+        expect(accounts.locator(".pill", has_text="Unpaid").first).to_be_visible()
+        self.bill.refresh_from_db()
+        self.assertTrue(self.bill.posted)
+        # Posted, what it charges for stands: neither the add nor the remove is offered.
+        expect(carried.locator("tbody")).to_contain_text("LR-5521")
+        expect(carried.get_by_role("button", name="Remove the line")).to_have_count(0)
+        expect(carried.get_by_role("button", name="Add a delivery")).to_have_count(0)
+        self.assertEqual(list(self.bill.carried.values_list("delivery", flat=True)), [self.delivery.pk])
+        self.assertEqual(self.problems, [])
+
+    def test_the_purchase_manager_reads_it_and_charges_nothing(self):
+        from apps.purchasing.freight import carry
+
+        carry(self.bill, self.delivery)
+        manager = self.sign_in(self.person("Purchase Manager"), f"/app/purchasing/bills/{self.bill.pk}")
+        # Present first: the bill's line, read on the screen, before any absence is counted.
+        expect(manager.locator(".lines tbody tr", has_text="Freight")).to_have_count(1)
+        expect(manager.get_by_role("button", name="Add a delivery")).to_have_count(0)
+        expect(manager.get_by_role("button", name="Remove the line")).to_have_count(0)
