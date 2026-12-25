@@ -12,6 +12,7 @@ from .price_variation_views import (
     PriceVariationBillViewSet,
 )
 from .crm_api import ActivityViewSet, CampaignViewSet, LeadViewSet, OpportunityViewSet
+from .terms_api import ItemSalesTermsViewSet
 from .views import (
     SalesTargetViewSet,
     SalesTeamViewSet,
@@ -76,5 +77,6 @@ router.register("leads", LeadViewSet)
 router.register("opportunities", OpportunityViewSet)
 router.register("activities", ActivityViewSet)
 router.register("campaigns", CampaignViewSet)
+router.register("item-sales-terms", ItemSalesTermsViewSet)
 
 urlpatterns = router.urls

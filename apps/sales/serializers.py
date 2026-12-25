@@ -43,6 +43,8 @@ class SalesOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
     quantity_invoiced = serializers.DecimalField(max_digits=18, decimal_places=4, read_only=True)
     quantity_uninvoiced = serializers.DecimalField(max_digits=18, decimal_places=4, read_only=True)
     quantity_open = serializers.DecimalField(max_digits=18, decimal_places=4, read_only=True)
+    # What it bills on in the end (L22): its own policy, else its order's.
+    billing_policy = serializers.CharField(read_only=True)
 
     class Meta:
         model = SalesOrderLine
@@ -54,6 +56,7 @@ class SalesOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
             "gross_amount", "discount_amount", "net_amount", "tax_total", "total",
             "charge", "description", "warehouse", "delivery_date", "label",
             "order_number", "customer_name", "customer_line", "customer_material",
+            "invoice_policy", "shipping_policy", "billing_policy",
         ]
 
 

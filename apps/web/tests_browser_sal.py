@@ -4,9 +4,14 @@ Wave 2, sales, in the browser, as the people who do it (w2-sal).
 O722: a rep cancels an order the customer called off; the screen says the quotation and the opportunity it
 closed are open again, and the opportunity reads quoted. A lost opportunity is opened again saying why; a
 director, who reads everything and changes nothing, is offered no Reopen.
+
+L22: the sales manager says a printed job ships complete; the rep's order line reads Complete; the stores' Ship
+of 4 of 10 is refused in words, and 10 ships. The manager takes the terms off again and the line keeps what it
+was written with. A rep reads the terms and is offered no New.
 """
 
 import datetime
+import re
 from decimal import Decimal
 
 try:
@@ -18,9 +23,15 @@ from django.utils import timezone
 
 from apps.core.scoping import party_of
 from apps.sales.crm import Opportunity
-from apps.sales.models import OrderStatus, Quotation, QuotationLine, QuotationStatus
+from apps.sales.models import (
+    Delivery, DeliveryLine, ItemSalesTerms, OrderStatus, Quotation, QuotationLine, QuotationStatus, SalesOrder,
+    SalesOrderLine,
+)
 
 from .tests_browser import BrowserTestCase
+
+# The one refusal a test asks for, as the browser logs it.
+REFUSED = "Failed to load resource: the server responded with a status of 400 (Bad Request)"
 
 
 class CancellingAnOrderInTheBrowserTests(BrowserTestCase):
@@ -78,3 +89,58 @@ class CancellingAnOrderInTheBrowserTests(BrowserTestCase):
         expect(other.get_by_label("Lost because")).to_have_text("Price again")
         expect(other.get_by_role("button", name="Reopen")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+
+class ItemTermsInTheBrowserTests(BrowserTestCase):
+    def test_a_printed_job_ships_complete_and_the_stores_cannot_ship_part(self):
+        manager = self.person("Sales Manager")
+        page = self.sign_in(manager, "/app/sales/item-terms/new")
+        page.get_by_role("combobox", name="Item").fill(self.item.sku)
+        page.get_by_role("option", name=re.compile(self.item.sku)).click()
+        page.get_by_label("Ships").select_option(label="Ship complete, in one delivery")
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.wait_for_url(re.compile(r"/sales/item-terms/\d+$"))
+        terms = ItemSalesTerms.objects.get()
+        self.assertEqual((terms.item, terms.invoice_policy, terms.shipping_policy), (self.item, "", "complete"))
+
+        order = SalesOrder.objects.create(customer=self.customer, order_date=timezone.localdate(), currency=self.usd)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10"),
+                                      unit_price=Decimal("100"), revenue_account=self.revenue)
+        order.confirm()
+        rep = self.person("Sales Rep")
+        seen = self.sign_in(rep, f"/app/sales/orders/{order.pk}", page=self.new_page())
+        line = seen.locator(".lines tbody tr").first
+        expect(line).to_contain_text("Complete")
+        expect(line).to_contain_text("As ordered")
+        seen.goto(f"{self.live_server_url}/app/sales/item-terms")
+        expect(seen.get_by_role("link", name=re.compile(self.item.sku))).to_be_visible()
+        expect(self.links(seen, "New")).to_have_count(0)
+
+        delivery = Delivery.objects.create(sales_order=order, delivery_date=timezone.localdate())
+        DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("4"))
+        stores = self.person("Warehouse Staff")
+        floor = self.sign_in(stores, f"/app/sales/deliveries/{delivery.pk}", page=self.new_page())
+        floor.get_by_role("button", name="Ship", exact=True).click()
+        self.toast(floor, "ships complete: 10 is owed and this delivery ships 4")
+        delivery.refresh_from_db()
+        self.assertFalse(delivery.posted)
+        quantity = floor.get_by_label(re.compile("^Quantity of"))
+        quantity.fill("10")
+        # Saved as it is left: waited for by its answer, not by a time.
+        with floor.expect_response(lambda reply: "/api/sales/delivery-lines/" in reply.url
+                                   and reply.request.method == "PATCH" and reply.ok):
+            quantity.press("Enter")
+        floor.get_by_role("button", name="Ship", exact=True).click()
+        self.toast(floor, "shipped")
+        delivery.refresh_from_db()
+        self.assertEqual((delivery.posted, order.lines.get().quantity_shipped()), (True, Decimal("10")))
+
+        # The terms taken off: the line keeps what it was written with.
+        with self.answering(page, ""):
+            page.get_by_role("button", name="Delete").click()
+            page.wait_for_url(re.compile(r"/sales/item-terms$"))
+        self.assertFalse(ItemSalesTerms.objects.exists())
+        self.assertEqual(order.lines.get().shipping_policy, "complete")
+        # The one refusal asked for: the Ship of 4.
+        self.assertEqual(self.problems, [REFUSED])

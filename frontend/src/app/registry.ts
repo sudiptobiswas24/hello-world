@@ -173,6 +173,13 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/sales/PriceListForm"),
       },
       {
+        // How an item bills and ships when an order line says nothing (L22, w2-sal).
+        path: "item-terms", label: "Billing and shipping by item", singular: "item policy",
+        permission: "sales.view_itemsalesterms", create: "sales.add_itemsalesterms",
+        keywords: "bill ordered delivered ship complete partial parts item policy", load: () => import("../modules/sales/ItemTerms"),
+        detail: () => import("../modules/sales/ItemTermsForm"),
+      },
+      {
         path: "price-indices", label: "Price indices", permission: "sales.view_priceindex",
         create: "sales.add_priceindex",
         keywords: "polymer index pp price variation", load: () => import("../modules/sales/PriceIndices"),

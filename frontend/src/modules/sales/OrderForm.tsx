@@ -249,10 +249,15 @@ export default function OrderForm() {
               theirs
               editable={order.status === "draft" && can("sales.change_salesorder")}
               closable={order.status === "confirmed" && can("sales.change_salesorder")}
-              extra={order.status === "confirmed" ? [
-                { label: "Shipped", render: (line) => quantity(line.quantity_shipped as string) },
-                { label: "Invoiced", render: (line) => quantity(line.quantity_invoiced as string) },
-              ] : []}
+              extra={[
+                // How each line bills and ships (L22): its own, taken from the item's terms as it was written.
+                { label: "Bills", render: (line) => (line.charge ? "" : line.billing_policy === "delivered" ? "As delivered" : "As ordered") },
+                { label: "Ships", render: (line) => (line.charge ? "" : line.shipping_policy === "complete" ? "Complete" : "In parts") },
+                ...(order.status === "confirmed" ? [
+                  { label: "Shipped", render: (line: TradeLine) => quantity(line.quantity_shipped as string) },
+                  { label: "Invoiced", render: (line: TradeLine) => quantity(line.quantity_invoiced as string) },
+                ] : []),
+              ]}
             />
             <Totals rows={[["Untaxed", order.subtotal], ["Tax", order.tax_total], ["Total", order.total, true]]} currency={order.foreign_currency} />
           </>
