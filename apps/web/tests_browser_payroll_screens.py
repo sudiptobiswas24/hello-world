@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 
 from apps.accounting.models import Account, AccountType
 from apps.hr.advances import SalaryAdvance
+from apps.hr.tests_arrears import ArrearsTestCase
 from apps.hr.tests_attendance import AttendanceTestCase
 from apps.hr.tests_pay_outputs import OutputsTestCase
 from apps.hr.tests_settlement import SettlementTestCase
@@ -251,4 +252,18 @@ class TheRunSaysWhatItDidNotPayTests(BrowserMixin, AttendanceTestCase, StaticLiv
         note = page.get_by_role("note", name="Not paid or taken")
         expect(note).to_contain_text("W1 W1: overtime on the register (20-10-2026 2 h) is paid nothing on their payslip.")
         expect(page.get_by_role("button", name="Post", exact=True)).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+
+class ARevisionNamesItsComponentTests(KiransRoles, BrowserMixin, ArrearsTestCase, StaticLiveServerTestCase):
+    def test_a_revision_whose_rate_has_ended_still_names_its_component(self):
+        # Review of hr10: the form's list offers components with an open rate only, and labelled saved revisions
+        # from it, so one whose new rate had ended read "#1".
+        revision = self.revise()
+        rate = revision.new_rate
+        rate.effective_to = D(2026, 12, 31)
+        rate.save()
+        page = self.sign_in(self.kiran(), f"/app/payroll/pay-revisions/{revision.pk}")
+        expect(page.get_by_label("Component")).to_have_text("SAL · Salary")
+        expect(page.get_by_role("heading", level=1)).to_contain_text("from 01 Mar 2026")
         self.assertEqual(self.problems, [])
