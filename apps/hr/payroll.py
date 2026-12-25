@@ -881,12 +881,15 @@ class PayRun(AuditModel):
         the ordinary rate with nothing of the person's marked as ordinary wages is in force and pays nothing.
         Derived, so it is true after any recalculation; the calculate action answers with it.
         """
-        from .attendance import paid_overtime
+        from .attendance import paid_overtime_by
 
         said = []
-        for slip in self.payslips.select_related("employee__party").prefetch_related("lines").order_by(
-                "employee__employee_number"):
-            register = paid_overtime(slip.employee, self.period_start, self.period_end)
+        slips = list(self.payslips.select_related("employee__party").prefetch_related("lines").order_by(
+            "employee__employee_number"))
+        # Everyone's register at once: the run's own page asks this, and its reads may not grow with the run.
+        registers = paid_overtime_by([slip.employee for slip in slips], self.period_start, self.period_end)
+        for slip in slips:
+            register = registers.get(slip.employee_id, [])
             owed = sum((hours for _day, hours in register), Decimal("0"))
             paid = sum((line.quantity or Decimal("0") for line in slip.lines.all()
                         if line.kind == ComponentKind.EARNING and line.basis in OVERTIME_BASES), Decimal("0"))

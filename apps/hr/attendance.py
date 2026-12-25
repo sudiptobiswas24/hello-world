@@ -243,12 +243,26 @@ def unmarked_report(start, end):
 
 def paid_overtime(employee, start, end):
     """[(day, hours)] of overtime to pay from `start` to `end`: the register's, less hours taken as time off (L35)."""
-    from .compoff import hours_taken_off
+    return paid_overtime_by([employee], start, end).get(employee.pk, [])
 
-    off = hours_taken_off(employee, start, end)
-    worked = AttendanceDay.objects.filter(employee=employee, on__range=(start, end), overtime_hours__gt=0).order_by(
-        "on").values_list("on", "overtime_hours")
-    return [(day, hours - off.get(day, Decimal("0"))) for day, hours in worked if hours > off.get(day, Decimal("0"))]
+
+def paid_overtime_by(employees, start, end):
+    """
+    {employee id: [(day, hours)]}, paid_overtime for each of `employees`, in two queries whoever they are: a run's
+    own page says what overtime its slips paid nothing for (hr4), and asked a person at a time its reads grew with
+    the run.
+    """
+    from .compoff import hours_taken_off_by
+
+    off = hours_taken_off_by(employees, start, end)
+    worked = AttendanceDay.objects.filter(employee__in=employees, on__range=(start, end), overtime_hours__gt=0).order_by(
+        "employee", "on").values_list("employee", "on", "overtime_hours")
+    found = {}
+    for person, day, hours in worked:
+        less = off.get(person, {}).get(day, Decimal("0"))
+        if hours > less:
+            found.setdefault(person, []).append((day, hours - less))
+    return found
 
 
 def overtime_hours(employee, start, end):
