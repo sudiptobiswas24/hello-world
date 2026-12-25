@@ -250,6 +250,9 @@ export default function OrderForm() {
               editable={order.status === "draft" && can("sales.change_salesorder")}
               closable={order.status === "confirmed" && can("sales.change_salesorder")}
               extra={[
+                // What the customer's rate contract agreed for it, kept as the line was priced: beside its price.
+                { label: "Agreed", render: (line) => (line.rate_contract_code
+                  ? `${money(line.contract_price as string)} on ${String(line.rate_contract_code)}` : "") },
                 // How each line bills and ships (L22): its own, taken from the item's terms as it was written.
                 { label: "Bills", render: (line) => (line.charge ? "" : line.billing_policy === "delivered" ? "As delivered" : "As ordered") },
                 { label: "Ships", render: (line) => (line.charge ? "" : line.shipping_policy === "complete" ? "Complete" : "In parts") },
