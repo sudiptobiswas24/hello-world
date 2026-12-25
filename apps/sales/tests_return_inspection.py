@@ -11,6 +11,7 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.test import TransactionTestCase, tag
 from rest_framework.test import APIClient
 
 from apps.inventory.models import StockMovement, Warehouse
@@ -244,3 +245,40 @@ class OverTheApiTests(ReturnTestCase):
         self.assertEqual(floor.get(f"/api/sales/deliveries/{body['id']}/").json()["lines"][0]["inspection"],
                          {"waiting": True})
 
+
+# Slow: it unwinds every later migration and replays them.
+@tag("migration")
+class ReturnsMadeBeforeReplacementsMigrate(TransactionTestCase):
+    """
+    0103: a return posted before replacements existed counts as credited, the old meaning (create_return credited
+    by default and wrote nothing on the return), so none is replaced over the new path; a delivery that is not a
+    return, and a return still a draft, are left as they were.
+    """
+
+    before = [("sales", "0102_returns_wait_for_inspection")]
+    after = [("sales", "0103_returns_made_before_replacements_count_as_credited")]
+
+    def test_every_posted_return_standing_counts_as_credited(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        apps = executor.loader.project_state(self.before).apps
+        # Only sales is taken back; what it points at is made as it stands now and pointed at by id.
+        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+        party = now.get_model("core", "Party").objects.create(code="C", name="C")
+        order = apps.get_model("sales", "SalesOrder").objects.create(customer_id=party.pk,
+                                                                     order_date=datetime.date(2026, 3, 1))
+        delivery = apps.get_model("sales", "Delivery")
+        shipped = delivery.objects.create(sales_order=order, delivery_date=datetime.date(2026, 3, 3), posted=True)
+        returned = delivery.objects.create(sales_order=order, delivery_date=datetime.date(2026, 3, 4), posted=True,
+                                           reverses=shipped)
+        drafted = delivery.objects.create(sales_order=order, delivery_date=datetime.date(2026, 3, 5), reverses=shipped)
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.after)
+        delivery = executor.loader.project_state(self.after).apps.get_model("sales", "Delivery")
+        self.assertEqual({row.pk: row.credited for row in delivery.objects.all()},
+                         {shipped.pk: False, returned.pk: True, drafted.pk: False})
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
