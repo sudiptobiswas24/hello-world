@@ -22,7 +22,7 @@ from .analytic import CostCentre
 from .budgets import Budget, BudgetLine, budget_report
 from .recurring import RecurringJournal, RecurringJournalLine, generate_due_journals
 from . import annual, annual_workbooks
-from .reports import balance_sheet, profit_and_loss, trial_balance
+from .reports import balance_sheet, profit_and_loss, trial_balance, window
 from .models import (
     Account,
     AccountingPeriod,
@@ -217,11 +217,10 @@ class AccountViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         from django.db.models.functions import Coalesce
 
         from apps.core.api import whole_number
-        from apps.core.models import to_date
 
         account = self.get_object()
         params = request.query_params
-        start, end = to_date(params.get("from")), to_date(params.get("to"))
+        start, end = window(params.get("from"), params.get("to"), "The ledger")
         page = whole_number(params, "page", default=1, least=1)
         size = min(whole_number(params, "page_size", default=50, least=1), 500)
         zero = Value(Decimal("0"))
@@ -623,11 +622,7 @@ class FinancialStatementViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], url_path="profit-and-loss")
     def profit_and_loss_report(self, request):
-        start, end = to_date(request.query_params.get("start")), to_date(request.query_params.get("end"))
-        if start and end and start > end:
-            # Answered with zeros, a window typed backwards read 'Profit 0.00' (drive acct9).
-            raise DRFValidationError(f"The window starts on {start:%d-%m-%Y}, after it ends on {end:%d-%m-%Y}.")
-        report = profit_and_loss(start=start, end=end)
+        report = profit_and_loss(start=request.query_params.get("start"), end=request.query_params.get("end"))
         return Response({
             "income_total": report["income_total"],
             "expense_total": report["expense_total"],

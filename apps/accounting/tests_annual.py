@@ -533,6 +533,32 @@ class AnnualAccountsApiTests(AnnualAccountsCase):
         self.assertEqual((reply.status_code, reply.json()),
                          (400, ["The window starts on 20-12-2026, after it ends on 01-12-2026."]))
 
+    def test_every_report_over_a_window_refuses_it_backwards_where_it_is_worked_out(self):
+        """Review of acct9: the trial balance still printed ISO dates, and the P&L's check sat in its view, so costs
+        by centre, which works the P&L out too, answered 200 with zeros that 'foot'. Words in
+        calc_w1g-acct/item2_windows.py."""
+        from .analytic import costs_by_centre
+        from .reports import profit_and_loss
+
+        controller = self.as_("Controller")
+        for path, words in (
+            (self.BASE + "trial-balance/?start=2026-12-20&as_of=2026-12-01", "The period"),
+            ("/api/accounting/cost-centres/report/?from=2026-12-20&to=2026-12-01", "The window"),
+            (f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?from=2026-12-20&to=2026-12-01", "The ledger"),
+            (f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?from=2026-12-20&to=2026-12-01&download=xlsx",
+             "The ledger"),
+        ):
+            reply = controller.get(path)
+            self.assertEqual((reply.status_code, reply.json()),
+                             (400, [f"{words} starts on 20-12-2026, after it ends on 01-12-2026."]), path)
+        for report in (profit_and_loss, costs_by_centre):
+            with self.assertRaisesMessage(ValidationError,
+                                          "The window starts on 20-12-2026, after it ends on 01-12-2026."):
+                report("2026-12-20", "2026-12-01")
+        reply = controller.get(self.BASE + "schedule-iii-balance-sheet/?as_of=2027-03-31&previous=2027-03-31")
+        self.assertEqual((reply.status_code, reply.json()),
+                         (400, ["The comparative date 31-03-2027 is not before 31-03-2027."]))
+
     def test_the_ledger_downloads_with_its_running_balance(self):
         reply = self.as_("Controller").get(
             f"/api/accounting/accounts/{self.a['bank'].pk}/ledger/?from=2026-04-01&to=2027-03-31&download=xlsx")
