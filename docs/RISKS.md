@@ -765,7 +765,10 @@ on the owner's answer.
 - ~~L24 Branch transfers~~ — not needed: the plant has no godowns in
   other states (owner, 14 October).
 - **L25 Machine counters** read automatically (loom picks, extruder kg).
-  The scale-bridge client is built (deploy/scale_bridge).
+  The scale-bridge client is built (deploy/scale_bridge). The server side is built (manufacturing/counters.py:
+  the Counter bridge login posts running totals, refused backwards, turned into metres and kg of the run on the
+  machine and counted beside what was weighed; a supervisor's reset and void). Missing: the bridge client that
+  reads a loom's or an extruder's counter and posts it.
 - **L26 The recycling line:** granule lots with melt-flow and
   contamination tests, recycled content carried into tape recipes, the
   virgin-only customer rules extended to recycled input.
