@@ -348,6 +348,12 @@ class PlanLine(AuditModel):
         default=1,
         help_text="How many to look at. Nobody weighs every sack.",
     )
+    every_inspection = models.BooleanField(
+        default=True,
+        help_text="Off for a test taken only when its scheme asks (L29: a BIS breaking-load test every 50,000 "
+                  "bags): an inspection may leave it out, and is judged on the lines it measured. With readings "
+                  "it is judged like any other line.",
+    )
     aql = models.DecimalField(
         max_digits=6, decimal_places=3, null=True, blank=True,
         help_text="Acceptance quality limit, per cent nonconforming. Given, the sample "
@@ -546,6 +552,12 @@ class Inspection(AuditModel):
     sampling = models.JSONField(
         default=dict, blank=True, editable=False,
         help_text="The sampling plan each AQL line was judged by, frozen at posting.")
+    line_results = models.JSONField(
+        default=dict, blank=True, editable=False,
+        help_text="Each line's verdict as judged at posting, by plan line: its characteristic and whether it "
+                  "passed (L29). Kept, not judged again: a BIS marking asks whether a lot's breaking load "
+                  "passed, and the plan's rule and limits may have moved since. Empty on an inspection posted "
+                  "before it was kept; line_verdicts() then reads the frozen readings.")
     failed_at_the_machines = models.BooleanField(
         default=False, editable=False,
         help_text="Booked off its line at the machines (a doff, a film roll, a bag bundle) outside "
@@ -627,8 +639,12 @@ class Inspection(AuditModel):
 
         overall = Result.PASS
         self.sampling = {}
+        self.line_results = {}
         for line in self.plan.lines.select_related("characteristic"):
             readings = by_line.get(line.pk, [])
+            if not readings and not line.every_inspection:
+                # Not asked this time (L29): no verdict, so nothing passed and nothing failed.
+                continue
             if line.aql is not None:
                 plan = self._sampling_for(line)
                 self.sampling[str(line.pk)] = plan
@@ -677,9 +693,40 @@ class Inspection(AuditModel):
                 line_passed = line.passes(mean)
             else:
                 line_passed = all(verdicts)
+            self.line_results[str(line.pk)] = {"characteristic": line.characteristic_id,
+                                               "passed": bool(line_passed)}
             if not line_passed:
                 overall = Result.FAIL
         return overall
+
+    def line_verdicts(self):
+        """
+        {characteristic id: passed} as this inspection judged each line at posting (L29). Kept on it since
+        line_results was; before that, worked from the readings' frozen verdicts and limits by the line's rule.
+        A characteristic on two lines passes only if both did.
+        """
+        verdicts = {}
+        if self.line_results:
+            for row in self.line_results.values():
+                key = row["characteristic"]
+                verdicts[key] = verdicts.get(key, True) and row["passed"]
+            return verdicts
+        by_line = {}
+        for reading in self.readings.select_related("plan_line", "plan_line__characteristic"):
+            by_line.setdefault(reading.plan_line, []).append(reading)
+        for line, readings in by_line.items():
+            if line.aql is not None and str(line.pk) in (self.sampling or {}):
+                passed = len([r for r in readings if r.passed is False]) <= self.sampling[str(line.pk)]["accept"]
+            elif line.evaluation == Evaluation.MEAN and line.characteristic.is_measured():
+                values = [r.value for r in readings if r.value is not None]
+                mean = sum(values, Decimal("0")) / len(values) if values else None
+                low, high = readings[0].lower_limit, readings[0].upper_limit
+                passed = mean is not None and (low is None or mean >= low) and (high is None or mean <= high)
+            else:
+                passed = all(r.passed is True for r in readings)
+            key = line.characteristic_id
+            verdicts[key] = verdicts.get(key, True) and passed
+        return verdicts
 
     def _sampling_for(self, line):
         from apps.core.models import UnitOfMeasureCategory
@@ -1012,6 +1059,7 @@ class Inspection(AuditModel):
         self.posted_at = timezone.now()
         super().save(update_fields=[
             "number", "inspected_on", "result", "disposition", "decided_by", "posted", "lot_size", "sampling",
+            "line_results",
             "posted_at", "updated_at",
         ])
         self.telling = None
@@ -1200,6 +1248,10 @@ class Inspection(AuditModel):
         # nothing), except where nothing is left for this verdict to hold.
         if not (by is None and self.nothing_left_to_hold()):
             self.check_lifted_by(by)
+        from .bis import check_no_marking_rests_on
+
+        # The ISI marking register rests on this verdict (L29): the marking goes first.
+        check_no_marking_rests_on(self)
         self.voided_at = timezone.now()
         self.voided_reason = reason
         super().save(update_fields=["voided_at", "voided_reason", "updated_at"])
@@ -1316,3 +1368,4 @@ class Reading(AuditModel):
 
 from .calibration import Calibration, Instrument  # noqa: E402,F401
 from .certificates import SupplierCertificate, SupplierCertificateLine  # noqa: E402,F401
+from .bis import BisLicence, BisTest, IsiMarking  # noqa: E402,F401

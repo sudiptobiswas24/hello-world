@@ -30,7 +30,7 @@ class PlanLineSerializer(ModelSerializer):
         model = PlanLine
         fields = ["id", "plan", "characteristic", "characteristic_label", "target", "lower_limit",
                   "upper_limit", "sample_size", "evaluation", "derived_from",
-                  "line_number", "aql", "inspection_level"]
+                  "line_number", "aql", "inspection_level", "every_inspection"]
 
     def get_characteristic_label(self, line):
         return f"{line.characteristic.code} · {line.characteristic.name}"
@@ -221,3 +221,72 @@ class SupplierCertificateSerializer(ModelSerializer):
                             "voided_at", "voided_reason", "voided_by"]
         # Filled in save() from the receipt that brought the batch in, and the plant's today.
         extra_kwargs = {"vendor": {"required": False}, "recorded_on": {"required": False}}
+
+
+# -- L29: the BIS licence, its scheme of testing and the ISI marking register ----------------------------------
+
+from django.core.exceptions import ValidationError as _DjangoValidationError  # noqa: E402
+from django.db import transaction as _transaction  # noqa: E402
+from rest_framework.exceptions import ValidationError as _DRFValidationError  # noqa: E402
+
+from apps.inventory.models import Item as _Item  # noqa: E402
+
+from .bis import BisLicence, BisTest, IsiMarking  # noqa: E402
+
+
+class BisLicenceSerializer(ModelSerializer):
+    items = serializers.PrimaryKeyRelatedField(many=True, queryset=_Item.objects.all(), required=False)
+    item_skus = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BisLicence
+        fields = ["id", "number", "standard", "product", "valid_from", "valid_to", "items", "notes", "item_skus"]
+
+    def get_item_skus(self, licence):
+        return ", ".join(item.sku for item in licence.items.all())
+
+    def _save(self, licence, items):
+        try:
+            with _transaction.atomic():
+                licence.save()
+                if items is not None:
+                    licence.set_items(items)
+        except _DjangoValidationError as exc:
+            raise _DRFValidationError(exc.message_dict if hasattr(exc, "error_dict") else exc.messages)
+        return licence
+
+    def create(self, validated_data):
+        items = validated_data.pop("items", [])
+        return self._save(BisLicence(**validated_data), items)
+
+    def update(self, instance, validated_data):
+        items = validated_data.pop("items", None)
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        return self._save(instance, items)
+
+
+class BisTestSerializer(ModelSerializer):
+    characteristic_code = serializers.CharField(source="characteristic.code", read_only=True)
+    characteristic_name = serializers.CharField(source="characteristic.name", read_only=True)
+    item_sku = serializers.CharField(source="item.sku", read_only=True, default="")
+    licence_number = serializers.CharField(source="licence.number", read_only=True)
+    frequency_label = serializers.CharField(source="get_frequency_display", read_only=True)
+
+    class Meta:
+        model = BisTest
+        fields = ["id", "licence", "item", "characteristic", "clause", "frequency", "every", "before_marking",
+                  "is_active", "notes", "characteristic_code", "characteristic_name", "item_sku", "licence_number",
+                  "frequency_label"]
+
+
+class IsiMarkingSerializer(ModelSerializer):
+    lot_code = serializers.CharField(source="lot.code", read_only=True)
+    sku = serializers.CharField(source="lot.item.sku", read_only=True)
+    licence_number = serializers.CharField(source="licence.number", read_only=True)
+    marked_by_name = serializers.CharField(source="marked_by.name", read_only=True, default="")
+
+    class Meta:
+        model = IsiMarking
+        fields = ["id", "licence", "lot", "marked_on", "bags", "marked_by", "notes", "checks", "voided_at",
+                  "voided_reason", "lot_code", "sku", "licence_number", "marked_by_name"]

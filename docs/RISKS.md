@@ -771,9 +771,9 @@ on the owner's answer.
   virgin-only customer rules extended to recycled input.
 - **L27 A BOM from what a run used;** runs split and merged.
 - ~~L28 Incoming certificates of analysis~~ — done: quality/certificates.py and release (checked 23 December).
-- **L29 BIS test plans and ISI marking records** (the plant holds a BIS
-  licence; owner, 14 October): the tests and frequencies its standard
-  asks, the marking register, and the records a BIS inspection reads.
+- ~~L29 BIS test plans and ISI marking records~~ — done: quality/bis.py (the licence and its products, the
+  scheme of testing by lot, bags or days, tests due and overdue, the marking register refusing a lot whose tests
+  are missing or failed, voided not edited, and the records a BIS inspection reads, with Excel).
 - **L30 The annual accounts:** Schedule III balance sheet and P&L, cash
   flow statement, day book, GSTR-9 and 9C, past-year credit notes
   flagged after 30 November.
