@@ -20,10 +20,14 @@ the period takes nothing off the period's use (inv4 review: 10 bearings out in A
 own shelves and adjustments are losses, not use: neither counts.
 
 What gives an issue back is booked as a receipt, which reads like any purchase on the ledger: only the document
-that wrote it knows. This module can ask its own, a return to stores (O761, the 24 December drive: a heater band
-returned in full still counted as used). A material return to production, a customer's return and a return to a
-vendor (an issue that gives back a receipt) are written by modules this one may not read; they are open until
-they mark their movements so.
+that wrote it knows, and says so with StockMovement.gives_back. A return to stores does (O761, the 24 December
+drive: a heater band returned in full still counted as used). A material return to production, a customer's
+return and the components purchasing puts back when a subcontract receipt is returned do not yet; they are open
+until their modules mark their movements so.
+
+Goods sent back to the vendor they came from are an issue that is not use. Purchasing writes it naming nothing
+it gives back, but it marks it, as it finds its own movements (SENT_BACK_TO_THE_VENDOR, review2 of O761: 4 sent
+back of 10 bought read as 4 used).
 
 The cycle count: an item is due in a warehouse when the books hold it there and no posted count there counted
 it within its class's interval. start_cycle_count() raises a draft count sheet for what is due, which posts only
@@ -48,6 +52,14 @@ from .models import Item, MovementType, StockMovement
 CV_PLACES = Decimal("0.0001")
 MONEY = Decimal("0.01")
 
+# Purchasing's return to the vendor, as it notes the issue it posts: GoodsReceipt.post ("Return for <order>
+# (<return>)") and GoodsReceipt._move_consignment for a consignment store ("Consignment returned for <order>").
+# Nothing else writes an issue noted so. Read here because inventory may not import purchasing and the movement
+# names nothing it gives back; purchasing finds its own movements by their notes the same way ("Consumed by
+# subcontractor"). Its own test drives the real return (tests_classification.PurchasingsReturnToTheVendorIsNotUsed),
+# so a change of wording there fails here.
+SENT_BACK_TO_THE_VENDOR = Q(notes__startswith="Return for ") | Q(notes__startswith="Consignment returned for ")
+
 
 def month_starts(start, end):
     """The first day of each calendar month the period touches, in order."""
@@ -71,8 +83,8 @@ def coefficient_of_variation(values):
 def came_back(period_from, period_to):
     """
     The receipts booked in the period that give back an issue booked in it (StockMovement.gives_back: a return to
-    stores, or any other module's return of what it issued), each at the money it booked, grouped by item and by
-    the month of the issue they give back.
+    stores, or any other module's return of what it issued that names it), each at the money it booked, grouped
+    by item and by the month of the issue they give back.
     """
     return (StockMovement.objects
             .filter(quantity__gt=0, gives_back__movement_type=MovementType.ISSUE,
@@ -87,12 +99,13 @@ def consumption(period_from, period_to):
     """
     {item id: (quantity, value, [quantity per month])}: issues booked in the period, at cost, net of what came back
     against them in the period, each return in its issue's month (an issue's quantity is negative and a return's
-    positive: one sum nets them). An issue that itself gives something back, goods returned to the vendor they
-    came from, is not use (O761).
+    positive: one sum nets them). An issue that itself gives something back is not use (O761): one that names it
+    (gives_back), and goods sent back to the vendor they came from (SENT_BACK_TO_THE_VENDOR).
     """
     months = month_starts(period_from, period_to)
     issued = (StockMovement.objects.filter(movement_type=MovementType.ISSUE, gives_back__isnull=True,
                                            booked_on__gte=period_from, booked_on__lte=period_to)
+              .exclude(SENT_BACK_TO_THE_VENDOR)
               .values("item", year=models.F("booked_on__year"), month=models.F("booked_on__month"))
               .annotate(quantity=Sum("quantity"), value=Sum("value")))
     used = {}

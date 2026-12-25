@@ -16,9 +16,10 @@ from rest_framework.test import APIClient
 
 from apps.accounting.models import Account, AccountType
 from apps.core.models import Company, UnitOfMeasure
+from apps.purchasing import tests_consignment, tests_lifecycle
 
 from .adjustments import AdjustmentReason, StockCount
-from .classification import ClassificationRun
+from .classification import ClassificationRun, consumption
 from .models import Item, MovementType, StockMovement, Warehouse
 
 D = Decimal
@@ -159,11 +160,12 @@ class ClassifiedByConsumptionAndCountedByClass(TestCase):
         self.assertIn("withdrawn", str(again.data))
 
 
-class GoodsSentBackToTheirVendorAreNotUsed(ClassifiedByConsumptionAndCountedByClass):
+class AnIssueThatNamesWhatItGivesBackIsNotUsed(ClassifiedByConsumptionAndCountedByClass):
     """
-    O761, the return-to-vendor half: a return to the vendor books an ISSUE, and consumption counted every issue, so
-    3 bearings sent back in October read as used. A movement that undoes another names it (gives_back), and an
-    issue that gives a receipt back is not use. Numbers: /home/user/work/calc_w1g-inv/o761_consumption.py.
+    O761: an issue that names the receipt it gives back (gives_back) is not use, whoever writes it, so 3 bearings
+    given back in October do not read as used. No writer names it on an issue yet: purchasing's return to the
+    vendor is read by how it notes it, driven for real in PurchasingsReturnToTheVendorIsNotUsed below. Numbers:
+    /home/user/work/calc_w1g-inv/o761_consumption.py.
     """
 
     test_classes_worked_out_as_run_and_kept = test_the_cycle_count_counts_what_its_class_says_is_due = None
@@ -172,7 +174,7 @@ class GoodsSentBackToTheirVendorAreNotUsed(ClassifiedByConsumptionAndCountedByCl
         """BEARING keeps its 4 in November, 1,000.00 and 1.4142 (Z); counted, it read 7, 1,750.00 and 0.7284."""
         bearing = self.items["BEARING"]
         bought = StockMovement.objects.get(item=bearing, movement_type=MovementType.RECEIPT)
-        # As purchasing's return to vendor writes it: an issue of what the receipt brought, at the shelf's cost.
+        # An issue of what the receipt brought, at the shelf's cost, that names the receipt it gives back.
         StockMovement.objects.create(
             item=bearing, warehouse=self.store, uom=bearing.uom, quantity=D("-3"), movement_type=MovementType.ISSUE,
             unit_cost=D("250"), value=D("-750"), gives_back=bought,
@@ -270,3 +272,40 @@ class ConsumptionIsNetOfWhatCameBackToStores(ClassifiedByConsumptionAndCountedBy
         run = self.run_it()
         self.assertEqual(run["total_value"], "48500.00")
         self.assertEqual(self.bearing(run), ("6.0000", "1500.00", 2, "0.8165", "Y"))
+
+
+class PurchasingsReturnToTheVendorIsNotUsed(tests_lifecycle.PurchasingLifecycleTestCase):
+    """
+    O761, the return-to-vendor half, review2: the goods go back through purchasing's own path (create_return, then
+    GoodsReceipt.post, or _move_consignment for a consignment store), which writes an issue naming nothing it gives
+    back. Consumption read it as use: of 10 bought at 5.00, 3 used and 4 sent back read 7 used, 35.00. Numbers:
+    /home/user/work/calc_w1g-inv/o761_rtv_review2.py.
+    """
+
+    JANUARY = (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31))
+
+    def test_goods_sent_back_off_our_own_shelf_are_not_used(self):
+        receipt = self.receive(self.make_order("10", "5"), "10")
+        line = receipt.lines.get()
+        # What did leave as use, at the shelf's 5.00: a delivery as sales writes one.
+        StockMovement.objects.create(
+            item=self.item, warehouse=self.warehouse, uom=self.uom, quantity=D("-3"), movement_type=MovementType.ISSUE,
+            unit_cost=D("5"), value=D("-15.00"), reference="DN-1", occurred_at=timezone.now(),
+            booked_on=datetime.date(2026, 1, 20), notes="Delivery for SO-1 (DN-1)")
+        receipt.create_return(quantities={line: D("4")}, on_date=datetime.date(2026, 1, 25))
+        sent = StockMovement.objects.get(movement_type=MovementType.ISSUE, notes__startswith="Return for")
+        self.assertEqual((sent.quantity, sent.value, sent.booked_on),
+                         (D("-4"), D("-20.00"), datetime.date(2026, 1, 25)))
+        self.assertEqual(consumption(*self.JANUARY), {self.item.pk: (D("3"), D("15.00"), [D("3")])})
+
+
+class ConsignmentSentBackToItsVendorIsNotUsed(tests_consignment.ConsignmentTestCase):
+    """The same for a consignment store: 30 of 100 sent back read 30 used, at no value (O761, review2)."""
+
+    def test_consignment_sent_back_is_not_used(self):
+        _, receipt = self.deliver("100")
+        receipt.create_return(quantities={receipt.lines.get(): D("30")}, on_date=datetime.date(2026, 1, 25))
+        sent = StockMovement.objects.get(movement_type=MovementType.ISSUE)
+        self.assertEqual((sent.quantity, sent.value, sent.warehouse), (D("-30"), D("0"), self.store))
+        self.assertEqual(self.item.on_hand_at(self.store), D("70"))
+        self.assertEqual(consumption(datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)), {})
