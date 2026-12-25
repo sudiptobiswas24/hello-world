@@ -26,6 +26,11 @@ export interface Screen {
    */
   edit?: Loader;
   create?: string;
+  /**
+   * One record of it as said after "New" in the palette, where its label does not make one (lib/words.ts singular):
+   * "Calls and visits" is a call or a visit, "Logins and roles" a login, "Gate register" a vehicle visit.
+   */
+  singular?: string;
   /** Reached from other screens, not offered in the navigation. */
   hidden?: boolean;
   /** Further permissions the screen's other reads need (its detail, a panel). */
@@ -87,7 +92,7 @@ export const MODULES: Module[] = [
         keywords: "kanban board opportunities stages crm", load: () => import("../modules/sales/OpportunityBoard"),
       },
       {
-        path: "activities", label: "Calls and visits", permission: "sales.view_activity", create: "sales.add_activity",
+        path: "activities", label: "Calls and visits", singular: "call or visit", permission: "sales.view_activity", create: "sales.add_activity",
         keywords: "activity call visit follow-up crm note", load: () => import("../modules/sales/Activities"),
         detail: () => import("../modules/sales/ActivityForm"),
       },
@@ -122,7 +127,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/sales/ClaimForm"),
       },
       {
-        path: "receipts", label: "Money received", permission: "accounting.view_payment", create: "accounting.add_payment",
+        path: "receipts", label: "Money received", singular: "receipt", permission: "accounting.view_payment", create: "accounting.add_payment",
         keywords: "payment receipt cheque collection", load: () => import("../modules/sales/Receipts"),
         detail: () => import("../modules/sales/ReceiptForm"),
       },
@@ -298,7 +303,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/purchasing/BillForm"),
       },
       {
-        path: "payments", label: "Money paid", permission: "accounting.view_payment", create: "accounting.add_payment",
+        path: "payments", label: "Money paid", singular: "payment", permission: "accounting.view_payment", create: "accounting.add_payment",
         keywords: "payment disbursement cheque neft vendor", load: () => import("../modules/purchasing/Payments"),
         detail: () => import("../modules/purchasing/PaymentForm"),
       },
@@ -357,7 +362,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/purchasing/BudgetForm"),
       },
       {
-        path: "approval-policies", label: "Purchase approval", permission: "purchasing.view_purchaseapprovalpolicy", create: "purchasing.add_purchaseapprovalpolicy",
+        path: "approval-policies", label: "Purchase approval", singular: "approval policy", permission: "purchasing.view_purchaseapprovalpolicy", create: "purchasing.add_purchaseapprovalpolicy",
         keywords: "approval limit threshold tier sign off", load: () => import("../modules/purchasing/ApprovalPolicies"),
         detail: () => import("../modules/purchasing/ApprovalPolicyForm"),
       },
@@ -401,13 +406,13 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/floor/IssueForm"),
       },
       {
-        path: "output", label: "Output", permission: "manufacturing.view_productionentry",
+        path: "output", label: "Output", singular: "production entry", permission: "manufacturing.view_productionentry",
         create: "manufacturing.add_productionentry", also: ["manufacturing.view_workorder"],
         keywords: "production entry made good scrap", load: () => import("../modules/floor/Entries"),
         detail: () => import("../modules/floor/EntryForm"),
       },
       {
-        path: "time", label: "Time booked", permission: "manufacturing.view_timebooking",
+        path: "time", label: "Time booked", singular: "time booking", permission: "manufacturing.view_timebooking",
         create: "manufacturing.add_timebooking", also: ["manufacturing.view_workorderoperation"],
         keywords: "hours minutes labour machine booking", load: () => import("../modules/floor/Bookings"),
         detail: () => import("../modules/floor/BookingForm"),
@@ -441,7 +446,7 @@ export const MODULES: Module[] = [
         keywords: "atp ctp delivery date available to promise", load: () => import("../modules/production/WhenCanWePromise"),
       },
       {
-        path: "shipment-history", label: "Shipment history", permission: "planning.view_shipmenthistory",
+        path: "shipment-history", label: "Shipment history", singular: "month shipped", permission: "planning.view_shipmenthistory",
         create: "planning.add_shipmenthistory",
         keywords: "shipment history old system months forecast import", load: () => import("../modules/planning/ShipmentHistory"),
         detail: () => import("../modules/planning/ShipmentHistoryForm"),
@@ -829,7 +834,7 @@ export const MODULES: Module[] = [
         // is the books and takes the right to read journal entries. One is
         // made at chart/new and changed at chart/:id/edit, each by whoever
         // the server lets add or change one.
-        path: "chart", label: "Chart of accounts", permission: "accounting.view_account",
+        path: "chart", label: "Chart of accounts", singular: "account", permission: "accounting.view_account",
         also: ["accounting.view_journalentry"], create: "accounting.add_account",
         keywords: "ledger account gl", load: () => import("../modules/accounts/Chart"),
         detail: () => import("../modules/accounts/Account"),
@@ -860,7 +865,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/accounts/RecurringJournalForm"),
       },
       {
-        path: "prepaids", label: "Prepaid and deferred", permission: "accounting.view_prepaidschedule",
+        path: "prepaids", label: "Prepaid and deferred", singular: "prepaid or deferred schedule", permission: "accounting.view_prepaidschedule",
         create: "accounting.add_prepaidschedule", also: ["accounting.view_prepaidrelease"],
         keywords: "prepaid deferred insurance amc premium amortise release monthly", load: () => import("../modules/accounts/Prepaids"),
         detail: () => import("../modules/accounts/PrepaidForm"),
@@ -1015,7 +1020,7 @@ export const MODULES: Module[] = [
       {
         // What was outstanding at a bank's cut-off, the day its reconciliation starts (O615): listed once, then
         // matched as the statements show it, or cancelled by the entry that put its money back.
-        path: "bank-cut-off", label: "Outstanding at a bank's cut-off", permission: "accounting.view_bankcutoffitem",
+        path: "bank-cut-off", label: "Outstanding at a bank's cut-off", singular: "item outstanding at a bank's cut-off", permission: "accounting.view_bankcutoffitem",
         create: "accounting.add_bankcutoffitem",
         keywords: "reconciliation brs cut-off reconciled from outstanding cheque opening unpresented go-live",
         load: () => import("../modules/accounts/BankCutOffItems"),
@@ -1073,7 +1078,7 @@ export const MODULES: Module[] = [
         keywords: "msme 43b udyam 45 days micro small late payment interest section 16 22 23", load: () => import("../modules/accounts/MsmeReport"),
       },
       {
-        path: "customer-tds", label: "TDS by customers", permission: "sales.view_customertds",
+        path: "customer-tds", label: "TDS by customers", singular: "TDS a customer deducted", permission: "sales.view_customertds",
         create: "sales.add_customertds",
         keywords: "tds receivable 26as form 16a customer deducted", load: () => import("../modules/accounts/CustomerTdsList"),
         detail: () => import("../modules/accounts/CustomerTdsForm"),
@@ -1107,7 +1112,7 @@ export const MODULES: Module[] = [
       },
       {
         // The GST officer's master data: a rep picks a port on an order (core.view_address) but has no Accounts tab.
-        path: "ports", label: "Ports and depots", permission: "gst.view_ewaybill", create: "core.add_address",
+        path: "ports", label: "Ports and depots", singular: "port or depot", permission: "gst.view_ewaybill", create: "core.add_address",
         keywords: "port icd cfs export jnpt nhava sheva", load: () => import("../modules/gst/Ports"),
         detail: () => import("../modules/gst/PortForm"),
       },
@@ -1119,7 +1124,7 @@ export const MODULES: Module[] = [
     icon: "people",
     screens: [
       {
-        path: "leave", label: "Leave", permission: "hr.view_leaverequest", create: "hr.add_leaverequest",
+        path: "leave", label: "Leave", singular: "leave request", permission: "hr.view_leaverequest", create: "hr.add_leaverequest",
         keywords: "holiday absence time off vacation sick", load: () => import("../modules/payroll/LeaveList"),
         detail: () => import("../modules/payroll/LeaveForm"),
       },
@@ -1171,13 +1176,13 @@ export const MODULES: Module[] = [
         keywords: "my income tax tds salary certificate part b", load: () => import("../modules/payroll/MyTaxYear"),
       },
       {
-        path: "pay-details", label: "Bank and PAN", permission: "hr.view_employeepaydetails",
+        path: "pay-details", label: "Bank and PAN", singular: "bank and PAN details", permission: "hr.view_employeepaydetails",
         create: "hr.add_employeepaydetails",
         keywords: "bank account ifsc pan date of birth", load: () => import("../modules/payroll/PayDetails"),
         detail: () => import("../modules/payroll/PayDetailsForm"),
       },
       {
-        path: "advances", label: "Advances and loans", permission: "hr.view_salaryadvance",
+        path: "advances", label: "Advances and loans", singular: "advance or loan", permission: "hr.view_salaryadvance",
         create: "hr.add_salaryadvance",
         keywords: "salary advance loan recovery instalment", load: () => import("../modules/payroll/Advances"),
         detail: () => import("../modules/payroll/AdvanceForm"),
@@ -1203,7 +1208,7 @@ export const MODULES: Module[] = [
         load: () => import("../modules/payroll/LabourRegisters"),
       },
       {
-        path: "owed-back", label: "Owed back by former employees", permission: "hr.view_shortfallsettlement",
+        path: "owed-back", label: "Owed back by former employees", singular: "repayment or write-off", permission: "hr.view_shortfallsettlement",
         create: "hr.add_shortfallsettlement",
         keywords: "leaver shortfall receivable paid back write off", load: () => import("../modules/payroll/ShortfallSettlements"),
         detail: () => import("../modules/payroll/ShortfallSettlementForm"),
@@ -1260,7 +1265,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/payroll/EmployeeForm"),
       },
       {
-        path: "attendance", label: "Attendance", permission: "hr.view_attendanceday", create: "hr.add_attendanceday",
+        path: "attendance", label: "Attendance", singular: "day's attendance", permission: "hr.view_attendanceday", create: "hr.add_attendanceday",
         keywords: "attendance register shift present absent half day late overtime",
         load: () => import("../modules/payroll/Attendance"),
         detail: () => import("../modules/payroll/AttendanceForm"),
@@ -1288,7 +1293,7 @@ export const MODULES: Module[] = [
         keywords: "expiry expiring lapsed documents training renew", load: () => import("../modules/payroll/PapersDue"),
       },
       {
-        path: "training", label: "Training", permission: "hr.view_trainingrecord", create: "hr.add_trainingrecord",
+        path: "training", label: "Training", singular: "training record", permission: "hr.view_trainingrecord", create: "hr.add_trainingrecord",
         keywords: "training course induction safety first aid forklift",
         load: () => import("../modules/payroll/TrainingRecords"), detail: () => import("../modules/payroll/TrainingForm"),
       },
@@ -1453,7 +1458,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/stores/StoreReturnForm"),
       },
       {
-        path: "gate", label: "Gate register", permission: "inventory.view_gatevisit", create: "inventory.add_gatevisit",
+        path: "gate", label: "Gate register", singular: "vehicle visit", permission: "inventory.view_gatevisit", create: "inventory.add_gatevisit",
         keywords: "vehicle truck lorry in out security gate weighbridge", load: () => import("../modules/stores/GateVisits"),
         detail: () => import("../modules/stores/GateVisitForm"),
       },
@@ -1541,7 +1546,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/stores/ReasonForm"),
       },
       {
-        path: "packaging-types", label: "Returnable packaging", permission: "inventory.view_packagingtype",
+        path: "packaging-types", label: "Returnable packaging", singular: "returnable packaging type", permission: "inventory.view_packagingtype",
         create: "inventory.add_packagingtype",
         keywords: "pallet jumbo bag core crate deposit returnable", load: () => import("../modules/stores/PackagingTypes"),
         detail: () => import("../modules/stores/PackagingTypeForm"),
@@ -1574,13 +1579,13 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/stores/JobWorkForm"),
       },
       {
-        path: "customer-material", label: "Customer material in", permission: "manufacturing.view_customermaterialreceipt",
+        path: "customer-material", label: "Customer material in", singular: "receipt of customer material", permission: "manufacturing.view_customermaterialreceipt",
         create: "manufacturing.add_customermaterialreceipt",
         keywords: "job work inward customer supplied", load: () => import("../modules/stores/CustomerReceipts"),
         detail: () => import("../modules/stores/CustomerReceiptForm"),
       },
       {
-        path: "customer-material-back", label: "Customer material back", permission: "manufacturing.view_customermaterialreturn",
+        path: "customer-material-back", label: "Customer material back", singular: "return of customer material", permission: "manufacturing.view_customermaterialreturn",
         create: "manufacturing.add_customermaterialreturn",
         keywords: "return customer supplied material", load: () => import("../modules/stores/CustomerReturns"),
         detail: () => import("../modules/stores/CustomerReturnForm"),
@@ -1593,7 +1598,7 @@ export const MODULES: Module[] = [
     icon: "settings",
     screens: [
       {
-        path: "logins", label: "Logins and roles", permission: "auth.view_user", create: "auth.add_user",
+        path: "logins", label: "Logins and roles", singular: "login", permission: "auth.view_user", create: "auth.add_user",
         also: ["auth.view_group"],
         keywords: "users logins roles password access sign in deactivate leaver", load: () => import("../modules/settings/Logins"),
         detail: () => import("../modules/settings/LoginForm"),
@@ -1700,7 +1705,7 @@ export const MODULES: Module[] = [
       },
       {
         // A GST return as filed on the portal: what it claimed is not taken back (L21).
-        path: "gst-returns-filed", label: "GST returns filed", permission: "accounting.view_gstreturnfiled",
+        path: "gst-returns-filed", label: "GST returns filed", singular: "GST return filed", permission: "accounting.view_gstreturnfiled",
         create: "accounting.add_gstreturnfiled",
         keywords: "gstr-3b gstr-1 filed arn return", load: () => import("../modules/settings/GstReturnsFiled"),
         detail: () => import("../modules/settings/GstReturnFiledForm"),
@@ -1735,7 +1740,7 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/settings/TcsRateForm"),
       },
       {
-        path: "numbering", label: "Document numbering", permission: "core.view_documentsequence",
+        path: "numbering", label: "Document numbering", singular: "numbering sequence", permission: "core.view_documentsequence",
         keep: "core.change_documentsequence",
         create: "core.add_documentsequence",
         keywords: "sequence prefix invoice number series", load: () => import("../modules/settings/DocumentSequences"),
@@ -1784,14 +1789,14 @@ export const MODULES: Module[] = [
       },
       {
         // The day the books opened (O251): an asset typed in and the opening-balance import refuse until it is set.
-        path: "books-opening", label: "Books opening", permission: "accounting.view_booksopening",
+        path: "books-opening", label: "Books opening", singular: "opening of the books", permission: "accounting.view_booksopening",
         create: "accounting.add_booksopening", keep: "accounting.change_booksopening",
         keywords: "opening day go-live cutover opening balances equity books opened", load: () => import("../modules/settings/BooksOpenings"),
         detail: () => import("../modules/settings/BooksOpeningForm"),
       },
       {
         // The plant's own registration (it had no door but code; seen on a first installation).
-        path: "plant-gst", label: "Plant's GST registration", permission: "accounting.view_gstsettings",
+        path: "plant-gst", label: "Plant's GST registration", singular: "GST registration of the plant", permission: "accounting.view_gstsettings",
         create: "accounting.add_gstsettings", keep: "accounting.change_gstsettings",
         keywords: "gstin own registration state b2cl e-invoice irn eway sac", load: () => import("../modules/settings/PlantGstRegistrations"),
         detail: () => import("../modules/settings/PlantGstRegistrationForm"),

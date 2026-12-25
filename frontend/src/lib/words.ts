@@ -4,11 +4,6 @@
  * by the word typed (hr9).
  */
 
-/** A list's label that names something other than one of its rows. */
-const NAMED: Record<string, string> = {
-  "Money received": "receipt", "Money paid": "payment", "Chart of accounts": "account",
-};
-
 /** Where the words naming the thing end: "Units | of measure", "Material | the customer sends". */
 const AFTER_THE_NAME = new Set(["of", "for", "by", "the", "to", "in", "from", "on", "at", "with"]);
 
@@ -26,9 +21,17 @@ export function singularWord(word: string): string {
   return lower.replace(/s$/, "");
 }
 
+/**
+ * One of what a screen lists, as said after "New" in the palette: the screen's own name for one (registry.ts
+ * `singular`) where its label does not make one ("Calls and visits" is a call or a visit, "Logins and roles" a login,
+ * "Gate register" a vehicle visit), else one made from its label.
+ */
+export function oneOf(screen: { label: string; singular?: string }): string {
+  return screen.singular ?? singular(screen.label);
+}
+
 /** One row of a list labelled `label`, in lower case as it is said after "New". */
 export function singular(label: string): string {
-  if (NAMED[label]) return NAMED[label];
   const words = label.split(/\s+/).filter(Boolean);
   const stop = words.findIndex((word, index) => index > 0 && AFTER_THE_NAME.has(word.toLowerCase()));
   const name = stop === -1 ? words : words.slice(0, stop);

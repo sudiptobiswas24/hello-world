@@ -10,7 +10,7 @@ import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
 import { keepCellsLabelled } from "../lib/cellLabels";
 import { DraftOffer, SessionClock } from "./SessionClock";
-import { singular } from "../lib/words";
+import { oneOf } from "../lib/words";
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(navigator.onLine);
@@ -57,7 +57,7 @@ export function Shell() {
         module.screens.flatMap((screen) => [
           { label: screen.label, hint: module.label, href: screenUrl(module, screen), keywords: screen.keywords },
           ...(screen.detail && screen.create && can(screen.create)
-            ? [{ label: `New ${singular(screen.label)}`, hint: module.label, href: `${screenUrl(module, screen)}/new`, keywords: `create add ${screen.keywords ?? ""}` }]
+            ? [{ label: `New ${oneOf(screen)}`, hint: module.label, href: `${screenUrl(module, screen)}/new`, keywords: `create add ${screen.keywords ?? ""}` }]
             : []),
         ]),
       ),
