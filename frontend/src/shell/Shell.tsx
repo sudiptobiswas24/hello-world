@@ -5,12 +5,12 @@ import { csrfToken } from "../api/client";
 import { MODULES, offered, screenUrl } from "../app/registry";
 import { useAccess } from "../auth/me";
 import { CommandPalette, type Command } from "./CommandPalette";
+import { paletteCommands } from "./commands";
 import { Icon } from "./Icon";
 import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
 import { keepCellsLabelled } from "../lib/cellLabels";
 import { DraftOffer, SessionClock } from "./SessionClock";
-import { oneOf } from "../lib/words";
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(navigator.onLine);
@@ -50,20 +50,7 @@ export function Shell() {
         .filter((module) => module.screens.length > 0),
     [can],
   );
-  const commands: Command[] = useMemo(
-    () => [
-      { label: "Home", hint: "Start", href: "/" },
-      ...modules.flatMap((module) =>
-        module.screens.flatMap((screen) => [
-          { label: screen.label, hint: module.label, href: screenUrl(module, screen), keywords: screen.keywords },
-          ...(screen.detail && screen.create && can(screen.create)
-            ? [{ label: `New ${oneOf(screen)}`, hint: module.label, href: `${screenUrl(module, screen)}/new`, keywords: `create add ${screen.keywords ?? ""}` }]
-            : []),
-        ]),
-      ),
-    ],
-    [modules, can],
-  );
+  const commands: Command[] = useMemo(() => paletteCommands(modules, can), [modules, can]);
   const current = modules.find((module) => location.pathname.startsWith(`/${module.key}/`));
 
   useEffect(() => {

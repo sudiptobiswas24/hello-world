@@ -2,8 +2,8 @@
 What every record screen does, driven as the people who use them: a new form sends no time for a time left alone,
 and a figure it started with and was cleared is refused, not put back, beside the box and read with it; a deleted
 record is not read again on the way back to its list; a refused action's toast names the box as the sheet does; a
-fixed pick reads as its picker did; the palette offers one new record of each list in words; Enter in a picker
-chooses from what the search typed finds.
+fixed pick reads as its picker did; the palette offers one new record of each list in words, found by the
+list's name; Enter in a picker chooses from what the search typed finds.
 """
 
 import datetime
@@ -122,6 +122,18 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_text("New call and visit")).to_have_count(0)
         page.keyboard.press("Enter")
         page.wait_for_url(re.compile(r"/sales/activities/new$"))
+        self.assertEqual(self.problems, [])
+
+    def test_the_palette_finds_a_new_record_by_its_list_s_name(self):
+        # review of the one-record names: 'New production entry' was found by no word of 'new output', the list's name
+        # in the navigation, and Enter opened a new step count instead, whose keywords say output.
+        page = self.sign_in(self.person("Production Supervisor"))
+        expect(page.get_by_role("heading", name="Good", exact=False)).to_be_visible()
+        page.keyboard.press("Control+k")
+        page.keyboard.type("new output")
+        expect(page.get_by_role("option").first).to_have_text(re.compile(r"^New production entry"))
+        page.keyboard.press("Enter")
+        page.wait_for_url(re.compile(r"/production/output/new$"))
         self.assertEqual(self.problems, [])
 
     def test_enter_on_a_code_typed_chooses_what_its_search_finds_not_the_list_before(self):
