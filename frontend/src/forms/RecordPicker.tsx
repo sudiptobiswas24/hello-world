@@ -46,11 +46,18 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
     return () => window.clearTimeout(timer);
   }, [typed]);
 
+  // While the next search is asked, the rows found for the last stay (only for the same list and narrowing): emptied
+  // to "Searching…" between the two, a row being clicked went from under the pointer and the click chose nothing.
+  // That is how the add row's charge test came to depend on the machine's speed (a list answered just after the
+  // search changed was clicked as it was taken away).
   const found = useQuery({
     queryKey: ["pick", endpoint, fixed, search],
     queryFn: ({ signal }) => list<T>(endpoint, { ...fixed, search, page_size: 8 }, signal),
     enabled: open,
     staleTime: 30_000,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && previousQuery.queryKey[1] === endpoint
+        && JSON.stringify(previousQuery.queryKey[2] ?? null) === JSON.stringify(fixed ?? null) ? previous : undefined,
   });
   const current = useQuery({
     queryKey: ["record", endpoint, String(value)],
@@ -60,6 +67,8 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
   });
   const shown = value === null ? null : chosen?.id === value ? chosen : current.data ?? null;
   const rows = found.data?.rows ?? [];
+  // Nothing to show until the first answer, or a last answer of nothing kept while the next is asked.
+  const searching = found.isPending || (found.isPlaceholderData && rows.length === 0);
 
   const choose = (row: T | null) => {
     setChosen(row);
@@ -118,9 +127,9 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
       />
       {open && (
         <ul id={listId} role="listbox" className="picker-list">
-          {found.isPending && <li className="none">Searching…</li>}
+          {searching && <li className="none">Searching…</li>}
           {found.isError && <li className="none">Could not search: {found.error.message}</li>}
-          {!found.isPending && rows.length === 0 && <li className="none">Nothing matches “{search}”.</li>}
+          {!searching && !found.isError && rows.length === 0 && <li className="none">Nothing matches “{search}”.</li>}
           {rows.map((row, index) => (
             <li
               key={row.id}
