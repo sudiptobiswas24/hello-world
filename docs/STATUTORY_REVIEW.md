@@ -424,6 +424,19 @@ the excess entered in the negative liability statement. *Confirm:* that the exce
 month's 3.1(b) tax under the same head, then carried head by head (CGST against CGST only) and used against the
 next months' output tax before any credit or cash. The same holds for 3.1(b) below nil.
 
+**GST set-off: five readings built 24 and 25 December 2026.** The monthly set-off (gst/setoff.py) and the
+recording of a filed GSTR-3B (gst/returns.py) were built on these readings; each is a place your practice may
+differ. *Confirm* each:
+1. A month whose credit taken back is more than its credit taken (4(C) below nil) adds the excess to table 6.1's
+   tax payable, and it is paid from IGST credit first under Rule 88A like any other output tax, rather than
+   netted head by head against the credit brought forward.
+2. A month whose only tax payable is that excess reversal is not a nil return for the late fee (s.47).
+3. Interest on that excess, paid late, is worked under s.50(1). Interest under s.50(3) on credit wrongly taken
+   and used is not worked at all yet (O743).
+4. A filing is refused while the month before's return of the same kind is unrecorded (s.39(10), s.37(4)); the
+   first filing recorded here may be any month whose month before has no posted document in these books.
+5. Once set-offs are made in these books, a GSTR-3B is recorded as filed only after its month's set-off (s.39(7)).
+
 ## 16. Income tax on salary, built 19 December 2026: for you to confirm
 
 Section 392 of the 2025 Act (192 of the 1961 Act) was not built until now (O716): no slip deducted income tax.
