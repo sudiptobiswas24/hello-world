@@ -105,6 +105,11 @@ export function date(value: string | null | undefined): string {
   return month ? `${match[3]} ${month} ${match[1]}` : value;
 }
 
+/** A clock time to the minute, as punched and as a time box shows it: "08:05", not the "08:05:00" the server sends. */
+export function clock(value: unknown): string {
+  return typeof value === "string" ? value.slice(0, 5) : "";
+}
+
 // The plant's time zone, as the server keeps it: told on sign-in (setPlantTimeZone), and Kolkata
 // until then. Assumed here, the screens asked for tomorrow's work from 18:30 to midnight GMT on
 // any server whose day is not Kolkata's.

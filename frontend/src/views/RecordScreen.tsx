@@ -6,12 +6,13 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { get, list, type Query } from "../api/client";
 import { useAct, useGet, useRecord } from "../api/hooks";
+import { FormLabels } from "../api/labels";
 import { useAccess } from "../auth/me";
 import { ActionButton, DocHeader, Sheet } from "../forms/Document";
 import { DecimalInput, Field, today } from "../forms/fields";
 import { RecordPicker } from "../forms/RecordPicker";
 import { useDraft } from "../forms/useDraft";
-import { date, money, quantity } from "../lib/format";
+import { clock, date, money, quantity } from "../lib/format";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { ExtraFields } from "../forms/ExtraFields";
 import { DataTable, type Column } from "./DataTable";
@@ -234,14 +235,16 @@ export function onNewSheet(field: FieldDef): boolean {
  * null" for the null sent. Where the server has none, it asks for the field in words. A box that started with a
  * figure (`initial`, or an own date at today) and was cleared is sent empty, so the server refuses it in words rather
  * than putting its own default back without a word: a bill of entry's surcharge cleared for an exempt consignment was
- * saved at the model's 10%.
+ * saved at the model's 10%. So is a box that started empty and was typed in and cleared (`touched`, the draft's): it
+ * was not left alone, and a surcharge typed and then rubbed out was saved at the model's 10% without a word too.
  */
-export function bodyFor(fields: FieldDef[], source: Record<string, unknown>, isNew: boolean): Record<string, unknown> {
+export function bodyFor(fields: FieldDef[], source: Record<string, unknown>, isNew: boolean,
+  touched: ReadonlySet<string> = new Set()): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   const start: Record<string, unknown> = isNew ? blank(fields) : {};
   for (const field of fields) {
     if (field.readOnly || (isNew && field.existingOnly)) continue;
-    if (isNew && source[field.key] === null && (start[field.key] ?? null) === null) continue;
+    if (isNew && source[field.key] === null && (start[field.key] ?? null) === null && !touched.has(field.key)) continue;
     if (field.key in source) body[field.key] = source[field.key];
   }
   return body;
@@ -261,7 +264,7 @@ export function shown(field: FieldDef, record: Row, refs: Row[] | undefined): Re
     case "money": return money(value as string);
     case "decimal": return quantity(value as string, field.places ?? 4);
     case "date": return date(value as string);
-    case "time": return String(value).slice(0, 5);
+    case "time": return clock(value);
     case "bool": return value ? "Yes" : "No";
     case "choice": return field.choices?.find(([key]) => key === value)?.[1] ?? String(value);
     case "ref": {
@@ -290,59 +293,68 @@ export function nameBeside(record: Row, key: string): string | null {
 
 /**
  * A chosen record, named, where it cannot be changed (inv5, gst7, acct3, hr5): an approved indent read 'Charged to
- * 32', a prepaid 'Waits in 70', a saved allowance 'Employee 9'. The name the server sends beside the id where it sends
- * one, which needs no read of the list; else the picker's own label, read once as the picker reads it (the same
- * cache) by whoever may read the list. Only whoever may not, with no name beside it, is shown the number.
+ * 32', a prepaid 'Waits in 70', a saved allowance 'Employee 9'. Named as its picker names it, so a field reads the
+ * same once it is fixed: read once as the picker reads it (the same cache) by whoever is known to be allowed to read the list.
+ * The name the server sends beside the id stood in for that and lost the code: an approved indent's 'Charged to' read
+ * 'Repairs and maintenance' where the draft's picker said '5400 · Repairs and maintenance'. That name is shown while
+ * the read is out, and to whoever may not read the list; a pick that names no permission is read only where no name
+ * is sent beside it, since a read the reader may not make is refused. Only a reader with neither sees the number.
  */
 export function Picked({ field, record }: { field: FieldDef; record: Row }) {
   const { can } = useAccess();
   const value = record[field.key];
   const beside = nameBeside(record, field.key);
   const pick = field.pick!;
-  const may = !pick.permission || can(pick.permission);
+  const reads = pick.permission ? can(pick.permission) : beside === null;
   const read = useQuery({
     queryKey: ["record", pick.endpoint, String(value)],
     queryFn: ({ signal }) => get<Row>(`${pick.endpoint}${String(value)}/`, undefined, signal),
-    enabled: beside === null && may,
+    enabled: reads,
     staleTime: 60_000,
     retry: false,
   });
-  if (beside !== null) return <>{beside}</>;
   if (read.data) return <>{pick.label(read.data)}</>;
-  return <>{may && read.isPending ? "…" : `#${String(value)}`}</>;
+  if (beside !== null) return <>{beside}</>;
+  return <>{reads && read.isPending ? "…" : `#${String(value)}`}</>;
 }
 
-/** One box, editable. `refs` is the short master already read for a `ref`. */
-export function Input({ field, value, set, id, refs, invalid }: {
+/**
+ * One box, editable. `refs` is the short master already read for a `ref`. `describedBy` is the id Field gives the
+ * refusal or hint under the box, so a screen reader reads "This cannot be left empty." with the box's name, not the
+ * name alone.
+ */
+export function Input({ field, value, set, id, refs, invalid, describedBy }: {
   field: FieldDef; value: unknown; set: (next: unknown) => void; id: string; refs?: Row[]; invalid?: boolean;
+  describedBy?: string;
 }) {
+  const tied = { id, "aria-describedby": describedBy, "aria-invalid": invalid || undefined };
   switch (field.kind) {
     case "textarea":
-      return <textarea id={id} rows={3} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
+      return <textarea {...tied} rows={3} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
     case "decimal":
     case "money":
     case "integer":
       return (
-        <DecimalInput id={id} places={field.kind === "integer" ? 0 : field.places ?? (field.kind === "money" ? 2 : 4)}
+        <DecimalInput {...tied} places={field.kind === "integer" ? 0 : field.places ?? (field.kind === "money" ? 2 : 4)}
           allowNegative={field.negative}
           value={value === null || value === undefined ? "" : String(value)}
           onChange={(next) => set(next === "" ? null : next)} />
       );
     case "date":
-      return <input id={id} type="date" value={String(value ?? "")} onChange={(e) => set(e.target.value || null)} />;
+      return <input {...tied} type="date" value={String(value ?? "")} onChange={(e) => set(e.target.value || null)} />;
     case "time":
-      return <input id={id} type="time" value={String(value ?? "").slice(0, 5)} onChange={(e) => set(e.target.value || null)} />;
+      return <input {...tied} type="time" value={clock(value)} onChange={(e) => set(e.target.value || null)} />;
     case "bool":
-      return <input id={id} type="checkbox" checked={Boolean(value)} onChange={(e) => set(e.target.checked)} />;
+      return <input {...tied} type="checkbox" checked={Boolean(value)} onChange={(e) => set(e.target.checked)} />;
     case "choice":
       return (
-        <select id={id} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
+        <select {...tied} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
           {field.choices?.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       );
     case "ref":
       return (
-        <select id={id} value={value === null || value === undefined ? "" : String(value)}
+        <select {...tied} value={value === null || value === undefined ? "" : String(value)}
           onChange={(e) => set(e.target.value ? Number(e.target.value) : null)}>
           <option value="">—</option>
           {(refs ?? []).map((row) => <option key={row.id} value={row.id}>{field.ref!.label(row)}</option>)}
@@ -352,7 +364,7 @@ export function Input({ field, value, set, id, refs, invalid }: {
       // Several of a short master, each a box to tick: an item's default taxes (O395).
       const chosen = new Set((value as number[] | null) ?? []);
       return (
-        <fieldset id={id} className="check-list" aria-label={field.label}>
+        <fieldset id={id} className="check-list" aria-label={field.label} aria-describedby={describedBy}>
           {(refs ?? []).map((row) => (
             <label key={row.id}>
               <input type="checkbox" checked={chosen.has(row.id as number)}
@@ -372,10 +384,10 @@ export function Input({ field, value, set, id, refs, invalid }: {
       return (
         <RecordPicker<Row> id={id} endpoint={field.pick!.endpoint} value={(value as number | null) ?? null}
           onChange={(next) => set(next)} label={field.pick!.label} detail={field.pick!.detail}
-          fixed={field.pick!.query} invalid={invalid} ariaLabel={field.label} />
+          fixed={field.pick!.query} invalid={invalid} ariaLabel={field.label} describedBy={describedBy} />
       );
     default:
-      return <input id={id} value={String(value ?? "")} autoComplete="off" onChange={(e) => set(e.target.value)} />;
+      return <input {...tied} value={String(value ?? "")} autoComplete="off" onChange={(e) => set(e.target.value)} />;
   }
 }
 
@@ -449,7 +461,8 @@ function ActionForm({ action, record, endpoint, onClose }: {
       <div className="field-grid">
         {fields.map((field) => (
           <Field key={field.key} label={field.label} hint={field.hint} errors={errors[field.key]} wide={field.wide}>
-            {(id) => <Input field={field} id={id} value={values[field.key]} refs={refs[field.key]}
+            {(id, describedBy) => <Input field={field} id={id} describedBy={describedBy} value={values[field.key]}
+              refs={refs[field.key]} invalid={Boolean(errors[field.key])}
               set={(next) => setValues((current) => ({ ...current, [field.key]: next }))} />}
           </Field>
         ))}
@@ -520,11 +533,14 @@ export function RecordScreen(props: RecordScreenProps) {
     && !(field.pick?.permission && !can(field.pick.permission));
   const anyOpen = mayEdit || fields.some(open);
 
+  // The record's boxes, named as the sheet names them, for every refusal's toast on the screen: this screen's own
+  // actions (an "Out on foot" refused about the repair warehouse said "Repair warehouse:" where the box says "Out for
+  // repair at"), and its panels, lines and action forms through FormLabels.
+  const labels = labelsOf(fields);
   const save = async () => {
     const source = isNew ? value : draft.changes;
-    const body = bodyFor(fields, source, isNew);
+    const body = bodyFor(fields, source, isNew, draft.touched);
     if (extras && "extra" in source) body.extra = source.extra;
-    const labels = labelsOf(fields);
     const outcome = isNew
       ? await act.run("POST", createUrl ?? endpoint, body, { done: "Saved", labels })
       : await act.run("PATCH", `${endpoint}${saved!.id}/`, body, { done: "Saved", labels });
@@ -542,6 +558,7 @@ export function RecordScreen(props: RecordScreenProps) {
   const offered = saved ? actions.filter((a) => can(a.permission) && (!a.when || a.when(saved))) : [];
 
   return (
+    <FormLabels.Provider value={labels}>
     <article className="doc">
       <DocHeader back={back} backLabel={backLabel} title={newTitle}
         number={saved ? heading(saved) : undefined} state={status?.label} tone={status?.tone}>
@@ -553,7 +570,7 @@ export function RecordScreen(props: RecordScreenProps) {
             onClick={() => (typeof action.fields === "function" || action.fields?.length ? setAsking(action) : void act.run(
               "POST", action.url ? action.url(saved!) : `${endpoint}${saved!.id}/${action.path}/`,
               action.body ? action.body({}, saved!) : {},
-              { done: action.done, onDone: (result) => { if (action.then) navigate(action.then(result)); } }))}>
+              { done: action.done, labels, onDone: (result) => { if (action.then) navigate(action.then(result)); } }))}>
             {action.label}
           </ActionButton>
         ))}
@@ -574,11 +591,11 @@ export function RecordScreen(props: RecordScreenProps) {
           {fields.filter((field) => !(isNew && !onNewSheet(field)) && !(!isNew && field.newOnly)).map((field) => (
             <Field key={field.key} label={field.label} hint={open(field) ? field.hint : undefined}
               errors={draft.errors[field.key]} wide={field.wide || field.kind === "textarea"}>
-              {(fid) => open(field)
-                ? <Input field={field} id={fid} value={value[field.key]} refs={refs[field.key]}
+              {(fid, described) => open(field)
+                ? <Input field={field} id={fid} describedBy={described} value={value[field.key]} refs={refs[field.key]}
                     invalid={Boolean(draft.errors[field.key])}
                     set={(next) => draft.set(field.key, next as never)} />
-                : <output id={fid}>{shown(field, (saved ?? value) as Row, refs[field.key])}</output>}
+                : <output id={fid} aria-describedby={described}>{shown(field, (saved ?? value) as Row, refs[field.key])}</output>}
             </Field>
           ))}
         </div>
@@ -592,6 +609,7 @@ export function RecordScreen(props: RecordScreenProps) {
       {saved && below?.(saved, Boolean(permissions.change && can(permissions.change)) && (!editable || editable(saved)))}
       {saved && model && <Trail model={model} id={saved.id} />}
     </article>
+    </FormLabels.Provider>
   );
 }
 

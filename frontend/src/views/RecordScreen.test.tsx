@@ -64,6 +64,23 @@ describe("a chosen record that cannot be changed (inv5, gst7, acct3, hr5)", () =
     expect(asked).toEqual(["/api/core/me/"]);
   });
 
+  it("reads as its picker did once it cannot be changed, code and all, not by the name sent beside it", async () => {
+    // An approved indent's 'Charged to' read 'Repairs and maintenance' where its draft's picker said
+    // '5400 · Repairs and maintenance': the name the server sends stood in for the picker's label and lost the code.
+    const asked = serve({ "/api/accounting/accounts/32/": { id: 32, code: "5400", name: "Repairs and maintenance" } });
+    const box = await read(account("accounting.view_account"),
+      { id: 1, charged_to: 32, charged_to_name: "Repairs and maintenance" });
+    await vi.waitFor(() => expect(box.textContent).toBe("5400 · Repairs and maintenance"));
+    expect(asked).toContain("/api/accounting/accounts/32/");
+  });
+
+  it("is named by the name sent beside it to whoever may not read the list, and nothing is read", async () => {
+    const asked = serve({});
+    const box = await read(account("hr.view_employee"), { id: 1, charged_to: 32, charged_to_name: "Repairs and maintenance" });
+    expect(box.textContent).toBe("Repairs and maintenance");
+    expect(asked).toEqual(["/api/core/me/"]);
+  });
+
   it("is not read by whoever may not read the list, who is shown its number", async () => {
     const asked = serve({});
     const box = await read(account("hr.view_employee"), { id: 1, charged_to: 9 });
@@ -134,6 +151,15 @@ describe("what a new record starts as and sends (inv6, hr1, gst6)", () => {
     ];
     expect(bodyFor(entry, { ...blank(entry), sws_rate: null }, true)).toEqual({ bcd_rate: "7.5", sws_rate: null });
     expect(bodyFor(indent, { ...blank(indent), indent_date: null }, true)).toEqual({ indent_date: null });
+  });
+
+  it("sends a box that started empty and was typed in and cleared, and leaves out one left alone", () => {
+    const entry: FieldDef[] = [
+      { key: "cha_charges", label: "Clearing agent's charges", kind: "money" },
+      { key: "sws_rate", label: "Social welfare surcharge %", kind: "decimal" },
+    ];
+    expect(bodyFor(entry, blank(entry), true, new Set(["cha_charges"]))).toEqual({ cha_charges: null });
+    expect(bodyFor(entry, blank(entry), true)).toEqual({});
   });
 
   it("still sends an emptied box on a saved record, where empty is the change", () => {

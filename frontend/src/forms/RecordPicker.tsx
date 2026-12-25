@@ -17,6 +17,8 @@ export interface PickerProps<T extends { id: number }> {
   invalid?: boolean;
   id?: string;
   ariaLabel?: string;
+  /** The id of the refusal or hint under the box (Field's), read with the box's name. */
+  describedBy?: string;
   autoFocus?: boolean;
 }
 
@@ -27,7 +29,7 @@ export interface PickerProps<T extends { id: number }> {
  * chosen is shown by name, read once if the page did not already have it.
  */
 export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
-  const { endpoint, value, onChange, label, detail, fixed, placeholder, disabled, invalid, ariaLabel, autoFocus } = props;
+  const { endpoint, value, onChange, label, detail, fixed, placeholder, disabled, invalid, ariaLabel, describedBy, autoFocus } = props;
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -88,6 +90,7 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         aria-activedescendant={open && rows[active] ? `${listId}-${active}` : undefined}
         autoFocus={autoFocus}
         disabled={disabled}

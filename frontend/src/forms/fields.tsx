@@ -1,5 +1,6 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 
+import { showBeside } from "../api/labels";
 import { plantTimeZone } from "../lib/format";
 
 /**
@@ -16,6 +17,8 @@ export function Field({ label, errors, hint, children, wide }: {
   const id = useId();
   const help = `${id}-help`;
   const has = Boolean(errors?.length);
+  // The refusal shown here is named by this box's label in its toast too (api/labels.ts), not by the server's key.
+  useLayoutEffect(() => (errors?.length ? showBeside(errors, label) : undefined), [errors, label]);
   return (
     <div className={`field${has ? " invalid" : ""}${wide ? " wide" : ""}`}>
       <label htmlFor={id}>{label}</label>
