@@ -230,12 +230,14 @@ class SalesOrderViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Mod
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
+        """Cancel it; `reopened` says, in words, the quotation and opportunity it opened again (O722)."""
+        takes_only(request.data)
         order = self.get_object()
         try:
             order.cancel()
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
-        return Response(self.get_serializer(order).data)
+        return Response({**self.get_serializer(order).data, "reopened": order.reopened})
 
     @action(detail=True, methods=["post"])
     def create_invoice(self, request, pk=None):

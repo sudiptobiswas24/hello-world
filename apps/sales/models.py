@@ -1147,7 +1147,12 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     @serialised("status")
     @takes_back
     def cancel(self):
-        """Cancel an order that hasn't been acted on yet."""
+        """
+        Cancel an order that hasn't been acted on yet. What it closed opens again (O722): the quotation
+        accepted into it and the opportunity it won, each said in words in `reopened`. Left as they
+        were, the quotation stayed accepted and the opportunity won, pointing at an order that will
+        never ship, and the business was counted won.
+        """
         refused = self.refused_cancelling()
         if refused:
             raise ValidationError(refused)
@@ -1158,6 +1163,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         # ends up unable to sell goods nobody is waiting for.
         for line in self.lines.all():
             release_for(line, f"Order {self.number or self.pk} cancelled")
+        self.reopened = reopen_what_it_closed(self)
 
     def invoice_status(self):
         lines = list(self.lines.all())
@@ -6490,6 +6496,27 @@ def revenue_report(date_from=None, date_to=None, group_by="customer", invoices=N
     ]
 
 
+def reopen_what_it_closed(order):
+    """
+    What a cancelled order had closed, open again (O722), in words: each quotation accepted into it
+    back to sent (to draft where it never went out), or marked expired where its day has gone, which
+    a revision offers again; each opportunity won into it back to quoted (qualified with no
+    quotation). Its caller holds the order.
+    """
+    from . import crm  # imported at the foot of this module: read at call time
+
+    told = []
+    quotations = Quotation.objects.select_for_update(no_key=True).filter(
+        sales_order=order, status=QuotationStatus.ACCEPTED).order_by("pk")
+    for quotation in quotations:
+        told.append(quotation.open_again())
+    won = crm.Opportunity.objects.select_for_update(no_key=True).filter(
+        sales_order=order, stage=crm.Stage.WON).order_by("pk")
+    for opportunity in won:
+        told.append(opportunity.open_again(f"{order.number or order} cancelled"))
+    return told
+
+
 class QuotationStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     SENT = "sent", "Sent"
@@ -6756,6 +6783,23 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
         self.status = QuotationStatus.SENT
         self.sent_at = timezone.now()
         self.save(update_fields=["number", "status", "sent_at", "updated_at"])
+
+    def open_again(self):
+        """
+        Its order cancelled, open to be accepted again (O722): back to sent, or to draft where it was
+        accepted without ever going out. One whose day has gone is marked expired instead: a revision
+        offers it again. Says which, in words. Asked by SalesOrder.cancel, which holds this row.
+        """
+        self.sales_order = None
+        if self.has_expired():
+            self.status = QuotationStatus.EXPIRED
+            told = (f"{self.number} lapsed on {self.valid_until:%d %b %Y} and is not open again: "
+                    "revise it to offer it again.")
+        else:
+            self.status = QuotationStatus.SENT if self.sent_at else QuotationStatus.DRAFT
+            told = f"{self.number} is open again, {self.get_status_display().lower()}."
+        self.save(update_fields=["status", "sales_order", "updated_at"])
+        return told
 
     @serialised("status")
     def decline(self):

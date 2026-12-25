@@ -8,7 +8,8 @@ const open = (row: Row) => row.stage === "new" || row.stage === "qualified" || r
 /**
  * One piece of business with a customer: its stage, what it is worth and
  * the chance of it. Quoted from here into a draft quotation; won with the
- * order, or lost with the reason, after which it stands.
+ * order, or lost with the reason, after which it stands until it is
+ * reopened, saying why; cancelling the order it won reopens it too (O722).
  */
 export default function OpportunityForm() {
   return (
@@ -36,6 +37,8 @@ export default function OpportunityForm() {
         { key: "sales_order_number", label: "Order", readOnly: true, existingOnly: true },
         { key: "lost_reason", label: "Lost because", readOnly: true, existingOnly: true },
         { key: "closed_on", label: "Closed", kind: "date", readOnly: true, existingOnly: true },
+        { key: "reopened_on", label: "Opened again", kind: "date", readOnly: true, existingOnly: true },
+        { key: "reopened_reason", label: "Opened again because", readOnly: true, existingOnly: true },
       ]}
       actions={[
         { label: "Quote it", path: "quote", permission: "sales.add_quotation", when: (row) => open(row) && !row.quotation, primary: true,
@@ -53,6 +56,10 @@ export default function OpportunityForm() {
           ] },
         { label: "Lost", path: "lose", permission: "sales.change_opportunity", when: open, danger: true, done: "Lost",
           fields: [{ key: "reason", label: "Why", kind: "text" }] },
+        // Lost, or won with no order or one since cancelled: open again, saying why (O722). A win stands while its
+        // order does; the server says so in words.
+        { label: "Reopen", path: "reopen", permission: "sales.change_opportunity", when: (row) => !open(row),
+          done: "Open again", fields: [{ key: "reason", label: "Why it is open again", kind: "text" }] },
       ]}
       panels={[activitiesPanel("opportunity", open)]}
     />
