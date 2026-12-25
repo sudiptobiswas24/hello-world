@@ -87,3 +87,180 @@ class FreightBillInTheBrowserTests(BrowserTestCase):
         expect(manager.locator(".lines tbody tr", has_text="Freight")).to_have_count(1)
         expect(manager.get_by_role("button", name="Add a delivery")).to_have_count(0)
         expect(manager.get_by_role("button", name="Remove the line")).to_have_count(0)
+
+
+class ReceivingCase(BrowserTestCase):
+    """Polymer bought by the kilogramme from one vendor, a weighbridge to weigh the truck, and the vendor's orders."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import Permission, User
+
+        from apps.core.models import UnitOfMeasure
+        from apps.inventory.models import Item
+        from apps.quality.calibration import Instrument
+
+        self.payable = Account.objects.create(code="2000", name="Payables", account_type=AccountType.LIABILITY)
+        company = Company.get()
+        company.default_payable_account = self.payable
+        company.save()
+        self.kg = UnitOfMeasure.objects.create(code="kg", name="Kilogram", category="weight")
+        self.polymer = Item.objects.create(sku="PP-RAFFIA", name="Polypropylene raffia", uom=self.kg)
+        self.supplier = Party.objects.create(code="RIL", name="Polymer Supplier")
+        PartyRoleAssignment.objects.create(party=self.supplier, role=PartyRole.VENDOR)
+        Instrument.objects.create(code="WB-1", name="Weighbridge", interval_days=365, is_weighbridge=True)
+        self.typist = User.objects.create_user("typist")
+        self.typist.user_permissions.add(Permission.objects.get(codename="type_weight"))
+
+    def url(self, path):
+        return f"{self.live_server_url}/app{path}"
+
+    def order(self, quantity, confirm=True):
+        from apps.purchasing.models import BillPolicy, PurchaseOrder, PurchaseOrderLine
+
+        order = PurchaseOrder.objects.create(vendor=self.supplier, order_date=datetime.date(2026, 3, 2),
+                                             bill_policy=BillPolicy.ORDERED)
+        PurchaseOrderLine.objects.create(order=order, item=self.polymer, uom=self.kg, quantity=Decimal(quantity),
+                                         unit_price=Decimal("95"), warehouse=self.warehouse)
+        if confirm:
+            order.confirm()
+        return order
+
+    def weighing(self, gross="25860", tare="15920"):
+        from apps.inventory.gate import GateVisit
+
+        visit = GateVisit.objects.create(vehicle_number="MH12AB1234", driver_name="Ramesh", purpose="inward_order")
+        weighing = visit.start_weighing("WB-1")
+        weighing.record("gross", "typed", gross, reason="power", by=self.typist)
+        weighing.record("tare", "typed", tare, reason="power", by=self.typist)
+        return weighing
+
+
+class ReceivingToleranceInTheBrowserTests(ReceivingCase):
+    """O733: purchasing agrees the tolerance, the buyer's order takes it, the store receives within it, and back."""
+
+    def test_agreed_ordered_received_within_it_refused_beyond_and_sent_back(self):
+        from apps.purchasing.models import GoodsReceipt, PurchaseOrder, ReceivingTolerance
+
+        # The Purchase Manager agrees half a per cent either way for polymer.
+        manager = self.sign_in(self.person("Purchase Manager"), "/app/purchasing/receiving-tolerances/new")
+        manager.get_by_role("combobox", name="Item").fill("PP-RAFFIA")
+        manager.get_by_role("option", name=re.compile("PP-RAFFIA")).click()
+        manager.get_by_label("Tolerance %").fill("0.50")
+        manager.get_by_label("Agreed").fill("polymer by weight")
+        manager.get_by_role("button", name="Create", exact=True).click()
+        manager.wait_for_url(re.compile(r"/purchasing/receiving-tolerances/\d+$"))
+        tolerance = ReceivingTolerance.objects.get()
+        self.assertEqual((tolerance.item, tolerance.vendor, tolerance.percent), (self.polymer, None, Decimal("0.50")))
+
+        # The buyer's draft order takes it on its line, typed over and back, then confirmed.
+        order = self.order("10000", confirm=False)
+        buyer = self.new_page()
+        self.sign_in(self.person("Purchasing Clerk"), f"/app/purchasing/orders/{order.pk}", page=buyer)
+        tolerances = buyer.get_by_role("region", name="Receiving tolerance")
+        expect(tolerances.locator("tbody tr")).to_contain_text("10,050")
+        tolerances.get_by_label("Line 1 tolerance").fill("1")
+        tolerances.get_by_label("Line 1 tolerance").press("Enter")
+        expect(tolerances.locator("tbody tr")).to_contain_text("10,100")
+        self.assertEqual(order.lines.get().receiving_tolerance_percent, Decimal("1.00"))
+        tolerances.get_by_label("Line 1 tolerance").fill("0.5")
+        tolerances.get_by_label("Line 1 tolerance").press("Enter")
+        expect(tolerances.locator("tbody tr")).to_contain_text("10,050")
+        buyer.get_by_role("button", name="Confirm", exact=True).click()
+        expect(buyer.locator(".pill", has_text="confirmed")).to_be_visible()
+        # Confirmed, the tolerance is a term of the order: shown, not typed over.
+        expect(tolerances.get_by_label("Line 1 tolerance")).to_have_count(0)
+        expect(tolerances.locator("tbody tr")).to_contain_text("0.50%")
+
+        # The store receives: beyond it refused in words, within it posted.
+        store = self.new_page()
+        self.sign_in(self.person("Warehouse Staff"), f"/app/purchasing/orders/{order.pk}", page=store)
+        store.get_by_role("button", name="Receive", exact=True).click()
+        store.wait_for_url(re.compile(r"/purchasing/goods-in/\d+$"))
+        receipt = GoodsReceipt.objects.get(pk=int(store.url.rsplit("/", 1)[1]))
+        quantity = store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia")
+        quantity.fill("10060")
+        quantity.press("Enter")
+        expect(quantity).to_have_value(re.compile("10,?060"))
+        store.get_by_role("button", name="Post receipt").click()
+        expect(store.locator(".toast-bad", has_text="0.5% over it accepted: at most 10050")).to_be_visible()
+        self.assertFalse(GoodsReceipt.objects.get(pk=receipt.pk).posted)
+        quantity.fill("10040")
+        quantity.press("Enter")
+        expect(quantity).to_have_value(re.compile("10,?040"))
+        store.get_by_role("button", name="Post receipt").click()
+        expect(store.locator(".pill", has_text="Received")).to_be_visible()
+        line = PurchaseOrder.objects.get(pk=order.pk).lines.get()
+        self.assertEqual((line.quantity_received(), line.quantity_unbilled()), (Decimal("10040"), Decimal("10040")))
+        self.assertEqual(self.balance(self.grni), Decimal("-953800.00"))
+
+        # The reverse: the 40 over sent back.
+        store.get_by_role("button", name="Send goods back").click()
+        store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia going back").fill("40")
+        store.get_by_role("button", name="Post the return").click()
+        store.wait_for_url(re.compile(rf"/purchasing/goods-in/(?!{receipt.pk}$)\d+$"))
+        expect(store.locator(".pill").first).to_be_visible()
+        self.assertEqual(line.quantity_received(), Decimal("10000"))
+        self.assertEqual(self.balance(self.grni), Decimal("-950000.00"))
+
+        # The tolerance taken off its screen: the order keeps the term it was given.
+        with self.answering(manager, ""):
+            manager.get_by_role("button", name="Delete").click()
+            manager.wait_for_url(re.compile(r"/purchasing/receiving-tolerances$"))
+        self.assertFalse(ReceivingTolerance.objects.exists())
+        self.assertEqual(line.__class__.objects.get(pk=line.pk).most_receivable(), Decimal("10050.0000"))
+
+        # The store reads the order's limit; it does not agree tolerances.
+        expect(self.links(store, "Receiving tolerances")).to_have_count(0)
+        # The one refusal asked for, and nothing else.
+        self.assertEqual(self.problems, ["Failed to load resource: the server responded with a status of 400 (Bad Request)"])
+
+    def test_one_truck_two_orders_split_by_invoice_weight(self):
+        from apps.purchasing.models import GoodsReceipt
+
+        weighing = self.weighing()
+        first, second = self.order("6000"), self.order("4000")
+        store = self.sign_in(self.person("Warehouse Staff"), "/app/purchasing/goods-in")
+        made = []
+        for order, invoiced, quantity in ((first, "6000", "5964"), (second, "4000", "3976")):
+            store.goto(self.url(f"/purchasing/orders/{order.pk}"))
+            store.get_by_role("button", name="Receive", exact=True).click()
+            store.wait_for_url(re.compile(r"/purchasing/goods-in/\d+$"))
+            receipt = GoodsReceipt.objects.get(pk=int(store.url.rsplit("/", 1)[1]))
+            store.get_by_label("Weighbridge slip").select_option(value=str(weighing.pk))
+            expect(store.get_by_label("Weighbridge slip")).to_have_value(str(weighing.pk))
+            store.get_by_label("Invoice weight (kg)").fill(invoiced)
+            store.get_by_label("Invoice weight (kg)").press("Enter")
+            box = store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia")
+            box.fill(quantity)
+            box.press("Enter")
+            expect(box).to_have_value(re.compile(quantity[0] + ",?" + quantity[1:]))
+            made.append(receipt)
+        a, b = (GoodsReceipt.objects.get(pk=row.pk) for row in made)
+        self.assertEqual((a.weighing_id, b.weighing_id, b.documented_weight_kg), (weighing.pk, weighing.pk,
+                                                                                   Decimal("4000.000")))
+        store.goto(self.url(f"/purchasing/goods-in/{a.pk}"))
+        weighed = store.get_by_label("Weighed")
+        expect(weighed).to_contain_text("5,964")
+        expect(weighed).to_contain_text("its share of the truck's 9,940 kg")
+        store.get_by_role("button", name="Post receipt").click()
+        expect(store.locator(".pill", has_text="Received")).to_be_visible()
+        store.goto(self.url(f"/purchasing/goods-in/{b.pk}"))
+        expect(store.get_by_label("Weighed")).to_contain_text("3,976")
+        store.get_by_role("button", name="Post receipt").click()
+        expect(store.locator(".pill", has_text="Received")).to_be_visible()
+        a.refresh_from_db()
+        b.refresh_from_db()
+        self.assertEqual((a.weighed_net_kg, b.weighed_net_kg), (Decimal("5964.000"), Decimal("3976.000")))
+
+        # The reverse, one of the set sent back in full: the other's share stands as it was kept.
+        store.get_by_role("button", name="Send goods back").click()
+        store.get_by_label("Quantity of PP-RAFFIA - Polypropylene raffia going back").fill("3976")
+        store.get_by_role("button", name="Post the return").click()
+        store.wait_for_url(re.compile(rf"/purchasing/goods-in/(?!{b.pk}$)\d+$"))
+        self.assertEqual(second.lines.get().quantity_received(), Decimal("0"))
+        store.goto(self.url(f"/purchasing/goods-in/{a.pk}"))
+        expect(store.get_by_label("Weighed")).to_contain_text("5,964")
+        self.assertEqual(GoodsReceipt.objects.get(pk=a.pk).weight_comparison()["net_kg"], Decimal("5964.000"))
+        self.assertEqual(self.problems, [])
+

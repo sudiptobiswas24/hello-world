@@ -18,6 +18,7 @@ import { useRefs } from "../../views/RecordScreen";
 import { orderTermFields } from "../parties/tradeTerms";
 import { SmartButtons } from "../../views/SmartButtons";
 import { purchaseOrderButtons } from "./smart";
+import { LineTolerances } from "./tolerance";
 
 interface PurchaseOrder {
   // Why the order refuses Cancel, or "" (O681): the record's own refusal, so no Cancel is offered to fail.
@@ -195,6 +196,8 @@ export default function OrderForm() {
                 { label: "Billed", render: (line: TradeLine) => quantity(line.quantity_billed as string) },
               ] : [])]} />
             <Totals rows={[["Untaxed", order.subtotal], ["Tax", order.tax_total], ["Total", order.total, true]]} currency={order.foreign_currency} />
+            <LineTolerances lines={order.lines as never}
+              editable={order.status === "draft" && can("purchasing.change_purchaseorderline")} />
           </>
         )}
         {isNew && (
