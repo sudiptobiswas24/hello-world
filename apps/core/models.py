@@ -2389,3 +2389,5 @@ from .api_keys import ApiKey, ApiKeyUse, Integration  # noqa: E402,F401
 from .schedule import ScheduledRun  # noqa: E402,F401
 from .downtime import DowntimeBook, SpoiledLeaf  # noqa: E402,F401
 from . import session_limits  # noqa: E402,F401  (its sign-in receiver)
+from .notifications import Notification  # noqa: E402,F401
+from .sign_ins import SignInEvent  # noqa: E402,F401  (and its sign-in and sign-out receivers)

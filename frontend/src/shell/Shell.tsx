@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { csrfToken } from "../api/client";
 import { MODULES, offered, screenUrl } from "../app/registry";
@@ -10,6 +10,7 @@ import { Icon } from "./Icon";
 import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
 import { keepCellsLabelled } from "../lib/cellLabels";
+import { Bell } from "./Bell";
 import { DraftOffer, SessionClock } from "./SessionClock";
 
 function useOnline(): boolean {
@@ -103,6 +104,7 @@ export function Shell() {
                 // Optional for this login; once set up, every sign-in asks the code (L12).
                 <a role="menuitem" href="/accounts/second-factor/?next=/app/">Set up two-factor sign-in</a>
               )}
+              <Link role="menuitem" to="/sign-ins">My sign-ins</Link>
               {/* Signing out leaves nothing typed in this browser for the next person (review F4). */}
               <form method="post" action="/accounts/logout/" onSubmit={() => forgetEveryKeptDraft()}>
                 <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} />
@@ -127,6 +129,7 @@ export function Shell() {
             <span>Go to…</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <Bell />
         </header>
         {!online && (
           <div className="offline" role="status">

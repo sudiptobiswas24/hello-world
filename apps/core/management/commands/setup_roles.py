@@ -998,6 +998,9 @@ ROLES["Stores Manager"] = [*ROLES["Stores Manager"],
                            *crud("inventory", "classificationrun", actions=("add", "change", "view")),
                            *view("inventory", "itemclassification")]
 ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "classificationrun", "itemclassification")]
+# Everyone's sign-ins, failed ones and sign-outs (apps/core/sign_ins.py): whoever keeps the logins. The auditor and
+# the director read it as they read everything; each person reads their own without a right.
+ROLES["HR Admin"] = [*ROLES["HR Admin"], "core.view_signinevent"]
 
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever

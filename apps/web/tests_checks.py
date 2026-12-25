@@ -137,6 +137,48 @@ class MorningMailTests(ChecksTestCase):
         self.assertIn("2 mailed, 1 printed", out.getvalue())
 
 
+class TheBellIsToldTests(ChecksTestCase):
+    """
+    The morning run tells each person their checks in the application too (checks.tell): one notification a check,
+    an unread one brought up to date rather than repeated, one whose check has gone quiet taken back, a read one
+    kept. A dry run tells nobody. Scenario table: calc_w2-plat/scenarios_345.py.
+    """
+
+    def told(self, user):
+        from apps.core.notifications import Notification
+
+        return dict(Notification.objects.filter(user=user, read_at__isnull=True).values_list("key", "text"))
+
+    def test_each_check_once_brought_up_to_date_and_taken_back_when_quiet(self):
+        from io import StringIO
+
+        from apps.core.notifications import Notification
+
+        controller = self.person("Controller")
+        stores = self.person("Warehouse Staff")
+        call_command("morning_checks", "--dry-run", stdout=StringIO())
+        self.assertEqual(Notification.objects.count(), 0)
+        call_command("morning_checks", stdout=StringIO())
+        told = self.told(controller)
+        self.assertEqual((told["check:invoices_overdue"], told["check:licences_due"]),
+                         ("Invoices past due: 1", "Licences to renew: 1"))
+        self.assertEqual(Notification.objects.get(user=controller, key="check:invoices_overdue").link, "/sales/aging")
+        self.assertNotIn("check:invoices_overdue", self.told(stores))
+        self.assertEqual(self.told(stores), {f"check:{row['key']}": f"{row['label']}: {row['count']}"
+                                             for row in inbox(stores)})
+        call_command("morning_checks", stdout=StringIO())
+        self.assertEqual(self.told(controller), told)
+        self.assertEqual(Notification.objects.filter(user=controller).count(), len(told))
+        # The licence renewed overnight: its unread notification goes; a read one would have stayed.
+        Notification.objects.filter(user=controller, key="check:invoices_overdue").update(read_at=timezone.now())
+        Licence.objects.update(valid_to=self.today + datetime.timedelta(days=400))
+        call_command("morning_checks", stdout=StringIO())
+        after = self.told(controller)
+        self.assertNotIn("check:licences_due", after)
+        self.assertEqual(after["check:invoices_overdue"], "Invoices past due: 1")
+        self.assertEqual(Notification.objects.filter(user=controller, key="check:invoices_overdue").count(), 2)
+
+
 class IncompleteTests(ChecksTestCase):
     """
     What was left incomplete and would carry forward unseen: each counted

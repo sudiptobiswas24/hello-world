@@ -514,3 +514,22 @@ def inbox(user, day=None, counted=None, everything=False):
         if count or everything:
             rows.append({"key": check.key, "label": check.label, "count": count, "href": check.href})
     return rows
+
+
+CHECK_KEY = "check:"
+
+
+def tell(user, rows):
+    """
+    `rows` (inbox()) as `user`'s notifications in the application (apps.core.notifications), one for each check,
+    under its key: an unread one from an earlier morning is brought up to date, not repeated, and one whose check
+    has nothing to say this morning is taken back unread. Read ones stay as they were read.
+    """
+    from apps.core.notifications import Notification, notify, withdraw
+
+    keys = {f"{CHECK_KEY}{row['key']}" for row in rows}
+    for row in rows:
+        notify(user, f"{row['label']}: {row['count']}", row["href"], key=f"{CHECK_KEY}{row['key']}")
+    stale = set(Notification.objects.filter(user=user, key__startswith=CHECK_KEY, read_at__isnull=True)
+                .values_list("key", flat=True)) - keys
+    withdraw(user, stale)

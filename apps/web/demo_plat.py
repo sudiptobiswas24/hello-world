@@ -1,0 +1,55 @@
+"""
+The demo's office: views kept and shared, the morning's notifications, and a few days of sign-ins.
+
+Called from load_demo's last step, after everything the morning checks count exists:
+- Rohit (Sales manager, AR Manager) keeps the posted invoices as a view shared with the AR Managers, and the
+  drafts for himself; Anita (Controller) keeps the bills not yet posted, shared with the Controllers.
+- Every login is told its morning checks in the application, as the nightly run tells them
+  (apps.web.checks.tell): the bell shows a count on the first sign-in.
+- Sign-ins of the last two days, at the plant's desks: Anita's, a wrong password of Rohit's, Kiran's with the code.
+"""
+
+import datetime
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.utils import timezone
+
+DESK = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
+def load():
+    from apps.core.saved_filters import SavedFilter
+    from apps.core.sign_ins import SignInEvent, SignInKind
+    from apps.web.checks import inbox, tell
+
+    User = get_user_model()
+    people = {user.username: user for user in User.objects.filter(username__in=["rohit", "anita", "kiran"])}
+    rohit, anita, kiran = people.get("rohit"), people.get("anita"), people.get("kiran")
+    if rohit is not None:
+        SavedFilter.objects.create(user=rohit, screen="/sales/invoices", name="Posted invoices",
+                                   query={"posted": "true"}, shared_with=Group.objects.get(name="AR Manager"))
+        SavedFilter.objects.create(user=rohit, screen="/sales/invoices", name="Drafts to post", query={"posted": "false"})
+    if anita is not None:
+        SavedFilter.objects.create(user=anita, screen="/purchasing/bills", name="Bills to post",
+                                   query={"posted": "false"}, shared_with=Group.objects.get(name="Controller"))
+
+    for user in User.objects.filter(is_active=True).order_by("username"):
+        tell(user, inbox(user))
+
+    now = timezone.now()
+    yesterday = now - datetime.timedelta(days=1)
+    rows = []
+    if anita is not None:
+        rows += [(anita, SignInKind.CODE_ASKED, "Second factor still to give", "10.0.0.21", yesterday),
+                 (anita, SignInKind.SIGNED_IN, "Password and code", "10.0.0.21", yesterday + datetime.timedelta(seconds=40)),
+                 (anita, SignInKind.SIGNED_OUT, "", "10.0.0.21", yesterday + datetime.timedelta(hours=8))]
+    if rohit is not None:
+        rows += [(rohit, SignInKind.FAILED, "Wrong password", "10.0.0.35", now - datetime.timedelta(hours=3)),
+                 (rohit, SignInKind.SIGNED_IN, "Password", "10.0.0.35", now - datetime.timedelta(hours=3, seconds=-30))]
+    if kiran is not None:
+        rows += [(kiran, SignInKind.CODE_ASKED, "Second factor still to give", "10.0.0.40", now - datetime.timedelta(hours=2)),
+                 (kiran, SignInKind.SIGNED_IN, "Password and code", "10.0.0.40", now - datetime.timedelta(hours=2, seconds=-25))]
+    SignInEvent.objects.bulk_create([
+        SignInEvent(user=user, username=user.username, kind=kind, detail=detail, address=address, device=DESK, at=at)
+        for user, kind, detail, address, at in rows])

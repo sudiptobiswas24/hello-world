@@ -981,6 +981,7 @@ class Command(BaseCommand):
         "purchasing.PurchaseOrderLine.sales_order_line": "set by drop-shipping a sale",
         "purchasing.PurchaseOrderLine.blanket_line": "set when a blanket order is called off",
         "core.SavedFilter.user": "a kept view is its keeper's: whoever is signed in",
+        "core.Notification.user": "whoever notify() tells: the system writes a notification, its person reads it",
     }
 
     def unsettable_fields(self, labels):

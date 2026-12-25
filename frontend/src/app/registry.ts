@@ -1604,6 +1604,11 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/settings/LoginForm"),
       },
       {
+        path: "sign-ins", label: "Sign-ins", singular: "sign-in", permission: "core.view_signinevent",
+        keywords: "sign in login failed password address device history security log out",
+        load: () => import("../views/SignIns"),
+      },
+      {
         path: "role-proposals", label: "Roles to confirm", permission: "core.view_roleproposal",
         keywords: "roles proposed confirm grant access second person", load: () => import("../modules/settings/RoleProposals"),
         detail: () => import("../modules/settings/RoleProposalForm"),
