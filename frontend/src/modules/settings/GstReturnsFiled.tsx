@@ -4,7 +4,7 @@ type Row = Record<string, unknown> & { id: number };
 
 const columns: Column<Row>[] = [
   { key: "period", label: "Month", width: "8rem", sort: "period" },
-  { key: "return_name", label: "Return", width: "8rem" },
+  { key: "return_label", label: "Return", width: "8rem" },
   { key: "filed_on", label: "Filed on", kind: "date", width: "8rem", sort: "filed_on" },
   { key: "arn", label: "ARN" },
 ];

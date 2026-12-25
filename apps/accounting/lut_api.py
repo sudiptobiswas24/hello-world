@@ -107,9 +107,12 @@ from .gst import GstReturnFiled  # noqa: E402
 
 
 class GstReturnFiledSerializer(ModelSerializer):
+    # The return as the portal names it (GSTR-3B), for a heading and a list: the key alone read 'gstr3b' (gst4).
+    return_label = serializers.CharField(source="get_return_name_display", read_only=True)
+
     class Meta:
         model = GstReturnFiled
-        fields = ["id", "return_name", "period", "filed_on", "arn"]
+        fields = ["id", "return_name", "return_label", "period", "filed_on", "arn"]
 
 
 class GstReturnFiledViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
