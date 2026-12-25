@@ -185,3 +185,158 @@ class RateContractsOverTheApiTests(RateContractTestCase):
                             format="json")
         self.assertEqual(SalesOrderLine.objects.get(pk=line.json()["id"]).contract_price, Decimal("9.50"),
                          refused.content)
+
+
+class ADraftGivenAnotherDayAsksItsContractAgainTests(RateContractTestCase):
+    """
+    calc_w2-sal/fix_rc.py, A: a draft order given another day, customer or currency asks each line's contract
+    again. RC-ACME-APR agrees Widget at 9.40 for April.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.april = PriceList.objects.create(code="RC-ACME-APR", name="Acme, April", customer=self.customer,
+                                              valid_from=APRIL_1, valid_to=datetime.date(2026, 4, 30))
+        PriceListItem.objects.create(price_list=self.april, item=self.item, unit_price=Decimal("9.40"))
+
+    def moved(self, line, day=None, customer=None):
+        order = SalesOrder.objects.get(pk=line.order_id)
+        order.order_date = day or order.order_date
+        order.customer = customer or order.customer
+        order.save()
+        line.refresh_from_db()
+        return (line.unit_price, line.rate_contract and line.rate_contract.code, line.contract_price,
+                line.net_amount())
+
+    def test_priced_on_its_contract_it_follows_the_contract_standing_on_the_new_day(self):
+        line = self.line(MARCH_1)
+        self.assertEqual(self.moved(line, APRIL_1), (Decimal("9.40"), "RC-ACME-APR", Decimal("9.40"),
+                                                      Decimal("940.00")))
+        self.assertEqual(self.moved(line, MARCH_20), (Decimal("9.50"), "RC-ACME-MAR", Decimal("9.50"),
+                                                       Decimal("950.00")))
+
+    def test_with_no_contract_on_the_new_day_the_list_price_and_the_contract_can_be_saved_again(self):
+        line = self.line(MARCH_1)
+        self.assertEqual(self.moved(line, datetime.date(2026, 5, 1)), (Decimal("10.00"), None, None,
+                                                                        Decimal("1000.00")))
+        self.contract.refresh_from_db()
+        self.contract.name = "Acme, March 2026"
+        self.contract.save()  # no order outside its window stands on it now
+
+    def test_a_price_typed_stays_with_what_stands_agreed_beside_it(self):
+        line = self.line(MARCH_20, price="9.00")
+        self.assertEqual(self.moved(line, APRIL_1), (Decimal("9.00"), "RC-ACME-APR", Decimal("9.40"),
+                                                      Decimal("900.00")))
+        self.assertEqual(self.moved(line, datetime.date(2026, 5, 1)), (Decimal("9.00"), None, None,
+                                                                        Decimal("900.00")))
+
+    def test_a_break_on_the_old_contract_is_priced_on_the_new_one(self):
+        line = self.line(MARCH_1, quantity="600")
+        self.assertEqual(self.moved(line, APRIL_1), (Decimal("9.40"), "RC-ACME-APR", Decimal("9.40"),
+                                                      Decimal("5640.00")))
+
+    def test_given_to_another_customer_it_is_priced_as_theirs(self):
+        bharat = Party.objects.create(code="C-2", name="Bharat")
+        PartyRoleAssignment.objects.create(party=bharat, role=PartyRole.CUSTOMER)
+        line = self.line(MARCH_1)
+        self.assertEqual(self.moved(line, customer=bharat), (Decimal("10.00"), None, None, Decimal("1000.00")))
+
+    def test_refused_where_nothing_else_prices_the_line(self):
+        from apps.inventory.models import Item
+
+        plain = Item.objects.create(sku="PLN-1", name="Plain", uom=self.uom)
+        PriceListItem.objects.create(price_list=self.contract, item=plain, unit_price=Decimal("5.00"))
+        order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH_1, currency=self.usd)
+        line = SalesOrderLine.objects.create(order=order, item=plain, uom=self.uom, quantity=Decimal("10"),
+                                             revenue_account=self.revenue)
+        self.assertEqual(line.unit_price, Decimal("5.00"))
+        order.order_date = datetime.date(2026, 5, 1)
+        with self.assertRaisesMessage(ValidationError, "PLN-1 - Plain was priced on RC-ACME-MAR, which does not "
+                                                       "stand for C-1 - Acme on 01 May 2026, and nothing else "
+                                                       "prices it: give the line a price first."):
+            order.save()
+        self.assertEqual(SalesOrder.objects.get(pk=order.pk).order_date, MARCH_1)
+
+    def test_confirmed_its_lines_stand_and_its_day_stays_inside_the_contract(self):
+        line = self.line(MARCH_1)
+        order = line.order
+        order.confirm()
+        order.refresh_from_db()
+        order.order_date = MARCH_20
+        order.save()  # inside the window: the line stands as priced
+        line.refresh_from_db()
+        self.assertEqual((line.unit_price, line.rate_contract), (Decimal("9.50"), self.contract))
+        order.order_date = APRIL_1
+        with self.assertRaisesMessage(ValidationError, "lines were priced on RC-ACME-MAR, agreed from 01 Mar 2026 "
+                                                       "to 31 Mar 2026: its day stays inside that."):
+            order.save()
+
+
+class AContractIsWrittenAsItsCustomerIsTests(RateContractTestCase):
+    """
+    calc_w2-sal/fix_rc.py, B: a price list, and a price on one, is written only by a login that may write the
+    customer it names. No role the rep scope limits keeps price lists today, so the rep is given the
+    permissions here: the rule is the scope's, not the role's.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import Permission
+
+        call_command("setup_roles", verbosity=0)
+        self.rep_user = User.objects.create_user("rep")
+        self.rep_user.groups.add(Group.objects.get(name="Sales Rep"))
+        carries_every_customer(self.rep_user)  # Acme, and no customer made after
+        self.rep_user.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="sales", codename__in=[f"{verb}_{model}" for verb in ("add", "change", "delete")
+                                                         for model in ("pricelist", "pricelistitem")]))
+        self.rep = APIClient()
+        self.rep.force_authenticate(self.rep_user)
+        manager = User.objects.create_user("manager")
+        manager.groups.add(Group.objects.get(name="Sales Manager"))
+        self.manager = APIClient()
+        self.manager.force_authenticate(manager)
+        self.bharat = Party.objects.create(code="C-2", name="Bharat")
+        PartyRoleAssignment.objects.create(party=self.bharat, role=PartyRole.CUSTOMER)
+        self.theirs = PriceList.objects.create(code="RC-BHARAT", name="Bharat, March", customer=self.bharat,
+                                               valid_from=MARCH_1, valid_to=MARCH_31)
+        self.their_price = PriceListItem.objects.create(price_list=self.theirs, item=self.item,
+                                                        unit_price=Decimal("9.10"))
+        self.everyones = PriceList.objects.create(code="LIST-ALL", name="Anyone")
+        PriceListItem.objects.create(price_list=self.everyones, item=self.item, unit_price=Decimal("9.90"))
+
+    def body(self, customer, code):
+        return {"code": code, "name": code, "customer": customer.pk, "valid_from": "2026-04-01",
+                "valid_to": "2026-04-30"}
+
+    def test_refused_for_a_customer_out_of_sight_and_for_the_plants_own_lists(self):
+        made = self.rep.post("/api/sales/price-lists/", self.body(self.bharat, "RC-B2"), format="json")
+        self.assertEqual((made.status_code, made.json()), (400, {"customer": ["Not one of the parties you can see."]}))
+        renamed = self.rep.patch(f"/api/sales/price-lists/{self.everyones.pk}/", {"name": "Mine"}, format="json")
+        self.assertEqual(renamed.status_code, 400, renamed.content)
+        self.assertIn("A record that names no party is the plant's own", renamed.json()["customer"][0])
+        moved = self.rep.patch(f"/api/sales/price-lists/{self.contract.pk}/", {"customer": self.bharat.pk},
+                               format="json")
+        self.assertEqual((moved.status_code, moved.json()), (400, {"customer": ["Not one of the parties you can see."]}))
+        priced = self.rep.post("/api/sales/price-list-items/", {"price_list": self.theirs.pk, "item": self.item.pk,
+                                                                "min_quantity": "100", "unit_price": "8.00"},
+                               format="json")
+        self.assertEqual((priced.status_code, priced.json()),
+                         (400, {"price_list": ["Not one of the parties you can see."]}))
+        self.assertEqual(self.rep.delete(f"/api/sales/price-list-items/{self.their_price.pk}/").status_code, 404)
+        self.assertEqual(PriceList.objects.get(pk=self.contract.pk).customer, self.customer)
+        self.assertEqual(PriceList.objects.get(pk=self.everyones.pk).name, "Anyone")
+        self.assertEqual(self.theirs.entries.count(), 1)
+
+    def test_its_own_customers_contract_by_the_rep_and_anyones_by_the_manager(self):
+        mine = self.rep.post("/api/sales/price-lists/", self.body(self.customer, "RC-ACME-APR"), format="json")
+        self.assertEqual(mine.status_code, 201, mine.content)
+        theirs = self.manager.post("/api/sales/price-lists/", self.body(self.bharat, "RC-BHARAT-APR"),
+                                   format="json")
+        self.assertEqual(theirs.status_code, 201, theirs.content)
+
+    def test_the_rep_reads_the_prices_of_lists_in_its_sight_alone(self):
+        rows = self.rep.get("/api/sales/price-list-items/").json()
+        rows = rows["results"] if isinstance(rows, dict) else rows
+        self.assertEqual(sorted((PriceList.objects.get(pk=row["price_list"]).code, row["unit_price"]) for row in rows),
+                         [("LIST-ALL", "9.90"), ("RC-ACME-MAR", "9.20"), ("RC-ACME-MAR", "9.50")])
