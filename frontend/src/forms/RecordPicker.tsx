@@ -71,13 +71,29 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
   const rows = found.data?.rows ?? [];
   // Nothing to show until the first answer, or a last answer of nothing kept while the next is asked.
   const searching = found.isPending || (found.isPlaceholderData && rows.length === 0);
+  // The rows on the list answer what is in the box: not while typing pauses, nor while the search is out and the last
+  // one's rows are kept. Enter chooses from them only then. Before, Enter took rows[active] whatever they answered, and
+  // a code typed and entered on a slow server booked the line to the first row of the list before (review of O495).
+  const answered = typed === search && found.isSuccess && !found.isPlaceholderData;
+  // The search an Enter pressed before its answer waits for: the first row it finds is chosen when it comes.
+  const [waiting, setWaiting] = useState<string | null>(null);
 
   const choose = (row: T | null) => {
+    setWaiting(null);
     setChosen(row);
     onChange(row ? row.id : null, row);
     setOpen(false);
     setTyped("");
   };
+
+  useEffect(() => {
+    if (waiting === null) return;
+    if (found.isError) setWaiting(null);
+    else if (answered && search === waiting) {
+      setWaiting(null);
+      if (rows[0]) choose(rows[0]);
+    }
+  });
 
   return (
     <div className={`picker${invalid ? " invalid" : ""}${disabled ? " disabled" : ""}`}>
@@ -102,9 +118,13 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
           setActive(0);
         }}
         onBlur={() => {
+          // An Enter still waiting is called off: chosen once the person is in the next box, it would write over what
+          // they are typing there (a charge chosen on the add row fills its description, the box after it).
+          setWaiting(null);
           closing.current = window.setTimeout(() => setOpen(false), 120);
         }}
         onChange={(event) => {
+          setWaiting(null);
           setTyped(event.target.value);
           setActive(0);
           setOpen(true);
@@ -119,8 +139,15 @@ export function RecordPicker<T extends { id: number }>(props: PickerProps<T>) {
             setActive((i) => Math.max(i - 1, 0));
           } else if (event.key === "Enter" && open) {
             event.preventDefault();
-            if (rows[active]) choose(rows[active]!);
+            if (answered) {
+              if (rows[active]) choose(rows[active]!);
+            } else {
+              // What is typed is asked at once, not after the pause, and its first row chosen when it answers.
+              setSearch(typed);
+              setWaiting(typed);
+            }
           } else if (event.key === "Escape") {
+            setWaiting(null);
             setOpen(false);
             setTyped("");
           } else if (event.key === "Backspace" && !typed && shown && !open) {
