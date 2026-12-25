@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from apps.core.api import ModelSerializer, takes_only
 from apps.core.audit import AuditableViewSetMixin
-from apps.core.models import to_date
+from apps.core.models import Company, to_date
 
 from .models import Employee
 from .payroll_views import _run
@@ -17,10 +17,14 @@ from .settlement import FullAndFinalSettlement, SettlementRecovery, figures, wor
 
 class SettlementRecoverySerializer(ModelSerializer):
     advance_label = serializers.CharField(source="advance.label", read_only=True)
+    # The advance's own figures, for the screen to say in its own forms (hr12), as the worksheet does.
+    kind = serializers.CharField(source="advance.get_kind_display", read_only=True)
+    given = serializers.DecimalField(source="advance.amount", max_digits=18, decimal_places=2, read_only=True)
+    recover_from = serializers.DateField(source="advance.recover_from", read_only=True)
 
     class Meta:
         model = SettlementRecovery
-        fields = ["id", "advance", "advance_label", "amount"]
+        fields = ["id", "advance", "advance_label", "kind", "given", "recover_from", "amount"]
 
 
 class SettlementSerializer(ModelSerializer):
@@ -30,6 +34,10 @@ class SettlementSerializer(ModelSerializer):
     paid = serializers.SerializerMethodField()
     days_late = serializers.SerializerMethodField()
     payment_number = serializers.CharField(source="payment.number", read_only=True, default=None)
+    # What Pay may be paid by and what Money paid is opened with: a payment out to this party against net pay
+    # payable. Pay offered every payment, receipts and drafts included (hr0).
+    employee_party = serializers.IntegerField(source="employee.party_id", read_only=True)
+    net_pay_account = serializers.SerializerMethodField()
 
     class Meta:
         model = FullAndFinalSettlement
@@ -39,13 +47,17 @@ class SettlementSerializer(ModelSerializer):
                   "gratuity_years", "gratuity", "gratuity_figure", "bonus_year", "bonus", "bonus_accrued",
                   "last_payslip", "last_salary", "taxable", "tds", "tds_account", "net", "kept_terms",
                   "journal_entry", "payment", "payment_number", "voided_at", "voided_entry", "recoveries", "paid",
-                  "days_late"]
+                  "days_late", "employee_party", "net_pay_account"]
 
     def get_paid(self, obj):
         return obj.is_paid()
 
     def get_days_late(self, obj):
         return obj.days_late()
+
+    def get_net_pay_account(self, obj):
+        # Where the net is owed now, as Pay checks it (FullAndFinalSettlement.pay asks _net_pay_account).
+        return Company.get().net_pay_account_id
 
 
 class SettlementViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):

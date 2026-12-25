@@ -362,16 +362,60 @@ class TheApiTests(SettlementTestCase):
         self.assertEqual((found.json()["net"], found.json()["leave_encashment"]), ("60576.92", "5036.54"))
         # hr12: the advance by what the clerk knows it by, not "Salary advance 1 to K 5000.00".
         label = "Salary advance of 5,000.00, recovered from 01-12-2026"
-        self.assertEqual(found.json()["recoveries"], [{"advance": self.advance.pk, "label": label, "amount": "3702.74"}])
+        # With the advance's own figures, which the worksheet says in the app's forms.
+        self.assertEqual(found.json()["recoveries"], [{"advance": self.advance.pk, "label": label, "kind": "Salary advance",
+                                                       "given": "5000.00", "recover_from": "2026-12-01",
+                                                       "amount": "3702.74"}])
         self.assertEqual(payroll.post("/api/hr/final-settlements/", body, format="json").status_code, 403)
         controller = self.as_role("Controller")
         made = controller.post("/api/hr/final-settlements/", body, format="json")
         self.assertEqual(made.status_code, 201, made.content)
         self.assertEqual((made.json()["net"], made.json()["due_on"]), ("60576.92", "2026-12-02"))
-        self.assertEqual([row["advance_label"] for row in made.json()["recoveries"]], [label])
+        self.assertEqual([(row["advance_label"], row["kind"], row["given"], row["recover_from"])
+                          for row in made.json()["recoveries"]], [(label, "Salary advance", "5000.00", "2026-12-01")])
         again = controller.post("/api/hr/final-settlements/", body, format="json")
         self.assertEqual(again.status_code, 400)
         voided = controller.post(f"/api/hr/final-settlements/{made.json()['id']}/void/", {}, format="json")
         self.assertEqual(voided.status_code, 200, voided.content)
         self.assertIsNotNone(voided.json()["voided_at"])
         self.assertEqual(self.as_role("Employee Self Service").get("/api/hr/final-settlements/").status_code, 403)
+
+
+class PayOffersOnlyWhatCanPayTheSettlementTests(SettlementTestCase):
+    """
+    hr0: a settlement's Pay offered every payment, receipts and drafts included. It asks now for what its screen
+    sends: money paid out to this employee's party, posted and applied to nothing, against net pay payable. And a
+    payment a settlement took reads as applied (O383's shape): it was offered again to the next settlement.
+    """
+
+    def test_the_picker_lists_the_one_payment_that_can_pay_and_nothing_once_it_has(self):
+        from apps.accounting.models import PaymentDirection
+
+        person = self.k()
+        settlement = self.settle(person)
+        other = self.person("L", D(2019, 6, 1))
+        day = D(2026, 12, 2)
+        right = self.money(person, "60576.92", account=self.net_pay, day=day)
+        self.money(person, "60576.92", account=self.net_pay, day=day, post=False)  # a draft
+        self.money(person, "60576.92", account=self.net_pay, day=day, direction=PaymentDirection.RECEIPT)
+        self.money(other, "60576.92", account=self.net_pay, day=day)  # to somebody else
+        slip = self.november.payslips.get(employee=person)
+        slip.pay(self.money(person, str(slip.net()), account=self.net_pay, day=day))  # the last slip's
+        voided = self.money(person, "60576.92", account=self.net_pay, day=day)
+        voided.void()
+        # The advance's payment, against what staff owe back, is K's too.
+        controller = self.as_role("Controller")
+        record = controller.get(f"/api/hr/final-settlements/{settlement.pk}/").json()
+        self.assertEqual((record["employee_party"], record["net_pay_account"]), (person.party_id, self.net_pay.pk))
+        asked = {"direction": "disbursement", "unapplied": "true", "net_pay": "true", "party": record["employee_party"]}
+
+        def offered():
+            answer = controller.get("/api/accounting/payments/", asked)
+            self.assertEqual(answer.status_code, 200, answer.content)
+            return [row["id"] for row in answer.json()]
+
+        self.assertEqual(offered(), [right.pk])
+        paid = controller.post(f"/api/hr/final-settlements/{settlement.pk}/pay/", {"payment": right.pk}, format="json")
+        self.assertEqual(paid.status_code, 200, paid.content)
+        self.assertEqual(paid.json()["payment_number"], right.number)
+        self.assertEqual(offered(), [])
