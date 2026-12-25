@@ -373,6 +373,30 @@ class AnIssueFillingAnIndentIsHeldToWhatItApproved(TheFlowThroughTheApiAsThePeop
         manager = self.login("manager", "Stores Manager")
         self.assertEqual(manager.get(f"/api/inventory/store-issues/{issue['id']}/").json()["total_value"], "1000.00")
 
+    def test_a_draft_is_priced_on_its_own_page_for_whoever_reads_money(self):
+        """
+        The round 2 review of inv14: the list priced every line of every draft (worth_now, a shelf replay a line),
+        for store staff too, whose rows HidesStockMoney then emptied: 55 queries for ten one-line drafts against
+        15. A draft is priced on its own page, for whoever reads stock value, and nowhere else.
+        """
+        from unittest import mock
+
+        issue = self.fill()
+        self.indent_for = self.indent("2")
+        self.fill()
+        manager = self.login("manager", "Stores Manager")
+        with mock.patch.object(StoreIssue, "worth_now", autospec=True, side_effect=StoreIssue.worth_now) as priced:
+            for reader in (manager, self.store_staff):
+                listed = reader.get("/api/inventory/store-issues/").json()
+                rows = listed["results"] if isinstance(listed, dict) else listed
+                self.assertEqual(len(rows), 2)
+            self.assertEqual(priced.call_count, 0)
+            self.assertEqual([row.get("total_value") for row in rows], [None, None])
+            self.assertNotIn("total_value", self.store_staff.get(f"/api/inventory/store-issues/{issue['id']}/").json())
+            self.assertEqual(priced.call_count, 0)
+            read = manager.get(f"/api/inventory/store-issues/{issue['id']}/").json()
+            self.assertEqual((read["total_value"], priced.call_count), ("1000.00", 1))
+
     def test_its_charge_does_not_change(self):
         issue = self.fill()
         url = f"/api/inventory/store-issues/{issue['id']}/"

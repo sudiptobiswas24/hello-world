@@ -16,7 +16,7 @@ from apps.core.api import ModelSerializer, takes_only
 from apps.core.audit import AuditableViewSetMixin
 
 from .issues import Indent, IndentLine, StoreIssue, StoreIssueLine, StoreReturn, StoreReturnLine
-from .serializers import HidesStockMoney, approval_of
+from .serializers import HidesStockMoney, approval_of, sees_stock_value
 from .views import ApprovedAboveALimitActions
 
 
@@ -126,8 +126,15 @@ class StoreIssueSerializer(HidesStockMoney, ModelSerializer):
 
     def get_total_value(self, issue):
         """Posted, what it booked; a draft, what posting it now would take (worth_now), never the 0.00 its unposted
-        lines added up to (the 24 December drive, inv14)."""
+        lines added up to (the 24 December drive, inv14). A draft's figure replays the shelf for every line, so it is
+        worked out on the one record read, as approval_of() is, and only for whoever reads stock value: priced on
+        the list too, a page of drafts cost about four queries a line, paid mostly by store staff whose rows
+        HidesStockMoney then emptied (the round 2 review)."""
+        if not sees_stock_value(self.context.get("request")):
+            return None
         if not issue.posted:
+            if getattr(self.context.get("view"), "action", None) == "list":
+                return None
             return issue.worth_now()
         return sum((line.posted_value or Decimal("0") for line in issue.lines.all()), Decimal("0.00"))
 
