@@ -52,6 +52,18 @@ LOGINS = [
 ]
 
 
+
+def inside_one_year(start, end):
+    """
+    The same span of days, moved back to end on 31 December when it would cross into the next year.
+
+    A leave request may not cross a year end, and the demo's are dated from the day it is loaded.
+    """
+    if start.year == end.year:
+        return start, end
+    last = datetime.date(start.year, 12, 31)
+    return last - (end - start), last
+
 class Story:
     """The story's calendar, moved by whole months to end in the current one."""
 
@@ -1570,10 +1582,14 @@ class Command(BaseCommand):
                                   is_paid=False)
             M("hr.LeaveEntitlement").objects.create(employee=lakshmi, policy=earned, year=TODAY.year, days=D("18"),
                                                     carried_over=D("6"), note="Carried from the previous year")
-            M("hr.LeaveRequest").objects.create(employee=lakshmi, policy=earned, leave_type="vacation", start_date=day(5),
-                                                end_date=day(7), reason="Family function, Solapur")
-            M("hr.LeaveRequest").objects.create(employee=ravi, policy=sick, leave_type="sick", start_date=day(-9),
-                                                end_date=day(-8), reason="Fever")
+            # A request may not cross a year end (an allowance is annual), so the demo's are kept inside one: loaded
+            # from 25 to 31 December the plant refused the first and loaded only in part.
+            start, end = inside_one_year(day(5), day(7))
+            M("hr.LeaveRequest").objects.create(employee=lakshmi, policy=earned, leave_type="vacation", start_date=start,
+                                                end_date=end, reason="Family function, Solapur")
+            start, end = inside_one_year(day(-9), day(-8))
+            M("hr.LeaveRequest").objects.create(employee=ravi, policy=sick, leave_type="sick", start_date=start,
+                                                end_date=end, reason="Fever")
 
 
         with step("Sales: the dealers' price list, reminders for what is overdue, a monthly charge"):

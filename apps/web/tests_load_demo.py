@@ -167,6 +167,33 @@ class LoadDemoTestsOnTheFirst(OnTheDay, LoadDemoTests):
     ON = (3, 1)
 
 
+class LoadDemoTestsAtTheYearEnd(OnTheDay, LoadDemoTests):
+    """
+    Loaded on 26 December two calendar years on: Lakshmi's leave, dated five to seven days on, crossed into the next
+    year and was refused, so the plant loaded only in part from 25 to 31 December (seen 25 December 2026).
+    """
+
+    ON = (12, 26)
+
+
+class TheDemosLeaveStaysInsideOneYearTests(TestCase):
+    """A leave request may not cross a year end; the demo's are dated from the day it is loaded."""
+
+    def test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st(self):
+        from apps.web.management.commands.load_demo import inside_one_year
+
+        on = datetime.date
+        self.assertEqual(inside_one_year(on(2026, 12, 30), on(2027, 1, 1)), (on(2026, 12, 29), on(2026, 12, 31)))
+        self.assertEqual(inside_one_year(on(2026, 12, 31), on(2027, 1, 1)), (on(2026, 12, 30), on(2026, 12, 31)))
+
+    def test_a_span_inside_one_year_is_kept(self):
+        from apps.web.management.commands.load_demo import inside_one_year
+
+        on = datetime.date
+        self.assertEqual(inside_one_year(on(2027, 1, 1), on(2027, 1, 3)), (on(2027, 1, 1), on(2027, 1, 3)))
+        self.assertEqual(inside_one_year(on(2026, 12, 29), on(2026, 12, 31)), (on(2026, 12, 29), on(2026, 12, 31)))
+
+
 class WhatTheDemoShowsTests(TestCase):
     """O405: the plant's own features the demo could not show, each with the figure it should come to."""
 
