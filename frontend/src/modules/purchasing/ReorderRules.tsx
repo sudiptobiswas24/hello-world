@@ -8,6 +8,7 @@ const columns: Column<Row>[] = [
   { key: "minimum", label: "Minimum", kind: "quantity" },
   { key: "target", label: "Up to", kind: "quantity" },
   { key: "vendor_name", label: "Vendor" },
+  { key: "requested_by_name", label: "Asked by" },
   { key: "is_active", label: "Active", render: (row) => (row.is_active ? "" : "Inactive") },
 ];
 

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from rest_framework.generics import get_object_or_404
@@ -37,6 +39,7 @@ from .models import (
     orders_to_receive,
     payment_run,
     raise_reorder_requisition,
+    reorder_raised,
     reorder_suggestions,
     request_quotes,
     vendor_balance,
@@ -743,6 +746,7 @@ class PurchasingReportViewSet(viewsets.ViewSet):
     required_permission = "purchasing.view_purchaseorder"
 
     action_permission_map = {"draw": "purchasing.post_bill", "raise_reorder": "purchasing.add_purchaserequisition",
+                             "raised_by_rules": "purchasing.view_purchaserequisition",
                              "msme": "purchasing.view_bill", "msme_statement": "purchasing.view_bill",
                              "unbilled_freight": "purchasing.view_bill",
                              "to_quote": "purchasing.view_purchaserequisitionline",
@@ -755,6 +759,8 @@ class PurchasingReportViewSet(viewsets.ViewSet):
             "vendor-performance-records": "vendor-performance-records/",
             "billed-not-held": "billed-not-held/",
             "reorder": "reorder/",
+            "reorder-raised": "reorder-raised/",
+            "raise-reorder-requisition": "raise-reorder-requisition/",
             "consignment": "consignment/",
             "payment-run": "payment-run/",
             "vendor-balance": "vendor-balance/",
@@ -890,17 +896,53 @@ class PurchasingReportViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"])
     def reorder(self, request):
+        """
+        What has fallen to its reorder point, net of what is on order and already asked for, with each figure
+        the need is worked from and who the night's requisition would come from.
+        """
+        def places(value):
+            return value.quantize(Decimal("0.0001")) + 0 if value is not None else None
+
         return Response([
             {
+                "rule": row["rule"].pk,
                 "item": str(row["item"]),
                 "warehouse": str(row["warehouse"]),
-                "on_hand": row["on_hand"],
+                "on_hand": places(row["on_hand"]),
+                "on_order": places(row["on_order"]),
+                "requisitioned": places(row["requisitioned"]),
+                "committed": places(row["committed"]),
+                "projected": places(row["projected"]),
+                "minimum": places(row["rule"].minimum),
+                "target": places(row["rule"].target),
                 # The keys the rows carry: asked as row.get("suggested"), the screen's Short by and Order were
                 # blank on every row (O687).
-                "shortfall": row["shortfall"],
-                "suggested": row["quantity"],
+                "shortfall": places(row["shortfall"]),
+                "suggested": places(row["quantity"]),
+                "vendor": row["vendor"].name if row["vendor"] else "",
+                "requested_by": row["rule"].requested_by.name if row["rule"].requested_by_id else "",
             }
             for row in reorder_suggestions()
+        ])
+
+    @action(detail=False, methods=["get"], url_path="reorder-raised")
+    def raised_by_rules(self, request):
+        """
+        What the reorder rules have asked for that no confirmed order has taken over yet: each requisition line a
+        rule raised, on a requisition still asking, with what of it is still only asked for.
+        """
+        return Response([
+            {
+                "id": row["line"].pk, "requisition": row["line"].requisition_id,
+                "number": row["line"].requisition.number, "status": row["line"].requisition.status,
+                "request_date": row["line"].requisition.request_date,
+                "requested_by": row["line"].requisition.requested_by.name,
+                "item": str(row["line"].item), "warehouse": str(row["line"].warehouse or ""),
+                "quantity": row["line"].quantity.quantize(Decimal("0.0001")) + 0,
+                "unit": row["line"].uom.code,
+                "still_asked": row["still_asked"].quantize(Decimal("0.0001")) + 0,
+            }
+            for row in reorder_raised()
         ])
 
     @action(detail=False, methods=["get"])
@@ -983,25 +1025,29 @@ class PurchasingReportViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["post"], url_path="raise-reorder-requisition")
     def raise_reorder(self, request):
         """
-        Turn the suggestions into a requisition somebody has to approve.
-        A requisition and not an order: a rule firing on stale data
-        should cost a conversation, not a delivery.
+        Turn the suggestions into a requisition somebody has to approve, asked for by the employee whose login
+        this is. A requisition and not an order: a rule firing on stale data should cost a conversation, not a
+        delivery. It passed the login where the employee belongs, and failed with a 500 on the first item short.
         """
+        from apps.core.scoping import party_of
         from apps.inventory.models import Warehouse
 
         takes_only(request.data, "on_date", "warehouse")
+        asker = party_of(request.user)
+        if asker is None:
+            raise DRFValidationError(
+                f"{request.user.get_username()} is not an employee's login, and a requisition names the employee "
+                "who asks. Ask HR to link the login to its employee, or raise it from the employee's own.")
         warehouse_id = request.data.get("warehouse")
         requisition = _run(
             raise_reorder_requisition,
-            requested_by=request.user,
+            requested_by=asker,
             warehouse=(
                 get_object_or_404(Warehouse, pk=warehouse_id) if warehouse_id else None
             ),
             on_date=request.data.get("on_date"),
         )
-        if requisition is None:
-            return Response({"requisition": None, "reason": "nothing to reorder"})
-        return Response({"requisition": str(requisition)})
+        return Response({"id": requisition.pk, "requisition": str(requisition)}, status=201)
 
 
 def _bill_row(entry):

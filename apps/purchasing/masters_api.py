@@ -68,13 +68,14 @@ class ReorderRuleSerializer(ModelSerializer):
     item_label = serializers.SerializerMethodField()
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
     vendor_name = serializers.CharField(source="vendor.name", read_only=True, default="")
+    requested_by_name = serializers.CharField(source="requested_by.name", read_only=True, default="")
 
     class Meta:
         model = ReorderRule
         fields = [
             "id", "item", "warehouse", "minimum", "target", "multiple_of",
             "minimum_order_quantity", "maximum_order_quantity", "order_period_days", "vendor",
-            "is_active", "item_label", "warehouse_name", "vendor_name",
+            "is_active", "item_label", "warehouse_name", "vendor_name", "requested_by", "requested_by_name",
         ]
 
     def get_item_label(self, obj):
@@ -82,9 +83,9 @@ class ReorderRuleSerializer(ModelSerializer):
 
 
 class ReorderRuleViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = ReorderRule.objects.select_related("item", "warehouse", "vendor")
+    queryset = ReorderRule.objects.select_related("item", "warehouse", "vendor", "requested_by")
     serializer_class = ReorderRuleSerializer
-    filter_fields = ["item", "warehouse", "vendor", "is_active"]
+    filter_fields = ["item", "warehouse", "vendor", "is_active", "requested_by"]
     search_fields = ["item__sku", "item__name"]
 
 
