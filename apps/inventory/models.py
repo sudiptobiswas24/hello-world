@@ -981,8 +981,8 @@ class StockMovement(AuditModel):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="given_back_by",
         editable=False,
         help_text="On a movement that undoes another, the one it undoes, said by its writer as the goods move: a "
-                  "return to stores gives back its issue, a return to the vendor its receipt. What was used is an "
-                  "issue less what gave it back, and a give-back is never use (O761).",
+                  "return to stores gives back its issue. What was used is an issue less what gave it back, and a "
+                  "give-back is never use (O761).",
     )
 
     class Meta:
@@ -1071,9 +1071,9 @@ class StockMovement(AuditModel):
         self._keep_valuation_foldable()
 
     def _check_what_it_gives_back(self):
-        """A give-back undoes a movement of the same goods the other way: a return to stores is a receipt of what
-        an issue took, a return to the vendor an issue of what a receipt brought. Anything else would net the
-        wrong item's use, or count a second issue as giving one back."""
+        """A give-back undoes a movement of the same goods the other way, as a return to stores is a receipt of
+        what an issue took. Anything else would net the wrong item's use, or count a second issue as giving one
+        back."""
         given = self.gives_back
         if given is None:
             return
