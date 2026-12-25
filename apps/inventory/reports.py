@@ -29,7 +29,7 @@ from apps.accounting.models import JournalLine, round_money
 from apps.core.models import Company, to_date
 
 from .costing import preloaded
-from .models import Item, MovementType, StockMovement, Warehouse
+from .models import Item, MovementType, StockMovement, Warehouse, summed_quantity
 from .valuation import inventory_account_for
 
 
@@ -198,13 +198,16 @@ def stock_ledger(item, warehouse=None, start=None, end=None, lot=None):
     if lot is not None:
         movements = movements.filter(lot=lot)
 
+    # Windowed by the day each movement's document booked it (booked_on, O700), as stock_value_at() and the ledger
+    # count it: by the clock's day a write-off dated the 31st and posted on the 1st opened next month's ledger
+    # without it while the shelf as at the 31st held it.
     opening = Decimal("0")
     if start is not None:
-        earlier = movements.filter(occurred_at__date__lt=start)
-        opening = earlier.aggregate(total=Sum("quantity"))["total"] or Decimal("0")
-        movements = movements.filter(occurred_at__date__gte=start)
+        earlier = movements.filter(booked_on__lt=start)
+        opening = summed_quantity(earlier.aggregate(total=Sum("quantity"))["total"])
+        movements = movements.filter(booked_on__gte=start)
     if end is not None:
-        movements = movements.filter(occurred_at__date__lte=end)
+        movements = movements.filter(booked_on__lte=end)
 
     running = opening
     rows = []
@@ -213,6 +216,7 @@ def stock_ledger(item, warehouse=None, start=None, end=None, lot=None):
         rows.append({
             "movement": movement,
             "date": movement.occurred_at,
+            "booked_on": movement.booked_on,
             "type": movement.movement_type,
             "warehouse": movement.warehouse,
             "lot": movement.lot,
@@ -259,11 +263,13 @@ def stock_aging(as_of=None, warehouse=None, item=None, buckets=DEFAULT_BUCKETS):
     # Every movement in one pass, not one query per item and shelf: 304
     # queries and 1.7 seconds over a year's movements before.
     moved = defaultdict(list)
-    for item_id, warehouse_id, occurred_at, quantity in StockMovement.objects.filter(
+    for item_id, warehouse_id, booked_on, quantity in StockMovement.objects.filter(
             item__in=stocked_items, warehouse__in=shelves,
-            occurred_at__date__lte=as_of).order_by("occurred_at", "id").values_list(
-            "item_id", "warehouse_id", "occurred_at", "quantity"):
-        moved[item_id, warehouse_id].append((occurred_at, quantity))
+            booked_on__lte=as_of).order_by("occurred_at", "id").values_list(
+            "item_id", "warehouse_id", "booked_on", "quantity"):
+        # What is on the shelf as at the day, as stock_value_at() counts it (booked_on), each arrival aged from the
+        # day its document booked it; walked in the order it moved.
+        moved[item_id, warehouse_id].append((booked_on, quantity))
     for stocked in stocked_items:
         for shelf in shelves:
             remaining = _surviving_receipts(moved[stocked.pk, shelf.pk])
@@ -295,16 +301,16 @@ def _bucket_for(age, edges, labels):
 def _surviving_receipts(movements):
     """
     Which arrivals are still on the shelf, oldest first, from one item's
-    [(occurred_at, quantity)] at one shelf in the order they happened.
+    [(day booked, quantity)] at one shelf in the order they happened.
 
     Value-only movements are skipped: landed cost changes what stock is
     worth and not when it got here, and treating it as an arrival would
     date the goods to the day the freight invoice turned up.
     """
     layers = deque()
-    for occurred_at, quantity in movements:
+    for booked_on, quantity in movements:
         if quantity > 0:
-            layers.append([to_date(occurred_at), quantity])
+            layers.append([to_date(booked_on), quantity])
         elif quantity < 0:
             leaving = -quantity
             while leaving > 0 and layers:
@@ -327,7 +333,7 @@ def slow_moving(since, warehouse=None, item=None):
     since = to_date(since)
     outbound = set(
         StockMovement.objects.filter(
-            quantity__lt=0, occurred_at__date__gte=since
+            quantity__lt=0, booked_on__gte=since
         ).values_list("item_id", "warehouse_id")
     )
     rows = []
@@ -403,8 +409,10 @@ def movement_summary(start, end, warehouse=None, item=None):
     sacks counted in nos read as no quantity at all (the 24 December drive, inv10: "Issue out 11,77,812.0024").
     """
     start, end = to_date(start), to_date(end)
+    # By the day its document booked it (booked_on, O700), the day stock_value_at() and the ledger count it on: by
+    # the clock's day a receipt dated the 31st and posted on the 1st landed in the next month's window.
     movements = StockMovement.objects.filter(
-        occurred_at__date__gte=start, occurred_at__date__lte=end
+        booked_on__gte=start, booked_on__lte=end
     ).select_related("item__uom")
     if warehouse is not None:
         movements = movements.filter(warehouse=warehouse)

@@ -209,6 +209,7 @@ class ItemViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
             "rows": [
                 {
                     "date": row["date"],
+                    "booked_on": row["booked_on"],
                     "type": row["type"],
                     "warehouse": row["warehouse"].code,
                     "lot": row["lot"].code if row["lot"] else None,

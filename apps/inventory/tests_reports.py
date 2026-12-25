@@ -522,6 +522,30 @@ class MovementSummaryTests(ReportTestCase):
         self.assertEqual([(row["type"], row["in"], row["out"]) for row in north],
                          [("issue", "0", "40.0000"), ("receipt", "100.0000", "0")])
 
+    def test_a_movement_counts_on_the_day_its_document_booked_it(self):
+        """
+        Round 2: the window was picked by the clock's day (occurred_at), so a receipt dated 31 January and posted
+        at 09:00 on 1 February landed in February's summary and opened February's ledger without it, while the
+        shelf as at 31 January (stock_value_at, by booked_on) held it. Every window reads booked_on now: summary,
+        ledger, ageing. Worked in calc_w1g-inv/movement_window.py.
+        """
+        late = timezone.make_aware(datetime.datetime(2026, 2, 1, 9, 0))
+        StockMovement.objects.create(item=self.widget, warehouse=self.north, movement_type=MovementType.RECEIPT,
+                                     uom=self.each, quantity=Decimal("100"), unit_cost=Decimal("5"),
+                                     occurred_at=late, booked_on=datetime.date(2026, 1, 31))
+        self.stock("50", "5", on=datetime.date(2026, 2, 15))
+        january = movement_summary(datetime.date(2026, 1, 1), datetime.date(2026, 1, 31))["rows"]
+        february = movement_summary(datetime.date(2026, 2, 1), datetime.date(2026, 2, 28))["rows"]
+        self.assertEqual([(row["type"], row["in"]) for row in january], [("receipt", Decimal("100.0000"))])
+        self.assertEqual([(row["type"], row["in"]) for row in february], [("receipt", Decimal("50.0000"))])
+        self.assertEqual(self.widget.valuation_at(self.north, as_of=datetime.date(2026, 1, 31)),
+                         (Decimal("100.0000"), Decimal("500.00")))
+        ledger = stock_ledger(self.widget, self.north, start=datetime.date(2026, 2, 1), end=datetime.date(2026, 2, 28))
+        self.assertEqual((ledger["opening"], [row["quantity"] for row in ledger["rows"]], ledger["closing"]),
+                         (Decimal("100.0000"), [Decimal("50.0000")], Decimal("150.0000")))
+        aged = stock_aging(as_of=datetime.date(2026, 1, 31))["rows"]
+        self.assertEqual([(row["quantity"], row["oldest_days"]) for row in aged], [(Decimal("100.0000"), 0)])
+
     def test_it_respects_its_window(self):
         self.stock("100", "5", on=datetime.date(2026, 1, 15))
         self.stock("50", "5", on=datetime.date(2026, 2, 15))
