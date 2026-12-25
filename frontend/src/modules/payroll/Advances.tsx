@@ -3,8 +3,9 @@ import { ListView, type Column } from "../../views/ListView";
 type Row = Record<string, unknown> & { id: number };
 
 const columns: Column<Row>[] = [
-  { key: "employee", label: "Employee", width: "8rem" },
-  { key: "kind", label: "Kind", width: "8rem" },
+  // The person by number and name and the kind as it is said: the list read "9" and "advance" (hr5).
+  { key: "employee_name", label: "Employee", render: (row) => `${String(row.employee_number)} · ${String(row.employee_name)}` },
+  { key: "kind_label", label: "Kind", width: "9rem" },
   { key: "amount", label: "Given", kind: "money", width: "9rem" },
   { key: "instalment", label: "A run", kind: "money", width: "9rem" },
   { key: "recovered", label: "Recovered", kind: "money", width: "9rem" },

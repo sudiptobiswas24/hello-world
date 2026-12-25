@@ -333,14 +333,18 @@ class MyTaxYearView(viewsets.GenericViewSet):
 
 
 class AdvanceSerializer(ModelSerializer):
+    # The list read employee "9" and kind "advance": the person by number and name, the kind as it is said (hr5).
+    employee_number = serializers.CharField(source="employee.employee_number", read_only=True)
+    employee_name = serializers.CharField(source="employee.party.name", read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
     recovered = serializers.SerializerMethodField()
     balance = serializers.SerializerMethodField()
     voided = serializers.SerializerMethodField()
 
     class Meta:
         model = SalaryAdvance
-        fields = ["id", "employee", "kind", "payment", "component", "amount", "instalment", "recover_from", "note",
-                  "voided_at", "voided", "recovered", "balance"]
+        fields = ["id", "employee", "employee_number", "employee_name", "kind", "kind_label", "payment", "component",
+                  "amount", "instalment", "recover_from", "note", "voided_at", "voided", "recovered", "balance"]
 
     def get_recovered(self, obj):
         return obj.recovered()
@@ -353,7 +357,7 @@ class AdvanceSerializer(ModelSerializer):
 
 
 class AdvanceViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = SalaryAdvance.objects.select_related("employee", "payment", "component")
+    queryset = SalaryAdvance.objects.select_related("employee__party", "payment", "component")
     serializer_class = AdvanceSerializer
     filter_fields = ["employee", "kind"]
     date_field = "recover_from"
