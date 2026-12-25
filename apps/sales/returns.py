@@ -127,9 +127,14 @@ class ReturnInspection(AuditModel):
             lock_positions([(item, bay)] + [(item, leg.warehouse) for leg in arrived])
             for leg in arrived:
                 here = leg.lot.on_hand_at(leg.warehouse) if leg.lot_id else item.on_hand_at(leg.warehouse)
+                place = f"at {leg.warehouse}"
+                if leg.bin_id:
+                    # And in the bin they were put in, as a transfer asks it: move_stock asks no bin, and the
+                    # warehouse alone let a bin emptied since be taken below nothing.
+                    here, place = min(here, leg.bin.on_hand(item)), f"in {leg.bin}"
                 if here < leg.quantity:
                     raise ValidationError(
-                        f"Only {_shown(here)} of {line.order_line.label()} is at {leg.warehouse} now; the "
+                        f"Only {_shown(here)} of {line.order_line.label()} is {place} now; the "
                         f"{_shown(leg.quantity)} found fit cannot go back into {bay}.")
             now = timezone.now()
             for leg in arrived:
