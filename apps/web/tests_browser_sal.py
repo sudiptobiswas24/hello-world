@@ -16,6 +16,9 @@ New price list.
 O721: the stores take 20 torn sacks back without a credit, saying why, and draft their replacement; the return
 reads waiting for inspection in the bay, and the storeman is offered no Inspect. The stores manager finds 15 fit
 (back to WH1) and 5 not, then undoes it saying why: the 20 wait in the bay again.
+
+Pending orders: the rep reads their late line, 600 of 1,000 due and 10 days late, narrows it to late lines and
+downloads the same as a workbook; payroll is offered no such screen.
 """
 
 import datetime
@@ -256,4 +259,46 @@ class ReturnInspectionInTheBrowserTests(BrowserTestCase):
         expect(stores.get_by_text("Waiting for inspection")).to_be_visible()
         self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(bay)),
                          (Decimal("400"), Decimal("20")))
+        self.assertEqual(self.problems, [])
+
+
+class PendingOrdersInTheBrowserTests(BrowserTestCase):
+    def test_the_rep_reads_what_is_late_and_takes_it_away_as_a_workbook(self):
+        today = timezone.localdate()
+        rep = self.person("Sales Rep")
+        late = SalesOrder.objects.create(customer=self.customer, order_date=today - datetime.timedelta(days=12),
+                                         currency=self.usd, invoice_policy="delivered")
+        SalesOrderLine.objects.create(order=late, item=self.item, uom=self.uom, quantity=Decimal("1000"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue,
+                                      delivery_date=today - datetime.timedelta(days=10))
+        late.confirm()
+        delivery = Delivery.objects.create(sales_order=late, delivery_date=today - datetime.timedelta(days=11))
+        DeliveryLine.objects.create(delivery=delivery, order_line=late.lines.get(), warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("400"))
+        delivery.post()
+        coming = SalesOrder.objects.create(customer=self.customer, order_date=today, currency=self.usd)
+        SalesOrderLine.objects.create(order=coming, item=self.item, uom=self.uom, quantity=Decimal("200"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue,
+                                      delivery_date=today + datetime.timedelta(days=5))
+        coming.confirm()
+
+        page = self.sign_in(rep, "/app/sales/pending-orders")
+        row = page.locator("tbody tr", has_text=late.number)
+        cells = row.locator("td")
+        expect(cells.nth(4)).to_have_text("1,000")
+        expect(cells.nth(5)).to_have_text("400")
+        expect(cells.nth(7)).to_have_text("600")
+        expect(cells.last).to_have_text("10")
+        expect(page.locator("tbody tr", has_text=coming.number)).to_contain_text("200")
+        page.get_by_label("Show").select_option(label="Late only")
+        expect(page.locator("tbody tr", has_text=coming.number)).to_have_count(0)
+        expect(page.locator("tbody tr", has_text=late.number)).to_have_count(1)
+        excel = page.get_by_role("link", name="Excel")
+        expect(excel).to_have_attribute("href", re.compile(r"late=true.*download=xlsx|download=xlsx.*late=true"))
+        with page.expect_download() as taken:
+            excel.click()
+        self.assertTrue(taken.value.suggested_filename.startswith("pending-orders-"))
+
+        payroll = self.sign_in(self.person("Payroll Officer"), "/app/", page=self.new_page())
+        expect(self.links(payroll, "Pending orders")).to_have_count(0)
         self.assertEqual(self.problems, [])

@@ -65,6 +65,10 @@ export const MODULES: Module[] = [
     icon: "sales",
     screens: [
       {
+        path: "pending-orders", label: "Pending orders", permission: "sales.view_salesorder",
+        keywords: "open order lines backlog due late overdue undelivered excel", load: () => import("../modules/sales/PendingOrders"),
+      },
+      {
         path: "unacknowledged", label: "Not yet signed for", permission: "sales.view_delivery",
         keywords: "proof of delivery pod received grn acknowledgement", load: () => import("../modules/sales/Unacknowledged"),
       },
