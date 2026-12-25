@@ -363,6 +363,7 @@ export const MODULES: Module[] = [
       {
         path: "vendor-scorecard", label: "Vendor scorecard", permission: "purchasing.view_purchaseorder",
         keywords: "vendor performance on time fill rate returns lead time late", load: () => import("../modules/purchasing/VendorScorecard"),
+        detail: () => import("../modules/purchasing/VendorScorecardDetail"),
       },
       {
         path: "reorder", label: "What to reorder", permission: "purchasing.view_purchaseorder",
