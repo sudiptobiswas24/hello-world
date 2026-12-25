@@ -131,6 +131,20 @@ class CreditWaitsForGstr2bTests(LedgerTestCase):
         self.file("2026-10")
         self.assertEqual(CreditClaim.objects.get(bill=bill).period, "2026-10")
 
+    def test_a_note_held_with_its_bill_is_said_apart_not_netted_o738(self):
+        # O738: the 10,000 bill holds 1,800.00 and its whole note waits with it; the warning read 0.00 held.
+        bill = self.bill_on(self.vendor, "10000", datetime.date(2026, 9, 10))
+        bill.create_debit_note(memo="Returned", supplier_note_number="SCN/9", supplier_note_date=datetime.date(
+            2026, 9, 20), on_date=datetime.date(2026, 9, 20))
+        september = gstr3b(*SEPTEMBER)
+        self.assertEqual(sorted((row["cgst"], row["sgst"]) for row in september["itc_held"]),
+                         [(D("-900.00"), D("-900.00")), (D("900.00"), D("900.00"))])
+        [warning] = [line for line in september["warnings"] if "listed under Credit held" in line]
+        self.assertEqual(warning, "1 purchase document(s) carry 1,800.00 of input credit not claimed this month: "
+                                  "credit waits for the month GSTR-2B shows the supplier's invoice (s.16(2)(aa)). "
+                                  "1 debit note(s) waiting with their bills take back 1,800.00 of it once those are "
+                                  "claimed. Each is listed under Credit held, with its reason.")
+
     def test_a_line_marked_not_available_or_with_other_figures_is_held(self):
         from .gstr2b import Gstr2bLine
 
