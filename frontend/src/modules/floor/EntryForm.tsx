@@ -1,5 +1,6 @@
 import { RecordScreen } from "../../views/RecordScreen";
-import { ITEM, LOT, MACHINE, RUN, SCRAP_REASON, UOM, VOID_FIELDS, WAREHOUSE, draft, postedState } from "./refs";
+import { EMPLOYEE } from "../making/refs";
+import { ITEM, LOT, MACHINE, RUN, SCRAP_REASON, SHIFT, UOM, VOID_FIELDS, WAREHOUSE, draft, postedState } from "./refs";
 
 type Row = Record<string, unknown> & { id: number };
 
@@ -31,6 +32,8 @@ export default function EntryForm() {
         { key: "uom", label: "Unit", kind: "ref", ref: UOM },
         { key: "lot", label: "Batch", kind: "pick", pick: LOT, hint: "For a batch-tracked item", show: (row) => String(row.lot_code || "—") },
         { key: "machine", label: "Machine", kind: "ref", ref: MACHINE },
+        { key: "shift", label: "Shift", kind: "ref", ref: SHIFT, hint: "For the day against target", show: (row) => String(row.shift_code || "—") },
+        { key: "operator", label: "Ran by", kind: "pick", pick: EMPLOYEE, show: (row) => String(row.operator_name || "—") },
         { key: "memo", label: "Memo", wide: true },
         { key: "unit_cost", label: "Cost a unit", readOnly: true },
         { key: "posted_value", label: "Value", readOnly: true },

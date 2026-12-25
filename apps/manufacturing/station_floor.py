@@ -126,7 +126,7 @@ def book_scrap(station, operator, machine, reason_code, quantity, at=None):
     from .scrap import ProductionScrap, ScrapReason
 
     at = at or timezone.now()
-    _shift, shift_date = _context(station, operator, machine, at)
+    shift, shift_date = _context(station, operator, machine, at)
     reason = ScrapReason.objects.filter(code=reason_code, is_active=True).first()
     if reason is None:
         raise ValidationError(f"{reason_code} is not a scrap reason in use.")
@@ -135,7 +135,7 @@ def book_scrap(station, operator, machine, reason_code, quantity, at=None):
     entry = ProductionEntry.objects.create(
         work_order=run, entry_date=shift_date, warehouse=station.warehouse,
         quantity_produced=ZERO, quantity_scrapped=quantity, uom=run.uom,
-        work_centre=machine.work_centre, machine=machine,
+        work_centre=machine.work_centre, machine=machine, shift=shift, operator=operator,
         memo=f"Scrap booked at {station} by {operator}"[:255],
     )
     ProductionScrap.objects.create(entry=entry, reason=reason, operation=step,
@@ -173,7 +173,7 @@ def _give_back(station, operator, machine, quantity, item_code, at, counted, not
     from .station import run_on
 
     at = at or timezone.now()
-    _shift, shift_date = _context(station, operator, machine, at)
+    shift, shift_date = _context(station, operator, machine, at)
     run = run_on(machine)
     kg = _number(quantity, "The seconds" if counted else "The waste")
     given_back = list(run.bom.byproducts.select_related("item__uom"))
@@ -194,7 +194,7 @@ def _give_back(station, operator, machine, quantity, item_code, at, counted, not
     entry = ProductionEntry.objects.create(
         work_order=run, entry_date=shift_date, warehouse=station.warehouse,
         quantity_produced=ZERO, quantity_scrapped=ZERO, uom=run.uom,
-        work_centre=machine.work_centre, machine=machine,
+        work_centre=machine.work_centre, machine=machine, shift=shift, operator=operator,
         memo=f"{note} {'counted' if counted else 'weighed'} at {station} by {operator}"[:255],
     )
     # Weighed in the item's own unit of weight.

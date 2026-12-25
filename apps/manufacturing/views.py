@@ -70,6 +70,7 @@ from .inward import (
 from .quoting import CostSheet, MaterialRate, QuotePolicy, StageRate
 from .rolls import FabricRoll
 from .tooling import PrintDesign, Tool, ToolRenewal, ToolUsage, wearing_out
+from .targets import ProductionTarget, daily_against_target, stage_wastage
 from .manning import CrewAssignment
 from .routing import AlternateRouting, Routing, RoutingOperation, capacity_report
 from .shifts import Downtime, DowntimeReason, Shift
@@ -78,6 +79,7 @@ from .scrap import OperationReport, ProductionScrap, ScrapReason
 from . import rebatch as rebatching
 from .rebatch import Rebatch
 from .serializers import (
+    ProductionTargetSerializer,
     CoatingLineSerializer,
     RebatchSerializer,
     OperationReportSerializer,
@@ -637,6 +639,17 @@ class MeterReadingViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         reading = self.get_object()
         reading.void(str(request.data.get("reason", "")))
         return Response(MeterReadingSerializer(reading).data)
+
+
+class ProductionTargetViewSet(_DatedRateViewSet):
+    """What each machine should make in a shift, from a day (O736): superseded, never edited."""
+
+    queryset = ProductionTarget.objects.select_related("work_centre", "machine", "shift", "uom")
+    serializer_class = ProductionTargetSerializer
+    filter_fields = ["work_centre", "machine", "shift"]
+    search_fields = ["work_centre__code", "machine__code", "note"]
+    date_field = "valid_from"
+    ordering_fields = ["valid_from"]
 
 
 class StageRateViewSet(_DatedRateViewSet):
@@ -1321,7 +1334,9 @@ class WorkCentreViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     search_fields = ["code", "name"]
     ordering_fields = ["code"]
     # The day's output is the floor's record, not the bank's master data.
-    action_permission_map = {"daily": "manufacturing.view_productionentry"}
+    action_permission_map = {"daily": "manufacturing.view_productionentry",
+                             "against_target": "manufacturing.view_productionentry",
+                             "stage_wastage": "manufacturing.view_productionentry"}
 
     @action(detail=False, methods=["get"])
     def daily(self, request):
@@ -1330,6 +1345,31 @@ class WorkCentreViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
         day = to_date(request.query_params.get("day")) or timezone.localdate() - datetime.timedelta(days=1)
         return Response(daily_production(day))
+
+    @action(detail=False, methods=["get"], url_path="against-target")
+    def against_target(self, request):
+        """?day= (yesterday if not given): each machine and shift against its target and its stage's norm (O736)."""
+        given = request.query_params.get("day")
+        day = to_date(given) if given else timezone.localdate() - datetime.timedelta(days=1)
+        if day is None:
+            raise DRFValidationError({"day": ["A date, YYYY-MM-DD."]})
+        return Response(daily_against_target(day))
+
+    @action(detail=False, methods=["get"], url_path="stage-wastage")
+    def stage_wastage(self, request):
+        """?start=&end= : what each stage lost against its specifications' norm, in kg and, to those who may see
+        what stock is worth, in rupees (O736)."""
+        from apps.inventory.serializers import sees_stock_value
+
+        start, end = (to_date(request.query_params.get(key)) for key in ("start", "end"))
+        if start is None or end is None:
+            raise DRFValidationError(["Give start and end as YYYY-MM-DD."])
+        rows = _run(stage_wastage, start, end)
+        if not sees_stock_value(request):
+            for row in rows:
+                row.pop("lost_value")
+                row.pop("over_value")
+        return Response(rows)
 
     @action(detail=True, methods=["get"])
     def crew(self, request, pk=None):
