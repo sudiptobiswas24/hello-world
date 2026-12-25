@@ -60,9 +60,13 @@ export default function TransferForm() {
         { label: "Reopen", path: "reopen-short", permission: "inventory.add_stockadjustment",
           when: (row) => row.status === "closed_short", done: "In transit again",
           fields: [{ key: "reason", label: "Why", kind: "text" }, { key: "on_date", label: "On", kind: "date" }] },
-        // Not on a draft, which has moved nothing and is deleted instead: the server refuses it there (inv7).
+        // Not on a draft, which has moved nothing and is deleted instead: the server refuses it there (inv7). A
+        // received transfer is cancelled too, the model's reverse path: every hop sent back, latest first, while the
+        // shelf it reached still holds the goods. Offered only in transit, a direct transfer to the wrong store
+        // could be undone only by a second transfer nothing tied to the first (round 2). Closed short, it is
+        // reopened first.
         { label: "Cancel", path: "cancel", permission: "inventory.change_stocktransfer", danger: true,
-          when: inTransit, done: "Cancelled",
+          when: (row) => row.status === "in_transit" || row.status === "received", done: "Cancelled",
           fields: [{ key: "memo", label: "Why", kind: "text" }] },
       ]}
       panels={[{
