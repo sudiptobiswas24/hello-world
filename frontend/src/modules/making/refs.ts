@@ -55,3 +55,8 @@ export const VENDOR: FieldDef["pick"] = {
   endpoint: "/api/core/parties/", permission: "core.view_party", query: { role_assignments__role: "vendor" },
   label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
 };
+/** What a stage of making is, as the server's STAGES name it (quoting.py). */
+export const STAGES: [string, string][] = [["tape", "Tape extrusion"], ["weaving", "Weaving"], ["lamination", "Lamination"],
+  ["printing", "Printing"], ["cutting", "Cutting and stitching"], ["blown_film", "Liner film blowing"], ["valve", "Valve fixing"],
+  ["dcut", "D-cut punching"], ["handle", "Handle attachment"], ["liner", "Liner insertion"], ["packing", "Bale packing"],
+  ["sealing", "Liner cutting and sealing"]];

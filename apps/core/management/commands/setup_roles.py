@@ -36,6 +36,7 @@ HOW_IT_IS_MADE = [
           "filmspecification", "linerspecification", "bagcoatingline", "billofmaterials",
           "bomcomponent", "bombyproduct", "bomsubstitute", "routing", "routingoperation",
           "alternaterouting", "workcentre", "machine", "shift", "tool", "toolrenewal", "printdesign",
+          "productiontarget",
           "coretype", "scrapreason", "downtimereason", "setupfamily", "changeoverrule", "packingline",
           "machineposition"),
 ]
@@ -674,6 +675,8 @@ ROLES = {
         *view("manufacturing", "bomchangeorder"),
         *crud("manufacturing", "tool", actions=("change", "view")),
         *crud("manufacturing", "toolrenewal", actions=("add", "change", "view")),
+        # What each machine should make in a shift (O736): the plan's figure, set from a day, never edited.
+        *crud("manufacturing", "productiontarget", actions=("add", "delete", "view")),
         *view("manufacturing", "crewassignment", "maintenancejob", "maintenanceschedule",
               "productionentry", "downtime"),
         *view("inventory", "stockmovement", "stockposition", "stockreservation"),

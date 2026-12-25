@@ -151,3 +151,4 @@ from .complaints import Complaint, ComplaintLot, CorrectiveAction  # noqa: F401
 from .tape_settings import TapeRunSetting  # noqa: E402,F401
 from .packing import BalePacking, PackingLine  # noqa: E402,F401
 from .positions import MachinePosition, SparePlacement  # noqa: E402,F401
+from .targets import ProductionTarget  # noqa: E402,F401  (O736)

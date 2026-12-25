@@ -776,6 +776,24 @@ export const MODULES: Module[] = [
         load: () => import("../modules/plant/DailyProduction"),
       },
       {
+        path: "against-target", label: "Yesterday against target", permission: "manufacturing.view_productionentry",
+        also: ["manufacturing.view_workcentre"],
+        keywords: "target norm machine shift operator attainment waste masterbatch regrind good bad day",
+        load: () => import("../modules/plant/AgainstTarget"),
+      },
+      {
+        path: "wastage", label: "Wastage by stage", permission: "manufacturing.view_productionentry",
+        also: ["manufacturing.view_workcentre"],
+        keywords: "waste wastage stage norm extrusion weaving lamination bopp conversion loss kg value",
+        load: () => import("../modules/plant/StageWastage"),
+      },
+      {
+        path: "targets", label: "Production targets", permission: "manufacturing.view_productiontarget",
+        create: "manufacturing.add_productiontarget", singular: "target",
+        keywords: "target machine shift rated output plan", load: () => import("../modules/plant/Targets"),
+        detail: () => import("../modules/plant/TargetForm"),
+      },
+      {
         path: "losses", label: "Machine effectiveness", permission: "manufacturing.view_workcentre",
         keywords: "oee availability performance quality losses productivity", load: () => import("../modules/plant/Losses"),
       },

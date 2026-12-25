@@ -19,6 +19,7 @@ from .views import (
     FabricRollViewSet,
     PrintDesignViewSet,
     ToolRenewalViewSet,
+    ProductionTargetViewSet,
     ToolUsageViewSet,
     ToolViewSet,
     BagSpecificationViewSet,
@@ -87,6 +88,7 @@ router.register("print-designs", PrintDesignViewSet)
 router.register("tools", ToolViewSet)
 router.register("tool-usage", ToolUsageViewSet)
 router.register("tool-renewals", ToolRenewalViewSet)
+router.register("production-targets", ProductionTargetViewSet)
 router.register("routings", RoutingViewSet)
 router.register("routing-operations", RoutingOperationViewSet)
 router.register("alternate-routings", AlternateRoutingViewSet)
