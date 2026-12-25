@@ -2,8 +2,12 @@
 The monthly set-off (setoff.py). Figures from /home/user/work/calc_w1-gst/setoff.py.
 """
 
+import ast
 import datetime
+import re
+from pathlib import Path
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
@@ -548,3 +552,45 @@ class OutputTaxBelowNilIsCarriedTests(CreditLedgerTestCase):
                                    cpin="27022000012346")
         self.assertEqual(again.cash_total(), D("14400.00"))
         self.assertEqual(self.balance(self.igst.collected_account), D("0.00"))
+
+
+class EveryQuestionLeftToTheTaxAdviserIsOnTheirListTests(SimpleTestCase):
+    """
+    A question the application leaves on screen "for the tax adviser to say" is also on the list the owner takes
+    to the adviser (docs/STATUTORY_REVIEW.md), named by the function that asks it. 3.1(a) below nil was asked only
+    in a warning and a commit message, neither of which is read when the adviser's questions are drawn up, and it
+    would first have been seen in the month credit notes first passed sales, perhaps on the return's due day.
+    """
+
+    ASKS = re.compile(r"tax adviser to (say|decide|confirm)")
+
+    FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+
+    def says(self, node):
+        """The strings a function's own code holds: not its docstring, not those of a function inside it."""
+        body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+        waiting = list(body)
+        while waiting:
+            part = waiting.pop()
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                yield part.value
+            elif not isinstance(part, self.FUNCTIONS):
+                waiting.extend(ast.iter_child_nodes(part))
+
+    def asked(self, root):
+        found = []
+        for path in sorted((root / "apps").rglob("*.py")):
+            if path.name.startswith("tests"):
+                continue
+            for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                        self.ASKS.search(text) for text in self.says(node)):
+                    found.append(f"{path.stem}.{node.name}")
+        return found
+
+    def test_each_function_that_asks_the_tax_adviser_is_named_in_the_statutory_review(self):
+        root = Path(settings.BASE_DIR)
+        review = (root / "docs" / "STATUTORY_REVIEW.md").read_text()
+        asked = self.asked(root)
+        self.assertIn("returns._below_nil", asked)
+        self.assertEqual([name for name in asked if name not in review], [])
