@@ -27,7 +27,7 @@ export default function ScheduleBalanceSheet() {
         <span className={`pill pill-${data.balanced ? "done" : "bad"}`}>{data.balanced ? "Balances" : "Does not balance"}</span>
       )}>
         <label className="inline">As at <input type="date" value={values.as_of} onChange={(e) => set("as_of", e.target.value)} /></label>
-        <Download path={PATH} query={query} name={`balance-sheet-${values.as_of}.xlsx`} />
+        <Download href={PATH} query={query} name={`balance-sheet-${values.as_of}.xlsx`} />
       </StatementHead>
       {report.isError ? <ErrorPanel error={report.error} retry={() => void report.refetch()} /> : !data ? <div className="loading">Adding up…</div> : (
         <>

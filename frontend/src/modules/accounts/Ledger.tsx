@@ -77,7 +77,7 @@ export default function LedgerPage() {
       <header className="list-head">
         <label className="inline">From <input type="date" value={from} onChange={(e) => set("from", e.target.value)} /></label>
         <label className="inline">To <input type="date" value={to} onChange={(e) => set("to", e.target.value)} /></label>
-        <Download path={`/api/accounting/accounts/${id}/ledger/`} query={{ from, to }}
+        <Download href={`/api/accounting/accounts/${id}/ledger/`} query={{ from, to }}
           name={`ledger-${data?.account.code ?? id}.xlsx`} />
       </header>
       <div className="tiles">

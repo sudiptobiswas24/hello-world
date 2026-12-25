@@ -41,7 +41,7 @@ export default function DayBook() {
       )}>
         <label className="inline">From <input type="date" value={values.from} onChange={(e) => move("from", e.target.value)} /></label>
         <label className="inline">To <input type="date" value={values.to} onChange={(e) => move("to", e.target.value)} /></label>
-        <Download path={PATH} query={window} name={`day-book-${values.from}-${values.to}.xlsx`} />
+        <Download href={PATH} query={window} name={`day-book-${values.from}-${values.to}.xlsx`} />
       </StatementHead>
       {book.isError ? <ErrorPanel error={book.error} retry={() => void book.refetch()} /> : (
         <div className="table-wrap">
