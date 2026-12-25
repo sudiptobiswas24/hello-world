@@ -260,6 +260,7 @@ ROLES = {
         *crud("core", "paymentterms", actions=("view",)),
         *crud("sales", "pricelist", actions=("view",)),
         *crud("sales", "pricelistitem", actions=("view",)),
+        *crud("sales", "itemsalesterms", actions=("view",)),  # how an item bills and ships (L22, w2-sal)
         *crud("accounting", "chargetype", actions=("view",)),
         *crud("sales", "approvalpolicy", actions=("view",)),
         # deliberately NOT sales.approve_order: a rep cannot sign off
@@ -295,6 +296,7 @@ ROLES = {
         *crud("core", "paymentterms", actions=("view",)),
         *crud("sales", "pricelist"),
         *crud("sales", "pricelistitem"),
+        *crud("sales", "itemsalesterms"),  # how an item bills and ships (L22, w2-sal)
         *crud("accounting", "chargetype", actions=("view",)),
         *crud("sales", "approvalpolicy", actions=("view",)),
         "sales.approve_order",
