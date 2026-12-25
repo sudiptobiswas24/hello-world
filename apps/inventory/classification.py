@@ -70,29 +70,28 @@ def coefficient_of_variation(values):
 
 def came_back(period_from, period_to):
     """
-    The receipts that give back an issue booked in the period, as this module can know them: posted returns to
-    stores booked in the period, each at the money its issue booked (StoreReturnLine.post), grouped by item and
-    by the month of the issue they give back.
+    The receipts booked in the period that give back an issue booked in it (StockMovement.gives_back: a return to
+    stores, or any other module's return of what it issued), each at the money it booked, grouped by item and by
+    the month of the issue they give back.
     """
-    from .issues import StoreReturnLine
-
-    return (StoreReturnLine.objects
-            .filter(store_return__posted=True, movement__isnull=False,
-                    movement__booked_on__gte=period_from, movement__booked_on__lte=period_to,
-                    issue_line__movement__booked_on__gte=period_from, issue_line__movement__booked_on__lte=period_to)
-            .values(item=models.F("movement__item"), year=models.F("issue_line__movement__booked_on__year"),
-                    month=models.F("issue_line__movement__booked_on__month"))
-            .annotate(quantity=Sum("movement__quantity"), value=Sum("movement__value")))
+    return (StockMovement.objects
+            .filter(quantity__gt=0, gives_back__movement_type=MovementType.ISSUE,
+                    booked_on__gte=period_from, booked_on__lte=period_to,
+                    gives_back__booked_on__gte=period_from, gives_back__booked_on__lte=period_to)
+            .values("item", year=models.F("gives_back__booked_on__year"),
+                    month=models.F("gives_back__booked_on__month"))
+            .annotate(quantity=Sum("quantity"), value=Sum("value")))
 
 
 def consumption(period_from, period_to):
     """
     {item id: (quantity, value, [quantity per month])}: issues booked in the period, at cost, net of what came back
     against them in the period, each return in its issue's month (an issue's quantity is negative and a return's
-    positive: one sum nets them).
+    positive: one sum nets them). An issue that itself gives something back, goods returned to the vendor they
+    came from, is not use (O761).
     """
     months = month_starts(period_from, period_to)
-    issued = (StockMovement.objects.filter(movement_type=MovementType.ISSUE,
+    issued = (StockMovement.objects.filter(movement_type=MovementType.ISSUE, gives_back__isnull=True,
                                            booked_on__gte=period_from, booked_on__lte=period_to)
               .values("item", year=models.F("booked_on__year"), month=models.F("booked_on__month"))
               .annotate(quantity=Sum("quantity"), value=Sum("value")))

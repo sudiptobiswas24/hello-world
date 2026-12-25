@@ -323,3 +323,48 @@ class EachMovementCountsOnTheDayItCountedOnTests(MigrationCase):
             self.assertEqual(sorted(after.filter(booked_on__lte=day).values_list("pk", flat=True)), pks)
         for row in after.all():
             self.assertEqual(row.booked_on, timezone.localtime(row.occurred_at).date())
+
+
+@tag("migration")
+class AReturnToStoresGivesBackItsIssueTests(MigrationCase):
+    """
+    O761: 0063 names, on each return to stores already posted, the issue it gives back, so consumption nets every
+    return through one pointer (StockMovement.gives_back). A movement no return line wrote gives back nothing.
+    """
+
+    # The other apps at their leaves, so the rows made here (an account, a department) are made as they stand.
+    LEAVES = [("accounting", "0051_bank_rules"), ("hr", "0055_papers_training_accidents"),
+              ("core", "0055_guarded_rights_added")]
+    before = [("inventory", "0062_store_issue_approved_above_the_limit"), *LEAVES]
+    after = [("inventory", "0063_stockmovement_gives_back"), *LEAVES]
+
+    def test_each_posted_return_names_its_issue(self):
+        get = self.apps.get_model
+        store, oil = self.shelf("STORE"), self.goods("OIL")
+        uom = get("core", "UnitOfMeasure").objects.get(code="kg")
+        rows = get("inventory", "StockMovement").objects
+        moment = datetime.datetime(2026, 10, 1, 10, tzinfo=datetime.timezone.utc)
+
+        def moved(quantity, kind):
+            return rows.create(item_id=oil.pk, warehouse_id=store.pk, movement_type=kind, uom_id=uom.pk,
+                               quantity=Decimal(quantity), value=Decimal(quantity) * 5, occurred_at=moment,
+                               booked_on=datetime.date(2026, 10, 1))
+
+        bought, issued, back = moved("10", "receipt"), moved("-4", "issue"), moved("1", "receipt")
+        person = get("core", "Party").objects.create(code="E-1", name="Ganesh")
+        department = get("hr", "Department").objects.create(code="MAINT", name="Maintenance")
+        issue = get("inventory", "StoreIssue").objects.create(
+            issue_date=datetime.date(2026, 10, 1), warehouse_id=store.pk, department_id=department.pk,
+            expense_account_id=get("accounting", "Account").objects.create(
+                code="6310", name="Spares", account_type="expense").pk,
+            receiver_id=get("hr", "Employee").objects.create(
+                party_id=person.pk, employee_number="E-1", hire_date=datetime.date(2025, 1, 1)).pk, posted=True)
+        line = get("inventory", "StoreIssueLine").objects.create(issue_id=issue.pk, item_id=oil.pk, uom_id=uom.pk,
+                                                                 quantity=Decimal("4"), movement_id=issued.pk)
+        returned = get("inventory", "StoreReturn").objects.create(issue_id=issue.pk, posted=True)
+        get("inventory", "StoreReturnLine").objects.create(store_return_id=returned.pk, issue_line_id=line.pk,
+                                                           quantity=Decimal("1"), movement_id=back.pk)
+
+        after = self.migrated().get_model("inventory", "StockMovement").objects
+        self.assertEqual(dict(after.values_list("pk", "gives_back_id")),
+                         {bought.pk: None, issued.pk: None, back.pk: issued.pk})
