@@ -2,6 +2,7 @@ from rest_framework.routers import DefaultRouter
 
 from .vendors_api import NewVendorViewSet, VendorProfileViewSet
 from .tds_api import TdsChallanViewSet, TdsDeductionViewSet
+from .pending_lines import PendingOrderLinesViewSet
 
 from .documents_api import (
     BlanketOrderLineViewSet,
@@ -47,6 +48,7 @@ router.register("rate-differences", RateDifferenceNoteViewSet)
 router.register("rate-difference-lines", RateDifferenceLineViewSet)
 router.register("purchase-orders", PurchaseOrderViewSet)
 router.register("purchase-order-lines", PurchaseOrderLineViewSet)
+router.register("pending-order-lines", PendingOrderLinesViewSet, basename="pending-order-line")
 router.register("bills", BillViewSet)
 router.register("tds-deductions", TdsDeductionViewSet)
 router.register("tds-challans", TdsChallanViewSet)

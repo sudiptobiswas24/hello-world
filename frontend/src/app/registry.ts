@@ -355,6 +355,10 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/purchasing/VendorScorecardDetail"),
       },
       {
+        path: "pending-lines", label: "Pending order lines", permission: "purchasing.view_purchaseorder",
+        keywords: "pending overdue late open order lines due chase vendor buyer backlog excel", load: () => import("../modules/purchasing/PendingOrderLines"),
+      },
+      {
         path: "reorder", label: "What to reorder", permission: "purchasing.view_purchaseorder",
         keywords: "reorder suggestions under minimum level shortfall order", load: () => import("../modules/purchasing/Reorder"),
       },
