@@ -34,7 +34,7 @@ from apps.core.models import AuditModel, DocumentSequence, correction_date, seri
 
 from .locking import lock_positions
 from .costing import to_paisa
-from .models import Item, MovementType, StockMovement, Warehouse
+from .models import Item, MovementType, StockMovement, Warehouse, shown_quantity
 from .valuation import inventory_account_for
 
 
@@ -960,8 +960,8 @@ class StockAdjustmentLine(AuditModel):
         on_hand = item.on_hand_at(adjustment.warehouse)
         if quantity < 0 and -quantity > on_hand and not adjustment.warehouse.allow_negative_stock:
             raise ValidationError(
-                f"Only {on_hand} {item.uom} of {item} on hand at {adjustment.warehouse}; "
-                f"cannot write off {-quantity}."
+                f"Only {shown_quantity(on_hand)} {item.uom} of {item} on hand at {adjustment.warehouse}; "
+                f"cannot write off {shown_quantity(-quantity)}."
             )
 
         self.movement = StockMovement.objects.create(
@@ -1037,9 +1037,9 @@ class StockAdjustmentLine(AuditModel):
             on_hand = self.item.on_hand_at(adjustment.warehouse)
             if -quantity > on_hand and not adjustment.warehouse.allow_negative_stock:
                 raise ValidationError(
-                    f"Only {on_hand} {self.item.uom} of {self.item} remains at "
+                    f"Only {shown_quantity(on_hand)} {self.item.uom} of {self.item} remains at "
                     f"{adjustment.warehouse}; voiding this adjustment would take "
-                    f"back {-quantity}."
+                    f"back {shown_quantity(-quantity)}."
                 )
             from .tracking import refuse_drawing_what_is_promised
 

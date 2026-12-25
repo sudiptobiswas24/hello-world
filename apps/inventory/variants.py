@@ -157,7 +157,10 @@ class ItemTemplate(AuditModel):
         movements = StockMovementModel().objects.filter(item__template=self)
         if warehouse is not None:
             movements = movements.filter(warehouse=warehouse)
-        return movements.aggregate(total=Sum("quantity"))["total"] or Decimal("0")
+        from .models import summed_quantity
+
+        # At the column's places whichever database summed it, as Item.on_hand_at.
+        return summed_quantity(movements.aggregate(total=Sum("quantity"))["total"])
 
     def stock_value_at(self, warehouse=None, as_of=None):
         total = Decimal("0")
