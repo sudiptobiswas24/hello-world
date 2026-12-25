@@ -1,3 +1,4 @@
+import { quantity } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
@@ -30,6 +31,21 @@ export default function PrintDesignForm() {
         { key: "cylinders_short_by", label: "Cylinders short by", readOnly: true },
         { key: "ready_on", label: "Ready on", readOnly: true },
       ]}
+      panels={[{
+        // PrintDesign.cylinder_set (O736): the cylinders it can print with today; fewer than its colours, it cannot.
+        title: "Its cylinder set", permission: "manufacturing.view_tool", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/manufacturing/print-designs/${String(record.id)}/cylinders/`,
+          rows: (data) => ((data as Row).tools as Row[] ?? []).map((tool) => ({ ...tool, id: Number(tool.id) })) },
+        href: (row) => `/making/tools/${String(row.id)}`,
+        columns: [
+          { key: "code", label: "Cylinder" },
+          { key: "name", label: "Name" },
+          { key: "used", label: "Printed on this engraving", kind: "quantity",
+            render: (row) => (row.used == null ? "" : quantity(row.used as string, 0)) },
+          { key: "remaining", label: "Left", kind: "quantity",
+            render: (row) => (row.remaining == null ? "" : quantity(row.remaining as string, 0)) },
+        ],
+      }]}
     />
   );
 }

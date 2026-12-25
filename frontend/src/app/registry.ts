@@ -521,6 +521,11 @@ export const MODULES: Module[] = [
         keywords: "roll loom gsm metres weight", load: () => import("../modules/floor/Rolls"),
       },
       {
+        path: "fabric-metres", label: "Fabric in metres", permission: "manufacturing.view_fabricroll",
+        also: ["inventory.view_item", "inventory.view_warehouse"],
+        keywords: "metres cutting table rolls shelf length", load: () => import("../modules/floor/FabricMetres"),
+      },
+      {
         path: "rebatches", label: "Rebatches", permission: "manufacturing.view_rebatch",
         keywords: "split join merge batch lot", load: () => import("../modules/floor/Rebatches"),
         detail: () => import("../modules/floor/RebatchForm"),
@@ -580,6 +585,15 @@ export const MODULES: Module[] = [
         keywords: "low level code bom level cycle", load: () => import("../modules/production/Levels"),
       },
       {
+        path: "uncovered", label: "Orders nobody is making", permission: "manufacturing.view_workorder",
+        keywords: "uncovered demand customer line no run planner morning", load: () => import("../modules/production/Uncovered"),
+      },
+      {
+        path: "forecast-coverage", label: "Forecast against orders", permission: "planning.view_forecast",
+        also: ["inventory.view_item", "inventory.view_warehouse"],
+        keywords: "forecast accuracy consumed orders period", load: () => import("../modules/production/ForecastCoverage"),
+      },
+      {
         path: "step-counts", label: "Step counts", permission: "manufacturing.view_operationreport",
         create: "manufacturing.add_operationreport",
         keywords: "operation report step output count", load: () => import("../modules/floor/StepCounts"),
@@ -593,6 +607,10 @@ export const MODULES: Module[] = [
         path: "profitability", label: "Order profitability", permission: "manufacturing.view_costsheet",
         also: ["sales.view_salesorder", "sales.view_salesorderline"],
         keywords: "margin quote actual cost order", load: () => import("../modules/floor/Profitability"),
+      },
+      {
+        path: "still-out", label: "Job work still out", permission: "manufacturing.view_jobworkchallan",
+        keywords: "job worker challan due back overdue outside itc-04", load: () => import("../modules/production/StillOut"),
       },
       {
         path: "routes", label: "Transfer routes", permission: "planning.view_transferroute", create: "planning.add_transferroute",
@@ -655,6 +673,11 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/making/CrewForm"),
       },
       {
+        path: "crew-on-a-day", label: "Crew on a day", permission: "manufacturing.view_crewassignment",
+        also: ["manufacturing.view_workcentre"],
+        keywords: "manning heads leave machines crewed minutes shift", load: () => import("../modules/making/CrewOnADay"),
+      },
+      {
         path: "tools", label: "Tools", permission: "manufacturing.view_tool",
         create: "manufacturing.add_tool",
         keywords: "cylinder die reed screen wear life", load: () => import("../modules/making/Tools"),
@@ -665,6 +688,10 @@ export const MODULES: Module[] = [
         create: "manufacturing.add_toolrenewal", singular: "re-engraving",
         keywords: "cylinder re-engrave engraver rechrome life again", load: () => import("../modules/making/ToolRenewals"),
         detail: () => import("../modules/making/ToolRenewalForm"),
+      },
+      {
+        path: "wearing-out", label: "Tools wearing out", permission: "manufacturing.view_tool",
+        keywords: "cylinder die reed screen life worn engrave due", load: () => import("../modules/making/WearingOut"),
       },
       {
         path: "setup-families", label: "Setup families", permission: "manufacturing.view_setupfamily",
@@ -757,6 +784,11 @@ export const MODULES: Module[] = [
         keywords: "standard cost version roll up revalue", load: () => import("../modules/making/CostVersions"),
         detail: () => import("../modules/making/CostVersionForm"),
       },
+      {
+        path: "why-it-costs", label: "Why it costs that", permission: "manufacturing.view_costversion",
+        also: ["manufacturing.view_standardcost", "inventory.view_item"],
+        keywords: "cost breakdown explain share component standard", load: () => import("../modules/making/WhyItCosts"),
+      },
     ],
   },
   {
@@ -838,6 +870,10 @@ export const MODULES: Module[] = [
       {
         path: "energy", label: "Electricity", permission: "manufacturing.view_energymeter",
         keywords: "kwh power energy idle units", load: () => import("../modules/plant/Energy"),
+      },
+      {
+        path: "idle-energy", label: "Electricity with nothing booked", permission: "manufacturing.view_energymeter",
+        keywords: "idle kwh units power waste stoppage left running", load: () => import("../modules/plant/IdleEnergy"),
       },
       {
         path: "readings", label: "Meter readings", permission: "manufacturing.view_meterreading", create: "manufacturing.add_meterreading",

@@ -156,6 +156,22 @@ class CrewApiTests(CrewTestCase):
                           ).json()
         self.assertEqual(len(rows), 6)
 
+    def test_the_crew_is_the_registers_to_read_not_everyone_who_reads_the_bank(self):
+        # O736: a quality inspector reads the work centres but not who is crewed or on leave.
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        client = APIClient()
+        for role, status in (("Quality Inspector", 403), ("Production Planner", 200)):
+            person = User.objects.create_user(role.replace(" ", "_").lower())
+            person.groups.add(Group.objects.get(name=role))
+            client.force_authenticate(person)
+            self.assertEqual(client.get(f"/api/manufacturing/work-centres/{self.cutting.pk}/").status_code, 200)
+            self.assertEqual(client.get(f"/api/manufacturing/work-centres/{self.cutting.pk}/crew/"
+                                        f"?date={TODAY}").status_code, status, role)
+
 
 class TheEdgesTests(CrewTestCase):
     """Found by mutation."""
