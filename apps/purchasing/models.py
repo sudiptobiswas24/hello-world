@@ -1086,6 +1086,13 @@ class PurchaseRequisitionLine(AuditModel):
         help_text="Where it is wanted. Carried to the order line, and what planning "
                   "counts it as coming to.",
     )
+    reorder_rule = models.ForeignKey(
+        "ReorderRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="requisition_lines",
+        editable=False,
+        help_text="The reorder rule whose shortfall this asks to buy, where a rule raised it: what the reorder "
+                  "screen lists as already asked for. Kept as a trail only; what counts as asked for is any live "
+                  "line for the item and warehouse (ReorderRule.requisitioned).",
+    )
     indent_line = models.ForeignKey(
         "inventory.IndentLine", null=True, blank=True, on_delete=models.PROTECT, related_name="requisition_lines",
         editable=False,
@@ -1891,6 +1898,12 @@ class ReorderRule(AuditModel):
         help_text="Buy from this vendor. Left empty, the preferred or cheapest agreed "
                   "price decides.",
     )
+    requested_by = models.ForeignKey(
+        Party, null=True, blank=True, on_delete=models.PROTECT, related_name="reorder_rules_asked",
+        help_text="The employee the night's requisition for this rule comes from (manage.py reorder_nightly). "
+                  "Blank on a new rule, the employee whose login makes it. Left blank, the night drafts nothing "
+                  "for it and fails saying so.",
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -1921,10 +1934,18 @@ class ReorderRule(AuditModel):
     def save(self, *args, **kwargs):
         # In save() as well: ModelSerializer never calls clean(), and the
         # office writes through the API. Only the admin ever asked this.
+        if self._state.adding and not self.requested_by_id and self.created_by_id:
+            from apps.core.scoping import party_of
+
+            party = party_of(self.created_by)
+            if party is not None and party.role_assignments.filter(role=PartyRole.EMPLOYEE).exists():
+                self.requested_by = party
         self._check_levels()
         super().save(*args, **kwargs)
 
     def _check_levels(self):
+        if self.requested_by_id and names_another(self, "requested_by"):
+            require_role(self.requested_by, PartyRole.EMPLOYEE)
         if self.target is not None and self.minimum is not None and self.target < self.minimum:
             raise ValidationError("The target cannot be below the minimum.")
         least, most = self.minimum_order_quantity, self.maximum_order_quantity
@@ -1957,6 +1978,22 @@ class ReorderRule(AuditModel):
         ).filter(Warehouse.named_or_defaulted(self.warehouse))
         return sum((line.quantity_open() for line in lines), Decimal("0"))
 
+    def requisitioned(self):
+        """
+        Asked for on requisitions still asking (not rejected or cancelled) that no confirmed order has taken over
+        yet, into this warehouse or naming none where this is the default receiving one, in the stocking unit.
+
+        quantity_unconfirmed(), purchasing's one reading of "still only asked for" (on_confirmed_orders), which
+        planning and a budget read too: a requisition counts until its order is confirmed and on_order() from then
+        on, never both and never neither. Counted because a rule that cannot see the requisition it drafted last
+        night drafts it again tonight (audit shape 5): the same night run twice, or a hand raise after it, asked
+        for the same 85 twice.
+        """
+        lines = PurchaseRequisitionLine.objects.filter(item=self.item).filter(LIVE_REQUISITION).filter(
+            Warehouse.named_or_defaulted(self.warehouse)).select_related("uom")
+        return sum((self.item.to_stock_quantity(line.quantity_unconfirmed(), line.uom or self.item.uom)
+                    for line in lines), Decimal("0"))
+
     def committed(self):
         """Confirmed sales still to ship from this warehouse: not what a vendor drop-ships."""
         from apps.sales.models import OrderStatus as SalesOrderStatus
@@ -1973,8 +2010,9 @@ class ReorderRule(AuditModel):
 
     def projected(self):
         """
-        What will be on hand once everything already agreed has happened: on hand, plus what is on order, less
-        the confirmed sales still to ship.
+        What will be on hand once everything already agreed or asked for has happened: on hand, plus what is on
+        order and what is already asked for on a requisition (requisitioned()), less the confirmed sales still to
+        ship.
 
         On hand, not available: a reservation is held for a confirmed sale that committed() already takes off,
         and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
@@ -1984,7 +2022,7 @@ class ReorderRule(AuditModel):
             shelf = Decimal("0")
         else:
             shelf = Decimal(self.item.on_hand_at(self.warehouse))
-        return shelf + self.on_order() - self.committed()
+        return shelf + self.on_order() + self.requisitioned() - self.committed()
 
     def shortfall(self):
         projected = self.projected()
@@ -6639,18 +6677,20 @@ def consignment_on_hand(warehouse=None, vendor=None):
     return sorted(rows, key=lambda row: -row["quantity"])
 
 
-def reorder_suggestions(warehouse=None, on_date=None):
+def reorder_suggestions(warehouse=None, on_date=None, rules=None):
     """
-    Everything that has fallen to its reorder point, with what to buy and
-    from whom.
+    Everything that has fallen to its reorder point, net of what is on order and already asked for, with what to
+    buy and from whom. `rules`, where given, are the rules to read (held by the caller); else every active one.
     """
     on_date = to_date(on_date) or timezone.localdate()
-    rules = ReorderRule.objects.filter(is_active=True).select_related("item", "warehouse")
-    if warehouse is not None:
-        rules = rules.filter(warehouse=warehouse)
+    if rules is None:
+        rules = ReorderRule.objects.filter(is_active=True).select_related("item", "warehouse", "requested_by")
+        if warehouse is not None:
+            rules = rules.filter(warehouse=warehouse)
 
     rows = []
     for rule in rules:
+        projected = rule.projected()
         quantity = rule.suggested_quantity()
         if quantity <= 0:
             continue
@@ -6661,8 +6701,9 @@ def reorder_suggestions(warehouse=None, on_date=None):
             "warehouse": rule.warehouse,
             "on_hand": Decimal(rule.item.available_at(rule.warehouse)),
             "on_order": rule.on_order(),
+            "requisitioned": rule.requisitioned(),
             "committed": rule.committed(),
-            "projected": rule.projected(),
+            "projected": projected,
             "shortfall": rule.shortfall(),
             "quantity": quantity,
             "vendor": vendor,
@@ -6678,10 +6719,48 @@ def reorder_suggestions(warehouse=None, on_date=None):
     return sorted(rows, key=lambda row: row["projected"])
 
 
-@transaction.atomic
-def raise_reorder_requisition(requested_by, warehouse=None, on_date=None, rows=None):
+NOTHING_TO_REORDER = "Nothing has fallen to its reorder point, net of what is on order or asked for."
+
+
+def _held_reorder_rows(warehouse, on_date):
     """
-    Turn the suggestions into a requisition somebody has to approve.
+    The suggestions, read after the rules are held. Two raises at once (the night's and a hand's, or the scheduler
+    started twice) each read the need before the other's requisition was made and both asked for it (audit shape 9):
+    held, the second waits for the first to commit and then reads its requisition as asked for.
+    """
+    rules = ReorderRule.objects.filter(is_active=True)
+    if warehouse is not None:
+        rules = rules.filter(warehouse=warehouse)
+    rules = list(rules.order_by("pk"))
+    if rules:
+        lock_rows(*rules)
+    held = list(ReorderRule.objects.filter(pk__in=[rule.pk for rule in rules]).select_related(
+        "item", "warehouse", "requested_by").order_by("pk"))
+    return reorder_suggestions(on_date=on_date, rules=held)
+
+
+def _requisition_for(requested_by, rows, on_date, justification):
+    from apps.core.api import plain
+
+    requisition = PurchaseRequisition.objects.create(
+        requested_by=requested_by, request_date=on_date, justification=justification,
+    )
+    for row in rows:
+        PurchaseRequisitionLine.objects.create(
+            requisition=requisition, item=row["item"], uom=row["item"].uom,
+            quantity=row["quantity"], estimated_price=row["unit_price"],
+            suggested_vendor=row["vendor"], warehouse=row["rule"].warehouse, reorder_rule=row["rule"],
+            notes=(f"Projected {plain(row['projected'])} against a minimum of {plain(row['rule'].minimum)} "
+                   f"(on hand {plain(row['on_hand'])}, on order {plain(row['on_order'])}, asked for "
+                   f"{plain(row['requisitioned'])}, to ship {plain(row['committed'])})")[:255],
+        )
+    return requisition
+
+
+@transaction.atomic
+def raise_reorder_requisition(requested_by, warehouse=None, on_date=None):
+    """
+    Turn the suggestions into a requisition somebody has to approve, asked for by `requested_by` (an employee).
 
     A requisition rather than a purchase order on purpose. A rule that
     fires on stale data, or a min/max nobody has revisited since the
@@ -6689,22 +6768,49 @@ def raise_reorder_requisition(requested_by, warehouse=None, on_date=None, rows=N
     the approval step already exists.
     """
     on_date = to_date(on_date) or timezone.localdate()
-    rows = rows if rows is not None else reorder_suggestions(warehouse, on_date)
+    rows = _held_reorder_rows(warehouse, on_date)
     if not rows:
-        raise ValidationError("Nothing has fallen to its reorder point.")
+        raise ValidationError(NOTHING_TO_REORDER)
+    return _requisition_for(requested_by, rows, on_date, "Raised from reorder rules.")
 
-    requisition = PurchaseRequisition.objects.create(
-        requested_by=requested_by, request_date=on_date,
-        justification="Raised automatically from reorder rules.",
-    )
-    for row in rows:
-        PurchaseRequisitionLine.objects.create(
-            requisition=requisition, item=row["item"], uom=row["item"].uom,
-            quantity=row["quantity"], estimated_price=row["unit_price"],
-            suggested_vendor=row["vendor"], warehouse=row["rule"].warehouse,
-            notes=f"Projected {row['projected']} against a minimum of {row['rule'].minimum}",
-        )
-    return requisition
+
+@transaction.atomic
+def raise_nightly_reorder(on_date=None):
+    """
+    The night's run (manage.py reorder_nightly): a draft requisition for each employee the short rules name as
+    asking, with a line for each of their rules. {"raised": [requisitions], "unasked": [suggestion rows whose rule
+    names nobody]}: those are returned, never passed over (audit shape 7), and the command fails naming them.
+
+    Never twice for one need: what an earlier run drafted is asked for (requisitioned()) and the rule is no
+    longer short, so the same night run again raises nothing.
+    """
+    on_date = to_date(on_date) or timezone.localdate()
+    by_asker, unasked = {}, []
+    for row in _held_reorder_rows(None, on_date):
+        asker = row["rule"].requested_by
+        if asker is None:
+            unasked.append(row)
+        else:
+            by_asker.setdefault(asker.pk, (asker, []))[1].append(row)
+    raised = [_requisition_for(asker, rows, on_date, f"Raised by the reorder rules on the night of {on_date:%d-%m-%Y}.")
+              for asker, rows in sorted(by_asker.values(), key=lambda pair: pair[0].pk)]
+    return {"raised": raised, "unasked": unasked}
+
+
+def reorder_raised():
+    """
+    Requisition lines a reorder rule raised, on a requisition still asking, that no confirmed order has fully taken
+    over: [{line, still_asked}], still_asked in the line's unit (quantity_unconfirmed()). What the reorder screen
+    lists as already asked for, so nobody raises it again by hand.
+    """
+    rows = []
+    lines = PurchaseRequisitionLine.objects.filter(reorder_rule__isnull=False).filter(LIVE_REQUISITION).select_related(
+        "requisition__requested_by", "item", "uom", "warehouse").order_by("-requisition__request_date", "id")
+    for line in lines:
+        still = line.quantity_unconfirmed()
+        if still > 0:
+            rows.append({"line": line, "still_asked": still})
+    return rows
 
 
 def not_paid_in_full(bills):
