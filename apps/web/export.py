@@ -1,0 +1,211 @@
+"""
+Any list or report, downloaded as an Excel workbook of what its screen shows: POST /api/web/export/.
+
+The screen sends what it shows: its columns' names and its rows, each cell typed (a figure, a day, a moment or
+text), its foot of totals, and its narrowing in words. A list sends every row its narrowing finds, read page by
+page from the list itself; a report the rows it drew. Only the screen knows what it shows: a report's rows are
+worked out of its answer in the browser (flattened, renamed, given their own words), and a list's columns show
+what their screen makes of a row ("Draft" where there is no number yet), which the server's rows do not say.
+
+What the server decides is whether the person may have it, and how each cell is written. It reads the list or
+report the screen names, as the person and with the screen's own narrowing, before it writes a byte: whatever
+that answers (refused, not found, a narrowing it does not take), the download answers the same. So a download
+takes exactly the permission of reading what it is a download of, through one path for every screen.
+
+A figure is written as the exact text it arrived as (apps/core/xlsx.py), never through a float: an amount is a
+number in Excel at its own places, a day is a date it sorts and filters by, a code that looks like a number
+(a GSTIN, "0012") stays text.
+"""
+
+import copy
+import datetime
+import re
+from decimal import Decimal
+
+from django.http import QueryDict
+from django.urls import Resolver404, resolve
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from apps.core import xlsx
+
+MOST_ROWS = 20_000
+MOST_COLUMNS = 80
+MOST_NOTES = 20
+LONGEST_TEXT = 32_767  # Excel's own limit for one cell
+# Excel keeps fifteen significant digits; a figure with more is written as its exact text instead.
+EXCEL_DIGITS = 15
+FIGURE = re.compile(r"^-?\d{1,18}(\.\d{1,8})?$")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+KINDS = {"text": 28, "status": 14, "money": 15, "quantity": 14, "number": 12, "date": 12, "moment": 17}
+
+
+def _refused(where, message):
+    raise ValidationError({where: [message]})
+
+
+def read_as(request, endpoint, query):
+    """
+    Read `endpoint` as the person asking, with `query`, and say no as it would: a list is asked for its first
+    row only, a report as the screen asked it. Nothing it answers is kept.
+    """
+    if not isinstance(endpoint, str) or not endpoint.startswith("/api/") or "?" in endpoint or "#" in endpoint:
+        _refused("endpoint", "Name the list or report as its API path, with its narrowing apart.")
+    try:
+        match = resolve(endpoint)
+    except Resolver404:
+        _refused("endpoint", f"{endpoint} is not a list or a report.")
+    cls = getattr(match.func, "cls", None)
+    actions = getattr(match.func, "actions", None)
+    reads = (actions or {}).get("get") if actions is not None else ("get" if cls and hasattr(cls, "get") else None)
+    if cls is None or not reads or cls is ExportView:
+        _refused("endpoint", f"{endpoint} is not a list or a report.")
+    if not isinstance(query, dict) or not all(isinstance(key, str) and isinstance(value, (str, int))
+                                              for key, value in query.items()):
+        _refused("query", "The screen's narrowing: names, each with its value as text.")
+    asked = copy.copy(request._request)
+    asked.method = "GET"
+    asked.GET = QueryDict(mutable=True)
+    for name, value in query.items():
+        asked.GET[name] = str(value)
+    if reads == "list":
+        asked.GET["page"], asked.GET["page_size"] = "1", "1"
+    answer = match.func(asked, *match.args, **match.kwargs)
+    status = answer.status_code
+    if status in (401, 403):
+        raise PermissionDenied("You may not read this list or report, so you may not download it.")
+    if status == 404:
+        raise NotFound(f"{endpoint} has nothing here to download.")
+    if status == 400:
+        raise ValidationError(getattr(answer, "data", None) or {"query": ["The list or report refused this narrowing."]})
+    if status >= 300:
+        _refused("endpoint", f"{endpoint} answered {status}; there is nothing to download.")
+
+
+def _figure(text):
+    """An exact figure from its text; a figure longer than Excel holds stays the text it is."""
+    if not isinstance(text, str) or not FIGURE.match(text):
+        return None
+    value = Decimal(text)
+    return value if len(value.as_tuple().digits) <= EXCEL_DIGITS else text
+
+
+def _moment(text):
+    try:
+        moment = datetime.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return moment if timezone.is_aware(moment) else timezone.make_aware(moment)
+
+
+def cell(value):
+    """
+    A cell as the screen sent it, as the workbook writes it: {"n": "1250.50"} a figure, {"d": "2026-03-01"} a day,
+    {"t": "2026-03-01T10:30:00+05:30"} a moment, a string text, a whole number a number, true or false Yes or No,
+    null empty. Anything else is refused, never guessed at.
+    """
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return Decimal(repr(value))
+    if isinstance(value, str):
+        return value[:LONGEST_TEXT]
+    if isinstance(value, dict) and len(value) == 1:
+        (kind, text), = value.items()
+        if kind == "n":
+            figure = _figure(text)
+            if figure is not None:
+                return figure
+            raise ValueError(f"{text!r} is not a figure: digits, a point and up to eight places.")
+        if kind == "d":
+            try:
+                if isinstance(text, str) and DAY.match(text):
+                    return datetime.date.fromisoformat(text)
+            except ValueError:
+                pass
+            raise ValueError(f"{text!r} is not a day (yyyy-mm-dd).")
+        if kind == "t":
+            moment = _moment(text) if isinstance(text, str) else None
+            if moment is not None:
+                return moment
+            raise ValueError(f"{text!r} is not a moment.")
+    raise ValueError(f"{str(value)[:40]!r} is not a cell: a figure, a day, a moment or text.")
+
+
+def _rows(rows, columns, where):
+    if not isinstance(rows, list):
+        _refused(where, "The rows: a list, each a list of cells.")
+    if len(rows) > MOST_ROWS:
+        _refused(where, f"{len(rows):,} rows is more than one download holds ({MOST_ROWS:,}); narrow the list first.")
+    written = []
+    for number, row in enumerate(rows, start=1):
+        if not isinstance(row, list) or len(row) > columns:
+            _refused(where, f"Row {number} has more cells than there are columns ({columns}).")
+        try:
+            written.append([cell(value) for value in row])
+        except ValueError as wrong:
+            _refused(where, f"Row {number}: {wrong}")
+    return written
+
+
+def _texts(values, where, most):
+    if values is None:
+        return []
+    if not isinstance(values, list) or len(values) > most or not all(isinstance(value, str) for value in values):
+        _refused(where, f"Up to {most} lines of text.")
+    return [value[:500] for value in values]
+
+
+def _width(kind, label, rows, index):
+    if kind != "text":
+        return max(KINDS.get(kind, 14), min(len(label) + 2, 40))
+    longest = max([len(label)] + [len(row[index]) for row in rows[:500]
+                                  if index < len(row) and isinstance(row[index], str)])
+    return min(max(10, longest + 2), 50)
+
+
+def workbook(request, body):
+    """The workbook a screen's download asks for, once its list or report has been read as the person."""
+    if not isinstance(body, dict):
+        _refused("non_field_errors", "Send the screen's title, columns and rows.")
+    title = body.get("title")
+    if not isinstance(title, str) or not title.strip():
+        _refused("title", "Name what is downloaded: the screen's title.")
+    title = title.strip()[:120]
+    columns = body.get("columns")
+    if not isinstance(columns, list) or not columns or len(columns) > MOST_COLUMNS or not all(
+            isinstance(column, dict) and isinstance(column.get("label"), str)
+            and column.get("kind", "text") in KINDS for column in columns):
+        _refused("columns", f"The columns: 1 to {MOST_COLUMNS}, each with its label and what it holds "
+                            f"({', '.join(KINDS)}).")
+    read_as(request, body.get("endpoint"), body.get("query") or {})
+    rows = _rows(body.get("rows"), len(columns), "rows")
+    foot = _rows([body["foot"]], len(columns), "foot") if body.get("foot") is not None else []
+    narrowing = _texts(body.get("narrowing"), "narrowing", MOST_NOTES)
+    notes = _texts(body.get("notes"), "notes", MOST_NOTES)
+    labels = [column["label"][:255] or f"Column {index + 1}" for index, column in enumerate(columns)]
+    data = xlsx.Sheet(title, [[xlsx.Bold(label) for label in labels], *rows,
+                              *[[xlsx.Bold(value) for value in line] for line in foot]],
+                      widths=[_width(column.get("kind", "text"), label, rows, index)
+                              for index, (column, label) in enumerate(zip(columns, labels))],
+                      header=1, filters=True)
+    user = request.user
+    about = [[xlsx.Bold(title)], []]
+    about += [["Narrowed by", line] for line in narrowing] or [["Narrowed by", "Nothing: every row the screen lists"]]
+    about += [["Rows", len(rows)], ["Downloaded by", user.get_full_name() or user.get_username()],
+              ["At", timezone.now()], ["Read from", body["endpoint"]]]
+    about += [["Note", note] for note in notes]
+    return xlsx.response(title, [data, xlsx.Sheet("About", about, widths=[16, 60])])
+
+
+class ExportView(APIView):
+    """POST: a screen's rows as an Excel workbook, once the list or report it shows has been read as the person."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        return workbook(request, request.data)

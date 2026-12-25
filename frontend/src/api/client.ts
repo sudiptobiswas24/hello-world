@@ -188,7 +188,7 @@ export interface RequestOptions {
   check?: boolean;
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<Reply<T>> {
+function asked(path: string, options: RequestOptions): Promise<Response> {
   const method = (options.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = { Accept: "application/json" };
   const form = options.body instanceof FormData;
@@ -197,40 +197,60 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (options.check) headers["X-Session-Check"] = "1";
   else lastActivity = Date.now();
 
-  let response: Response;
-  try {
-    response = await fetch(withQuery(path, options.query), {
-      method,
-      headers,
-      credentials: "same-origin",
-      body: options.body === undefined ? undefined : form ? (options.body as FormData) : JSON.stringify(options.body),
-      signal: options.signal,
-    });
-  } catch (error) {
+  return fetch(withQuery(path, options.query), {
+    method,
+    headers,
+    credentials: "same-origin",
+    body: options.body === undefined ? undefined : form ? (options.body as FormData) : JSON.stringify(options.body),
+    signal: options.signal,
+  }).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(0, "offline", [
       "The server could not be reached. Check the network connection and try again.",
     ]);
-  }
+  });
+}
 
+async function bodyOf(response: Response): Promise<unknown> {
+  if (response.status === 204) return null;
   const type = response.headers.get("Content-Type") ?? "";
-  let body: unknown = null;
-  if (response.status !== 204) {
-    const text = await response.text();
-    if (text && type.includes("json")) {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        body = null;
-      }
-    } else {
-      body = text;
+  const text = await response.text();
+  if (text && type.includes("json")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
     }
   }
+  return text;
+}
 
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<Reply<T>> {
+  const response = await asked(path, options);
+  const body = await bodyOf(response);
   if (response.ok) return { data: body as T, headers: response.headers, status: response.status };
+  return refused(response.status, body);
+}
 
-  const status = response.status;
+/** A file the server makes (an Excel workbook), handed to the browser to save under the name the server gave it. */
+export async function download(path: string, body: unknown): Promise<string> {
+  const response = await asked(path, { method: "POST", body });
+  if (!response.ok) return refused(response.status, await bodyOf(response));
+  const named = (response.headers.get("Content-Disposition") ?? "").match(/filename="([^"]+)"/);
+  const name = named?.[1] ?? "download";
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  return name;
+}
+
+/** Whatever went wrong, as the one ApiError a screen shows. */
+async function refused(status: number, body: unknown): Promise<never> {
   if (status === 401 || status === 403) {
     if (status === 401 || !(await stillSignedIn())) {
       sendToSignIn();

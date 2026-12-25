@@ -5,9 +5,12 @@ import type { Query } from "../api/client";
 import { useGet, useReference } from "../api/hooks";
 import { useAccess } from "../auth/me";
 import { csvText, downloadCsv } from "../lib/csv";
+import { asText, footCell, sheetOf } from "../lib/excel";
+import { date } from "../lib/format";
 import { today } from "../forms/fields";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { DataTable, type Column } from "./DataTable";
+import { useExcel } from "./useExcel";
 
 type Row = Record<string, unknown>;
 
@@ -97,12 +100,33 @@ export function ReportView<D, T extends Row>(props: {
   }, { replace: true });
 
   const found = report.data ? rows(report.data) : [];
+  // The rows drawn, as a workbook: the report is read again as the person (apps/web/export.py) before it is written,
+  // and what it was asked with is said on the workbook's About sheet.
+  const excel = useExcel();
+  const askedWith = () => params.filter((param) => values[param.key]).map((param) => {
+    const value = values[param.key] ?? "";
+    const shown = param.kind === "date" ? date(value)
+      : param.kind === "choice" ? (choiceOptions(param).find(([key]) => key === value)?.[1] ?? value) : value;
+    return `${param.label}: ${shown}`;
+  });
+  const exportExcel = () => void excel.run(async () => {
+    const sheet = sheetOf(columns, found);
+    const footing = report.data && foot ? foot(found, report.data) : null;
+    return { endpoint: endpoint ?? "", query: asText(query), title, columns: sheet.columns, rows: sheet.rows,
+      // The foot lines up with every column the screen shows; those it keeps for its own buttons are left out.
+      foot: footing ? columns.map((column, i) => ({ column, value: footing[i] }))
+        .filter(({ column }) => !column.key.startsWith("_")).map(({ value }) => footCell(value)) : null,
+      narrowing: askedWith(), notes: sheet.notes };
+  });
   return (
     <section className="report">
       <header className="list-head">
         <h1>{title}</h1>
         {found.length > 0 && (
           <button type="button" className="btn" onClick={() => downloadCsv(title, csvText(columns, found as unknown as Record<string, unknown>[]))}>CSV</button>
+        )}
+        {found.length > 0 && endpoint && (
+          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>Excel</button>
         )}
         {params.map((param) => param.kind === "date" ? (
           <label key={param.key} className="inline">{param.label}{" "}

@@ -105,7 +105,8 @@ class HealthView(viewsets.ViewSet):
 class SummaryView(viewsets.ViewSet):
     """
     ?endpoint=/api/sales/invoices/&by=customer, with the list's own
-    narrowing: each group's count and sums. Without `by`, what the list
+    narrowing: each group's count and sums; &then=invoice_date:month as
+    well, a pivot's cells and column totals. Without `by`, what the list
     can be grouped by. The list's view reads, with its permission and
     its scoping; this groups.
     """
@@ -118,9 +119,11 @@ class SummaryView(viewsets.ViewSet):
             raise ValidationError({"endpoint": ["Name the list as its API path."]})
         view, queryset = list_view(request, endpoint, request.query_params)
         by = request.query_params.get("by", "")
+        if not by and request.query_params.get("then"):
+            raise ValidationError({"then": ["Group by a first field before a second."]})
         if not by:
             return Response({"by": groupings(view, queryset.model)})
-        return Response(summarise(view, queryset, by))
+        return Response(summarise(view, queryset, by, request.query_params.get("then", "")))
 
 
 class SearchView(viewsets.ViewSet):

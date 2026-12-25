@@ -210,6 +210,8 @@ kbd {
   cursor: pointer;
 }
 .goto:hover { border-color: var(--ink-3); }
+
+.narrowing .saved small { color: var(--ink-3); margin: 0 4px; }
 .offline { background: var(--warn-soft); color: var(--warn); padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .content { flex: 1; overflow: auto; padding: 20px 24px 40px; }
 
@@ -270,6 +272,15 @@ kbd {
 .narrowing .chip button, .narrowing .saved button:last-child { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; }
 .narrowing .saved .link { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
 .narrowing .keep-view { display: inline-flex; gap: 6px; }
+.grouped .row-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.grouped table.pivot th[scope="row"] { text-align: left; font-weight: normal; }
+.grouped tfoot th, .grouped tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong); }
+.chart { margin: 12px 0; }
+.chart svg { width: 100%; height: 180px; display: block; }
+.chart .bar { fill: var(--accent); }
+.chart .line { stroke: var(--accent); stroke-width: 2; }
+.chart .axis { stroke: var(--line-strong); stroke-width: 1; }
+.chart .chart-labels { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; margin: 6px 0 0; font-size: 0.85em; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; }
 
 .progress { height: 2px; background: transparent; overflow: hidden; border-radius: 2px; }
