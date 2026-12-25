@@ -90,6 +90,16 @@ export default function JobForm() {
             when: (row) => Boolean(row.standing),
             url: (row, record) => `/api/manufacturing/maintenance-jobs/${record.id}/spares/${row.id}/return/`,
             done: "Returned to the store", confirm: "Return these spares to the store?" } },
+        // The fault the floor reported that this job was raised on (L11).
+        { title: "Reported by the floor", permission: "manufacturing.view_maintenancerequest",
+          endpoint: "/api/manufacturing/maintenance-requests/", query: (record) => ({ job: String(record.id) }),
+          href: (row) => `/plant/faults/${String(row.id)}`,
+          columns: [
+            { key: "raised_at", label: "Reported", kind: "date" },
+            { key: "raised_by_name", label: "By" },
+            { key: "fault", label: "What is wrong" },
+            { key: "state_label", label: "State" },
+          ] },
       ]}
     />
   );

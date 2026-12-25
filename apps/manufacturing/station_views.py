@@ -38,6 +38,7 @@ from .station import (
     specification_for,
 )
 from .station_report import morning_report
+from .maintenance_requests import standing_for
 
 SIGNED_IN_FOR = datetime.timedelta(hours=12)
 
@@ -159,6 +160,12 @@ class LoomStationViewSet(viewsets.GenericViewSet):
             ],
             "reasons": dict(FabricRoll._meta.get_field("override_reason").choices),
             "meters": [{"code": meter.code, "serves": str(meter.serves())} for meter in station_meters(station)],
+            # Faults already reported on its machines and not yet put right (L11): told before raising it again.
+            "requests": [
+                {"id": row.pk, "machine": row.machine.code, "fault": row.fault, "state": row.state().value,
+                 "raised_at": row.raised_at}
+                for row in standing_for(station.machines.all())
+            ],
         })
 
     @action(detail=True, methods=["post"], url_path="sign-in")
@@ -421,6 +428,22 @@ class LoomStationViewSet(viewsets.GenericViewSet):
                    data.get("reason"), data.get("minutes"), data.get("notes", ""))
         return Response({"id": row.pk, "number": row.number, "minutes": _exact(row.minutes),
                          "run": row.work_order.number if row.work_order_id else None},
+                        status=201)
+
+    @action(detail=True, methods=["post"], url_path="maintenance-request")
+    def maintenance_request(self, request, code=None):
+        """A fault reported to the fitters' office (L11): the machine's code, what is wrong, whether it stopped."""
+        from apps.core.api import flag
+
+        from .maintenance_requests import raise_request
+
+        takes_only(request.data, "machine", "fault", "stopped")
+        station = self.get_object()
+        operator = self._require_operator(request, station)
+        machine = self._machine(station, request.data.get("machine"))
+        row = _run(raise_request, machine, operator, request.data.get("fault", ""),
+                   machine_stopped=flag(request.data, "stopped", False), station=station, by=request.user)
+        return Response({"id": row.pk, "machine": machine.code, "fault": row.fault, "state": row.state().value},
                         status=201)
 
     @action(detail=True, methods=["post"], url_path=r"stoppage/(?P<row>[0-9]+)/void")
