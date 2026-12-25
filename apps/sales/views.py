@@ -935,8 +935,13 @@ class DeliveryLineViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.M
 class PriceListViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = PriceList.objects.prefetch_related("entries__item")
     serializer_class = PriceListSerializer
-    filter_fields = ["is_active", "currency", "is_default"]
-    search_fields = ["code", "name"]
+    filter_fields = ["is_active", "currency", "is_default", "customer"]
+    search_fields = ["code", "name", "customer__name"]
+
+    def get_queryset(self):
+        # A list agreed with nobody is in everybody's sight; a rate contract only in sight of whoever may see its
+        # customer (scoped(): a row naming no party stays).
+        return scoped(super().get_queryset(), self.request.user, path="customer")
 
 
 class PriceListItemViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):

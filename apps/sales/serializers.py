@@ -45,6 +45,8 @@ class SalesOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
     quantity_open = serializers.DecimalField(max_digits=18, decimal_places=4, read_only=True)
     # What it bills on in the end (L22): its own policy, else its order's.
     billing_policy = serializers.CharField(read_only=True)
+    # The rate contract it was priced under, and what that agreed (set as the line is priced).
+    rate_contract_code = serializers.CharField(source="rate_contract.code", read_only=True, default="")
 
     class Meta:
         model = SalesOrderLine
@@ -56,7 +58,8 @@ class SalesOrderLineSerializer(MoneyLineSerializerMixin, ModelSerializer):
             "gross_amount", "discount_amount", "net_amount", "tax_total", "total",
             "charge", "description", "warehouse", "delivery_date", "label",
             "order_number", "customer_name", "customer_line", "customer_material",
-            "invoice_policy", "shipping_policy", "billing_policy",
+            "invoice_policy", "shipping_policy", "billing_policy", "rate_contract", "rate_contract_code",
+            "contract_price",
         ]
 
 
@@ -300,12 +303,14 @@ class PriceListItemSerializer(ModelSerializer):
 
 class PriceListSerializer(ModelSerializer):
     entries = PriceListItemSerializer(many=True, read_only=True)
+    # Agreed with one customer: their rate contract.
+    customer_name = serializers.CharField(source="customer.name", read_only=True, default="")
 
     class Meta:
         model = PriceList
         fields = [
             "id", "code", "name", "currency", "is_default",
-            "valid_from", "valid_to", "is_active", "entries",
+            "valid_from", "valid_to", "is_active", "entries", "customer", "customer_name",
         ]
 
 

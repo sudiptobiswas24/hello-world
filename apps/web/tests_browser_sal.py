@@ -8,6 +8,10 @@ director, who reads everything and changes nothing, is offered no Reopen.
 L22: the sales manager says a printed job ships complete; the rep's order line reads Complete; the stores' Ship
 of 4 of 10 is refused in words, and 10 ships. The manager takes the terms off again and the line keeps what it
 was written with. A rep reads the terms and is offered no New.
+
+Rate contracts: the sales manager agrees Acme's month at 9.50 on the price list screen; the rep's order reads
+9.50 agreed beside its price; once ordered on, the manager cannot take the price off, and a rep is offered no
+New price list.
 """
 
 import datetime
@@ -24,8 +28,8 @@ from django.utils import timezone
 from apps.core.scoping import party_of
 from apps.sales.crm import Opportunity
 from apps.sales.models import (
-    Delivery, DeliveryLine, ItemSalesTerms, OrderStatus, Quotation, QuotationLine, QuotationStatus, SalesOrder,
-    SalesOrderLine,
+    Delivery, DeliveryLine, ItemSalesTerms, OrderStatus, PriceList, Quotation, QuotationLine, QuotationStatus,
+    SalesOrder, SalesOrderLine,
 )
 
 from .tests_browser import BrowserTestCase
@@ -143,4 +147,52 @@ class ItemTermsInTheBrowserTests(BrowserTestCase):
         self.assertFalse(ItemSalesTerms.objects.exists())
         self.assertEqual(order.lines.get().shipping_policy, "complete")
         # The one refusal asked for: the Ship of 4.
+        self.assertEqual(self.problems, [REFUSED])
+
+
+class RateContractInTheBrowserTests(BrowserTestCase):
+    def test_the_manager_agrees_a_month_and_the_reps_order_shows_it(self):
+        today = timezone.localdate()
+        first = today.replace(day=1)
+        last = (first + datetime.timedelta(days=32)).replace(day=1) - datetime.timedelta(days=1)
+        manager = self.person("Sales Manager")
+        page = self.sign_in(manager, "/app/sales/price-lists/new")
+        page.get_by_label("Code").fill("RC-ACME")
+        page.get_by_label("Name").fill("Acme, this month")
+        page.get_by_role("combobox", name="Agreed with").fill("Acme")
+        page.get_by_role("option", name=re.compile("Acme")).click()
+        page.get_by_label("From", exact=True).fill(first.isoformat())
+        page.get_by_label("To", exact=True).fill(last.isoformat())
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.wait_for_url(re.compile(r"/sales/price-lists/\d+$"))
+        page.get_by_role("button", name="Add a price").click()
+        form = page.get_by_role("form", name="Add a price")
+        form.get_by_role("combobox", name="Item").fill(self.item.sku)
+        page.get_by_role("option", name=re.compile(self.item.sku)).click()
+        form.get_by_label("Unit price").fill("9.50")
+        form.get_by_role("button", name="Add a price").click()
+        expect(page.locator("tbody", has_text=self.item.sku)).to_contain_text("9.50")
+        contract = PriceList.objects.get(code="RC-ACME")
+        self.assertEqual((contract.customer, contract.valid_from, contract.valid_to,
+                          contract.entries.get().unit_price), (self.customer, first, last, Decimal("9.50")))
+
+        order = SalesOrder.objects.create(customer=self.customer, order_date=today, currency=self.usd)
+        line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("100"),
+                                             revenue_account=self.revenue, unit_price=Decimal("9.00"))
+        self.assertEqual((line.contract_price, line.rate_contract), (Decimal("9.50"), contract))
+        rep = self.person("Sales Rep")
+        seen = self.sign_in(rep, f"/app/sales/orders/{order.pk}", page=self.new_page())
+        row = seen.locator(".lines tbody tr").first
+        expect(row).to_contain_text("9.50 on RC-ACME")
+        expect(row.get_by_role("textbox", name="Unit price")).to_have_value("9")
+        expect(row).to_contain_text("900.00")
+        seen.goto(f"{self.live_server_url}/app/sales/price-lists")
+        expect(seen.get_by_role("link", name=re.compile("RC-ACME"))).to_be_visible()
+        expect(self.links(seen, "New")).to_have_count(0)
+
+        # Ordered on: the agreed price is not taken off.
+        page.reload()
+        page.locator("tbody tr", has_text=self.item.sku).get_by_role("button", name="Remove the line").click()
+        self.toast(page, "the agreed price stays")
+        self.assertTrue(contract.entries.exists())
         self.assertEqual(self.problems, [REFUSED])

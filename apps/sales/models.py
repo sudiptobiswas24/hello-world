@@ -148,6 +148,13 @@ class SettlementStatus(models.TextChoices):
 
 
 class PriceList(AuditModel):
+    """
+    Prices by item and quantity break for a span of dates. Agreed with one customer, it is their rate contract:
+    the price they agreed for each item over its window, which prices their orders before any other list, and
+    which an order line keeps (rate_contract, contract_price) as it is priced. Once ordered on, what it agreed
+    stands: its prices, its customer, its currency and its window back to the orders on it.
+    """
+
     code = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=128)
     currency = models.ForeignKey(
@@ -159,6 +166,10 @@ class PriceList(AuditModel):
     valid_from = models.DateField(null=True, blank=True)
     valid_to = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    customer = models.ForeignKey(
+        Party, null=True, blank=True, on_delete=models.PROTECT, related_name="sales_rate_contracts",
+        help_text="Agreed with this customer alone: their rate contract, which prices their orders over its "
+                  "window before any other list.")
 
     class Meta:
         ordering = ["code"]
@@ -169,15 +180,52 @@ class PriceList(AuditModel):
     def clean(self):
         self._check_span()
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         # In save() as well: ModelSerializer never calls clean(), and the
         # office writes through the API. Only the admin ever asked this.
         self._check_span()
+        self._check_contract()
+        if not self._state.adding:
+            self._refuse_unsettling_what_was_ordered()
         super().save(*args, **kwargs)
+        refuse_two_agreed_prices(self)
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        lock_rows(self, refresh=False)
+        if self.order_lines.exists():
+            raise ValidationError(f"{self.code} has been ordered on; it stays. Make it inactive instead.")
+        return super().delete(*args, **kwargs)
 
     def _check_span(self):
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
             raise ValidationError("valid_to cannot be before valid_from.")
+
+    def _check_contract(self):
+        if not self.customer_id:
+            return
+        require_role(self.customer, PartyRole.CUSTOMER)
+        if self.is_default:
+            raise ValidationError({"is_default": [f"{self.code} is agreed with {self.customer}: it is nobody's "
+                                                  "default."]})
+        if not (self.valid_from and self.valid_to):
+            raise ValidationError({"valid_to": ["A rate contract runs from one day to another: give both."]})
+
+    def _refuse_unsettling_what_was_ordered(self):
+        """What it agreed, once ordered on: its customer, currency and window back to the orders on it."""
+        lock_rows(self, refresh=False)
+        ordered = self.order_lines.select_related("order")
+        if not ordered.exists():
+            return
+        stored = PriceList.objects.get(pk=self.pk)
+        if (stored.customer_id, stored.currency_id) != (self.customer_id, self.currency_id):
+            raise ValidationError(f"{stored.code} has been ordered on; its customer and currency are as agreed.")
+        days = [line.order.order_date for line in ordered]
+        if self.valid_from and to_date(self.valid_from) > min(days):
+            raise ValidationError({"valid_from": [f"An order of {min(days):%d %b %Y} stands on it."]})
+        if self.valid_to and to_date(self.valid_to) < max(days):
+            raise ValidationError({"valid_to": [f"An order of {max(days):%d %b %Y} stands on it."]})
 
     def covers(self, on_date):
         on_date = to_date(on_date)
@@ -209,6 +257,50 @@ class PriceListItem(AuditModel):
 
     def __str__(self):
         return f"{self.item} @ {self.unit_price} (from {self.min_quantity})"
+
+    def _ordered_at(self, price_list_id, item_id):
+        return SalesOrderLine.objects.filter(rate_contract_id=price_list_id, item_id=item_id).exists()
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        lock_rows(PriceList.objects.get(pk=self.price_list_id), refresh=False)
+        if not self._state.adding:
+            stored = PriceListItem.objects.get(pk=self.pk)
+            moved = (stored.price_list_id, stored.item_id, stored.min_quantity, stored.unit_price) != (
+                self.price_list_id, self.item_id, Decimal(str(self.min_quantity)), Decimal(str(self.unit_price)))
+            if moved and self._ordered_at(stored.price_list_id, stored.item_id):
+                raise ValidationError(f"{stored.item} has been ordered at {stored.unit_price} on "
+                                      f"{stored.price_list.code}; the agreed price stands.")
+        super().save(*args, **kwargs)
+        refuse_two_agreed_prices(self.price_list, items=[self.item_id])
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        lock_rows(PriceList.objects.get(pk=self.price_list_id), refresh=False)
+        if self._ordered_at(self.price_list_id, self.item_id):
+            raise ValidationError(f"{self.item} has been ordered on {self.price_list.code}; the agreed price stays.")
+        return super().delete(*args, **kwargs)
+
+
+def refuse_two_agreed_prices(price_list, items=None):
+    """
+    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, in one currency,
+    may not both carry an item, or which one an order took would be a matter of which was found first. Asked
+    as a contract is saved and as an item is put on one, after the write and inside its transaction.
+    """
+    if not price_list.customer_id or not price_list.is_active:
+        return
+    others = PriceList.objects.filter(
+        customer_id=price_list.customer_id, is_active=True, currency_id=price_list.currency_id,
+        valid_from__lte=price_list.valid_to, valid_to__gte=price_list.valid_from).exclude(pk=price_list.pk)
+    items = items if items is not None else list(price_list.entries.values_list("item_id", flat=True))
+    clash = (PriceListItem.objects.filter(price_list__in=others, item_id__in=items)
+             .select_related("price_list", "item").order_by("price_list__valid_from", "pk").first())
+    if clash is not None:
+        other = clash.price_list
+        raise ValidationError(
+            f"{clash.item} is agreed with {price_list.customer} on {other.code} from {other.valid_from:%d %b %Y} to "
+            f"{other.valid_to:%d %b %Y}; one agreed price for an item at a time.")
 
 
 class ApprovalPolicy(AuditModel):
@@ -1646,6 +1738,14 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         related_name="order_lines", editable=False,
         help_text="The quotation line this was accepted from: where its quoted cost is.",
     )
+    # The customer's rate contract it was priced under, and the price that contract agreed for it per the line's
+    # unit in the order's currency, kept as the line was priced (a fact: the contract's later prices reach no line).
+    rate_contract = models.ForeignKey(
+        PriceList, null=True, blank=True, on_delete=models.PROTECT, related_name="order_lines", editable=False,
+        help_text="The customer's rate contract that stood for the item on the order's day.")
+    contract_price = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True, editable=False,
+        help_text="What the rate contract agreed for one of the line's unit, in the order's currency.")
     # How this line bills and ships (L22): its own, else the item's selling terms, written as the line is made.
     # Blank bills as the order does and ships in parts, as every line did before.
     invoice_policy = models.CharField(
@@ -1722,6 +1822,27 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
     def ships_complete(self):
         """Shipped in one delivery, all of what is owed (L22)."""
         return not self.is_charge() and self.shipping_policy == ShippingPolicy.COMPLETE
+
+    def _take_the_rate_contract(self):
+        """
+        The customer's rate contract for this item on the order's day, kept on the line with the price it agrees,
+        which is the line's price where none was given. Asked while the order is a draft, and for a line added
+        after: once confirmed, what a line was priced under stands.
+        """
+        if self.is_charge() or not self.item_id or not self.order_id:
+            return
+        if self.pk and SalesOrder.objects.filter(pk=self.order_id).exclude(status=OrderStatus.DRAFT).exists():
+            return
+        from .pricing import contract_price_for
+
+        found = contract_price_for(self.item, customer=self.order.customer, quantity=self.quantity,
+                                   currency=self.order.currency, on_date=self.order.order_date, uom=self.uom)
+        self.rate_contract, self.contract_price = found if found is not None else (None, None)
+        if found is not None:
+            # Under the contract's lock: its prices are not changed while a line is priced on them.
+            lock_rows(self.rate_contract, refresh=False)
+            if self.unit_price is None:
+                self.unit_price = self.contract_price
 
     def _take_the_items_terms(self):
         """The item's selling terms, where the line names none: written as the line is made (L22)."""
@@ -2014,6 +2135,7 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
             # asks the same question in the same place: one shape, two
             # sides, so a fix to either is a fix to both.
             self.item.check_uom(self.uom)
+        self._take_the_rate_contract()
         if self.is_charge():
             self.take_its_charges_account()  # shared with every charge line (O496)
             if self.unit_price is None:
