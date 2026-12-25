@@ -36,6 +36,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 
 from apps.core.models import AuditModel, serialised
+from apps.core.documents import grouped
 
 ZERO = Decimal("0")
 HEADS = ("igst", "cgst", "sgst", "cess")
@@ -187,7 +188,7 @@ def moved_from_the_set_off(period, figures):
     # it was kept compares only what it kept.
     if "reverse_charge" in made.figures:
         pairs.append(("reverse charge", made._kept("reverse_charge"), {head: figures["3.1d"][head] for head in HEADS}))
-    moved = [f"{what} {head.upper()} {was[head]} then, {now[head]} now" for what, was, now in pairs
+    moved = [f"{what} {head.upper()} {grouped(was[head])} then, {grouped(now[head])} now" for what, was, now in pairs
              for head in HEADS if was[head] != now[head]]
     if not moved:
         return ""

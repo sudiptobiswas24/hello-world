@@ -81,8 +81,17 @@ class ReverseChargeTests(GstReturnTestCase):
         self.freight_bill(vendor=backyard)
         result = gstr3b(*SEPTEMBER)
         self.assertEqual((result["3.1d"]["igst"], result["4A3"]["igst"]), (D("500.00"), D("0")))
-        self.assertEqual(result["warnings"], ["Reverse charge IGST: 500.00 owed for the period, 0 paid in cash; "
+        self.assertEqual(result["warnings"], ["Reverse charge IGST: 500.00 owed for the period, 0.00 paid in cash; "
                                               "the credit is claimed only on what is paid."])
+
+    def test_its_warning_writes_every_amount_as_the_screen_does(self):
+        # gst0: '18000.00 owed for the period, 0 paid in cash' beside a held warning reading '1,800.00'.
+        # Figures from /home/user/work/calc_w1g-gst/gst0_rcm_warning.py: 5% of 3,60,000.
+        backyard = self.party("TRUCKER", role=PartyRole.VENDOR, gst_state="27", gst_registration="unregistered")
+        self.freight_bill(vendor=backyard, amount="360000")
+        self.assertEqual(gstr3b(*SEPTEMBER)["warnings"], [
+            "Reverse charge IGST: 18,000.00 owed for the period, 0.00 paid in cash; the credit is claimed only on "
+            "what is paid."])
 
     def test_refusals(self):
         with self.assertRaisesMessage(ValidationError, "scope is purchases"):
