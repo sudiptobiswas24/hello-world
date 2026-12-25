@@ -16,7 +16,7 @@ from .freight import carry, unbilled_freight
 from .models import Bill, BillLine
 
 
-class FreightTests(SalesTestCase):
+class FreightCase(SalesTestCase):
     def setUp(self):
         super().setUp()
         self.carrier = Party.objects.create(code="T-1", name="Deccan Roadways")
@@ -32,6 +32,8 @@ class FreightTests(SalesTestCase):
                                 unit_price=Decimal("4500"), expense_account=self.cogs)
         return bill
 
+
+class FreightTests(FreightCase):
     def test_recorded_after_shipping_and_listed_until_billed(self):
         self.delivery.refresh_from_db()
         self.assertEqual((self.delivery.posted, self.delivery.lr_number, self.delivery.vehicle_number),
@@ -88,3 +90,65 @@ class FreightTests(SalesTestCase):
         self.delivery.refresh_from_db()
         self.assertEqual((self.delivery.received_on, self.delivery.receipt_reference),
                          (datetime.date(2026, 3, 4), "GRN-881"))
+
+
+class PostedFreightBillStandsTests(FreightCase):
+    """O723: what a posted freight bill charges for is part of it; neither direction changes it."""
+
+    def posted_bill_carrying(self):
+        bill = self.freight_bill()
+        carry(bill, self.delivery)
+        bill.post()
+        bill.refresh_from_db()
+        return bill
+
+    def test_a_delivery_is_not_added_to_a_posted_bill(self):
+        bill = self.freight_bill()
+        bill.post()
+        with self.assertRaisesMessage(ValidationError, "is posted: what it charges for stands, so no delivery is "
+                                                       "added to it"):
+            carry(bill, self.delivery)
+        self.assertEqual(bill.carried.count(), 0)
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [self.delivery.number])
+
+    def test_a_delivery_is_not_taken_off_a_posted_bill(self):
+        from .freight import uncarry
+
+        bill = self.posted_bill_carrying()
+        with self.assertRaisesMessage(ValidationError, "so no delivery is taken off it. Raise a debit note"):
+            uncarry(bill, self.delivery)
+        self.assertEqual([row.delivery_id for row in bill.carried.all()], [self.delivery.pk])
+        self.assertEqual(unbilled_freight(self.carrier), [])
+
+    def test_a_draft_still_takes_and_gives_back(self):
+        from .freight import uncarry
+
+        bill = self.freight_bill()
+        carry(bill, self.delivery)
+        uncarry(bill, self.delivery)
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [self.delivery.number])
+        carry(bill, self.delivery)
+        bill.delete()
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [self.delivery.number])
+
+    def test_over_the_api_as_accounts_both_ways_refused_once_posted(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ap-freight")
+        user.groups.add(Group.objects.get(name="AP Manager"))
+        accounts = APIClient()
+        accounts.force_authenticate(user)
+        bill = self.posted_bill_carrying()
+        off = accounts.delete(f"/api/purchasing/bills/{bill.pk}/carried/?delivery={self.delivery.pk}")
+        self.assertEqual(off.status_code, 400, off.content)
+        self.assertIn("taken off it", str(off.json()))
+        other = self.freight_bill()
+        other.post()
+        on = accounts.post(f"/api/purchasing/bills/{other.pk}/carried/", {"delivery": self.delivery.pk},
+                           format="json")
+        self.assertEqual(on.status_code, 400, on.content)
+        self.assertIn("added to it", str(on.json()))
+        self.assertEqual([row.delivery_id for row in bill.carried.all()], [self.delivery.pk])
