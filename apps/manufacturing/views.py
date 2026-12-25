@@ -69,7 +69,7 @@ from .inward import (
 )
 from .quoting import CostSheet, MaterialRate, QuotePolicy, StageRate
 from .rolls import FabricRoll
-from .tooling import PrintDesign, Tool, ToolUsage, wearing_out
+from .tooling import PrintDesign, Tool, ToolRenewal, ToolUsage, wearing_out
 from .manning import CrewAssignment
 from .routing import AlternateRouting, Routing, RoutingOperation, capacity_report
 from .shifts import Downtime, DowntimeReason, Shift
@@ -95,6 +95,7 @@ from .serializers import (
     FabricRollSerializer,
     PrintDesignSerializer,
     ToolSerializer,
+    ToolRenewalSerializer,
     ToolUsageSerializer,
     BagSolveSerializer,
     BagSpecificationSerializer,
@@ -1158,6 +1159,28 @@ class ToolViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     filter_fields = ["kind", "status", "work_centre"]
     search_fields = ["code", "name"]
     ordering_fields = ["code"]
+    action_permission_map = {"renew": "manufacturing.add_toolrenewal"}
+
+    @action(detail=True, methods=["post"])
+    def renew(self, request, pk=None):
+        """{renewed_on, reference, notes}: back from the engraver (O724); its life counts from that day."""
+        takes_only(request.data, "notes", "reference", "renewed_on")
+        tool = self.get_object()
+        data = request.data
+        try:
+            renewed_on = parse_date(str(data.get("renewed_on") or ""))
+        except ValueError:
+            renewed_on = None
+        if renewed_on is None:
+            raise DRFValidationError({"renewed_on": ["A date, YYYY-MM-DD."]})
+        words = {}
+        for key in ("reference", "notes"):
+            words[key] = str(data.get(key) or "").strip()
+            limit = ToolRenewal._meta.get_field(key).max_length
+            if len(words[key]) > limit:
+                raise DRFValidationError({key: [f"At most {limit} characters."]})
+        row = _run(ToolRenewal.objects.create, tool=tool, renewed_on=renewed_on, **words)
+        return Response(ToolRenewalSerializer(row).data, status=201)
 
     @action(detail=False, methods=["get"])
     def wearing_out(self, request):
@@ -1174,6 +1197,26 @@ class ToolViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
             }
             for tool, share, remaining in rows
         ])
+
+
+class ToolRenewalViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """Re-engravings are recorded and voided; never edited or deleted (O724)."""
+
+    queryset = ToolRenewal.objects.select_related("tool")
+    serializer_class = ToolRenewalSerializer
+    filter_fields = ["tool", "voided_at__isnull"]
+    search_fields = ["tool__code", "reference"]
+    date_field = "renewed_on"
+    ordering_fields = ["renewed_on"]
+    http_method_names = ["get", "post", "head", "options"]
+    action_permission_map = {"void": "manufacturing.change_toolrenewal"}
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        takes_only(request.data, "reason")
+        renewal = self.get_object()
+        renewal.void(str(request.data.get("reason", "")))
+        return Response(ToolRenewalSerializer(renewal).data)
 
 
 class ToolUsageViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):

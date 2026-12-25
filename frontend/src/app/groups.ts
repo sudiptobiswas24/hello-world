@@ -36,7 +36,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Specifications", ["bags", "fabrics", "tapes", "films", "liners", "designs"]],
     ["Bills and routings", ["boms", "change-orders", "routings"]],
     ["Costing", ["cost-sheets", "cost-versions", "material-rates", "stage-rates", "quote-policies"]],
-    ["Floor setup", ["work-centres", "machines", "shifts", "crews", "tools", "setup-families", "changeovers"]],
+    ["Floor setup", ["work-centres", "machines", "shifts", "crews", "tools", "re-engravings", "setup-families", "changeovers"]],
     ["Configuration", ["manufacturing-settings", "scrap-reasons", "stoppage-reasons"]],
   ],
   plant: [

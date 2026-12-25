@@ -35,7 +35,7 @@ HOW_IT_IS_MADE = [
     *view("manufacturing", "bagspecification", "fabricspecification", "tapespecification",
           "filmspecification", "linerspecification", "bagcoatingline", "billofmaterials",
           "bomcomponent", "bombyproduct", "bomsubstitute", "routing", "routingoperation",
-          "alternaterouting", "workcentre", "machine", "shift", "tool", "printdesign",
+          "alternaterouting", "workcentre", "machine", "shift", "tool", "toolrenewal", "printdesign",
           "coretype", "scrapreason", "downtimereason", "setupfamily", "changeoverrule", "packingline",
           "machineposition"),
 ]
@@ -641,6 +641,8 @@ ROLES = {
               "filmspecification", "linerspecification", "printdesign", "packingline", "machineposition"),
         *view("manufacturing", "bagcoatingline", "coretype", "toolusage", "workorder",
               "crewassignment", "taperunsetting"),
+        # A cylinder back from the engraver starts its life again (O724); a void puts a mistake right.
+        *crud("manufacturing", "toolrenewal", actions=("add", "change", "view")),
         # A new sack is a new item before it is a specification.
         *crud("inventory", "item", actions=("add", "change", "view")),
         *view("accounting", "tcssection"),
@@ -658,6 +660,7 @@ ROLES = {
         *full("manufacturing", "changeoverrule", "setupfamily", "alternaterouting"),
         *view("manufacturing", "bomchangeorder"),
         *crud("manufacturing", "tool", actions=("change", "view")),
+        *crud("manufacturing", "toolrenewal", actions=("add", "change", "view")),
         *view("manufacturing", "crewassignment", "maintenancejob", "maintenanceschedule",
               "productionentry", "downtime"),
         *view("inventory", "stockmovement", "stockposition", "stockreservation"),

@@ -567,6 +567,12 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/making/ToolForm"),
       },
       {
+        path: "re-engravings", label: "Re-engravings", permission: "manufacturing.view_toolrenewal",
+        create: "manufacturing.add_toolrenewal", singular: "re-engraving",
+        keywords: "cylinder re-engrave engraver rechrome life again", load: () => import("../modules/making/ToolRenewals"),
+        detail: () => import("../modules/making/ToolRenewalForm"),
+      },
+      {
         path: "setup-families", label: "Setup families", permission: "manufacturing.view_setupfamily",
         create: "manufacturing.add_setupfamily",
         keywords: "changeover colour family", load: () => import("../modules/making/SetupFamilies"),
