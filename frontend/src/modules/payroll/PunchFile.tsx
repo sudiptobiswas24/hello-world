@@ -4,6 +4,7 @@ import { useAct } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { ActionButton, DocHeader, Sheet } from "../../forms/Document";
 import { Field } from "../../forms/fields";
+import { counted } from "./words";
 
 interface Report {
   rows: number;
@@ -52,7 +53,7 @@ export default function PunchFile() {
         {problems.length > 0 && <ul className="form-error" role="alert">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
         {report && (
           <>
-            <p>{report.rows} row(s): {report.created} day(s) new, {report.updated} changed{report.committed ? ", kept." : "; not kept yet."}</p>
+            <p>{counted(report.rows, "row")}: {counted(report.created, "day")} new, {report.updated} changed{report.committed ? ", kept." : "; not kept yet."}</p>
             {report.errors.length > 0 && (
               <ul className="form-error" role="alert">
                 {report.errors.map(([row, column, message]) => <li key={`${row}-${column}`}>Row {row}{column ? `, ${column}` : ""}: {message}</li>)}

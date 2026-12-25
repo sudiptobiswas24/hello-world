@@ -224,7 +224,7 @@ class OnThePayslipTests(AttendanceTestCase):
                 self.mark(day)
         self.assertEqual(unmarked_days(self.worker, *OCT), [D(2026, 10, 20)])
         run = self.october()
-        with self.assertRaisesMessage(ValidationError, "1 working day(s) in this period are not marked, the first 2026-10-20"):
+        with self.assertRaisesMessage(ValidationError, "1 working day in this period is not marked, the first 20-10-2026"):
             run.calculate()
         self.mark(20, AttendanceStatus.ABSENT)
         run.calculate()

@@ -161,7 +161,7 @@ def _refuse_if_paid(employee, on):
 
     paid = posted_slip_over(employee, on, on)
     if paid is not None:
-        raise ValidationError(f"{on} is inside {paid.run}, which is posted and paid on this register; "
+        raise ValidationError(f"{on:%d-%m-%Y} is inside {paid.run}, which is posted and paid on this register; "
                               "void the run to change it.")
 
 
@@ -323,7 +323,7 @@ def _punch(row, number, employees, report):
     if time_in is None and time_out is None:
         raise RowError("in", "A punch row has a time in, a time out or both.")
     if time_in is None or time_out is None:
-        punched = f"{employee} on {day} punched {'in' if time_in else 'out'} only"
+        punched = f"{employee} on {day:%d-%m-%Y} punched {'in' if time_in else 'out'} only"
         if AttendanceDay.objects.filter(employee=employee, on=day).exists():
             # Entered already: listed to enter, the clerk was sent to a day that was done (hr14). Still kept below,
             # so the morning checks take it up again if that day is deleted.
@@ -338,7 +338,7 @@ def _punch(row, number, employees, report):
         return
     existing = AttendanceDay.objects.filter(employee=employee, on=day).first()
     if existing is not None and existing.source == AttendanceSource.MANUAL:
-        report["kept"].append((number, f"{employee} on {day} was entered by hand and is kept as entered."))
+        report["kept"].append((number, f"{employee} on {day:%d-%m-%Y} was entered by hand and is kept as entered."))
         return
     values = dict(status=AttendanceStatus.PRESENT, shift=row.get("shift", ""), time_in=time_in, time_out=time_out)
     if existing is None:

@@ -546,7 +546,10 @@ class BalanceTests(LeaveTestCase):
         booking = self.request(person, datetime.date(2026, 3, 2), datetime.date(2026, 5, 29))
         with self.assertRaises(ValidationError) as caught:
             booking.approve(by=self.boss)
-        self.assertIn("day(s) of", str(caught.exception))
+        # In words (hr13): 25 days allowed, nothing taken; 2 Mar to 29 May is 65 weekdays
+        # (calc_w1g-hr/hr13_leave_refusal.py). It read "25.00 day(s) ... this request is 65.00".
+        self.assertEqual(caught.exception.messages, [
+            f"{person} has 25 days of Annual leave left in 2026 and this request is for 65 days."])
 
     def test_a_request_that_exactly_uses_the_remainder_is_allowed(self):
         # The request is pending, so it is already counted against the

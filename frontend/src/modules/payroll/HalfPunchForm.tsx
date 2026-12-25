@@ -1,3 +1,4 @@
+import { date } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 
 /** A half punch: enter the day under Attendance, or dismiss it with the reason it needs none. */
@@ -8,7 +9,7 @@ export default function HalfPunchForm() {
       back="/payroll/half-punches"
       backLabel="Half punches"
       newTitle="Half punch"
-      heading={(row) => `Half punch · ${String(row.employee_number ?? "")} ${String(row.employee_name ?? "")} · ${String(row.on ?? "")}`}
+      heading={(row) => `Half punch · ${String(row.employee_number ?? "")} ${String(row.employee_name ?? "")} · ${date(row.on as string)}`}
       permissions={{}}
       editable={() => false}
       state={(row) => (row.open ? { label: "Day to enter", tone: "bad" } : row.dismissed_at ? { label: "Dismissed", tone: "info" } : { label: "Entered", tone: "good" })}
