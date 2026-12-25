@@ -34,7 +34,7 @@ from .inward import (
 from .quoting import CostSheet, CostSheetLine, MaterialRate, QuotePolicy, StageRate
 from .maintenance import MaintenanceJob, MaintenanceSchedule
 from .rolls import FabricRoll
-from .tooling import PrintDesign, Tool, ToolUsage
+from .tooling import PrintDesign, Tool, ToolRenewal, ToolUsage
 from .liners import FilmSpecification, LinerSpecification
 from .manning import CrewAssignment
 from .routing import AlternateRouting, Routing, RoutingOperation
@@ -670,13 +670,29 @@ class ToolSerializer(ModelSerializer):
     remaining = serializers.SerializerMethodField()
     used_percent = serializers.SerializerMethodField()
     is_worn = serializers.SerializerMethodField()
+    used_ever = serializers.SerializerMethodField()
+    life_since = serializers.SerializerMethodField()
+    engravings = serializers.SerializerMethodField()
+    design_code = serializers.CharField(source="design.code", read_only=True, default="")
 
     class Meta:
         model = Tool
         fields = ["id", "code", "name", "kind", "design", "work_centre",
                   "life_limit", "life_uom", "status", "acquired_on", "notes",
                   "used", "remaining", "used_percent", "is_worn", "expected_on",
-                  "work_centre_name"]
+                  "work_centre_name", "used_ever", "life_since", "engravings", "design_code"]
+
+    def get_used_ever(self, obj):
+        return obj.used_ever()
+
+    def get_life_since(self, obj):
+        return obj.life_since()
+
+    def get_engravings(self, obj):
+        # On the record only: a list of tools does not need each one's history.
+        if self.parent is not None:
+            return None
+        return obj.engravings()
 
     def get_used(self, obj):
         return obj.used()
@@ -689,6 +705,16 @@ class ToolSerializer(ModelSerializer):
 
     def get_is_worn(self, obj):
         return obj.is_worn()
+
+
+class ToolRenewalSerializer(ModelSerializer):
+    tool_code = serializers.CharField(source="tool.code", read_only=True)
+    status_before_label = serializers.CharField(source="get_status_before_display", read_only=True)
+
+    class Meta:
+        model = ToolRenewal
+        fields = ["id", "tool", "renewed_on", "reference", "notes", "status_before", "voided_at",
+                  "voided_reason", "tool_code", "status_before_label"]
 
 
 class ToolUsageSerializer(ModelSerializer):

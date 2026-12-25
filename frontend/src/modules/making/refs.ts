@@ -32,6 +32,14 @@ export const SPEED_BASES: [string, string][] = [
   ["stated", "Stated rate"], ["tape_line", "Tape line"], ["circular_loom", "Circular loom"],
   ["web", "Web speed (metres a minute)"],
 ];
+export const PRINT_DESIGN: FieldDef["ref"] = {
+  endpoint: "/api/manufacturing/print-designs/", permission: "manufacturing.view_printdesign",
+  label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
+};
+export const TOOL: FieldDef["ref"] = {
+  endpoint: "/api/manufacturing/tools/", permission: "manufacturing.view_tool",
+  label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
+};
 export const TOOL_KINDS: [string, string][] = [
   ["cylinder", "Printing cylinder"], ["die", "Cutting die"], ["reed", "Loom reed"],
   ["screen", "Extruder screen"], ["other", "Other"],
