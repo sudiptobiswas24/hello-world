@@ -36,7 +36,7 @@ class HalfPunch(AuditModel):
         permissions = [("dismiss_halfpunch", "Can dismiss a half punch as needing no attendance day")]
 
     def __str__(self):
-        return f"{self.employee} on {self.on}: punched {'in' if self.time_in else 'out'} only"
+        return f"{self.employee} on {self.on:%d-%m-%Y}: punched {'in' if self.time_in else 'out'} only"
 
     def is_open(self):
         from .attendance import AttendanceDay

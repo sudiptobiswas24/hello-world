@@ -21,6 +21,8 @@ from apps.hr.advances import SalaryAdvance
 from apps.hr.tests_arrears import ArrearsTestCase
 from apps.hr.tests_attendance import AttendanceTestCase
 from apps.hr.tests_pay_outputs import OutputsTestCase
+from apps.hr.tests_people import PeopleTestCase
+from apps.hr.tests_registers import RegistersTestCase
 from apps.hr.tests_settlement import SettlementTestCase
 from apps.manufacturing import tests_piecework as piecework
 
@@ -236,6 +238,132 @@ class ALeaverSettledFromTheScreensTests(KiransRoles, BrowserMixin, SettlementTes
         self.assertEqual(settlement.payment_id, paid.pk)
         # Asked once the page says it is paid; counted by its text, folded or shown (NoAbsenceIsAskedOfWhatIsShown).
         expect(page.locator("a", has_text="Make the payment")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+class TheRegistersAndCompOffsAsKiranReadsThemTests(KiransRoles, BrowserMixin, RegistersTestCase, StaticLiveServerTestCase):
+    """
+    hr11 and hr13, November 2026 (tests_registers): W1 present on the 2nd with 2 h of overtime, absent on the 3rd,
+    half a day on the 4th, on leave on the 5th, and in on Saturday the 7th with 1 h. Present 2.5, absent 1.5,
+    leave 1; 3 hours of overtime at 125 paid 375.00.
+    """
+
+    def test_each_register_ends_in_its_totals_with_dates_and_hours_as_elsewhere(self):
+        from apps.hr.attendance import AttendanceStatus
+        from apps.hr.models import LeavePolicy
+
+        policy = LeavePolicy.objects.create(code="EL", name="Earned", leave_type="vacation", annual_days=Decimal("12"))
+        self.mark(D(2026, 11, 2), overtime="2")
+        self.mark(D(2026, 11, 3), status=AttendanceStatus.ABSENT)
+        self.mark(D(2026, 11, 4), status=AttendanceStatus.HALF_DAY)
+        self.leave(policy, D(2026, 11, 5), D(2026, 11, 5))
+        self.mark(D(2026, 11, 7), overtime="1")
+        run = self.pay_run(D(2026, 11, 1), D(2026, 11, 30), pay_date=D(2026, 11, 30))
+        run.calculate(employees=[self.worker])
+        run.post()
+        page = self.sign_in(self.kiran(), "/app/payroll/labour-registers?kind=overtime&month=2026-11")
+        rows = page.locator("tbody tr")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(0)).to_contain_text("02 Nov 2026")
+        expect(rows.nth(0)).to_contain_text("2.00")
+        expect(rows.nth(1)).to_contain_text("07 Nov 2026")
+        expect(page.locator("tfoot tr")).to_have_text(re.compile(r"Total\s*3\.00\s*0\.00"))
+        expect(page.locator(".report p", has_text="Overtime paid")).to_have_text(
+            "Overtime paid by the month's posted runs: W1 375.00.")
+        page.goto(f"{self.live_server_url}/app/payroll/labour-registers?kind=muster&month=2026-11")
+        expect(page.locator("tfoot tr")).to_have_text(re.compile(r"Total\s*2\.5\s*1\s*1\.5"))
+        page.goto(f"{self.live_server_url}/app/payroll/labour-registers?kind=wages&month=2026-11")
+        expect(page.locator("tfoot tr")).to_contain_text("OT 375.00")
+        expect(page.locator("tbody tr", has_text="W1")).to_contain_text("Not paid")
+        self.assertEqual(self.problems, [])
+
+    def test_a_comp_off_reads_its_days_and_its_last_day_in_words(self):
+        from apps.hr.compoff import CompOffGrant, EarnedBy
+
+        self.mark(D(2026, 11, 4), overtime="6")
+        grant = CompOffGrant.objects.create(employee=self.worker, worked_on=D(2026, 11, 4), earned_by=EarnedBy.OVERTIME,
+                                            hours=Decimal("4"))
+        page = self.sign_in(self.kiran(), "/app/payroll/comp-offs")
+        row = page.locator("tbody tr").first
+        expect(row).to_contain_text("04 Nov 2026")
+        expect(row).to_contain_text("Overtime, 4")
+        page.goto(f"{self.live_server_url}/app/payroll/comp-offs/{grant.pk}")
+        # Half a day, to be taken by the end of the second month after: "0.50 Day(S)" and an ISO day before (hr13).
+        expect(page.locator(".pill")).to_have_text("0.5 days, take by 31 Jan 2027")
+        self.assertEqual(self.problems, [])
+
+
+class AnAccidentAndItsForm18Tests(KiransRoles, BrowserMixin, PeopleTestCase, StaticLiveServerTestCase):
+    """hr13: Form 18 printed its days as the server keeps them and the ESI number off the bank details (always "-"),
+    and taking a return to work off said "Entered"."""
+
+    person = PeopleTestCase.person  # people's: an employee with a login
+
+    def test_kiran_reads_form_18_in_the_apps_forms_and_takes_a_return_off(self):
+        import datetime as dt
+
+        from apps.hr.models import Employee
+        from apps.hr.people_records import Accident
+
+        Employee.objects.filter(pk=self.riley.pk).update(esi_number="3110045672")
+        accident = Accident.objects.create(
+            employee=self.riley, occurred_on=D(2026, 11, 10), occurred_time=dt.time(10, 0), place="Weaving, loom 14",
+            cause="Hand caught in the shuttle guard", injury="Crushed finger", stopped_work_on=D(2026, 11, 10),
+            stopped_work_time=dt.time(10, 5))
+        accident.report(D(2026, 11, 11), "Inspector of Factories, Silvassa")
+        Accident.objects.get(pk=accident.pk).returned(D(2026, 11, 14))
+        page = self.sign_in(self.kiran(), f"/app/payroll/accidents/{accident.pk}")
+        expect(page.locator(".pill")).to_have_text("Reported 11 Nov 2026")
+        form = page.locator("section.report", has_text="Form 18")
+        for label, said in (("Date of the accident", "10 Nov 2026"), ("Day work stopped", "10 Nov 2026"),
+                            ("Reported on", "11 Nov 2026"), ("ESI insurance number", "3110045672"),
+                            ("Hour of the accident", "10:00")):
+            expect(form.locator("div", has=page.locator("dt", has_text=label)).locator("dd")).to_have_text(said)
+        # 12 hours from 10:00 on the 10th, in the plant's time and the app's form.
+        expect(form.locator("div", has=page.locator("dt", has_text="Report due by")).locator("dd")).to_contain_text(
+            "10 Nov 2026")
+        page.get_by_role("button", name="Returned to work").click()
+        page.locator("form.action-form").get_by_label("Returned on").fill("")
+        page.locator("form.action-form").get_by_role("button", name="Returned to work").click()
+        self.toast(page, "Return to work taken off")
+        self.assertIsNone(Accident.objects.get(pk=accident.pk).returned_on)
+        self.assertEqual(self.problems, [])
+
+
+class AHalfPunchReadsAsPunchedTests(KiransRoles, BrowserMixin, AttendanceTestCase, StaticLiveServerTestCase):
+    def test_a_half_punch_reads_its_day_and_time_as_punched(self):
+        # hr13 and hr14: the half punch's own screen was headed "... 2026-10-23" and its time read "05:52:00".
+        import datetime as dt
+
+        from apps.hr.punches import HalfPunch, keep_half_punch
+
+        keep_half_punch(self.worker, D(2026, 10, 23), dt.time(5, 52), None)
+        punch = HalfPunch.objects.get()
+        page = self.sign_in(self.kiran(), "/app/payroll/half-punches")
+        row = page.locator("tbody tr").first
+        expect(row).to_contain_text("23 Oct 2026")
+        expect(row).to_contain_text("05:52")
+        expect(row).not_to_contain_text("05:52:00")
+        page.goto(f"{self.live_server_url}/app/payroll/half-punches/{punch.pk}")
+        expect(page.get_by_role("heading", level=1)).to_contain_text("· 23 Oct 2026")
+        expect(page.get_by_label("Punched in")).to_have_text("05:52")
+        self.assertEqual(self.problems, [])
+
+    def test_an_attendance_day_reads_its_day_and_times_as_punched(self):
+        # The attendance list showed times to the second as the server keeps them, and a day's own screen was
+        # headed with the ISO day: the half punch's shape, on the register itself.
+        import datetime as dt
+
+        from apps.hr.attendance import AttendanceStatus
+
+        day = self.mark(22, AttendanceStatus.PRESENT, time_in=dt.time(8, 0), time_out=dt.time(16, 30))
+        page = self.sign_in(self.kiran(), "/app/payroll/attendance")
+        row = page.locator("tbody tr", has_text="22 Oct 2026")
+        expect(row).to_contain_text("08:00")
+        expect(row).to_contain_text("16:30")
+        expect(row).not_to_contain_text("08:00:00")
+        page.goto(f"{self.live_server_url}/app/payroll/attendance/{day.pk}")
+        expect(page.get_by_role("heading", level=1)).to_contain_text("· 22 Oct 2026")
         self.assertEqual(self.problems, [])
 
 

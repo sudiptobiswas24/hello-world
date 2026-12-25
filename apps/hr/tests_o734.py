@@ -62,7 +62,7 @@ class AHalfPunchIsFollowedUpTests(AttendanceTestCase):
         report = import_punches(PUNCHES, commit=True)
         self.assertEqual(report["to_enter"], [])
         self.assertEqual([said for _row, said in report["kept"]],
-                         [f"{self.worker} on 2026-10-06 punched in only; the day is entered already and is kept as entered."])
+                         [f"{self.worker} on 06-10-2026 punched in only; the day is entered already and is kept as entered."])
         # Kept all the same, settled by the day; deleted, the day is open again in the morning checks.
         self.assertEqual(morning_count(D(2026, 10, 7)), 0)
         AttendanceDay.objects.get(on=D(2026, 10, 6)).delete()

@@ -1,3 +1,4 @@
+import { date } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { EMPLOYEE } from "../quality/refs";
 
@@ -17,7 +18,7 @@ export default function AttendanceForm() {
       back="/payroll/attendance"
       backLabel="Attendance"
       newTitle="Mark a day"
-      heading={(row) => `${String(row.employee_name ?? "")} · ${String(row.on ?? "")}`}
+      heading={(row) => `${String(row.employee_name ?? "")} · ${date(row.on as string)}`}
       state={(row) => (row.status ? { label: String(row.status).replace("_", " "), tone: TONES[String(row.status)] ?? "draft" } : null)}
       permissions={{ add: "hr.add_attendanceday", change: "hr.change_attendanceday", delete: "hr.delete_attendanceday" }}
       fields={[
