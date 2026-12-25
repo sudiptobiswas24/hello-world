@@ -37,3 +37,15 @@ export const DISPOSITIONS: [string, string][] = [
   ["", "Not decided"], ["accept", "Accepted"], ["concession", "Accepted by concession"],
   ["rework", "Held for rework"], ["reject", "Rejected"],
 ];
+export const BIS_LICENCE: FieldDef["ref"] = {
+  endpoint: "/api/quality/bis-licences/", permission: "quality.view_bislicence",
+  label: (row: Row) => `${String(row.number)} · ${String(row.standard)}`,
+};
+/** A product a licence may cover: sacks kept by lot (the server refuses one not stocked by the piece). */
+export const COUNTED_ITEM: FieldDef["ref"] = {
+  endpoint: "/api/inventory/items/", permission: "inventory.view_item", query: { tracking: "lot" },
+  label: (row: Row) => `${String(row.sku)} · ${String(row.name)}`,
+};
+export const BIS_FREQUENCIES: [string, string][] = [
+  ["lot", "Every lot"], ["bags", "Every so many bags"], ["days", "Every so many days"],
+];
