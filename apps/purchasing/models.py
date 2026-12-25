@@ -7694,7 +7694,7 @@ class GoodsReceipt(AuditModel):
         """
         The weighbridge's net this receipt answers for, in kilogrammes (O733). Kept as it posted; before that, the
         net less what the truck's posted receipts kept, split over the rest by the weight each invoice or challan
-        says, to the gramme, what rounding leaves to the largest remainders (_apportion). The whole net when the
+        says, to the gramme, what rounding leaves to the largest remainders (split_by_weight). The whole net when the
         truck brought this receipt alone. None without a complete weighing, or (unchecked) while a receipt on the
         truck says no weight. Posted before the share was kept: the whole net, one receipt a weighing as it was.
         """
