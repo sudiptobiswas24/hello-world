@@ -26,10 +26,11 @@ half idle.
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q, Sum
+from django.utils import timezone
 
-from apps.core.models import AuditModel
+from apps.core.models import AuditModel, day_that_has_come, lock_rows, serialised, takes_back, to_date
 
 ZERO = Decimal("0")
 ONE_HUNDRED = Decimal("100")
@@ -239,16 +240,62 @@ class Tool(AuditModel):
 
     def used(self):
         """
-        What this tool has made, summed off its usage rows.
+        What this tool has made on its present engraving, summed off its
+        usage rows: everything booked on or after the day of its last
+        standing re-engraving (O724), or everything, if it has none.
 
         Derived rather than counted down. A stored remaining figure is
         wrong the moment a run is voided and nothing says so; these
         rows hang off the booking that caused them and go back with it.
+        A re-engraving rewrites none of them: it only says from which
+        day they count, and voiding it counts them all again.
         """
+        rows = self.usages.filter(entry__posted=True, entry__voided_at__isnull=True)
+        since = self.life_since()
+        if since is not None:
+            rows = rows.filter(entry__entry_date__gte=since)
+        return rows.aggregate(total=Sum("quantity"))["total"] or ZERO
+
+    def used_ever(self):
+        """Everything it has made, every engraving together: its whole history, which no re-engraving rewrites."""
         total = self.usages.filter(
             entry__posted=True, entry__voided_at__isnull=True
         ).aggregate(total=Sum("quantity"))["total"]
         return total or ZERO
+
+    def last_renewal(self):
+        """Its latest re-engraving still standing, or None."""
+        if self.pk is None:
+            return None
+        return self.renewals.filter(voided_at__isnull=True).order_by("-renewed_on", "-pk").first()
+
+    def life_since(self):
+        """The day its present engraving's life is counted from, or None where it was never re-engraved."""
+        last = self.last_renewal()
+        return last.renewed_on if last is not None else None
+
+    def engravings(self):
+        """
+        Its life engraving by engraving, oldest first: from when, which
+        re-engraving began it (None for the first), and what it printed.
+        The history a re-engraving keeps rather than rewrites.
+        """
+        if self.pk is None:
+            return []
+        starts = [None] + list(
+            self.renewals.filter(voided_at__isnull=True).order_by("renewed_on", "pk")
+            .values_list("renewed_on", "pk"))
+        booked = list(self.usages.filter(entry__posted=True, entry__voided_at__isnull=True)
+                      .values_list("entry__entry_date", "quantity"))
+        rows = []
+        for index, start in enumerate(starts):
+            begins = start[0] if start else None
+            ends = starts[index + 1][0] if index + 1 < len(starts) else None
+            printed = sum((quantity for day, quantity in booked
+                           if (begins is None or day >= begins) and (ends is None or day < ends)), ZERO)
+            rows.append({"id": index + 1, "from": begins or self.acquired_on,
+                         "renewal": start[1] if start else None, "printed": printed})
+        return rows
 
     def remaining(self):
         """What is left, or None when nobody has said what it is good for."""
@@ -291,10 +338,14 @@ class Tool(AuditModel):
         if self.is_worn():
             raise ValidationError(
                 f"{self} has run {self.used()} of its {self.life_limit} "
-                f"{self.life_uom}, so it is worn out and cannot {what}. Send "
-                "it for re-engraving, or raise the limit if the plant has "
-                "decided it is still good."
+                f"{self.life_uom}{self._since_words()}, so it is worn out and "
+                f"cannot {what}. Send it for re-engraving and record the "
+                "re-engraving when it is back."
             )
+
+    def _since_words(self):
+        since = self.life_since()
+        return f" since it was re-engraved on {since}" if since is not None else ""
 
     def quantity_for(self, produced, uom):
         """
@@ -352,6 +403,118 @@ class ToolUsage(AuditModel):
 
     def __str__(self):
         return f"{self.quantity} {self.tool.life_uom} on {self.tool}"
+
+
+class ToolRenewal(AuditModel):
+    """
+    A cylinder back from re-engraving, or any tool renewed: a die
+    re-sharpened, a screen pack changed (O724).
+
+    Its life starts again from the day it came back, and nothing else
+    changes. The usage rows stay as they were, so what it printed on the
+    old engraving is still what it printed; only `Tool.used()` counts from
+    this day. Raising the life limit instead, the only way out before,
+    rewrote what every earlier engraving was rated at.
+
+    A re-engraving entered by mistake is voided, never edited or deleted:
+    the life counts from the one before again, and the tool goes back to
+    the status it had when this was recorded, if nobody has changed it
+    since. The later of two is voided first.
+    """
+
+    tool = models.ForeignKey(Tool, on_delete=models.PROTECT, related_name="renewals")
+    renewed_on = models.DateField(
+        help_text="The day it came back re-engraved. Everything booked from this day on counts "
+                  "against the new engraving; everything before it, against the old.")
+    reference = models.CharField(max_length=64, blank=True,
+                                 help_text="The engraver's challan or job number.")
+    notes = models.CharField(max_length=255, blank=True)
+    status_before = models.CharField(
+        max_length=12, choices=ToolStatus.choices, editable=False,
+        help_text="The tool's status when this was recorded, which a void puts back.")
+    voided_at = models.DateTimeField(null=True, blank=True, editable=False)
+    voided_reason = models.CharField(max_length=255, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["tool", "-renewed_on", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tool", "renewed_on"], condition=Q(voided_at__isnull=True),
+                name="one_standing_renewal_a_day",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.tool.code} re-engraved {self.renewed_on}"
+
+    def locked_before_it(self):
+        """The tool, as recording one takes it: the tool, then the re-engraving."""
+        return [self.tool]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            stored = ToolRenewal.objects.filter(pk=self.pk).values(
+                "tool_id", "renewed_on", "voided_at").first()
+            if stored is not None:
+                if stored["voided_at"] is not None:
+                    raise ValidationError(f"{self} was voided; record the re-engraving again.")
+                if stored["tool_id"] != self.tool_id or stored["renewed_on"] != to_date(self.renewed_on):
+                    raise ValidationError(
+                        f"{self.tool.code} was recorded re-engraved on {stored['renewed_on']}. Its "
+                        "life is counted from that day; void it and record the right one rather "
+                        "than move it.")
+                return super().save(*args, **kwargs)
+        with transaction.atomic():
+            # The tool first, re-read: two re-engravings recorded at once each
+            # read "none since" and both stood, and a void as this is recorded
+            # would read a later one that is not yet there.
+            lock_rows(self.tool)
+            tool = self.tool
+            self.renewed_on = day_that_has_come(
+                to_date(self.renewed_on), f"{tool.code} cannot be recorded re-engraved on")
+            if tool.status in (ToolStatus.RETIRED, ToolStatus.ORDERED):
+                raise ValidationError(
+                    f"{tool} is {tool.get_status_display().lower()}; only a tool in use is "
+                    "re-engraved.")
+            if tool.acquired_on is not None and self.renewed_on < tool.acquired_on:
+                raise ValidationError(
+                    f"{tool.code} cannot be recorded re-engraved on {self.renewed_on}: it was "
+                    f"acquired on {tool.acquired_on}.")
+            last = tool.last_renewal()
+            if last is not None and self.renewed_on <= last.renewed_on:
+                raise ValidationError(
+                    f"{tool.code} was last re-engraved on {last.renewed_on}, and its life is "
+                    f"counted from then; a re-engraving on {self.renewed_on} cannot come before "
+                    "it. Void that one first if it was entered wrong.")
+            self.status_before = tool.status
+            super().save(*args, **kwargs)
+            if tool.status != ToolStatus.AVAILABLE:
+                tool.status = ToolStatus.AVAILABLE
+                tool.save(update_fields=["status", "updated_at"])
+
+    @serialised("voided_at", held_first=True)
+    @takes_back
+    def void(self, reason):
+        """A re-engraving entered by mistake: kept, and its life counted from the one before again."""
+        if self.voided_at is not None:
+            raise ValidationError(f"{self} is already voided.")
+        if not (reason or "").strip():
+            raise ValidationError("Say why the re-engraving is voided.")
+        tool = self.tool
+        tool.refresh_from_db()
+        later = tool.renewals.filter(voided_at__isnull=True, renewed_on__gt=self.renewed_on).order_by(
+            "renewed_on").first()
+        if later is not None:
+            raise ValidationError(f"{later} came after it and counts from then; void that first.")
+        self.voided_at, self.voided_reason = timezone.now(), reason.strip()
+        super().save(update_fields=["voided_at", "voided_reason", "updated_at"])
+        # Back to how it stood, unless somebody has moved it on since.
+        if tool.status == ToolStatus.AVAILABLE and self.status_before != ToolStatus.AVAILABLE:
+            tool.status = self.status_before
+            tool.save(update_fields=["status", "updated_at"])
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(f"{self} is a record of what happened to {self.tool.code}; void it instead.")
 
 
 def tooling_ready(bom, on_date):
