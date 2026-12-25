@@ -35,6 +35,7 @@ from .payroll import (
     PayComponent,
     PayComponentSlab,
     PayRun,
+    PayRunStatus,
     Payslip,
     SLIP_PAYMENT_READS,
     StatutoryRemittance,
@@ -352,9 +353,28 @@ class PayslipViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
     # Narrowed like every list, and so refusing what it cannot narrow by: read
     # by hand, ?employee= was ignored and one person's slips listed everyone's.
     filter_fields = ["run", "employee"]
+    # Found by the person's number or name, or the run's: a picker searched a list that ignored ?search and was
+    # handed the oldest run's first eight slips whatever was typed, so a leaver's final slip could not be picked.
+    search_fields = ["employee__employee_number", "employee__party__name", "run__number"]
+    # ?owed_back=true: final slips whose shortfall a former employee still owes, what Owed back's "Final slip" can
+    # settle; asked of shortfalls.owed_back, the rule the settlement itself checks.
+    extra_params = ["owed_back"]
     queryset = Payslip.objects.select_related("employee__party", "run", "payment__journal_entry").prefetch_related(
         *SLIP_PAYMENT_READS, "lines__component")
     action_permission_map = {"pay": "hr.post_payrun", "pdf": "hr.view_payslip"}
+
+    def filter_queryset(self, queryset):
+        from apps.core.api import flag
+
+        from .shortfalls import owed_back
+
+        queryset = super().filter_queryset(queryset)
+        if flag(self.request.query_params, "owed_back", False):
+            # Only a final pay leaves a shortfall, so the candidates are few; what each still owes is worked out.
+            candidates = queryset.filter(run__status=PayRunStatus.POSTED, recoverable__gt=0).prefetch_related(
+                "settlements__payment")
+            queryset = queryset.filter(pk__in=[slip.pk for slip in candidates if owed_back(slip) > 0])
+        return queryset
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, pk=None):
