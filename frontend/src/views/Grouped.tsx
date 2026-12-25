@@ -7,8 +7,11 @@ import { useExcel } from "./useExcel";
 
 interface Grouping { key: string; label: string }
 interface SumDef { key: string; label: string; kind: "money" | "quantity" }
-/** A total is null where its rows are in more than one currency: amounts in two currencies are never added. */
-interface Cell { key: string; label: string; count: number; sums: Record<string, string | null> }
+/**
+ * A total is null where its rows are in more than one currency: amounts in two currencies are never added. In a list
+ * in two currencies, `currency` names the one this group's, column's or cell's amounts are in ("" where it is in two).
+ */
+interface Cell { key: string; label: string; count: number; sums: Record<string, string | null>; currency?: string }
 interface Group extends Cell { share: Record<string, string>; cells?: Cell[] }
 interface Summary {
   by: Grouping[];
@@ -17,7 +20,7 @@ interface Summary {
   sums?: SumDef[];
   rows?: Group[];
   columns?: Cell[];
-  total?: { count: number; sums: Record<string, string | null> };
+  total?: { count: number; sums: Record<string, string | null>; currency?: string };
   /** The currencies the rows' amounts are in, when any is not the base; and what the person is told of them. */
   currencies?: string[];
   note?: string;
@@ -137,9 +140,12 @@ export function Grouped({ title, endpoint, narrowing, by, then, show, chart, fig
     : summed;
   const measure = show === COUNT || sums.some((sum) => sum.key === show) ? show : (sums[0]?.key ?? COUNT);
   const measured = sums.find((sum) => sum.key === measure);
-  const figure = (sum: SumDef | undefined, value: string | null | undefined) =>
-    value === undefined ? "" : value === null ? MIXED : sum?.kind === "money" ? money(value) : quantity(value);
-  const shown = (cell: Cell) => (measured ? figure(measured, cell.sums[measure]) : count(cell.count));
+  // An amount in a list in two currencies carries its code: 18,240.00 USD among rupee totals.
+  const figure = (sum: SumDef | undefined, value: string | null | undefined, currency?: string) =>
+    value === undefined ? "" : value === null ? MIXED
+      : sum?.kind === "money" ? `${money(value)}${currency ? ` ${currency}` : ""}` : quantity(value);
+  const shown = (cell: Cell) => (measured ? figure(measured, cell.sums[measure], cell.currency) : count(cell.count));
+  const mixed = (grouped.data?.currencies?.length ?? 0) > 1;
   const measureLabel = measured?.label ?? "Count";
   // A chart compares its groups: drawn only where the server gave each a share (none of amounts in two currencies).
   const chartable = rows.every((row) => row.share[measure] !== undefined);
@@ -155,21 +161,40 @@ export function Grouped({ title, endpoint, narrowing, by, then, show, chart, fig
   };
   const exportExcel = () => void excel.run(async () => {
     const figureCell = (value: string | null | undefined): ExcelCell => (value === null || value === undefined ? null : { n: value });
-    const amount = (cell: Cell | undefined): ExcelCell =>
-      cell === undefined ? null : measured ? figureCell(cell.sums[measure]) : cell.count;
+    // In a list in two currencies each line names its amounts' currency in a column of its own; a cell of a line in
+    // two currencies, whose own differs from the line's, goes as the words it shows, its code with it.
+    const coded = mixed && measured?.kind === "money";
+    const amount = (cell: Cell | undefined, line = ""): ExcelCell => {
+      if (cell === undefined) return null;
+      if (!measured) return cell.count;
+      const value = cell.sums[measure];
+      if (coded && value !== null && value !== undefined && cell.currency && cell.currency !== line) {
+        return figure(measured, value, cell.currency);
+      }
+      return figureCell(value);
+    };
+    const named = (currency: string | undefined): ExcelCell[] => (coded ? [currency || null] : []);
+    const codedSums = mixed && sums.some((sum) => sum.kind === "money");
+    const currencyColumn: ExcelColumn[] = [{ label: "Currency", kind: "text" }];
     const kind: ExcelKind = measured?.kind ?? "number";
     let head: ExcelColumn[];
     let body: ExcelCell[][];
     let foot: ExcelCell[] | null;
     if (crossed) {
       head = [{ label: nameOf(by), kind: "text" }, ...columns.map((column) => ({ label: column.label, kind })),
-        { label: "Total", kind }];
-      body = rows.map((row) => [row.label, ...columns.map((column) => amount(row.cells?.find((cell) => cell.key === column.key))), amount(row)]);
-      foot = ["Total", ...columns.map((column) => amount(column)), amount(whole)];
+        { label: "Total", kind }, ...(coded ? currencyColumn : [])];
+      body = rows.map((row) => [row.label,
+        ...columns.map((column) => amount(row.cells?.find((cell) => cell.key === column.key), row.currency)),
+        amount(row, row.currency), ...named(row.currency)]);
+      foot = ["Total", ...columns.map((column) => amount(column, whole?.currency)), amount(whole, whole?.currency),
+        ...named(whole?.currency)];
     } else {
-      head = [{ label: nameOf(by), kind: "text" }, { label: "Count", kind: "number" }, ...sums.map((sum) => ({ label: sum.label, kind: sum.kind }))];
-      body = rows.map((row) => [row.label, row.count, ...sums.map((sum) => figureCell(row.sums[sum.key]))]);
-      foot = whole ? ["Total", whole.count, ...sums.map((sum) => figureCell(whole.sums[sum.key]))] : null;
+      head = [{ label: nameOf(by), kind: "text" }, { label: "Count", kind: "number" },
+        ...sums.map((sum) => ({ label: sum.label, kind: sum.kind })), ...(codedSums ? currencyColumn : [])];
+      body = rows.map((row) => [row.label, row.count, ...sums.map((sum) => figureCell(row.sums[sum.key])),
+        ...(codedSums ? [row.currency || null] : [])]);
+      foot = whole ? ["Total", whole.count, ...sums.map((sum) => figureCell(whole.sums[sum.key])),
+        ...(codedSums ? [whole.currency || null] : [])] : null;
     }
     return { endpoint, query: asText(narrowing), title: heading, columns: head, rows: body, foot,
       narrowing: narrowedAs(),
@@ -237,7 +262,7 @@ export function Grouped({ title, endpoint, narrowing, by, then, show, chart, fig
                   ? <button type="button" className="link" onClick={() => onDrill(drill(by, row.key)!)}>{row.label}</button>
                   : row.label}</td>
                 <td className="num">{count(row.count)}</td>
-                {sums.map((sum) => <td key={sum.key} className="num">{figure(sum, row.sums[sum.key])}</td>)}
+                {sums.map((sum) => <td key={sum.key} className="num">{figure(sum, row.sums[sum.key], row.currency)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -246,7 +271,7 @@ export function Grouped({ title, endpoint, narrowing, by, then, show, chart, fig
               <tr>
                 <th scope="row">Total</th>
                 <td className="num">{count(whole.count)}</td>
-                {sums.map((sum) => <td key={sum.key} className="num">{figure(sum, whole.sums[sum.key])}</td>)}
+                {sums.map((sum) => <td key={sum.key} className="num">{figure(sum, whole.sums[sum.key], whole.currency)}</td>)}
               </tr>
             </tfoot>
           )}
