@@ -68,6 +68,9 @@ class Stage(models.TextChoices):
 # The chance a stage carries unless the rep says otherwise.
 CHANCE = {Stage.NEW: 10, Stage.QUALIFIED: 30, Stage.QUOTED: 60, Stage.WON: 100, Stage.LOST: 0}
 OPEN_STAGES = (Stage.NEW, Stage.QUALIFIED, Stage.QUOTED)
+# Business won: a win whose order was not cancelled (O722). Cancelling an order reopens what it won; this keeps
+# a win made before that rule, into an order since cancelled, out of won value too.
+WON_BUSINESS = Q(stage=Stage.WON) & ~Q(sales_order__status="cancelled")
 
 
 class ActivityKind(models.TextChoices):
@@ -133,8 +136,8 @@ class Campaign(AuditModel):
         leads = self.leads.aggregate(
             leads=Count("id"), converted=Count("id", filter=Q(status=LeadStatus.CONVERTED)))
         business = self.opportunities.aggregate(
-            opportunities=Count("id"), won=Count("id", filter=Q(stage=Stage.WON)),
-            open_value=Sum("value", filter=Q(stage__in=OPEN_STAGES)), won_value=Sum("value", filter=Q(stage=Stage.WON)))
+            opportunities=Count("id"), won=Count("id", filter=WON_BUSINESS),
+            open_value=Sum("value", filter=Q(stage__in=OPEN_STAGES)), won_value=Sum("value", filter=WON_BUSINESS))
         return {
             "leads": leads["leads"],
             "converted": leads["converted"],
@@ -347,6 +350,9 @@ class Opportunity(AuditModel):
                                     related_name="opportunities", editable=False)
     lost_reason = models.CharField(max_length=255, blank=True, editable=False)
     closed_on = models.DateField(null=True, blank=True, editable=False)
+    # Closed once and open again (O722): by reopen(), saying why, or by its order being cancelled.
+    reopened_on = models.DateField(null=True, blank=True, editable=False)
+    reopened_reason = models.CharField(max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ["-created_at"]
@@ -400,6 +406,9 @@ class Opportunity(AuditModel):
     def delete(self, *args, **kwargs):
         if not self.is_open():
             raise ValidationError(f"{self} is {self.get_stage_display().lower()}; it stays.")
+        if self.reopened_on is not None:
+            # What closed it and opened it again is its history: lose it, saying why, rather than delete it.
+            raise ValidationError(f"{self} was closed once and opened again; it stays. Lose it, saying why.")
         return super().delete(*args, **kwargs)
 
     @serialised("stage")
@@ -436,6 +445,11 @@ class Opportunity(AuditModel):
             # opportunities, 250,000 won read as 350,000. Asked with the
             # order held, so two wins naming it at once cannot both find it free.
             lock_rows(sales_order, refresh=False)
+            from .models import OrderStatus, SalesOrder
+
+            # Read under its lock: an order cancelled wins nothing, and cancelling one reopens what it won (O722).
+            if SalesOrder.objects.filter(pk=sales_order.pk, status=OrderStatus.CANCELLED).exists():
+                raise ValidationError({"sales_order": f"{sales_order.number} is cancelled; it wins nothing."})
             won = Opportunity.objects.filter(sales_order=sales_order).exclude(pk=self.pk).first()
             if won is not None:
                 raise ValidationError({"sales_order": f"{sales_order.number} already won {won}; one order "
@@ -451,6 +465,43 @@ class Opportunity(AuditModel):
             raise ValidationError({"reason": "Say why it was lost."})
         self.lost_reason = reason.strip()
         self._close(Stage.LOST, on_date, ["lost_reason"])
+
+    @serialised("stage", "sales_order")
+    def reopen(self, reason, on_date=None):
+        """
+        Lost, or won, and open again: the customer came back (O722). A win stands while its order does:
+        cancelling the order reopens it. Back to quoted where it has a quotation, else to qualified.
+        """
+        from .models import OrderStatus, SalesOrder
+
+        if self.is_open():
+            raise ValidationError(f"{self} is open already.")
+        reason = " ".join((reason or "").split())
+        if not reason:
+            raise ValidationError({"reason": "Say why it is open again."})
+        if self.sales_order_id is not None:
+            order = SalesOrder.objects.get(pk=self.sales_order_id)
+            lock_rows(order, refresh=False)
+            if SalesOrder.objects.filter(pk=order.pk).exclude(status=OrderStatus.CANCELLED).exists():
+                raise ValidationError(f"{self} was won with {order.number}, which stands: cancelling the order "
+                                      "opens it again.")
+        return self.open_again(reason, on_date)
+
+    def open_again(self, reason, on_date=None):
+        """
+        Open again at the stage it reached: quoted where it has a quotation, else qualified; what closed
+        it cleared, why it opened again kept. Said in words. Its caller holds it (reopen(), or
+        SalesOrder.cancel through reopen_what_it_closed).
+        """
+        self.stage = Stage.QUOTED if self.quotation_id else Stage.QUALIFIED
+        self.sales_order = None
+        self.lost_reason = ""
+        self.closed_on = None
+        self.reopened_on = to_date(on_date) or timezone.localdate()
+        self.reopened_reason = reason[:255]
+        self.write_past_its_guard(["stage", "sales_order", "lost_reason", "closed_on", "reopened_on",
+                                   "reopened_reason"], flag="_closing")
+        return f"{self.number} is open again, {self.get_stage_display().lower()}."
 
 
 class Activity(AuditModel):
@@ -535,7 +586,8 @@ def owner_for(user, owner):
 def pipeline(user):
     """Each stage's count, value and weighted value, over what the login may see."""
     by_stage = {stage: [] for stage in Stage}
-    for row in for_rep(Opportunity.objects.all(), user):
+    # A win into an order since cancelled is won value no more (WON_BUSINESS, O722).
+    for row in for_rep(Opportunity.objects.exclude(stage=Stage.WON, sales_order__status="cancelled"), user):
         by_stage[Stage(row.stage)].append(row)
     return [{"stage": stage.value, "label": stage.label, "count": len(found),
              "value": sum((row.value for row in found), ZERO).quantize(PAISA),

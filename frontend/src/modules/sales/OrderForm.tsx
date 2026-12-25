@@ -161,7 +161,12 @@ export default function OrderForm() {
         )}
         {order && order.status !== "cancelled" && !order.not_cancellable && can("sales.change_salesorder") && (
           <ActionButton danger pending={act.pending} onClick={() => {
-            if (window.confirm(`Cancel ${order.number || "this order"}? It cannot be undone.`)) void run("cancel", "Order cancelled");
+            // What it closed opens again (O722): the server says which quotation and opportunity, in words.
+            if (window.confirm(`Cancel ${order.number || "this order"}? It cannot be undone.`)) {
+              void act.run("POST", `${ENDPOINT}${order.id}/cancel/`, {}, {
+                done: (result) => ["Order cancelled.", ...((result.reopened as string[] | undefined) ?? [])].join(" "),
+              });
+            }
           }}>
             Cancel order
           </ActionButton>

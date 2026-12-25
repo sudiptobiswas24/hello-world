@@ -174,8 +174,9 @@ class OpportunitySerializer(ModelSerializer):
         fields = ["id", "number", "customer", "customer_name", "title", "lead", "lead_number", "campaign",
                   "campaign_name", "owner", "owner_name", "stage", "value", "expected_on", "probability", "chance",
                   "weighted_value", "quotation", "quotation_number", "sales_order", "sales_order_number",
-                  "lost_reason", "closed_on"]
-        read_only_fields = ["number", "lead", "quotation", "sales_order", "lost_reason", "closed_on"]
+                  "lost_reason", "closed_on", "reopened_on", "reopened_reason"]
+        read_only_fields = ["number", "lead", "quotation", "sales_order", "lost_reason", "closed_on", "reopened_on",
+                            "reopened_reason"]
 
     def get_chance(self, obj):
         return obj.chance()
@@ -192,7 +193,8 @@ class OpportunityViewSet(OwnedMixin, AuditableViewSetMixin, viewsets.ModelViewSe
     date_field = "expected_on"
     ordering_fields = ["expected_on", "value", "created_at"]
     action_permission_map = {"quote": "sales.add_quotation", "win": "sales.change_opportunity",
-                             "lose": "sales.change_opportunity", "pipeline": "sales.view_opportunity"}
+                             "lose": "sales.change_opportunity", "reopen": "sales.change_opportunity",
+                             "pipeline": "sales.view_opportunity"}
 
     def _check_customer(self, serializer):
         customer = serializer.validated_data.get("customer")
@@ -231,6 +233,14 @@ class OpportunityViewSet(OwnedMixin, AuditableViewSetMixin, viewsets.ModelViewSe
         takes_only(request.data, "on_date", "reason")
         opportunity = self.get_object()
         opportunity.lose(request.data.get("reason", ""), request.data.get("on_date"))
+        return Response(self.get_serializer(opportunity).data)
+
+    @action(detail=True, methods=["post"])
+    def reopen(self, request, pk=None):
+        """Lost or won, and open again (O722): {reason, on_date}. A win stands while its order does."""
+        takes_only(request.data, "on_date", "reason")
+        opportunity = self.get_object()
+        opportunity.reopen(request.data.get("reason", ""), request.data.get("on_date"))
         return Response(self.get_serializer(opportunity).data)
 
     @action(detail=False, methods=["get"])
