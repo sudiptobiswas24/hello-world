@@ -83,3 +83,17 @@ class RecordScreenInTheBrowserTests(BrowserTestCase):
         expect(page.locator(".toast-ok")).to_contain_text("Deleted")
         self.assertEqual(AttendanceDay.objects.count(), 0)
         self.assertEqual(self.problems, [])
+
+    def test_the_palette_offers_one_new_record_of_a_list_in_words(self):
+        # hr9 review: 'New call and visit', 'New login and role', 'New TDS by customers'. A screen whose label does
+        # not make one record says what one is.
+        page = self.sign_in(self.person("Sales Rep"))
+        expect(page.get_by_role("heading", name="Good", exact=False)).to_be_visible()
+        page.keyboard.press("Control+k")
+        page.keyboard.type("new call")
+        expect(page.get_by_text("New call or visit")).to_be_visible()
+        expect(page.get_by_text("New call and visit")).to_have_count(0)
+        page.keyboard.press("Enter")
+        page.wait_for_url(re.compile(r"/sales/activities/new$"))
+        self.assertEqual(self.problems, [])
+
