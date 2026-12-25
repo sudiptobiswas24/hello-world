@@ -86,10 +86,15 @@ class LockoutModelBackend(ModelBackend):
             return None
         name = str(username).lower()
         address = client_address(request)
+        from . import sign_ins
+
+        # Each failure, with why, in the sign-in history (sign_ins.py), where a request asked: a person's.
+        told = (lambda why: sign_ins.record_failure(request, username, why)) if request is not None else (lambda why: None)
         if is_locked(name, address):
             # Refused, and not counted: counting it kept a name locked for
             # ever on one guess every ninety seconds. Now the lock ends a
             # quarter of an hour after the failure that made it.
+            told(sign_ins.LOCKED)
             return None
         user = super().authenticate(request, username=username, password=password, **kwargs)
         if user is None:
@@ -98,11 +103,13 @@ class LockoutModelBackend(ModelBackend):
             # Nothing older than the window decides anything: kept, the
             # table grew by every typo and every scan, for ever.
             LoginFailure.objects.filter(at__lt=now - WINDOW).delete()
+            told(sign_ins.WRONG_PASSWORD if sign_ins.login_named(str(username)) else sign_ins.NO_SUCH_LOGIN)
         else:
             from .api_keys import Integration
 
             if Integration.objects.filter(user=user).exists():
                 # An integration signs in with its API key only, never a password (review F5).
+                told(sign_ins.INTEGRATION)
                 return None
             LoginFailure.objects.filter(username=name).delete()
         return user

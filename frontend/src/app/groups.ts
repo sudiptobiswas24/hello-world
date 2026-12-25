@@ -87,7 +87,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Configuration", ["warehouses", "bins", "reasons", "packaging-types", "classification"]],
   ],
   settings: [
-    ["People", ["logins", "role-proposals"]],
+    ["People", ["logins", "role-proposals", "sign-ins"]],
     ["Company", ["company", "numbering", "downtime-books", "plant-gst", "books-opening", "gst-registrations", "licences", "luts", "gst-returns-filed", "custom-fields"]],
     ["Taxes", ["taxes", "tax-groups", "fiscal-positions", "tds-sections", "tds-rates", "tcs-sections", "tcs-rates", "bank-rates"]],
     ["Masters", ["currencies", "exchange-rates", "countries", "units", "payment-terms", "party-tags", "charge-types"]],

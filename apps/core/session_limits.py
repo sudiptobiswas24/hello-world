@@ -126,6 +126,9 @@ class SessionLimits:
         if session is not None and session.get(SESSION_KEY):
             why = ended(request)
             if why:
+                from .sign_ins import session_ended
+
+                session_ended(request, session.get(SESSION_KEY), why)
                 session.flush()
         response = self.get_response(request)
         if why:

@@ -1969,3 +1969,7 @@ class Command(BaseCommand):
                                    "and an open one.")
             for statement in statements[:-1]:
                 statement.close()
+
+        with step("The office: views kept and shared, the morning's notifications, a few days of sign-ins"):
+            from apps.web.demo_plat import load as load_office
+            load_office()

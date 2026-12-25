@@ -12,6 +12,8 @@ from .licences_api import LicenceViewSet
 from .numbering_api import DocumentSequenceViewSet
 from .roles_api import RoleProposalViewSet
 from .saved_filters import SavedFilterViewSet
+from .notifications import NotificationViewSet
+from .sign_ins import MySignInViewSet, SignInLogViewSet
 from .api_keys_api import ApiKeyViewSet, IntegrationViewSet
 from .users_api import UserViewSet
 from .views import (
@@ -59,6 +61,9 @@ router.register("attachments", AttachmentViewSet, basename="attachment")
 router.register("notes", NoteViewSet, basename="note")
 router.register("follow-ups", FollowUpViewSet, basename="follow-up")
 router.register("saved-filters", SavedFilterViewSet, basename="saved-filter")
+router.register("notifications", NotificationViewSet, basename="notification")
+router.register("sign-ins", MySignInViewSet, basename="sign-in")
+router.register("sign-in-log", SignInLogViewSet, basename="sign-in-log")
 
 urlpatterns = [path("me/", MeView.as_view(), name="me"), path("history/", HistoryView.as_view({"get": "list"}), name="history"),
                path("endpoints/", EndpointsView.as_view(), name="endpoints"),

@@ -488,16 +488,21 @@ def step(request):
             context["error"] = UNREADABLE
             return render(request, "second_factor.html", context)
         if request.method == "POST":
+            from . import sign_ins
+
             if locked(factor):
                 context["error"] = "Five wrong codes: the code step is locked for a while. Try again later."
+                sign_ins.record_failure(request, user.get_username(), sign_ins.CODE_LOCKED)
             elif check(factor, request.POST.get("code", "")):
                 request.session.cycle_key()
                 request.session[SESSION_KEY] = factor.pk
+                sign_ins.record(request, sign_ins.SignInKind.SIGNED_IN, user, detail="Password and code")
                 return redirect(wanted)
             else:
                 factor.refresh_from_db()
                 context["error"] = ("Five wrong codes: the code step is locked for a while. Try again later."
                                     if locked(factor) else "That code did not match. Try the one your app shows now.")
+                sign_ins.record_failure(request, user.get_username(), sign_ins.WRONG_CODE)
         return render(request, "second_factor.html", context)
     from .plant_network import from_the_plant
 
@@ -533,9 +538,15 @@ def step(request):
             if not request.user.is_authenticated:
                 request.session.cycle_key()
             request.session[SESSION_KEY] = factor.pk
+            from . import sign_ins
+
+            sign_ins.record(request, sign_ins.SignInKind.SIGNED_IN, user, detail="Password and a second factor set up")
             return render(request, "second_factor.html", {"mode": "codes", "codes": codes, "next": wanted,
                                                           "user": user})
         _failed(factor)
+        from . import sign_ins
+
+        sign_ins.record_failure(request, user.get_username(), sign_ins.WRONG_CODE)
         context["error"] = "That code did not match. Scan the code again, or type the letters, and try once more."
     return render(request, "second_factor.html", context)
 

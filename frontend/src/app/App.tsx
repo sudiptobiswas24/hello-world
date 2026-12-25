@@ -31,6 +31,9 @@ const routes: RouteObject[] = [
         errorElement: <RouteError />,
         children: [
           { index: true, lazy: async () => ({ Component: (await import("../modules/home/Home")).default }) },
+          // Each person's own, whatever their roles: what they have been told, and their sign-ins.
+          { path: "notifications", lazy: async () => ({ Component: (await import("../views/Notifications")).default }) },
+          { path: "sign-ins", lazy: async () => ({ Component: (await import("../views/MySignIns")).default }) },
           ...MODULES.flatMap((module) =>
             module.screens.flatMap((screen) => {
               const { detail, edit } = screen;
