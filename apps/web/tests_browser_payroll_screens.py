@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 from apps.accounting.models import Account, AccountType
 from apps.hr.advances import SalaryAdvance
 from apps.hr.tests_pay_outputs import OutputsTestCase
+from apps.hr.tests_settlement import SettlementTestCase
 from apps.manufacturing import tests_piecework as piecework
 
 from .tests_browser import BrowserMixin
@@ -154,4 +155,83 @@ class OwedBackPicksTheLeaversFinalSlipTests(KiransRoles, BrowserMixin, _ALeaverW
         written = ShortfallSettlement.objects.get()
         self.assertEqual((written.payslip_id, written.amount), (self.slip.pk, Decimal("400.00")))
         expect(page.get_by_text(f"EMP-0300 · Weaver · {self.final.number}")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+
+class ALeaverSettledFromTheScreensTests(KiransRoles, BrowserMixin, SettlementTestCase, StaticLiveServerTestCase):
+    """
+    hr0 and hr12. K resigns with 25 of 30 days' notice and leaves on 30 November 2026 (tests_settlement): leave
+    8.73 days, notice short 5 days, gratuity for 7 years, 3,702.74 of a 5,000.00 advance taken back, net 60,576.92.
+    Figures: calc_w1g-hr/screens.py.
+    """
+
+    person = SettlementTestCase.person  # payroll's: an employee; people to sign in as come from login_for
+
+    def worksheet(self, person):
+        return (f"/app/payroll/settlement-worksheet?employee={person.pk}&reason=resignation&notice_required_days=30"
+                f"&notice_given_on=2026-11-06&notice_by=employee")
+
+    def test_kiran_reads_the_worksheet_in_the_apps_own_words(self):
+        person = self.k()
+        page = self.sign_in(self.kiran(), self.worksheet(person))
+        expect(page.locator(".report p").first).to_have_text(
+            "Left 30 Nov 2026; due by 02 Dec 2026. Leave 8.73 days; notice served 25 days, short 5 days; "
+            "gratuity for 7 years.")
+        row = page.locator("tbody tr", has_text="Salary advance of 5,000.00 from 01 Dec 2026, recovered")
+        expect(row).to_contain_text("3,702.74")
+        expect(page.locator("tbody tr", has_text="Net to pay")).to_contain_text("60,576.92")
+        # Notice is always sent: "All" beside "None" both sent nothing, which the server read as no notice.
+        expect(page.get_by_label("Notice, days").locator("option", has_text="All")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+    def test_the_controller_posts_pays_from_money_paid_and_pay_offers_that_payment_alone(self):
+        from apps.accounting.models import Payment
+        from apps.hr.settlement import FullAndFinalSettlement
+
+        person = self.k()
+        # What else stands in K's name: the advance's payment (against staff advances), a draft, and a receipt.
+        self.money(person, "60576.92", account=self.net_pay, day=D(2026, 12, 2), post=False)
+        page = self.sign_in(self.login_for("Controller"), "/app/payroll/final-settlements/new")
+        page.get_by_role("combobox", name="Employee").fill("K")
+        page.get_by_role("option", name=re.compile(r"^K · K")).click()
+        page.get_by_label("Why they left").select_option("resignation")
+        page.get_by_label("Notice required, days").fill("30")
+        page.get_by_label("Notice given on").fill("2026-11-06")
+        page.get_by_label("Notice given by").select_option("employee")
+        page.get_by_label("Posted on").fill("2026-12-01")
+        page.get_by_role("button", name="Create").click()
+        page.wait_for_url(re.compile(r"/payroll/final-settlements/\d+$"))
+        settlement = FullAndFinalSettlement.objects.get(employee=person)
+        self.assertEqual(settlement.net, Decimal("60576.92"))
+        expect(page.get_by_label("Due by")).to_have_text("02 Dec 2026")
+        expect(page.locator("tbody tr", has_text="Salary advance of 5,000.00 from 01 Dec 2026")).to_contain_text(
+            "3,702.74")
+
+        # Money paid, opened to K against net pay payable for the net.
+        page.get_by_role("link", name="Make the payment").click()
+        page.wait_for_url(re.compile(r"/purchasing/payments/new\?"))
+        expect(page.get_by_role("combobox", name="Employee")).to_have_value("K")
+        expect(page.get_by_role("combobox", name="Settles")).to_have_value(re.compile(r"^2300"))
+        expect(page.get_by_label("Amount", exact=True)).to_have_value(re.compile(r"^60,?576\.92$"))
+        page.get_by_role("combobox", name="From").fill("1010")
+        page.get_by_role("option", name=re.compile(r"^1010")).click()
+        page.get_by_role("button", name="Record and post").click()
+        page.wait_for_url(re.compile(r"/purchasing/payments/\d+$"))
+        expect(page.locator(".pill", has_text="Posted")).to_be_visible()
+        paid = Payment.objects.get(party=person.party, amount=Decimal("60576.92"), posted=True)
+        self.assertEqual((paid.counterpart_account_id, paid.direction), (self.net_pay.pk, "disbursement"))
+
+        # Pay offers that payment and nothing else of K's or anyone's.
+        page.goto(f"{self.live_server_url}/app/payroll/final-settlements/{settlement.pk}")
+        page.get_by_role("button", name="Pay", exact=True).click()
+        picker = page.get_by_role("combobox", name="Paid by")
+        picker.click()
+        expect(page.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        page.get_by_role("option", name=re.compile(re.escape(f"{paid.number} · 60,576.92"))).click()
+        page.locator("form.action-form").get_by_role("button", name="Pay", exact=True).click()
+        expect(page.locator(".pill", has_text=f"Paid by {paid.number}")).to_be_visible()
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.payment_id, paid.pk)
+        # Asked once the page says it is paid; counted by its text, folded or shown (NoAbsenceIsAskedOfWhatIsShown).
+        expect(page.locator("a", has_text="Make the payment")).to_have_count(0)
         self.assertEqual(self.problems, [])

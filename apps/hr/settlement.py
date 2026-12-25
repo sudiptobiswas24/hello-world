@@ -344,7 +344,9 @@ def figures(found):
         "bonus_accrued": bonus["accrued"] if bonus else Decimal("0.00"),
         "last_payslip": found["last_payslip"].pk, "last_salary": found["last_salary"],
         "taxable": found["taxable"], "tds": found["tds"],
-        "recoveries": [{"advance": advance.pk, "label": advance.label(), "amount": amount}
+        # The advance's own figures besides its label, for a screen to say in its own forms (hr12).
+        "recoveries": [{"advance": advance.pk, "label": advance.label(), "kind": advance.get_kind_display(),
+                        "given": advance.amount, "recover_from": advance.recover_from, "amount": amount}
                        for advance, amount in found["recoveries"]],
         "net": found["net"],
     }

@@ -1,10 +1,23 @@
+import { useAccess } from "../../auth/me";
+import { positive } from "../../lib/decimal";
 import { date, money } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { advanceSaid } from "./words";
 
 type Row = Record<string, unknown>;
 
 const EMPLOYEE: FieldDef["pick"] = { endpoint: "/api/hr/employees/", permission: "hr.view_employee", label: (row: Row) => `${String(row.employee_number)} · ${String(row.name)}` };
-const PAYMENT: FieldDef["pick"] = { endpoint: "/api/accounting/payments/", permission: "accounting.view_payment", label: (row: Row) => `${String(row.number)} · ${money(row.amount as string)}` };
+/**
+ * What can pay the settlement, as Pay checks it: money paid out to this employee, posted and applied to nothing,
+ * against net pay payable. Pay offered every payment, receipts and drafts included (hr0).
+ */
+const paymentFor = (row: Row): FieldDef["pick"] => ({
+  endpoint: "/api/accounting/payments/", permission: "accounting.view_payment",
+  query: { direction: "disbursement", unapplied: "true", net_pay: "true", party: String(row.employee_party) },
+  label: (payment: Row) => `${String(payment.number)} · ${money(payment.amount as string)} · ${date(payment.payment_date as string)}`,
+});
+/** Owed and not yet paid: the net is a money string, compared as one (never Number()). */
+const owing = (row: Row) => !row.voided_at && !row.paid && positive(String(row.net ?? "0"));
 export const REASONS: [string, string][] = [
   ["resignation", "Resignation"], ["retirement", "Retirement"], ["superannuation", "Superannuation"],
   ["termination", "Termination"], ["death", "Death"], ["disablement", "Disablement by accident or disease"],
@@ -15,6 +28,10 @@ const figure = (key: string, label: string, kind: FieldDef["kind"] = "money"): F
 
 /** A leaver's full-and-final settlement: worked out and posted as made, paid by a payment out, voided not edited. */
 export default function SettlementForm() {
+  const { can } = useAccess();
+  // Paying staff is booked against what payroll owes them, which only whoever may post a journal entry books.
+  const paysStaff = ["accounting.add_payment", "accounting.post_payment", "accounting.post_journalentry", "accounting.view_account"]
+    .every((permission) => can(permission));
   return (
     <RecordScreen
       endpoint="/api/hr/final-settlements/"
@@ -30,15 +47,24 @@ export default function SettlementForm() {
         : <p>Work the figures out first under Payroll &gt; Settlement worksheet. Posting refuses until the last salary's run is posted.</p>)}
       actions={[
         { label: "Pay", path: "pay", permission: "hr.pay_fullandfinalsettlement", primary: true,
-          when: (row) => !row.voided_at && !row.paid && Number(row.net) > 0, done: "Paid",
-          fields: [{ key: "payment", label: "Paid by", kind: "pick", pick: PAYMENT, hint: "A posted payment out to them against net pay payable, of the net" }] },
+          when: owing, done: "Paid",
+          fields: (row) => [{ key: "payment", label: "Paid by", kind: "pick", pick: paymentFor(row),
+            hint: `A posted payment out to them against net pay payable, of ${money(row.net as string)}` }] },
         { label: "Void", path: "void", permission: "hr.void_fullandfinalsettlement", danger: true, when: (row) => !row.voided_at,
           done: "Voided", fields: [{ key: "on_date", label: "Voided on", kind: "date" }] },
+      ]}
+      links={[
+        // Money paid, opened to them against net pay payable for the net: the payment Pay then offers.
+        { label: "Make the payment", same: true, when: (row) => paysStaff && owing(row),
+          href: (row) => `/purchasing/payments/new?${new URLSearchParams({
+            employee: String(row.employee_party), counterpart_account: String(row.net_pay_account ?? ""), amount: String(row.net),
+          }).toString()}` },
       ]}
       panels={[{
         title: "Advances and loans recovered", permission: "hr.view_fullandfinalsettlement", endpoint: "/api/hr/final-settlements/",
         query: () => ({}), rows: (record) => (record.recoveries as (Row & { id: number })[]) ?? [],
-        columns: [{ key: "advance_label", label: "Advance" }, { key: "amount", label: "Recovered", kind: "money", width: "9rem" }],
+        columns: [{ key: "advance_label", label: "Advance", render: (row) => advanceSaid(row) },
+          { key: "amount", label: "Recovered", kind: "money", width: "9rem" }],
       }]}
       fields={[
         { key: "employee", label: "Employee", kind: "pick", pick: EMPLOYEE, createOnly: true },
