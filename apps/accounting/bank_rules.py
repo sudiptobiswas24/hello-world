@@ -13,6 +13,13 @@ that party through that bank, of that amount, that no line has yet; where there 
 or payment for the line's amount and day (partial: what it settles is applied afterwards on the payment, as any money
 on account) and matches it.
 
+**What the money settles** is the rule's account, as Money paid's and Money received's Settles box says it: empty,
+what customers or vendors owe or are owed (the company's receivable or payable, as Payment.save fills it in). One of
+the staff is owed nothing there, so a rule for them names it (net pay payable, staff advances), and the payment it
+records is asked what any payment is (accounting.money.refuse_what_a_payment_may_not_settle): as the rule is kept,
+what nobody may; as it is accepted, what the person accepting may. A rule for a salary refund recorded it against
+trade receivables under the employee's name.
+
 **Reverse.** What an accepted proposal did is undone where it would be undone by hand: a posting by the line's
 reverse_posting, a match by unmatch, and a payment it recorded is voided like any other. A rule is a setting, not a
 fact: changed or deleted, it changes what is proposed from then on and nothing already done.
@@ -25,6 +32,8 @@ from django.db import models, transaction
 from django.db.models import Q
 
 from apps.core.models import AuditModel, lock_rows
+
+from .money import refuse_what_a_payment_may_not_settle
 
 
 class RuleAction(models.TextChoices):
@@ -51,6 +60,8 @@ class BankRule(AuditModel):
                                     help_text="The most, either way. Blank: no most.")
     direction = models.CharField(max_length=4, choices=RuleDirection.choices, blank=True, default="")
     action = models.CharField(max_length=8, choices=RuleAction.choices, default=RuleAction.POST)
+    # On money from or to a party, what it settles; blank, what customers or vendors owe or are owed (the module's
+    # docstring). The help text is left as it was: a change to it is a migration, made with the next one here.
     account = models.ForeignKey("accounting.Account", null=True, blank=True, on_delete=models.PROTECT,
                                 related_name="+", help_text="Posting: the account the line goes to.")
     party = models.ForeignKey("core.Party", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
@@ -90,9 +101,10 @@ class BankRule(AuditModel):
         else:
             if not self.party_id:
                 raise ValidationError({"party": ["Money from or to a party names the party."]})
-            if self.account_id:
-                raise ValidationError({"account": ["Money from or to a party settles its control account; it names "
-                                                   "no account of its own."]})
+            try:
+                refuse_what_a_payment_may_not_settle(None, self.party, self.account)
+            except ValidationError as refused:
+                raise ValidationError({"account": refused.messages}) from refused
         if self.bank_account_id and not self.bank_account.holds_money:
             raise ValidationError({"bank_account": [f"{self.bank_account} is not a bank account."]})
 
@@ -116,10 +128,13 @@ def _payment_for(rule, line, bank_account_id):
     from .models import Payment, PaymentDirection
 
     direction = PaymentDirection.RECEIPT if line.amount > 0 else PaymentDirection.DISBURSEMENT
-    found = [payment for payment in Payment.objects.filter(
+    payments = Payment.objects.filter(
         party=rule.party, bank_account_id=bank_account_id, direction=direction, posted=True,
-        voided_entry__isnull=True, statement_lines__isnull=True).order_by("payment_date", "pk")
-        if payment.signed_base_amount() == line.amount]
+        voided_entry__isnull=True, statement_lines__isnull=True)
+    if rule.account_id:  # what the rule says such money settles
+        payments = payments.filter(counterpart_account_id=rule.account_id)
+    found = [payment for payment in payments.order_by("payment_date", "pk")
+             if payment.signed_base_amount() == line.amount]
     return found[0] if len(found) == 1 else None
 
 
@@ -142,7 +157,9 @@ def proposal(line, rule, bank_account_id):
         return {"does": "match", "payment": payment.pk, "party": rule.party_id,
                 "says": f"Match {payment.number} from {rule.party}"}
     what = "receipt from" if line.amount > 0 else "payment to"
-    return {"does": "record", "party": rule.party_id, "says": f"Record a {what} {rule.party} of {amount} and match it"}
+    against = f" against {rule.account}" if rule.account_id else ""
+    return {"does": "record", "party": rule.party_id,
+            "says": f"Record a {what} {rule.party} of {amount}{against} and match it"}
 
 
 def proposals(statement):
@@ -189,11 +206,18 @@ def accept(line, rule, user=None):
             line.match_entry(JournalEntry.objects.get(pk=said["entry"]))
             return line
         receiving = line.amount > 0
-        # The receivable or payable is the company's, as a payment keyed by hand takes it (Payment.save).
+        # Against what the rule says it settles; empty, the company's receivable or payable, as a payment keyed by
+        # hand takes it (Payment.save). Asked as one keyed by hand is, of the person accepting it: a rule kept before
+        # this was asked, or for a party who has since become one of the staff, is refused here.
+        try:
+            refuse_what_a_payment_may_not_settle(user, rule.party, rule.account)
+        except ValidationError as refused:
+            raise ValidationError(f"The rule {rule} records no payment: {' '.join(refused.messages)}") from refused
         payment = Payment.objects.create(
             party=rule.party, direction=PaymentDirection.RECEIPT if receiving else PaymentDirection.DISBURSEMENT,
             payment_date=line.date, amount=abs(line.amount), bank_account_id=bank_account_id,
-            reference=(line.reference or "")[:64], memo=f"{line.description} (rule: {rule.name})")
+            counterpart_account=rule.account, reference=(line.reference or "")[:64],
+            memo=f"{line.description} (rule: {rule.name})")
         payment.post()
         line.match(payment)
         return line
