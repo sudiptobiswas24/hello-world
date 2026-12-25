@@ -12,6 +12,10 @@ was written with. A rep reads the terms and is offered no New.
 Rate contracts: the sales manager agrees Acme's month at 9.50 on the price list screen; the rep's order reads
 9.50 agreed beside its price; once ordered on, the manager cannot take the price off, and a rep is offered no
 New price list.
+
+O721: the stores take 20 torn sacks back without a credit, saying why, and draft their replacement; the return
+reads waiting for inspection in the bay, and the storeman is offered no Inspect. The stores manager finds 15 fit
+(back to WH1) and 5 not, then undoes it saying why: the 20 wait in the bay again.
 """
 
 import datetime
@@ -26,6 +30,7 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 from django.utils import timezone
 
 from apps.core.scoping import party_of
+from apps.inventory.models import Warehouse
 from apps.sales.crm import Opportunity
 from apps.sales.models import (
     Delivery, DeliveryLine, ItemSalesTerms, OrderStatus, PriceList, Quotation, QuotationLine, QuotationStatus,
@@ -196,3 +201,59 @@ class RateContractInTheBrowserTests(BrowserTestCase):
         self.toast(page, "the agreed price stays")
         self.assertTrue(contract.entries.exists())
         self.assertEqual(self.problems, [REFUSED])
+
+
+class ReturnInspectionInTheBrowserTests(BrowserTestCase):
+    def test_taken_back_into_the_bay_replaced_inspected_and_undone(self):
+        today = timezone.localdate()
+        bay = Warehouse.objects.create(code="QC", name="Returns bay", is_quarantine=True)
+        self.warehouse.quality_warehouse = bay
+        self.warehouse.save()
+        order = SalesOrder.objects.create(customer=self.customer, order_date=today, currency=self.usd)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("100"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue)
+        order.confirm()
+        delivery = Delivery.objects.create(sales_order=order, delivery_date=today)
+        DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("100"))
+        delivery.post()
+
+        floor = self.sign_in(self.person("Warehouse Staff"), f"/app/sales/deliveries/{delivery.pk}")
+        floor.get_by_role("button", name="Take goods back").click()
+        floor.get_by_label(re.compile("coming back$")).fill("20")
+        floor.get_by_label("Why it came back").select_option(label="Damaged in transit")
+        floor.get_by_label("What the customer said").fill("Torn in the lorry")
+        floor.get_by_label("Credit the customer for what comes back (clear this for a replacement)").uncheck()
+        floor.get_by_label("Send the same again: draft its replacement").check()
+        floor.get_by_role("button", name="Post the return").click()
+        self.toast(floor, "Return posted and its replacement drafted")
+        expect(floor.get_by_label("Why it came back")).to_have_text("Damaged in transit: Torn in the lorry")
+        expect(floor.get_by_text("Waiting for inspection")).to_be_visible()
+        expect(floor.get_by_role("link", name=re.compile("to ship"))).to_be_visible()
+        expect(floor.get_by_role("button", name="Inspect")).to_have_count(0)
+        returned = Delivery.objects.get(reverses=delivery)
+        self.assertEqual((returned.return_reason, returned.lines.get().warehouse, self.item.on_hand_at(bay),
+                          returned.replacements.get().lines.get().quantity_shipped),
+                         ("damaged", bay, Decimal("20"), Decimal("20.0000")))
+
+        stores = self.sign_in(self.person("Stores Manager"), f"/app/sales/deliveries/{returned.pk}",
+                              page=self.new_page())
+        stores.get_by_role("button", name="Inspect").click()
+        form = stores.get_by_role("form", name=re.compile("^Inspect"))
+        form.get_by_label("Fit", exact=True).fill("15")
+        form.get_by_label("Not fit").fill("5")
+        form.get_by_label("What was found").fill("Five torn through")
+        form.get_by_role("button", name="Record the inspection").click()
+        self.toast(stores, "Inspected")
+        expect(stores.locator(".lines tbody tr").first).to_contain_text("15 fit to WH1, 5 not fit: Five torn through")
+        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(bay)),
+                         (Decimal("415"), Decimal("5")))
+
+        stores.get_by_role("button", name="Undo").click()
+        stores.get_by_label("Why is the inspection undone?").fill("Counted wrong")
+        stores.get_by_role("button", name="Undo it").click()
+        self.toast(stores, "Inspection undone")
+        expect(stores.get_by_text("Waiting for inspection")).to_be_visible()
+        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(bay)),
+                         (Decimal("400"), Decimal("20")))
+        self.assertEqual(self.problems, [])
