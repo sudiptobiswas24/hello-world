@@ -23,6 +23,7 @@ from .costing import CostVersion, StandardCost
 from .changeover import ChangeoverRule, SetupFamily
 from .jobwork import JobWorkChallan, JobWorkLine, JobWorkLoss
 from .machines import Machine
+from .targets import ProductionTarget
 from .certificates import TestCertificate
 from .energy import EnergyMeter, EnergyTariff, MeterReading
 from .inward import (
@@ -387,6 +388,18 @@ class StageRateSerializer(ModelSerializer):
         fields = ["id", "stage", "rate", "valid_from", "note",
             "work_centre", "work_centre_name",
         ]
+
+
+class ProductionTargetSerializer(ModelSerializer):
+    work_centre_code = serializers.CharField(source="work_centre.code", read_only=True)
+    machine_code = serializers.CharField(source="machine.code", read_only=True, default="")
+    shift_code = serializers.CharField(source="shift.code", read_only=True, default="")
+    uom_code = serializers.CharField(source="uom.code", read_only=True)
+
+    class Meta:
+        model = ProductionTarget
+        fields = ["id", "work_centre", "machine", "shift", "quantity", "uom", "valid_from", "note",
+                  "work_centre_code", "machine_code", "shift_code", "uom_code"]
 
 
 class QuotePolicySerializer(ModelSerializer):
@@ -848,7 +861,7 @@ class MachineSerializer(ExtensibleSerializerMixin, ModelSerializer):
 class WorkCentreSerializer(ModelSerializer):
     class Meta:
         model = WorkCentre
-        fields = ["id", "code", "name", "description", "capacity_per_hour",
+        fields = ["id", "code", "name", "description", "stage", "capacity_per_hour",
                   "capacity_uom", "available_hours_per_day", "working_days",
                   "holiday_region",
                   "machine_rate_per_hour", "labour_rate_per_hour",
@@ -1059,6 +1072,8 @@ class ProductionEntrySerializer(HidesStockMoney, ModelSerializer):
     uom_code = serializers.CharField(source="uom.code", read_only=True)
     lot_code = serializers.CharField(source="lot.code", read_only=True, default="")
     machine_code = serializers.CharField(source="machine.code", read_only=True, default="")
+    shift_code = serializers.CharField(source="shift.code", read_only=True, default="")
+    operator_name = serializers.CharField(source="operator.party.name", read_only=True, default="")
 
     def get_makes(self, row):
         return f"{row.work_order.item.sku} · {row.work_order.item.name}"
@@ -1067,10 +1082,10 @@ class ProductionEntrySerializer(HidesStockMoney, ModelSerializer):
         model = ProductionEntry
         fields = ["id", "number", "work_order", "entry_date", "warehouse",
                   "quantity_produced", "quantity_scrapped", "uom", "lot", "bin",
-                  "work_centre", "machine", "memo", "posted", "posted_at", "posted_value",
+                  "work_centre", "machine", "shift", "operator", "memo", "posted", "posted_at", "posted_value",
                   "unit_cost", "stock_movement", "journal_entry", "voided_entry",
                   "voided_at", "byproducts", "work_order_number", "makes", "warehouse_name",
-                  "uom_code", "lot_code", "machine_code"]
+                  "uom_code", "lot_code", "machine_code", "shift_code", "operator_name"]
         read_only_fields = ["number", "posted", "posted_at", "posted_value",
                             "unit_cost", "stock_movement", "journal_entry",
                             "voided_entry", "voided_at"]

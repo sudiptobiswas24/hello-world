@@ -76,15 +76,18 @@ class DatedRate(AuditModel):
     valid_from = models.DateField()
     note = models.CharField(max_length=255, blank=True)
 
+    # Why it is superseded rather than edited, in the words of what was read against it.
+    SUPERSEDE_WORDS = (
+        "A rate is what was decided from its date, and quotations were "
+        "costed at it. Enter a new one from the date it changes."
+    )
+
     class Meta:
         abstract = True
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            raise ValidationError(
-                "A rate is what was decided from its date, and quotations were "
-                "costed at it. Enter a new one from the date it changes."
-            )
+            raise ValidationError(self.SUPERSEDE_WORDS)
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

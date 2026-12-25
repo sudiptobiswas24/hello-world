@@ -78,6 +78,7 @@ from .bom import (
     drawn,
     planned_cost,
 )
+from .quoting import STAGES
 from .shifts import Shift
 from .tooling import ToolUsage
 
@@ -239,6 +240,11 @@ class WorkCentre(AuditModel):
     code = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
+    stage = models.CharField(
+        max_length=16, blank=True, choices=STAGES,
+        help_text="What this section does, for the waste its specifications allow there (O736): a "
+                  "lamination or printing line says so. Blank: what its runs make says it, tape "
+                  "extruded, fabric woven, a sack cut and stitched.")
     capacity_per_hour = models.DecimalField(
         max_digits=18, decimal_places=4, null=True, blank=True,
         help_text="The nominal rate, in `capacity_uom`. A routing operation "
@@ -3077,6 +3083,14 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
                   "is the truth rather than a gap to be filled in with an "
                   "average.",
     )
+    shift = models.ForeignKey(
+        "manufacturing.Shift", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Which crew's slot made it, for the report against target (O736). A station's "
+                  "booking says it of itself; blank where nobody said.")
+    operator = models.ForeignKey(
+        "hr.Employee", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Who ran the machine. For attribution, not for pay: the weaver paid by the "
+                  "metre is paid off the rolls.")
     memo = models.CharField(max_length=255, blank=True)
     posted = models.BooleanField(default=False)
     posted_at = models.DateTimeField(null=True, blank=True, editable=False)
@@ -3427,6 +3441,7 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
         return self.voided_entry
 
     def save(self, *args, **kwargs):
+        previous = None
         if self.pk and not self._state.adding:
             previous = ProductionEntry.objects.filter(pk=self.pk).first()
             if previous is not None and previous.posted:
@@ -3434,6 +3449,15 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
                     f"Cannot modify {self} once it is posted. Void it and raise "
                     "another."
                 )
+        # Who ran it, asked when it is said (O736): employed on the entry's day, read off the dates of
+        # employment rather than today's status, so a draft saved again after its operator has left, for
+        # a day the operator worked, still stands.
+        day = to_date(self.entry_date)
+        if self.operator_id is not None and (
+                previous is None or previous.operator_id != self.operator_id or previous.entry_date != day):
+            if not self.operator.is_employed_on(day):
+                raise ValidationError(
+                    f"{self.operator} was not employed here on {day}, so did not run the machine that day.")
         if self.machine_id is not None:
             # Against the bank the entry names where it names one, and
             # against the run's routing otherwise: an entry that says

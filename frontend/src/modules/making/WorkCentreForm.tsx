@@ -1,5 +1,5 @@
 import { RecordScreen } from "../../views/RecordScreen";
-import { SPEED_BASES, UOM } from "./refs";
+import { SPEED_BASES, STAGES, UOM } from "./refs";
 
 /**
  * A bank of like machines: what it can do, the hours it works, and what
@@ -20,6 +20,8 @@ export default function WorkCentreForm() {
         { key: "code", label: "Code" },
         { key: "name", label: "Name" },
         { key: "description", label: "Description", kind: "textarea" },
+        { key: "stage", label: "Stage", kind: "choice", choices: [["", "What its runs make"], ...STAGES], initial: "",
+          hint: "For the waste its specifications allow: say so for a lamination or printing line" },
         { key: "speed_basis", label: "Speed worked out from", kind: "choice", choices: SPEED_BASES, initial: "stated" },
         { key: "capacity_per_hour", label: "Capacity an hour", kind: "decimal", hint: "For a stated rate" },
         { key: "capacity_uom", label: "Capacity unit", kind: "ref", ref: UOM },

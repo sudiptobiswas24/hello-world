@@ -41,7 +41,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Configuration", ["manufacturing-settings", "scrap-reasons", "stoppage-reasons"]],
   ],
   plant: [
-    ["Production", ["morning", "daily", "losses", "hours-lost", "stoppages"]],
+    ["Production", ["morning", "daily", "against-target", "wastage", "targets", "losses", "hours-lost", "stoppages"]],
     ["Maintenance", ["due", "calendar", "jobs", "breakdowns", "schedules", "critical-spares"]],
     ["Energy", ["energy", "readings", "meters", "tariffs"]],
   ],
