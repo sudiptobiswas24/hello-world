@@ -132,6 +132,44 @@ class InspectedTests(ReturnTestCase):
                                                        "fit cannot go back into QC - Returns bay."):
             inspection.undo("Counted wrong", by=self.stores)
 
+    def test_an_undo_asks_the_bin_the_goods_found_fit_were_put_in(self):
+        """calc_w2-sal/fix_undo_bin.py: WH1 holds 400 when bin A is empty; the 10 put in A cannot go back."""
+        from django.utils import timezone
+
+        from apps.inventory.models import MovementType, StorageBin
+
+        bin_a = StorageBin.objects.create(warehouse=self.warehouse, code="A", sequence=1)
+
+        def into_a(quantity):
+            StockMovement.objects.create(item=self.item, warehouse=self.warehouse, bin=bin_a, uom=self.uom,
+                                         movement_type=MovementType.RECEIPT, quantity=Decimal(quantity),
+                                         unit_cost=Decimal("4"), occurred_at=timezone.now())
+
+        def ship_from_a(quantity):
+            order = self.make_order(quantity=quantity)
+            delivery = Delivery.objects.create(sales_order=order, delivery_date=datetime.date(2026, 3, 3))
+            DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
+                                        bin=bin_a, quantity_shipped=Decimal(quantity))
+            delivery.post()
+            return delivery
+
+        into_a("50")
+        shipped = ship_from_a("30")
+        returned = shipped.create_return(quantities={shipped.lines.get(): Decimal("10")}, reason=ReturnReason.DAMAGED,
+                                         credit_invoices=False)
+        inspection = ReturnInspection.inspect(returned.lines.get(), "10", "0", by=self.stores)
+        self.assertEqual((self.at(self.warehouse), bin_a.on_hand(self.item), self.at(self.bay)),
+                         (Decimal("430"), Decimal("30"), Decimal("20")))
+        ship_from_a("30")
+        self.assertEqual((self.at(self.warehouse), bin_a.on_hand(self.item)), (Decimal("400"), Decimal("0")))
+        with self.assertRaisesMessage(ValidationError, "Only 0 of WDG-1 - Widget is in WH1/A now; the 10 found fit "
+                                                       "cannot go back into QC - Returns bay."):
+            inspection.undo("Counted wrong", by=self.stores)
+        into_a("10")
+        inspection.undo("Counted wrong", by=self.stores)
+        self.assertEqual((self.at(self.warehouse), bin_a.on_hand(self.item), self.at(self.bay)),
+                         (Decimal("400"), Decimal("0"), Decimal("30")))
+
 
 class ReplacedTests(ReturnTestCase):
     def test_taken_back_without_credit_and_sent_again(self):
@@ -205,3 +243,4 @@ class OverTheApiTests(ReturnTestCase):
         self.assertEqual((undone.status_code, self.at(self.bay)), (200, Decimal("20")))
         self.assertEqual(floor.get(f"/api/sales/deliveries/{body['id']}/").json()["lines"][0]["inspection"],
                          {"waiting": True})
+
