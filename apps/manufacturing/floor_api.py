@@ -1,4 +1,4 @@
-"""The API for the shop floor's records (L11): the equipment register and the faults the floor reports."""
+"""The API for the shop floor's records (L11): the equipment register, the faults the floor reports, photo checks."""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers, viewsets
@@ -13,6 +13,7 @@ from apps.core.audit import AuditableViewSetMixin
 
 from .equipment import ENDING_WITHIN_DAYS, Equipment, warranties_ending
 from .maintenance_requests import MaintenanceRequest
+from .photo_checks import PhotoCheck
 
 
 def _run(callable_, *args, **kwargs):
@@ -169,3 +170,81 @@ class MaintenanceRequestViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         row = self.get_object()
         _run(row.withdraw, str(request.data.get("reason") or ""), by=request.user)
         return Response(self.get_serializer(row).data)
+
+
+class PhotoCheckSerializer(ModelSerializer):
+    run = serializers.CharField(source="operation.work_order.number", read_only=True)
+    work_order = serializers.IntegerField(source="operation.work_order_id", read_only=True)
+    step = serializers.SerializerMethodField()
+    taken_by_name = serializers.SerializerMethodField()
+    station_code = serializers.CharField(source="station.code", read_only=True, default="")
+    machine_code = serializers.CharField(source="machine.code", read_only=True, default="")
+    state = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PhotoCheck
+        fields = ["id", "operation", "check_name", "taken_by", "taken_at", "station", "machine", "voided_at",
+                  "void_reason", "voided_by", "run", "work_order", "step", "taken_by_name", "station_code",
+                  "machine_code", "state"]
+        read_only_fields = fields
+
+    def get_step(self, row):
+        return f"{row.operation.sequence} {row.operation.name}"
+
+    def get_taken_by_name(self, row):
+        return f"{row.taken_by.employee_number} · {row.taken_by.party.name}"
+
+    def get_state(self, row):
+        return row.state()
+
+
+class PhotoCheckViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
+    """
+    The photos taken at the stations (photo_checks.py), read in the office, each one's image, and the checks a run
+    asks with what is taken; voided by whoever may correct one, saying why, while the run is open. Taken only at a
+    station, by PIN.
+    """
+
+    queryset = PhotoCheck.objects.select_related(
+        "operation__work_order", "taken_by__party", "station", "machine")
+    serializer_class = PhotoCheckSerializer
+    filter_fields = ["operation", "operation__work_order", "taken_by", "machine", "voided_at__isnull"]
+    search_fields = ["check_name", "operation__work_order__number", "taken_by__employee_number"]
+    date_field = "taken_at"
+    ordering_fields = ["taken_at"]
+    action_permission_map = {"void": "manufacturing.change_photocheck"}
+
+    @action(detail=True, methods=["get"])
+    def photo(self, request, pk=None):
+        """The image itself, shown in the page rather than downloaded."""
+        from django.http import FileResponse
+        from rest_framework.exceptions import NotFound
+
+        row = self.get_object()
+        try:
+            handle = row.photo.open("rb")
+        except FileNotFoundError:
+            raise NotFound(f"The photo of {row} is no longer on the server's disk.")
+        kind = "image/png" if row.photo.name.lower().endswith(".png") else "image/jpeg"
+        return FileResponse(handle, content_type=kind)
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        takes_only(request.data, "reason")
+        row = self.get_object()
+        _run(row.void, str(request.data.get("reason") or ""), by=request.user)
+        return Response(self.get_serializer(row).data)
+
+    @action(detail=False, methods=["get"])
+    def due(self, request):
+        """?work_order=: every check its steps ask, in step order, with the standing photo or none."""
+        from .orders import WorkOrder
+        from .photo_checks import checks_of
+
+        run = record_or_404(WorkOrder, request.query_params.get("work_order"), "work_order")
+        return Response([{
+            "operation": operation.pk, "step": f"{operation.sequence} {operation.name}", "check": check,
+            "photo": photo.pk if photo else None, "taken_at": photo.taken_at if photo else None,
+            "taken_by_name": f"{photo.taken_by.employee_number} · {photo.taken_by.party.name}" if photo else "",
+            "state": "taken" if photo else "due",
+        } for operation, check, photo in checks_of(run)])

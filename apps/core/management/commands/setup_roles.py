@@ -36,7 +36,7 @@ HOW_IT_IS_MADE = [
           "filmspecification", "linerspecification", "bagcoatingline", "billofmaterials",
           "bomcomponent", "bombyproduct", "bomsubstitute", "routing", "routingoperation",
           "alternaterouting", "workcentre", "machine", "shift", "tool", "toolrenewal", "printdesign",
-          "productiontarget", "equipment",
+          "productiontarget", "equipment", "photocheck",
           "coretype", "scrapreason", "downtimereason", "setupfamily", "changeoverrule", "packingline",
           "machineposition"),
 ]
@@ -584,6 +584,8 @@ ROLES = {
         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
         # A fault an operator reports at the station, raised here on their behalf or withdrawn when wrong (L11).
         *crud("manufacturing", "maintenancerequest", actions=("add", "change", "view")),
+        # A photo check taken badly at the station is voided, saying why, and taken again (L11).
+        *crud("manufacturing", "photocheck", actions=("change", "view")),
         # Readings are the scale's to post (the "Scale bridge" role), never a person's (O271):
         # a reading posted by hand is a typed weight without the PIN and the reason.
         *view("manufacturing", "scalereading"),
@@ -647,6 +649,8 @@ ROLES = {
         *full("manufacturing", "bomchangeorder"),
         # What the machines' counters say each run made, beside what was weighed (L25).
         *view("manufacturing", "counterreading"),
+        # The photos the floor takes for the checks the engineer's steps ask (L11).
+        *view("manufacturing", "photocheck"),
         "manufacturing.apply_bomchangeorder",
         # What the customer's sack is made of and printed with: the
         # specifications write the recipes, so they are the engineer's.

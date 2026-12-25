@@ -48,6 +48,25 @@ class CanRunStation(BasePermission):
         return request.user.has_perm("manufacturing.weigh_at_station")
 
 
+
+def _steps(order, loom):
+    """The run's steps on this loom's bank (L11): what the operator is shown, and each photo check, taken or due."""
+    from .photo_checks import checks_of
+
+    steps = {}
+    for operation, check, photo in checks_of(order):
+        if operation.work_centre_id == loom.work_centre_id:
+            steps.setdefault(operation.pk, {"checks": []})["checks"].append({
+                "check": check, "taken": photo is not None,
+                "taken_at": photo.taken_at if photo else None,
+                "taken_by": _person(photo.taken_by) if photo else None})
+    rows = []
+    for operation in order.operations.filter(work_centre_id=loom.work_centre_id).order_by("sequence", "id"):
+        rows.append({"operation": operation.pk, "sequence": operation.sequence, "name": operation.name,
+                     "instructions": operation.instructions,
+                     "checks": steps.get(operation.pk, {"checks": []})["checks"]})
+    return rows
+
 def _run(callable_, *args, **kwargs):
     try:
         return callable_(*args, **kwargs)
@@ -215,6 +234,7 @@ class LoomStationViewSet(viewsets.GenericViewSet):
                 "weave": spec.weave,
             },
             "tape_batch": tape.code if tape else None,
+            "steps": _steps(order, loom),
             "previous_roll": None if previous is None else {
                 "code": previous.lot.code, "weighed_at": previous.weighed_at,
             },
@@ -445,6 +465,27 @@ class LoomStationViewSet(viewsets.GenericViewSet):
                    machine_stopped=flag(request.data, "stopped", False), station=station, by=request.user)
         return Response({"id": row.pk, "machine": machine.code, "fault": row.fault, "state": row.state().value},
                         status=201)
+
+    @action(detail=True, methods=["post"], url_path="photo-check")
+    def photo_check(self, request, code=None):
+        """
+        One check's photo from the tablet's camera (L11), sent as a form: the loom it was taken at, the step, which
+        check, and the photo. The step must be the run's step on that loom, which the station must serve.
+        """
+        from .photo_checks import take_photo
+
+        takes_only(request.data, "loom", "operation", "check", "photo")
+        station = self.get_object()
+        operator = self._require_operator(request, station)
+        loom = self._machine(station, request.data.get("loom"))
+        order = _run(run_on, loom)
+        operation = order.operations.filter(pk=request.data.get("operation") or 0).first()
+        if operation is None or operation.work_centre_id != loom.work_centre_id:
+            raise DRFValidationError([f"That step is not {order.number}'s step on {loom.code}."])
+        photo = _run(take_photo, operation, request.data.get("check", ""), request.FILES.get("photo"), operator,
+                     station=station, machine=loom, by=request.user)
+        return Response({"id": photo.pk, "check": photo.check_name, "run": order.number,
+                         "steps": _steps(order, loom)}, status=201)
 
     @action(detail=True, methods=["post"], url_path=r"stoppage/(?P<row>[0-9]+)/void")
     def void_stoppage(self, request, code=None, row=None):

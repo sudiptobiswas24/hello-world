@@ -1274,7 +1274,7 @@ class WorkOrder(AuditModel):
                         batch_quantity, self.bom.uom
                     ),
                     setup_minutes=Decimal("0"), units_per_hour=None,
-                    planned_minutes=Decimal("0"),
+                    planned_minutes=Decimal("0"), instructions=operation.instructions,
                 )
                 continue
             WorkOrderOperation.objects.create(
@@ -1283,6 +1283,7 @@ class WorkOrder(AuditModel):
                 setup_minutes=operation.setup_minutes,
                 units_per_hour=operation.rate(self.bom.uom, self.bom, achieved=False),
                 planned_minutes=operation.minutes_for(batch_quantity, self.bom.uom, bom=self.bom),
+                instructions=operation.instructions, photo_checks=operation.photo_checks,
             )
 
         on_date = to_date(on_date) or timezone.localdate()
@@ -1481,6 +1482,14 @@ class WorkOrder(AuditModel):
                 "order can be closed."
             )
         self._check_no_clock_running("closed")
+        # L11: the photographs its steps ask for are part of the run's record; closed without them, nothing asks again.
+        from .photo_checks import checks_untaken
+        untaken = checks_untaken(self)
+        if untaken:
+            raise ValidationError(
+                f"{self} is not closed while its photo checks are not all taken: "
+                + "; ".join(f"{operation.sequence} {operation.name}: {check}" for operation, check in untaken)
+                + ". Take them at the station that serves the machine.")
         # What it sends to variance is what the run holds after its last posting, so it is never dated before
         # that, nor on a day to come (O585): closed on 27 May, a run issued and produced on 1 June showed its
         # variance in May and its work in progress below nothing until June. The reopen asks the same of the close.
@@ -1862,6 +1871,9 @@ class WorkOrderOperation(AuditModel):
         max_digits=14, decimal_places=2,
         help_text="Setup plus run time for the whole order, frozen.",
     )
+    # L11: the step's instructions and photo checks as they stood at release, set by release alone.
+    instructions = models.TextField(blank=True, editable=False)
+    photo_checks = models.TextField(blank=True, editable=False)
     machine_minutes = models.DecimalField(
         max_digits=14, decimal_places=2, null=True, blank=True, editable=False,
         help_text="Setup plus run time on the machine it was put on, at that machine's "

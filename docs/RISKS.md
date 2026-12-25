@@ -709,9 +709,9 @@ people. After g21's go-live items, in this order:
   happens and a condition holds: notify, set, create a follow-up) and
   approvals in stages, set up on screens, not in code; BOM change orders
   in stages.
-- **L11 The shop floor.** Step instructions and photo checks on the
-  station screens, maintenance requests raised by operators, and an
-  equipment register (vendor, serial, warranty, documents).
+- ~~L11 The shop floor~~ — done: manufacturing/photo_checks.py (step instructions and photo checks, copied at
+  release, taken on the station tablet, a run not closed without them), maintenance_requests.py (faults raised at
+  the station, taken up as a job, declined or withdrawn), equipment.py (vendor, serial, warranty, papers).
 - ~~L12 Security~~ — done: second factor, session limits, API keys (checked 23 December).
 - **L13 CRM basics.** Quotation templates, section and note lines, lead
   merge, mail-to-lead, activity planning.
