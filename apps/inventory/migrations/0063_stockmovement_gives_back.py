@@ -30,8 +30,8 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(
                 blank=True, editable=False,
                 help_text="On a movement that undoes another, the one it undoes, said by its writer as the goods "
-                          "move: a return to stores gives back its issue, a return to the vendor its receipt. What "
-                          "was used is an issue less what gave it back, and a give-back is never use (O761).",
+                          "move: a return to stores gives back its issue. What was used is an issue less what gave "
+                          "it back, and a give-back is never use (O761).",
                 null=True, on_delete=django.db.models.deletion.PROTECT, related_name="given_back_by",
                 to="inventory.stockmovement"),
         ),
