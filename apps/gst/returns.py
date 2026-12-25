@@ -686,7 +686,8 @@ def gstr3b(start, end, recording=False):
     for head in HEADS:
         if paid[head] != result["4A3"][head]:
             result["warnings"].append(
-                f"Reverse charge {head.upper()}: {paid[head]} paid in cash, {result['4A3'][head]} claimed; the rest "
+                f"Reverse charge {head.upper()}: {grouped(paid[head])} paid in cash, {grouped(result['4A3'][head])} "
+                "claimed; the rest "
                 "waits for its self-invoice.")
     # 4(B), 4(D) and 4(C), the net credit: after every 4(A) row it nets, 4(A)(3) included.
     _reversals(result, start, recording)
@@ -695,7 +696,8 @@ def gstr3b(start, end, recording=False):
     for head in HEADS:
         if payable[head] != paid[head]:
             result["warnings"].append(
-                f"Reverse charge {head.upper()}: {payable[head]} owed for the period, {paid[head]} paid in cash; "
+                f"Reverse charge {head.upper()}: {grouped(payable[head])} owed for the period, {grouped(paid[head])} "
+                "paid in cash; "
                 "the credit is claimed only on what is paid.")
     # The working behind table 6.1, not a reported figure (left out when a filed return is compared):
     # the tax payable split into what credit may set off and what must be paid in cash. Output tax
@@ -725,9 +727,9 @@ def gstr3b(start, end, recording=False):
     }
     if not footing["agrees"]:
         result["warnings"].append(
-            f"Reverse charge still to pay in cash is {footing['to_pay']} by the bills and challans, and "
-            f"{footing['ledger']} in the ledger accounts it is owed into: something else moved them by "
-            f"{footing['difference']}.")
+            f"Reverse charge still to pay in cash is {grouped(footing['to_pay'])} by the bills and challans, and "
+            f"{grouped(footing['ledger'])} in the ledger accounts it is owed into: something else moved them by "
+            f"{grouped(footing['difference'])}.")
     # A month set off before it is filed, then posted into: the set-off paid other figures (setoff.py).
     from .setoff import moved_from_the_set_off
 
