@@ -1537,8 +1537,9 @@ class Payslip(AuditModel):
             missing = unmarked_days(self.employee, self.run.period_start, self.run.period_end)
             if missing:
                 raise ValidationError(
-                    f"{self.employee} is paid by attendance and {len(missing)} working day(s) in this "
-                    f"period are not marked, the first {missing[0]}. Mark the register before the run."
+                    f"{self.employee} is paid by attendance and "
+                    f"{'1 working day in this period is' if len(missing) == 1 else f'{len(missing)} working days in this period are'}"
+                    f" not marked, the first {missing[0]:%d-%m-%Y}. Mark the register before the run."
                 )
         earned = self.paid_days()
         if earned <= 0:

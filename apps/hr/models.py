@@ -1291,9 +1291,10 @@ class LeaveRequest(AuditModel):
         # exactly used up the remainder.
         available += wanted if self.is_open() else Decimal("0")
         if wanted > available:
+            # In words, as the comp-off refusal above: "2.00 day(s) ... this request is 3.00" read as a form (hr13).
             raise ValidationError(
-                f"{self.employee} has {available} day(s) of {self.policy.name} left "
-                f"in {self.start_date.year} and this request is {wanted}."
+                f"{self.employee} has {days_said(available)} of {self.policy.name} left "
+                f"in {self.start_date.year} and this request is for {days_said(wanted)}."
             )
 
     @serialised("status", held_first=True)
