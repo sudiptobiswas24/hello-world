@@ -264,6 +264,23 @@ export const MODULES: Module[] = [
         keywords: "freight charge samples brokerage commission accounts settings",
         load: () => import("../modules/sales/SalesSettingsList"), detail: () => import("../modules/sales/SalesSettingsForm"),
       },
+      {
+        path: "broker-schemes", label: "Broker schemes", permission: "sales.view_brokerscheme",
+        create: "sales.add_brokerscheme",
+        keywords: "broker commission scheme percent per sack",
+        load: () => import("../modules/sales/BrokerSchemes"), detail: () => import("../modules/sales/BrokerSchemeForm"),
+      },
+      {
+        path: "broker-commission", label: "Broker commission", permission: "sales.view_brokercommission",
+        keywords: "broker commission accrued brokerage taken back",
+        load: () => import("../modules/sales/BrokerCommissions"),
+      },
+      {
+        path: "broker-bills", label: "Broker bills", permission: "sales.view_brokerbill",
+        create: "sales.add_brokerbill", singular: "broker bill",
+        keywords: "broker bill brokerage tds 194h commission",
+        load: () => import("../modules/sales/BrokerBills"), detail: () => import("../modules/sales/BrokerBillForm"),
+      },
     ],
   },
   {

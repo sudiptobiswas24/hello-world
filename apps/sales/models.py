@@ -876,6 +876,17 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     port_of_discharge = models.CharField(max_length=64, blank=True)
     sacks_per_bale = models.PositiveIntegerField(null=True, blank=True)
     marking = models.TextField(blank=True)
+    # The broker who brought the order, and their commission as agreed for it: kept here, so a scheme changed
+    # later moves nothing already agreed (brokers.py). Fixed once an invoice of the order has posted.
+    broker = models.ForeignKey(Party, null=True, blank=True, on_delete=models.PROTECT, related_name="brokered_orders",
+                               help_text="A party with the vendor role, paid a commission on what the order bills.")
+    broker_scheme = models.ForeignKey("sales.BrokerScheme", null=True, blank=True, on_delete=models.PROTECT,
+                                      related_name="orders",
+                                      help_text="Picked, it writes its basis and rate onto the order.")
+    broker_basis = models.CharField(max_length=16, blank=True, choices=[
+        ("percent", "Percent of the goods' value"), ("per_unit", "An amount for each unit of goods")])
+    broker_rate = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True,
+                                      help_text="The percent of the goods' value, or the amount for each unit.")
     approved_figures = models.JSONField(
         null=True, blank=True, editable=False,
         help_text="What the approval covered, as the order stood when it was given: each line's "
@@ -942,7 +953,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             refuse_changing_what_moved(self, lambda: lock_rows(self, refresh=False))
             before = SalesOrder.objects.filter(pk=self.pk).values(
                 "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm", "customer_id",
-                "order_date", "currency_id").first()
+                "order_date", "currency_id", "broker_id", "broker_scheme_id", "broker_basis", "broker_rate").first()
             if before and before["customer_id"] != self.customer_id and before["status"] == OrderStatus.DRAFT:
                 # A draft given to another customer takes that customer's addresses, not the first one's sites.
                 self.billing_address = self.shipping_address = None
@@ -970,6 +981,9 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                 # Goods have travelled, and been billed, on the terms the papers printed.
                 raise ValidationError(f"{self} has shipped; its freight terms and Incoterm cannot change now.")
         self._check_ship_to()
+        from .brokers import settle_the_orders_broker
+
+        settle_the_orders_broker(self, before)
         if before and before["freight_terms"] != self.freight_terms and self.freight_terms:
             # Terms that bill no freight, on an order already carrying a freight line: the line goes first.
             from .freight import freight_charge_id
@@ -3919,6 +3933,10 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                 "delivery_state", "port", "freight_terms",
             ]
         )
+        from .brokers import accrue
+
+        # The order's broker earns their commission as the invoice posts; a credit note takes back its share.
+        accrue(self)
 
         if self.is_credit_note():
             self._undo_settlements_without_money()
@@ -7771,3 +7789,4 @@ from .teams import SalesTarget, SalesTeam, rep_label  # noqa: E402,F401
 asks_its_policy_when_taxes_change(SalesOrderLine)
 from .returns import ReturnInspection  # noqa: E402,F401
 from .sales_settings import SalesSettings  # noqa: E402,F401
+from .brokers import BrokerBill, BrokerCommission, BrokerScheme  # noqa: E402,F401

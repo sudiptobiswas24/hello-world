@@ -16,6 +16,16 @@ class SalesSettings(AuditModel):
         "accounting.ChargeType", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="The charge an invoice bills freight under. A line of it is freight: billed only on 'paid' terms, "
                   "and taxed as the goods it carries (part of the supply's value).")
+    # Broker commission (brokers.py): accrued as an invoice posts, billed by the broker with 194H deducted.
+    brokerage_expense_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Debited with the commission each invoice accrues for its order's broker.")
+    brokerage_accrued_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Credited as commission accrues; cleared as the broker bills it.")
+    broker_payable_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="What a broker's bill owes them, after the tax deducted; paid by a payment against it.")
 
     class Meta:
         verbose_name = "sales settings"
@@ -33,7 +43,8 @@ class SalesSettings(AuditModel):
     def get(cls):
         return the_one(cls)
 
-    NAMES = {}
+    NAMES = {"brokerage_expense": "brokerage expense", "brokerage_accrued": "brokerage accrued",
+             "broker_payable": "broker payable"}
 
     @classmethod
     def account(cls, name, why):

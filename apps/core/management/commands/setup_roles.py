@@ -1101,8 +1101,16 @@ for _role, _extra in (
 # w2-sal, part 2: freight terms, broker commission, tenders, samples and artwork, CRM basics. The sales settings
 # (which charge is freight, where samples and brokerage land) are the Controller's to keep and the sales side's
 # to read.
+# A broker's scheme is the sales manager's; the rep picks it on an order. What is accrued is read by sales and
+# accounts; a broker is billed and the bill voided by accounts payable (a broker is paid as a vendor).
 for _role, _extra in (
-        ("Controller", [*crud("sales", "salessettings", actions=("change", "view"))]),
-        ("Sales Manager", [*view("sales", "salessettings")]),
-        ("AR Manager", [*view("sales", "salessettings")])):
+        ("Controller", [*crud("sales", "salessettings", actions=("change", "view")), *view("sales", "brokerscheme"),
+                        *view("sales", "brokercommission"),
+                        *crud("sales", "brokerbill", actions=("add", "change", "view"))]),
+        ("Sales Manager", [*view("sales", "salessettings"), *crud("sales", "brokerscheme"),
+                           *view("sales", "brokercommission"), *view("sales", "brokerbill")]),
+        ("Sales Rep", [*view("sales", "brokerscheme")]),
+        ("AR Manager", [*view("sales", "salessettings"), *view("sales", "brokercommission")]),
+        ("AP Manager", [*view("sales", "brokercommission"),
+                        *crud("sales", "brokerbill", actions=("add", "change", "view"))])):
     ROLES[_role] = [*ROLES[_role], *_extra]
