@@ -90,3 +90,27 @@ class TheStoresDeadEndsInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveS
         expect(page.get_by_role("cell", name="1", exact=True)).to_be_visible()
         self.assertIn(f"item={bearing.pk}", page.url)
         self.assertEqual(self.problems, [])
+
+    def test_a_received_transfer_is_cancelled_from_its_screen(self):
+        """
+        Round 2: StockTransfer.cancel unwinds a received transfer (every hop sent back while the shelf it reached
+        still holds the goods), and the screen offered Cancel only in transit, so a direct transfer to the wrong
+        store had no way back from the screen. Cancelled there now, as the Stores Manager.
+        """
+        godown = Warehouse.objects.create(code="FG", name="Godown")
+        moved = StockTransfer.objects.create(transfer_date=timezone.localdate(), from_warehouse=self.store,
+                                             to_warehouse=godown)
+        StockTransferLine.objects.create(transfer=moved, item=self.polymer, uom=self.kg, quantity=Decimal("30"))
+        moved.post()
+        self.assertEqual((self.polymer.on_hand_at(self.store), self.polymer.on_hand_at(godown)),
+                         (Decimal("70"), Decimal("30")))
+        page = self.sign_in(self.person("Stores Manager"), f"/app/stores/transfers/{moved.pk}")
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        form = page.get_by_role("form", name="Cancel")
+        form.get_by_label("Why").fill("sent to the wrong godown")
+        form.get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
+        moved.refresh_from_db()
+        self.assertEqual((moved.status, self.polymer.on_hand_at(self.store), self.polymer.on_hand_at(godown)),
+                         ("cancelled", Decimal("100"), Decimal("0")))
+        self.assertEqual(self.problems, [])
