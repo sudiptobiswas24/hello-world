@@ -74,6 +74,7 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
     subtotal = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     tax_total = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    broker_name = serializers.CharField(source="broker.name", read_only=True, default="")
 
     class Meta:
         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
@@ -88,6 +89,7 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
             "third_party_inspection",
             "freight_terms", "incoterm", "port_of_discharge", "sacks_per_bale", "marking",
             "invoice_policy", "extra", "taxes_taken_under", "not_cancellable",
+            "broker", "broker_name", "broker_scheme", "broker_basis", "broker_rate",
         ]
         read_only_fields = ["number", "status", "taxes_taken_under", "old_number"]
 

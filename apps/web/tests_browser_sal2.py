@@ -107,3 +107,102 @@ class FreightInTheBrowserTests(BrowserTestCase):
         expect(manager.get_by_label("Freight charge")).to_be_visible()
         expect(manager.get_by_role("button", name="Save", exact=True)).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+
+class BrokersInTheBrowserTests(BrowserTestCase):
+    """
+    Broker commission (calc_w2-sal/part2_scenarios.py, BROKER COMMISSION and 194H): the sales manager keeps a 2%
+    scheme, a rep puts the broker and the scheme on an order, accounts bill the broker. The year's first bill of
+    12,000.00 deducted nothing; the second, 10,000.00, passes 20,000 and deducts 2% of 22,000: 440.00, owing
+    9,560.00. Voided, its tax comes off and its accrual waits for the next bill. A rep is offered no broker bills.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounting.models import PartyTaxProfile, TdsRate, TdsSection
+        from apps.core.models import Party, PartyRole, PartyRoleAssignment
+
+        def account(code, name, kind):
+            return Account.objects.create(code=code, name=name, account_type=kind)
+
+        settings = SalesSettings.get()
+        settings.brokerage_expense_account = account("5600", "Brokerage", AccountType.EXPENSE)
+        settings.brokerage_accrued_account = account("2600", "Brokerage accrued", AccountType.LIABILITY)
+        settings.broker_payable_account = account("2610", "Brokers payable", AccountType.LIABILITY)
+        settings.save()
+        self.tds = account("2620", "TDS payable", AccountType.LIABILITY)
+        section = TdsSection.objects.create(code="194H", name="Commission or brokerage", mode="whole",
+                                            annual_threshold=Decimal("20000"), payable_account=self.tds)
+        start = datetime.date(2026, 4, 1)
+        TdsRate.objects.create(section=section, applies_from=start, rate_percent=Decimal("2"),
+                               no_pan_rate_percent=Decimal("20"), confirmed_on=start)
+        self.broker = Party.objects.create(code="B-1", name="Shah Brokers", default_currency=self.usd)
+        PartyRoleAssignment.objects.create(party=self.broker, role=PartyRole.VENDOR)
+        PartyTaxProfile.objects.create(party=self.broker, pan="AAAPS1234K")
+
+    def invoiced(self, order):
+        order.confirm()
+        order.create_invoice(self.ar, invoice_date=timezone.localdate()).post()
+
+    def order(self, price, **broker):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=timezone.localdate(), currency=self.usd,
+                                          **broker)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("1"),
+                                      unit_price=Decimal(price), revenue_account=self.revenue)
+        return order
+
+    def test_a_rep_names_the_broker_and_accounts_bill_them_with_194h(self):
+        from apps.sales.models import BrokerBill, BrokerScheme
+
+        manager = self.sign_in(self.person("Sales Manager"), "/app/sales/broker-schemes/new")
+        manager.get_by_label("Code").fill("P2")
+        manager.get_by_label("Name").fill("Two percent")
+        manager.get_by_label("Rate").fill("2")
+        manager.get_by_role("button", name="Create", exact=True).click()
+        manager.wait_for_url(re.compile(r"/sales/broker-schemes/\d+$"))
+        scheme = BrokerScheme.objects.get(code="P2")
+        self.assertEqual((scheme.basis, scheme.rate), ("percent", Decimal("2.0000")))
+
+        # The year's first bill, 12,000.00 under the threshold, made before the screen is opened.
+        self.invoiced(self.order("600000", broker=self.broker, broker_scheme=scheme))
+        BrokerBill.bill(self.broker, timezone.localdate())
+
+        order = self.order("500000")
+        rep = self.sign_in(self.person("Sales Rep"), f"/app/sales/orders/{order.pk}", page=self.new_page())
+        rep.get_by_role("combobox", name="Broker").fill("Shah")
+        rep.get_by_role("option", name=re.compile("B-1 · Shah Brokers")).click()
+        rep.get_by_label("Scheme").select_option(label="P2 · Two percent")
+        rep.get_by_role("button", name="Save", exact=True).click()
+        self.toast(rep, "Saved")
+        expect(rep.get_by_label("Commission rate")).to_have_value("2.0000")
+        order.refresh_from_db()
+        self.assertEqual((order.broker, order.broker_basis, order.broker_rate),
+                         (self.broker, "percent", Decimal("2.0000")))
+        expect(self.links(rep, "Broker bills")).to_have_count(0)
+        self.invoiced(order)
+
+        accounts = self.sign_in(self.person("AP Manager"), "/app/sales/broker-bills/new", page=self.new_page())
+        accounts.get_by_role("combobox", name="Broker").fill("Shah")
+        accounts.get_by_role("option", name=re.compile("B-1 · Shah Brokers")).click()
+        accounts.get_by_label("Their bill").fill("SB/2")
+        accounts.get_by_role("button", name="Create", exact=True).click()
+        accounts.wait_for_url(re.compile(r"/sales/broker-bills/\d+$"))
+        bill = BrokerBill.objects.get(reference="SB/2")
+        expect(accounts.get_by_role("heading", name=re.compile(bill.number))).to_be_visible()
+        expect(accounts.get_by_label("Commission", exact=True)).to_have_text("10,000.00")
+        expect(accounts.get_by_label("Tax worked on")).to_have_text("22,000.00")
+        expect(accounts.get_by_label("TDS", exact=True)).to_have_text("440.00")
+        expect(accounts.get_by_label("Owed to the broker")).to_have_text("9,560.00")
+        self.assertEqual((bill.tds_base, bill.tds_amount, bill.net()),
+                         (Decimal("22000.00"), Decimal("440.00"), Decimal("9560.00")))
+
+        accounts.get_by_role("button", name="Void", exact=True).click()
+        form = accounts.get_by_role("form", name="Void")
+        form.get_by_label("Why").fill("Their bill came twice")
+        form.get_by_role("button", name="Void", exact=True).click()
+        self.toast(accounts, f"{bill.number} voided")
+        bill.refresh_from_db()
+        self.assertEqual(bill.void_reason, "Their bill came twice")
+        self.assertEqual(bill.commissions.count(), 0)
+        expect(accounts.get_by_label("Voided because")).to_contain_text("Their bill came twice")
+        self.assertEqual(self.problems, [])
