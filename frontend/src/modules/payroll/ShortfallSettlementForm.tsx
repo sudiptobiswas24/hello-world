@@ -3,7 +3,12 @@ import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
 
-const SLIP: FieldDef["pick"] = { endpoint: "/api/hr/payslips/", permission: "hr.view_payslip", label: (row: Row) => `Slip ${String(row.id)} · ${String(row.employee ?? "")}` };
+// The final slips a former employee still owes on, found by their number or name: the list ignored what was typed
+// and offered the oldest run's first eight slips as "Slip <id>".
+const SLIP: FieldDef["pick"] = {
+  endpoint: "/api/hr/payslips/", permission: "hr.view_payslip", query: { owed_back: "true" },
+  label: (row: Row) => `${String(row.employee ?? "")} · ${String(row.name ?? "")} · ${String(row.run_number || row.run_name || "")}`,
+};
 const PAYMENT: FieldDef["pick"] = { endpoint: "/api/accounting/payments/", permission: "accounting.view_payment", label: (row: Row) => `${String(row.number)} · ${money(row.amount as string)}` };
 
 /**
