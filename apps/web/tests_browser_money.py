@@ -1,7 +1,7 @@
 """
 Money and the books, driven on screen as the people who do it (drive acct0, acct1, acct7, hr0):
 the day book's window typed in, a held cheque taken off the register, the cheque's dates told apart,
-and a leaver's settlement paid from Money paid.
+a leaver's settlement paid from Money paid, and pay handed back by one of the staff in Money received.
 """
 
 import datetime
@@ -153,4 +153,80 @@ class ALeaverPaidFromMoneyPaidTests(BrowserMixin, SettlementTestCase, StaticLive
         # One answer lists both: once 2000 is drawn, net pay payable (2300) would be too.
         expect(page.get_by_role("option", name=re.compile(r"^2300"))).to_have_count(0)
         expect(page.get_by_label("Paid to")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+class MoneyFromStaffOnScreenTests(BrowserMixin, SettlementTestCase, StaticLiveServerTestCase):
+    """
+    Money received had no Settles box, so a salary handed back or a shortfall repaid by one of the staff could not
+    be recorded from a screen: the server refuses money from staff that does not say what it settles (review of hr0).
+    """
+
+    person = SettlementTestCase.person  # payroll's: an employee; people to sign in as come from login_for
+
+    def test_the_controller_records_pay_handed_back_against_net_pay_payable(self):
+        person = self.k()
+        page = self.sign_in(self.login_for("Controller"), "/app/sales/receipts/new")
+        page.get_by_label("Received from").select_option("staff")
+        page.get_by_role("combobox", name="Employee").fill("K")
+        page.get_by_role("option", name=re.compile(r"^K")).first.click()
+        settles = page.get_by_role("combobox", name="Settles")
+        expect(settles).to_have_attribute("placeholder", "Choose what it settles")
+        page.get_by_label("Amount", exact=True).fill("12500.00")
+        page.get_by_role("combobox", name="Into").fill("1010")
+        page.get_by_role("option", name=re.compile(r"^1010")).click()
+        # Left empty, refused beside the box: staff owe nothing on what customers do.
+        page.get_by_role("button", name="Record and post").click()
+        expect(page.locator(".field-error", has_text="K is one of the staff, and owed nothing on what vendors or "
+                                                      "customers are: say what it settles")).to_be_visible()
+        received = Payment.objects.filter(party=person.party, direction=PaymentDirection.RECEIPT)
+        self.assertFalse(received.exists())
+        self.assertEqual(len(self.problems), 1, self.problems)  # the refusal is the point here
+        self.problems.clear()
+
+        settles.fill("2300")
+        page.get_by_role("option", name=re.compile(r"^2300")).click()
+        page.get_by_role("button", name="Record and post").click()
+        page.wait_for_url(re.compile(r"/sales/receipts/\d+$"))
+        expect(page.locator(".pill", has_text="Posted")).to_be_visible()
+        payment = received.get()
+        self.assertEqual((payment.posted, payment.direction, payment.amount, payment.counterpart_account_id),
+                         (True, PaymentDirection.RECEIPT, Decimal("12500.00"), self.net_pay.pk))
+        lines = sorted((line.account.code, line.debit, line.credit, line.party_id)
+                       for line in payment.journal_entry.lines.select_related("account"))
+        self.assertEqual(lines, [("1010", Decimal("12500.00"), Decimal("0.00"), person.party_id),
+                                 ("2300", Decimal("0.00"), Decimal("12500.00"), person.party_id)])
+        expect(page.get_by_label("Received from")).to_have_text(person.party.name)
+        expect(page.get_by_label("Settles")).to_have_text("2300 - Net pay payable")
+        self.assertEqual(self.problems, [])
+
+    def test_the_ar_manager_is_offered_what_customers_owe_and_not_staff(self):
+        from apps.core.models import Company
+
+        receivables = Account.objects.create(code="1100", name="Trade receivables", account_type="asset")
+        Company.objects.update(default_receivable_account=receivables)
+        page = self.sign_in(self.login_for("AR Manager"), "/app/sales/receipts/new")
+        settles = page.get_by_role("combobox", name="Settles")
+        expect(settles).to_have_attribute("placeholder", "Trade receivables")
+        settles.fill("1")
+        expect(page.get_by_role("option", name=re.compile(r"^1100"))).to_be_visible()
+        # One answer lists both: once 1100 is drawn, advances to staff (1300) would be too.
+        expect(page.get_by_role("option", name=re.compile(r"^1300"))).to_have_count(0)
+        expect(page.get_by_label("Received from")).to_have_count(0)
+        expect(page.get_by_role("combobox", name="Customer")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+    def test_a_saved_payment_says_once_who_it_was_paid_to(self):
+        """Review of acct7: the party and the account the money went into both read 'Paid to'."""
+        person = self.k()
+        payment = Payment.objects.create(party=person.party, direction=PaymentDirection.DISBURSEMENT,
+                                         payment_date=timezone.localdate(), amount=Decimal("60576.92"),
+                                         bank_account=self.bank, counterpart_account=self.net_pay)
+        payment.post()
+        Payment.objects.filter(pk=payment.pk).update(paid_to_particulars="SBI, Pune, A/c 30012345678")
+        page = self.sign_in(self.login_for("Controller"), f"/app/purchasing/payments/{payment.pk}")
+        expect(page.locator(".pill", has_text="Posted")).to_be_visible()
+        expect(page.get_by_label("Paid to")).to_have_text(person.party.name)
+        expect(page.get_by_label("Their bank account")).to_have_text("SBI, Pune, A/c 30012345678")
+        expect(page.get_by_label("Vendor")).to_have_count(0)
         self.assertEqual(self.problems, [])

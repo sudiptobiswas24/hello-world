@@ -73,9 +73,12 @@ const MONEY = { holds_money: "true", is_active: "true" };
  * The picker offered any account not money, and the AP Manager booked inventory, sales and net pay from here.
  */
 const SETTLES = { settled_by_payment: "true", is_active: "true" };
-/** For one of the staff, who are owed nothing on a trade account. */
+/** For one of the staff, who owe and are owed nothing on a trade account. */
 const SETTLES_FOR_STAFF = { settled_by_payment: "staff", is_active: "true" };
-/** Staff are paid as parties in the employee role: a leaver's settlement, a salary, an advance (hr0). */
+/**
+ * Staff are paid, and pay back, as parties in the employee role: a leaver's settlement, a salary, an advance (hr0);
+ * a salary handed back, an advance or a final pay's shortfall repaid.
+ */
 const STAFF = { role_assignments__role: "employee", is_active: "true" };
 const EXPENSE = { account_type: "expense", is_active: "true" };
 
@@ -98,6 +101,18 @@ export interface MoneyConfig {
   account: "receivable_account" | "payable_account";
 }
 
+/** The words that differ with the way the money went: who it moved with, and what an empty Settles box books. */
+const SIDE = {
+  disbursement: {
+    party: "Paid to", trade: "A vendor", tradeAccount: "Trade payables", emptyHint: "Empty: what vendors are owed",
+    staffHint: "Net pay payable for pay or a leaver's settlement; staff advances for an advance",
+  },
+  receipt: {
+    party: "Received from", trade: "A customer", tradeAccount: "Trade receivables", emptyHint: "Empty: what customers owe",
+    staffHint: "Net pay payable for pay handed back; the account an advance or a shortfall was booked to, for one repaid",
+  },
+} as const;
+
 /**
  * Money a customer paid, or money paid to a vendor: recorded, posted to
  * the bank, then applied to the invoices or bills it settles. What is
@@ -114,12 +129,15 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
   const [deleting, setDeleting] = useState(false);
   const record = useRecord<Payment>(ENDPOINT, deleting ? undefined : id);
   const payment = record.data;
-  // Money out goes to a vendor, or to one of the staff against what payroll owes them (hr0): Money paid picked
-  // vendors only and sent no account, so a leaver's settlement could never be paid from a screen.
-  // Paying staff is booked against what payroll owes them, which the server lets only whoever may post a journal entry
+  // Money out goes to a vendor and money in comes from a customer, or either moves with one of the staff against what
+  // payroll owes them or they owe (hr0): Money paid picked vendors only and sent no account, so a leaver's settlement
+  // could never be paid from a screen, and Money received had no box at all, so a salary handed back or a shortfall
+  // repaid could not be recorded (the server refuses one from staff that does not say what it settles).
+  // Either is booked against an account of payroll's, which the server lets only whoever may post a journal entry
   // book (the Controller, who posts the pay run and pays a leaver's settlement): nobody else is offered it.
-  const paysStaff = config.direction === "disbursement" && can("accounting.post_journalentry");
-  const [toStaff, setToStaff] = useState(paysStaff && Boolean(params.get("employee")));
+  const side = SIDE[config.direction];
+  const withStaff = can("accounting.post_journalentry");
+  const [toStaff, setToStaff] = useState(withStaff && Boolean(params.get("employee")));
   const presetParty = Number(params.get(toStaff ? "employee" : config.role)) || null;
   const draft = useDraft<Payment>(isNew ? ({
     party: presetParty, payment_date: today(), amount: params.get("amount") ?? "", reference: "",
@@ -245,19 +263,20 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
       {dialog}
       <Sheet>
         <div className="field-grid">
-          {isNew && paysStaff && (
-            <Field label="Paid to">
-              {(fid) => <select id={fid} value={toStaff ? "staff" : "vendor"} onChange={(e) => {
+          {isNew && withStaff && (
+            <Field label={side.party}>
+              {(fid) => <select id={fid} value={toStaff ? "staff" : "trade"} onChange={(e) => {
                 setToStaff(e.target.value === "staff");
                 draft.set("party", null as never);
                 draft.set("counterpart_account", null as never);
               }}>
-                <option value="vendor">A vendor</option>
+                <option value="trade">{side.trade}</option>
                 <option value="staff">One of the staff</option>
               </select>}
             </Field>
           )}
-          <Field label={config.role === "customer" ? "Customer" : toStaff ? "Employee" : isNew ? "Vendor" : "Paid to"} errors={draft.errors.party}>
+          {/* Saved, it may be a vendor, a customer or one of the staff: who the money went to or came from. */}
+          <Field label={!isNew ? side.party : toStaff ? "Employee" : config.role === "customer" ? "Customer" : "Vendor"} errors={draft.errors.party}>
             {(fid) => !editable
               ? <output id={fid}>{payment?.party_name}</output>
               : toStaff
@@ -266,16 +285,16 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
                     label={(row) => row.name} detail={(row) => row.code} placeholder="Type their name or code" invalid={!!draft.errors.party} />
                 : <PartyPicker role={config.role} id={fid} value={(value.party as number | null) ?? null} invalid={!!draft.errors.party} onChange={(v) => draft.set("party", v as never)} />}
           </Field>
-          {config.direction === "disbursement" && readsAccounts && (
-
+          {readsAccounts && (
             <Field label="Settles" errors={draft.errors.counterpart_account}
-              hint={isNew ? (toStaff ? "Net pay payable for pay or a leaver's settlement; staff advances for an advance" : "Empty: what vendors are owed") : undefined}>
+              hint={isNew ? (toStaff ? side.staffHint : side.emptyHint) : undefined}>
               {(fid) => isNew
                 ? <RecordPicker<{ id: number; code: string; name: string }> id={fid} endpoint="/api/accounting/accounts/" fixed={toStaff ? SETTLES_FOR_STAFF : SETTLES}
                     value={(value.counterpart_account as number | null) ?? null} onChange={(next) => draft.set("counterpart_account", next as never)}
-                    // Empty is trade payables for a vendor (Payment.save), and refused for staff: the box said "Net pay
-                    // payable" while empty sent nothing, and a salary posted to trade payables under the employee's name.
-                    label={(row) => `${row.code} · ${row.name}`} placeholder={toStaff ? "Choose what it settles" : "Trade payables"}
+                    // Empty is the company's payables or receivables (Payment.save), and refused for staff: the box said
+                    // "Net pay payable" while empty sent nothing, and a salary posted to trade payables under the
+                    // employee's name.
+                    label={(row) => `${row.code} · ${row.name}`} placeholder={toStaff ? "Choose what it settles" : side.tradeAccount}
                     invalid={!!draft.errors.counterpart_account} />
                 : <output id={fid}>{String(payment?.counterpart_account_name ?? "")}</output>}
             </Field>
@@ -348,12 +367,12 @@ export function PaymentForm({ config }: { config: MoneyConfig }) {
             </Field>
           )}
           {payment?.posted && payment.paid_to_particulars ? (
-            <Field label="Paid to" hint="Their account as it read when this posted">
+            <Field label="Their bank account" hint="As it read when this posted">
               {(fid) => <output id={fid}>{String(payment.paid_to_particulars)}</output>}
             </Field>
           ) : null}
         </div>
-        {[...(readsAccounts ? [] : ["bank_account"]), ...(readsAccounts && isNew && config.direction === "disbursement" ? [] : ["counterpart_account"]), "non_field_errors"].map((key) => draft.errors[key] && (
+        {[...(readsAccounts ? [] : ["bank_account"]), ...(readsAccounts && isNew ? [] : ["counterpart_account"]), "non_field_errors"].map((key) => draft.errors[key] && (
           <p key={key} className="form-error" role="alert">{draft.errors[key]!.join(" ")}</p>
         ))}
       </Sheet>
