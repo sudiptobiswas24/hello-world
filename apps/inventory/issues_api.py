@@ -84,7 +84,8 @@ class StoreIssueLineSerializer(HidesStockMoney, ModelSerializer):
         fields = ["id", "issue", "indent_line", "item", "uom", "quantity", "lot", "bin", "notes", "stock_quantity",
                   "unit_cost", "posted_value", "movement", "item_label", "lot_code", "uom_code", "returned"]
         read_only_fields = ["stock_quantity", "unit_cost", "posted_value", "movement"]
-        extra_kwargs = {"uom": {"required": False}}
+        # The item, where the indent line it fills says it (the model's save): no screen could leave it out.
+        extra_kwargs = {"uom": {"required": False}, "item": {"required": False}}
 
     def get_item_label(self, line):
         return _label(line.item)
