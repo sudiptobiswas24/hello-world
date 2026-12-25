@@ -98,6 +98,32 @@ class GstSettingsInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiv
         self.assertEqual(self.problems, [])
 
 
+class BelowNilInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiveServerTestCase):
+    def test_6_1_carries_what_3_1_is_below_nil_and_the_question_is_said(self):
+        # 6.1 showed tax payable of -9,000.00 beside a set-off that cleared nil and carried it. Figures from
+        # /home/user/work/calc_w1g-gst/below_nil_61.py (November: the 1,00,000 intra-state sale comes back in full).
+        from apps.gst.setoff import GstSetOff
+        from apps.gst.tests_reversals import on
+
+        customer = self.party("CINTRA", gstin=gstin("27AABCC1234F1Z"), gst_registration="regular")
+        with on(datetime.date(2026, 10, 5)):
+            invoice = self.sell(customer, "100000", day=datetime.date(2026, 10, 5))
+        with on(datetime.date(2026, 11, 20)):
+            GstSetOff.make("2026-10", datetime.date(2026, 11, 20), bank_account=self.bank, cpin="26112000012345")
+            self.file("2026-10")
+        with on(datetime.date(2026, 11, 10)):
+            invoice.create_credit_note(on_date=datetime.date(2026, 11, 10))
+        page = self.sign_in(self.person("GST Officer"), "/app/accounts/gst?period=2026-11")
+        six = page.get_by_role("table", name="6.1 Payment of tax")
+        carried = six.locator("tr", has_text="Output below nil, carried to the months after")
+        expect(carried).to_contain_text("-9,000.00")
+        expect(six.locator("tr", has_text="Tax payable")).not_to_contain_text("-9,000.00")
+        expect(page.locator(".note.warn")).to_contain_text(
+            "Below nil: 3.1(a) taxable value -1,00,000.00, CGST -9,000.00, SGST -9,000.00.")
+        expect(page.locator(".note.warn")).to_contain_text("is for the tax adviser to say before this return is filed")
+        self.assertEqual(self.problems, [])
+
+
 class ReverseChargeWarningInTheBrowserTests(BrowserMixin, LedgerTestCase, StaticLiveServerTestCase):
     def test_the_warning_writes_its_amounts_as_the_screen_does(self):
         # gst0: 'Reverse charge IGST: 18000.00 owed for the period, 0 paid in cash' beside a held warning in lakhs.

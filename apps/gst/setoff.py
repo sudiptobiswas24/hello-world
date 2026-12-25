@@ -20,10 +20,11 @@ if it is filed. A 4(C) below nil under a head (more taken back in 4(B) than 4(A)
 ledger: what it is below nil is tax payable, added to the output tax of table 6.1 other than reverse charge
 and paid as that is, from credit in the law's order and the rest in cash. Rules 37(1), 42(1)(m), 42(2)(a) and
 43(1)(h) say a reversal "shall be added to the output tax liability"; the portal does it for a negative 4(C).
-Table 3.1 takes no figure below nil: where the month's credit notes are more than its tax under a head, 3.1 is
-filed at nil under it and the excess is carried against that head's output tax of the months after (s.34(2) lets
-a credit note reduce the liability; the portal keeps the excess in its negative liability statement). Each
-set-off keeps what it carried, and the next one opens from it as it opens from the credit ledger's closing.
+Where the month's credit notes are more than its tax under a head, the set-off clears nil under it and carries
+the excess against that head's output tax of the months after (s.34(2) lets a credit note reduce the liability;
+the portal keeps the excess in its negative liability statement). Each set-off keeps what it carried, and the
+next one opens from it as it opens from the credit ledger's closing (carry(), which GSTR-3B's 6.1 reads too).
+Whether table 3.1 itself is filed below nil or at nil is not settled here (returns._below_nil says so).
 A set-off is a fact of its day: every figure it used is kept on it (mistake 4), its entry is
 made from them, and a void reverses that entry. Only the latest standing set-off is voided: the next one
 opened from its closing balance.
@@ -35,8 +36,8 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 
-from apps.core.models import AuditModel, serialised
 from apps.core.documents import grouped
+from apps.core.models import AuditModel, serialised
 
 ZERO = Decimal("0")
 HEADS = ("igst", "cgst", "sgst", "cess")
@@ -115,6 +116,24 @@ def previous(period):
     return GstSetOff.objects.filter(period__lt=period, voided_on__isnull=True).order_by("-period").first()
 
 
+def carry(period, liability):
+    """
+    The output tax a set-off of `period` pays under each head, from the month's 3.1(a) and (b) `liability`: what the
+    last set-off carried below nil reduces it under its own head, and what is still below nil is carried on (module
+    docstring). {brought, output, carried}. One rule for working() and GSTR-3B's 6.1 working, which once took 3.1 as
+    compiled and showed a month below nil as tax payable below nil while its set-off cleared nil.
+
+    Brought only from the set-off of the month before: with a month between not set off, its carry is not known yet
+    (working() refuses such a month), and nothing is brought.
+    """
+    last = previous(period)
+    brought = (last.carried() if last is not None and last.period == _month_before(period)
+               else {head: ZERO for head in HEADS})
+    total = {head: liability[head] + brought[head] for head in HEADS}
+    return {"brought": brought, "output": {head: max(total[head], ZERO) for head in HEADS},
+            "carried": {head: min(total[head], ZERO) for head in HEADS}}
+
+
 def working(period, day):
     """
     What a set-off of `period` on `day` would do, worked from the GSTR-3B as it stands (as filed, if filed)
@@ -142,10 +161,8 @@ def working(period, day):
     # Output tax below nil under a head is carried, not refused (module docstring): it once stopped the month's
     # set-off for good, and with it the filing of that month and of every month after (review of gst4). What the
     # last set-off carried reduces this month's output tax under its own head; what is still below nil goes on.
-    brought = last.carried() if last is not None else {head: ZERO for head in HEADS}
-    output = {head: liability[head] + brought[head] for head in HEADS}
-    carried = {head: min(output[head], ZERO) for head in HEADS}
-    output = {head: max(output[head], ZERO) for head in HEADS}
+    carried = carry(period, liability)
+    brought, output, carried = carried["brought"], carried["output"], carried["carried"]
     # A 4(C) below nil is tax payable, not a ledger below nil (module docstring): the head's credit brought is
     # not netted against it, so IGST credit pays it first as it pays any CGST or SGST owed (Rule 88A).
     taken_back = {head: max(-added[head], ZERO) for head in HEADS}
