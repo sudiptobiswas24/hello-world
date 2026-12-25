@@ -357,3 +357,92 @@ class SamplingPlanViewSet(viewsets.ViewSet):
             raise DRFValidationError(["lot_size is a whole number of units."])
         return Response(_run(sampling_plan, lot_size, params.get("level", "II"),
                              params.get("aql", "")))
+
+
+# -- L29: the BIS licence, its scheme of testing and the ISI marking register ----------------------------------
+
+from django.utils import timezone as _timezone  # noqa: E402
+from django.utils.dateparse import parse_date as _parse_date  # noqa: E402
+
+from . import bis as _bis  # noqa: E402
+from .serializers import BisLicenceSerializer, BisTestSerializer, IsiMarkingSerializer  # noqa: E402
+
+
+def _day(request, key, default=None):
+    raw = request.query_params.get(key)
+    if not raw:
+        if default is not None:
+            return default
+        raise DRFValidationError({key: ["A date, YYYY-MM-DD."]})
+    try:
+        day = _parse_date(raw)
+    except ValueError:
+        day = None
+    if day is None:
+        raise DRFValidationError({key: ["A date, YYYY-MM-DD."]})
+    return day
+
+
+class BisLicenceViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """The plant's BIS licences (L29): the products each covers and the days it is valid."""
+
+    queryset = _bis.BisLicence.objects.prefetch_related("items")
+    serializer_class = BisLicenceSerializer
+    search_fields = ["number", "standard", "product"]
+    date_field = "valid_to"
+    ordering_fields = ["number", "valid_to"]
+
+    @action(detail=False, methods=["get"])
+    def due(self, request):
+        """?on=YYYY-MM-DD (today), ?licence=id: each test of the scheme, due, overdue or failed (L29)."""
+        day = _day(request, "on", _timezone.localdate())
+        licence = None
+        if request.query_params.get("licence"):
+            licence = self.get_queryset().filter(pk=request.query_params["licence"]).first()
+            if licence is None:
+                raise DRFValidationError({"licence": ["No such licence."]})
+        rows = _bis.due(day, licence)
+        for n, row in enumerate(rows):
+            row["id"] = f"{row['licence']}-{row['test']}-{row['item']}"
+            row["lot_codes"] = ", ".join(lot["code"] for lot in row["lots"])
+        return Response(rows)
+
+    @action(detail=True, methods=["get"])
+    def records(self, request, pk=None):
+        """?start&end[&download=xlsx]: the marking register and its tests, as a BIS inspection reads them."""
+        licence = self.get_object()
+        start, end = _day(request, "start"), _day(request, "end")
+        report = _run(_bis.records, licence, start, end)
+        if request.query_params.get("download") == "xlsx":
+            return _bis.records_workbook(report)
+        return Response(report)
+
+
+class BisTestViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """The scheme of testing (L29): edited and deleted freely, since each marking keeps what it was checked against."""
+
+    queryset = _bis.BisTest.objects.select_related("licence", "item", "characteristic")
+    serializer_class = BisTestSerializer
+    filter_fields = ["licence", "item", "characteristic", "frequency", "is_active", "before_marking"]
+    search_fields = ["characteristic__code", "characteristic__name", "clause", "licence__number"]
+    ordering_fields = ["characteristic__code"]
+
+
+class IsiMarkingViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    """The ISI marking register (L29): a marking is recorded and voided, never edited or deleted."""
+
+    queryset = _bis.IsiMarking.objects.select_related("licence", "lot", "lot__item", "marked_by")
+    serializer_class = IsiMarkingSerializer
+    filter_fields = ["licence", "lot", "voided_at__isnull"]
+    search_fields = ["lot__code", "lot__item__sku", "licence__number"]
+    date_field = "marked_on"
+    ordering_fields = ["marked_on"]
+    http_method_names = ["get", "post", "head", "options"]
+    action_permission_map = {"void": "quality.change_isimarking"}
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        takes_only(request.data, "reason")
+        marking = self.get_object()
+        _run(marking.void, str(request.data.get("reason", "")))
+        return Response(self.get_serializer(marking).data)

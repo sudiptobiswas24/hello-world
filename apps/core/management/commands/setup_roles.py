@@ -606,6 +606,8 @@ ROLES = {
         "manufacturing.weigh_at_station",
         # Told when a batch is held for the Quality Manager: the to-do opens the inspection.
         *view("quality", "inspection", "reading"),
+        # Which lots carry the ISI mark, and which tests are due before the next one may (L29).
+        *view("quality", "bislicence", "bistest", "isimarking"),
         # deliberately NOT the specifications, bills, routings or rates: the
         # floor makes what was specified, and a supervisor who could change
         # the bill could make any variance disappear. Nor costing.
@@ -702,6 +704,9 @@ ROLES = {
         *crud("manufacturing", "qualityalert", actions=("add", "change", "view")),
         *crud("manufacturing", "correctiveaction", actions=("add", "change", "view")),
         *view("quality", "instrument", "characteristic", "inspectionplan", "planline"),
+        # The ISI mark put on a tested lot is entered in the register (L29); a void is the manager's.
+        *view("quality", "bislicence", "bistest"),
+        *crud("quality", "isimarking", actions=("add", "view")),
         *crud("manufacturing", "coatingcheck", actions=("add", "view")),
         *crud("manufacturing", "testcertificate", actions=("add", "view")),
         *crud("purchasing", "receiptinspection", actions=("add", "change", "view")),
@@ -724,6 +729,9 @@ ROLES = {
               "suppliercertificateline"),
         # A failure under an advisory plan waits for them (RISKS.md, decision 22).
         "quality.decide_inspection",
+        # The BIS licence, its scheme of testing and the marking register (L29).
+        *full("quality", "bislicence", "bistest"),
+        *crud("quality", "isimarking", actions=("add", "change", "view")),
         *crud("quality", "qualitysettings", actions=("change", "view")),
         *full("manufacturing", "complaint", "complaintlot", "correctiveaction", "qualityalert",
               "coatingcheck", "testcertificate"),

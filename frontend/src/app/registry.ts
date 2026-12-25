@@ -946,6 +946,30 @@ export const MODULES: Module[] = [
         keywords: "aql iso 2859 sample size", load: () => import("../modules/quality/Sampling"),
       },
       {
+        path: "isi-markings", label: "ISI marking register", permission: "quality.view_isimarking",
+        create: "quality.add_isimarking", singular: "marking",
+        keywords: "bis isi mark marking register licence lot bags", load: () => import("../modules/quality/IsiMarkings"),
+        detail: () => import("../modules/quality/IsiMarkingForm"),
+      },
+      {
+        path: "bis-due", label: "BIS tests due", permission: "quality.view_bistest",
+        keywords: "bis isi scheme testing due overdue frequency", load: () => import("../modules/quality/BisDue"),
+      },
+      {
+        path: "bis-records", label: "BIS inspection records", permission: "quality.view_isimarking",
+        keywords: "bis isi inspection officer records register excel marking fee", load: () => import("../modules/quality/BisRecords"),
+      },
+      {
+        path: "bis-licences", label: "BIS licences", permission: "quality.view_bislicence", create: "quality.add_bislicence",
+        singular: "licence", keywords: "bis isi licence cm/l standard is 14968", load: () => import("../modules/quality/BisLicences"),
+        detail: () => import("../modules/quality/BisLicenceForm"),
+      },
+      {
+        path: "bis-tests", label: "BIS scheme of testing", permission: "quality.view_bistest", create: "quality.add_bistest",
+        singular: "test", keywords: "bis scheme testing frequency clause", load: () => import("../modules/quality/BisTests"),
+        detail: () => import("../modules/quality/BisTestForm"),
+      },
+      {
         path: "plans", label: "Inspection plans", permission: "quality.view_inspectionplan", create: "quality.add_inspectionplan",
         keywords: "limits specification tests", load: () => import("../modules/quality/Plans"),
         detail: () => import("../modules/quality/PlanForm"),

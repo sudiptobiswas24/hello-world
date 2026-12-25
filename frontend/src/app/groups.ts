@@ -49,6 +49,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Inspection", ["inspections", "awaiting-decision", "batch-status", "supplier-certificates", "sampling"]],
     ["Issues", ["alerts", "complaints"]],
     ["Analysis", ["control-chart", "certificates"]],
+    ["BIS", ["isi-markings", "bis-due", "bis-records", "bis-licences", "bis-tests"]],
     ["Calibration", ["calibration-due", "instruments", "calibrations"]],
     ["Configuration", ["plans", "characteristics", "quality-settings"]],
   ],
