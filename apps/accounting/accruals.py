@@ -61,7 +61,7 @@ def take_back_on_its_day(accrual):
     or the accrual was voided before its day. The accrual's row is held first, so a void at the same moment
     waits, and reads the reversal this made.
     """
-    from .models import JournalEntry, JournalLine
+    from .models import JournalEntry
 
     with transaction.atomic():
         lock_rows(accrual)
@@ -74,10 +74,7 @@ def take_back_on_its_day(accrual):
             date=day, reference=accrual.reference,
             memo=f"Automatic reversal of JE-{accrual.pk}" + (f": {accrual.memo}" if accrual.memo else ""),
             accrual=accrual)
-        for line in accrual.lines.all():
-            JournalLine.objects.create(
-                entry=reversal, account=line.account, party=line.party, debit=line.credit, credit=line.debit,
-                description=line.description, cost_centre=line.cost_centre)
+        reversal.write_lines_taking_back(accrual)
         reversal.post()
         return reversal
 

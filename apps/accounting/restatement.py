@@ -500,9 +500,7 @@ class Restatement(AuditModel):
                 f"so nothing of it stands then. Reopen the period and void it on {self.as_of:%d-%m-%Y}.")
         if self.journal_entry_id:
             negation = JournalEntry.objects.create(date=day, reference=self.number, memo=f"{self.number} void")
-            for line in self.journal_entry.lines.all():
-                JournalLine.objects.create(entry=negation, account=line.account, party=line.party, debit=line.credit,
-                                           credit=line.debit, description=line.description)
+            negation.write_lines_taking_back(self.journal_entry)
             negation.post(correcting=True, in_its_currency=True)
             self.void_entry = negation
             self.void_reversal_entry = self.reversal_entry.create_reversal(

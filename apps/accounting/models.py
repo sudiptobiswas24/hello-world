@@ -684,21 +684,27 @@ class JournalEntry(AuditModel):
             memo=memo or f"Reversal of JE-{self.pk}",
             reverses=self,
         )
-        for line in self.lines.all():
-            JournalLine.objects.create(
-                entry=reversal,
-                account=line.account,
-                party=line.party,
-                debit=line.credit,
-                credit=line.debit,
-                # The ledger prints a line's description before the entry's memo: copied as it was, a returned
-                # cheque's void read 'Payment PAY-2026-00022' exactly as its deposit did, the other way (drive
-                # acct8). Each line says why it is taken back, and what; with none of its own the memo says it.
-                description=f"{reversal.memo} ({line.description})"[:255] if line.description else "",
-                cost_centre=line.cost_centre,
-            )
+        reversal.write_lines_taking_back(self)
         reversal.post()
         return reversal
+
+    def write_lines_taking_back(self, entry):
+        """
+        This entry's lines: each of `entry`'s, the other way, saying why it is taken back and what. The one place a
+        reversal's lines are written; a test (tests_reversal_lines) refuses any other line written as another's
+        credit for its debit.
+
+        The ledger prints a line's description before the entry's memo: copied as it was, a returned cheque's void
+        read 'Payment PAY-2026-00022' exactly as its deposit did, the other way (drive acct8), and an accrual's
+        automatic reversal and a restatement's void did the same while each wrote its own. With no description of
+        its own a line says nothing, and the memo, which the ledger prints in its place, says it.
+        """
+        for line in entry.lines.all():
+            JournalLine.objects.create(
+                entry=self, account=line.account, party=line.party, debit=line.credit, credit=line.debit,
+                description=f"{self.memo} ({line.description})"[:255] if line.description else "",
+                cost_centre=line.cost_centre,
+            )
 
 
 class JournalLine(AuditModel):
