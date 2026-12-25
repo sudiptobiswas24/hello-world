@@ -211,6 +211,64 @@ kbd {
 }
 .goto:hover { border-color: var(--ink-3); }
 
+/* The bell: what the person has not read (shell/Bell.tsx). */
+.bell { position: relative; margin-left: 10px; }
+.bell-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bell-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.bell-button:hover { border-color: var(--ink-3); }
+.bell-button .badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.bell-panel {
+  position: absolute;
+  right: 0;
+  top: 42px;
+  width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  padding: 10px 12px;
+  z-index: 30;
+}
+.bell-panel header, .bell-panel footer { display: flex; justify-content: space-between; align-items: center; }
+.bell-panel footer { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; }
+.bell-panel ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.bell-panel li { display: grid; gap: 2px; }
+.bell-panel li .link { text-align: left; }
+.bell-panel small { color: var(--ink-3); }
+ul.notices { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+ul.notices > li {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+ul.notices > li.unread { background: var(--accent-soft); font-weight: 600; }
+ul.notices > li small { color: var(--ink-3); font-weight: 400; }
 .narrowing .saved small { color: var(--ink-3); margin: 0 4px; }
 .offline { background: var(--warn-soft); color: var(--warn); padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .content { flex: 1; overflow: auto; padding: 20px 24px 40px; }

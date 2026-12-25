@@ -317,6 +317,30 @@ class WhatTheDemoShowsTests(TestCase):
         self.assertEqual(LeavePolicy.objects.get(code="EL").entitlement_for(lakshmi, year, as_of=datetime.date(year, 7, 1)),
                          Decimal("15.00"))
 
+    def test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed(self):
+        """demo_plat: views kept and shared, each login told its morning checks, a few days of sign-ins."""
+        from django.contrib.auth import get_user_model
+
+        from apps.core.notifications import Notification
+        from apps.core.saved_filters import SavedFilter
+        from apps.core.sign_ins import SignInEvent
+        from apps.web.checks import inbox
+
+        self.assertEqual(sorted((view.user.username, view.name, view.shared_with.name if view.shared_with else "")
+                                for view in SavedFilter.objects.all()),
+                         [("anita", "Bills to post", "Controller"), ("rohit", "Drafts to post", ""),
+                          ("rohit", "Posted invoices", "AR Manager")])
+        told = 0
+        for user in get_user_model().objects.filter(is_active=True):
+            expected = {f"check:{row['key']}": f"{row['label']}: {row['count']}" for row in inbox(user)}
+            self.assertEqual(dict(Notification.objects.filter(user=user).values_list("key", "text")), expected,
+                             user.username)
+            told += len(expected)
+        self.assertGreater(told, 0, "nobody was told anything on a whole plant's morning")
+        self.assertEqual(SignInEvent.objects.count(), 7)
+        self.assertEqual(list(SignInEvent.objects.filter(kind="failed").values_list("username", "detail")),
+                         [("rohit", "Wrong password")])
+
 
 class SignsInAsTheDemo:
     def as_(self, username):
@@ -646,6 +670,48 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
         answer = self.as_(username).get(path)
         self.assertEqual(answer.status_code, 200, (path, answer.content[:300]))
         return json.loads(answer.content)
+
+    def test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them(self):
+        """
+        Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in
+        the workbook is the invoice's own, a number at two places; each day Excel's day; each customer's total the
+        sum of their invoices; and the whole totalled only if every invoice is in one currency.
+        """
+        from collections import defaultdict
+
+        from apps.core import xlsx
+        from apps.sales.models import Invoice
+
+        from .tests_export import read_workbook
+
+        rows = self.read("/api/sales/invoices/?posted=true&page_size=500")
+        invoices = {invoice.number: invoice for invoice in Invoice.objects.filter(posted=True)}
+        self.assertEqual(sorted(row["number"] for row in rows), sorted(invoices))
+        body = {"endpoint": "/api/sales/invoices/", "query": {"posted": "true"}, "title": "Invoices",
+                "columns": [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
+                            {"label": "Total", "kind": "money"}, {"label": "Currency", "kind": "text"}],
+                "rows": [[row["number"], {"d": row["invoice_date"]}, {"n": row["total"]}, row["foreign_currency"]]
+                         for row in rows]}
+        answer = self.as_("rohit").post("/api/web/export/", body, format="json")
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        header, *written = read_workbook(answer.content)["Invoices"]
+        self.assertEqual(len(written), len(invoices))
+        for number, day, total, *currency in written:
+            invoice = invoices[number[0]]
+            self.assertEqual(day, (Decimal(xlsx.day_number(invoice.invoice_date)), "dd-mm-yyyy"))
+            self.assertEqual(total, (invoice.total(), "#,##0.00"))
+
+        grouped = self.read("/api/web/summary/?endpoint=/api/sales/invoices/&by=customer&posted=true")
+        by_customer, currencies = defaultdict(Decimal), defaultdict(set)
+        for invoice in invoices.values():
+            by_customer[str(invoice.customer_id)] += invoice.total()
+            currencies[str(invoice.customer_id)].add(invoice.currency_id)
+        for group in grouped["rows"]:
+            expected = by_customer[group["key"]] if len(currencies[group["key"]]) == 1 else None
+            self.assertEqual(group["sums"]["total"], None if expected is None else str(expected), group["label"])
+        one = len({invoice.currency_id for invoice in invoices.values()}) == 1
+        self.assertEqual(grouped["total"]["sums"]["total"],
+                         str(sum(invoice.total() for invoice in invoices.values())) if one else None)
 
     def test_the_dealers_list_is_kept_and_is_nobodys_default(self):
         (dealers,) = self.read("/api/sales/price-lists/")

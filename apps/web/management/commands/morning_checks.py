@@ -12,6 +12,11 @@ RUNBOOK or a deploy file named it, and nothing was ever escalated. Escalated
 once (`Inspection.escalated_on`), so a second run the same day sends nothing.
 A dry run escalates nothing.
 
+Each person's checks are also told to them in the application, one
+notification a check (apps.web.checks.tell): the bell counts them, and an
+unread one from yesterday is brought up to date rather than repeated. A
+dry run tells nobody.
+
 Whoever may read the plant's figures (core.view_management, not kept to
 their own customers) gets yesterday's at the top: dispatch, production,
 cash, collections, overdue, late orders and the month's margin
@@ -24,7 +29,7 @@ from django.core.mail import EmailMessage
 from django.core.management.base import BaseCommand
 
 from apps.core.mail import refuse_unless_set_up, sent_or_why
-from apps.web.checks import inbox
+from apps.web.checks import inbox, tell
 from apps.web.morning import mail_lines, management_pack, reads_management
 
 
@@ -52,7 +57,10 @@ class Command(BaseCommand):
                 set_up = False
         figures = None  # the plant's, worked out once for whoever may read them
         for user in get_user_model().objects.filter(is_active=True).order_by("username"):
-            lines = [f"{row['label']}: {row['count']}" for row in inbox(user, counted=counted)]
+            rows = inbox(user, counted=counted)
+            if not options["dry_run"]:
+                tell(user, rows)  # the bell in the application, whether or not a mail goes
+            lines = [f"{row['label']}: {row['count']}" for row in rows]
             if reads_management(user):
                 if figures is None:
                     figures = mail_lines(management_pack())
