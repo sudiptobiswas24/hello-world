@@ -147,6 +147,26 @@ class WritingStockDownTests(AdjustmentTestCase):
             self.adjust("-11", reason=self.shrink)
         self.assertIn("on hand", str(caught.exception))
 
+    def test_an_items_stock_reads_at_the_columns_places(self):
+        """
+        Item.on_hand_at was the raw Sum, which SQLite takes through a float (round 2, as Lot.on_hand_at was in
+        inv9): 1.1 + 2.2 read "3.30000000000000" in the write-off's refusal, and a shelf received 0.1 + 0.2 and
+        written off 0.3 still held 2.8E-17, more than nothing. Worked in calc_w1g-inv/on_hand_noise.py.
+        """
+        self.stock("1.1", "5")
+        self.stock("2.2", "5")
+        self.assertEqual(str(self.item.on_hand_at(self.warehouse)), "3.3000")
+        with self.assertRaises(ValidationError) as caught:
+            self.adjust("-5", reason=self.shrink)
+        self.assertEqual(caught.exception.messages,
+                         ["Only 3.3 ea of W - Widget on hand at W - Main; cannot write off 5."])
+        emptied = Item.objects.create(sku="E", name="Emptied", uom=self.each)
+        self.stock("0.1", "5", item=emptied)
+        self.stock("0.2", "5", item=emptied)
+        self.adjust("-0.3", reason=self.shrink, item=emptied)
+        self.assertEqual(str(emptied.on_hand_at(self.warehouse)), "0.0000")
+        self.assertFalse(emptied.on_hand_at(self.warehouse) > 0)
+
     def test_a_warehouse_that_allows_negative_stock_may_go_below_zero(self):
         backorders = Warehouse.objects.create(
             code="B", name="Backorders", allow_negative_stock=True

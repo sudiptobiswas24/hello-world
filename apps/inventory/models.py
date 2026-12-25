@@ -13,6 +13,12 @@ from apps.core.models import numbering_first, Extensible, AuditModel, UnitOfMeas
 QUANTITY_PLACES = Decimal("0.0001")
 
 
+def shown_quantity(quantity):
+    """A quantity as a sentence shows it: no trailing places (PostgreSQL sums at the column's scale, 100.0000), and
+    never "-0"."""
+    return format((Decimal(quantity) + 0).normalize(), "f")
+
+
 def summed_quantity(total):
     """
     A Sum of movement quantities at the column's four places, whichever database summed it: SQLite sums through a
@@ -604,8 +610,10 @@ class Item(Extensible, AuditModel):
         can never drift from the movement ledger that produced it.
         """
         total = self.movements.filter(warehouse=warehouse).aggregate(total=Sum("quantity"))["total"]
-        # A Decimal even when nothing is there (O758): `total or 0` answered int 0, which normalize() fails on.
-        return total if total is not None else Decimal("0")
+        # At the column's four places, as Lot.on_hand_at: SQLite sums through a float, so 1.1 + 2.2 read
+        # "3.30000000000000" in a refusal and 0.1 + 0.2 - 0.3 an emptied shelf holding 2.8E-17. A Decimal even
+        # when nothing is there (O758): `total or 0` answered int 0, which normalize() fails on.
+        return summed_quantity(total)
 
     def _replay_valuation(self, warehouse=None, before_id=None, as_of=None):
         """
