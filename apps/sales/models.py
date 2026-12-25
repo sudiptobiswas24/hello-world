@@ -935,11 +935,13 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         if not self.invoice_policy:
             profile = CustomerProfile.objects.filter(party_id=self.customer_id).first()
             self.invoice_policy = (profile.invoice_policy if profile else "") or InvoicePolicy.ORDERED
+        before = None
         if not self._state.adding:
             # Under its own lock: deliveries and invoices post under it.
             refuse_changing_what_moved(self, lambda: lock_rows(self, refresh=False))
             before = SalesOrder.objects.filter(pk=self.pk).values(
-                "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm", "customer_id").first()
+                "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm", "customer_id",
+                "order_date", "currency_id").first()
             if before and before["customer_id"] != self.customer_id and before["status"] == OrderStatus.DRAFT:
                 # A draft given to another customer takes that customer's addresses, not the first one's sites.
                 self.billing_address = self.shipping_address = None
@@ -967,7 +969,55 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
                 # Goods have travelled, and been billed, on the terms the papers printed.
                 raise ValidationError(f"{self} has shipped; its freight terms and Incoterm cannot change now.")
         self._check_ship_to()
+        if before and before["status"] != OrderStatus.DRAFT and to_date(before["order_date"]) != to_date(
+                self.order_date):
+            self._refuse_leaving_its_rate_contracts()
         super().save(*args, **kwargs)
+        if (before and before["status"] == OrderStatus.DRAFT
+                and (to_date(before["order_date"]), before["customer_id"], before["currency_id"])
+                != (to_date(self.order_date), self.customer_id, self.currency_id)):
+            self._take_the_rate_contracts_again()
+
+    def _refuse_leaving_its_rate_contracts(self):
+        """
+        Confirmed, what a line was priced under stands, and so does the order's day inside that contract's
+        window: moved out of it, the line named a contract that never stood for it, and the contract could not
+        be saved again (an order outside its window "stood on it").
+        """
+        day = to_date(self.order_date)
+        for contract in PriceList.objects.filter(order_lines__order=self).distinct().order_by("code"):
+            if not contract.covers(day):
+                raise ValidationError({"order_date": [
+                    f"{self}'s lines were priced on {contract.code}, agreed from {contract.valid_from:%d %b %Y} to "
+                    f"{contract.valid_to:%d %b %Y}: its day stays inside that."]})
+
+    def _take_the_rate_contracts_again(self):
+        """
+        A draft given another day, customer or currency asks each line's rate contract again (w2-sal). Left as
+        it was priced, a line named a contract that does not stand for the order, and the contract could then
+        not be saved at all: an order outside its window "stood on it". A line priced on its contract (its price
+        what the contract agreed) is priced again, on the contract standing now or as any line given no price;
+        a price typed stays, with what stands now agreed beside it.
+        """
+        from .pricing import contract_price_for
+
+        lines = self.lines.filter(item__isnull=False).select_related("item", "uom", "rate_contract")
+        for line in lines.order_by("pk"):
+            standing = contract_price_for(line.item, customer=self.customer, quantity=line.quantity,
+                                          currency=self.currency, on_date=self.order_date, uom=line.uom)
+            if line.rate_contract_id is None and standing is None:
+                continue  # priced on no contract, and none stands now: nothing of this to ask again
+            line.order = self
+            if line.rate_contract_id is not None and line.unit_price == line.contract_price:
+                if standing is None and resolve_price(line.item, customer=self.customer, quantity=line.quantity,
+                                                      currency=self.currency, on_date=self.order_date,
+                                                      uom=line.uom) is None:
+                    raise ValidationError(
+                        f"{line.label()} was priced on {line.rate_contract.code}, which does not stand for "
+                        f"{self.customer} on {to_date(self.order_date):%d %b %Y}, and nothing else prices it: give "
+                        "the line a price first.")
+                line.unit_price = None
+            line.save()
 
     def _check_ship_to(self):
         """

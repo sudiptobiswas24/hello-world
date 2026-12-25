@@ -19,7 +19,7 @@ from apps.core.api import NOT_NEGATIVE, flag, money_amount, number, posts_its_no
 from apps.accounting.models import PartyTaxProfile
 from apps.accounting.serializers import PartyTaxProfileSerializer
 from apps.core.models import Party, PartyRole, to_date
-from apps.core.scoping import scoped
+from apps.core.scoping import refuse_write, scoped
 from apps.core.views import NewPartyViewSet
 
 from apps.accounting.defaults import chosen_or_default
@@ -73,7 +73,7 @@ from .models import (
     run_dunning,
     still_owed,
 )
-from .scoping import CustomerScopedMixin
+from .scoping import CustomerScopedMixin, hop
 from .serializers import (
     SalesTargetSerializer,
     SalesTeamSerializer,
@@ -953,19 +953,56 @@ class DeliveryLineViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.M
     serializer_class = DeliveryLineSerializer
 
 
-class PriceListViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class AgreedWithMixin:
+    """
+    A price list, or a price on one, read and written as the customer it is agreed with (w2-sal). A list agreed
+    with nobody is in everybody's sight; a rate contract, and each price on it, only in sight of whoever may see
+    its customer (scoped(): a row naming no party stays). Written, made, moved or deleted, it is asked
+    refuse_write() of the customer it names, before and after: read alone, a login the rep scope limits could
+    still have agreed prices for a customer it never sees, or kept the plant's own lists.
+    """
+
+    customer_path = "customer"
+
+    def get_queryset(self):
+        return scoped(super().get_queryset(), self.request.user, path=self.customer_path)
+
+    def _refuse_customers(self, customers):
+        field = self.customer_path.split("__")[0]
+        for customer in customers:
+            said = refuse_write(self.request.user, customer)
+            if said:
+                raise DRFValidationError({field: [said]})
+
+    def _customers_written(self, serializer):
+        first, *rest = self.customer_path.split("__")
+        customers = [] if serializer.instance is None else [hop(serializer.instance, [first, *rest])]
+        if serializer.instance is None or first in serializer.validated_data:
+            customers.append(hop(serializer.validated_data.get(first), rest))
+        return customers
+
+    def perform_create(self, serializer):
+        self._refuse_customers(self._customers_written(serializer))
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        self._refuse_customers(self._customers_written(serializer))
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self._refuse_customers([hop(instance, self.customer_path.split("__"))])
+        super().perform_destroy(instance)
+
+
+class PriceListViewSet(AgreedWithMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = PriceList.objects.prefetch_related("entries__item")
     serializer_class = PriceListSerializer
     filter_fields = ["is_active", "currency", "is_default", "customer"]
     search_fields = ["code", "name", "customer__name"]
 
-    def get_queryset(self):
-        # A list agreed with nobody is in everybody's sight; a rate contract only in sight of whoever may see its
-        # customer (scoped(): a row naming no party stays).
-        return scoped(super().get_queryset(), self.request.user, path="customer")
 
-
-class PriceListItemViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+class PriceListItemViewSet(AgreedWithMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
+    customer_path = "price_list__customer"
     queryset = PriceListItem.objects.select_related("price_list", "item")
     serializer_class = PriceListItemSerializer
     filter_fields = ["price_list", "item"]

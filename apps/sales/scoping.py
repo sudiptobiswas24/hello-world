@@ -93,7 +93,7 @@ class SalesScope(PartyScope):
         return None
 
 
-def _hop(value, names):
+def hop(value, names):
     for name in names:
         if value is None:
             return None
@@ -120,7 +120,7 @@ class CustomerScopedMixin:
     def _customer_written(self, serializer):
         first, *rest = self.customer_path.split("__")
         start = serializer.validated_data.get(first, getattr(serializer.instance, first, None))
-        return _hop(start, rest)
+        return hop(start, rest)
 
     def _check_customer(self, serializer):
         rep = rep_limit(self.request.user)
