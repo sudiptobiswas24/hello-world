@@ -36,7 +36,7 @@ HOW_IT_IS_MADE = [
           "filmspecification", "linerspecification", "bagcoatingline", "billofmaterials",
           "bomcomponent", "bombyproduct", "bomsubstitute", "routing", "routingoperation",
           "alternaterouting", "workcentre", "machine", "shift", "tool", "toolrenewal", "printdesign",
-          "productiontarget",
+          "productiontarget", "equipment",
           "coretype", "scrapreason", "downtimereason", "setupfamily", "changeoverrule", "packingline",
           "machineposition"),
 ]
@@ -626,6 +626,8 @@ ROLES = {
         *view("hr", "employee"),
         *full("manufacturing", "maintenanceschedule", "maintenancelabour", "spareissue",
               "energymeter", "machineposition"),
+        # The equipment register (L11): who sold it, its serial, its warranty and its papers.
+        *full("manufacturing", "equipment"),
         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
         *crud("manufacturing", "meterreading", actions=("add", "change", "view")),
         *view("manufacturing", "energytariff", "downtime", "timebooking"),

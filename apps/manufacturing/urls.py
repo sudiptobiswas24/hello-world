@@ -8,6 +8,7 @@ from .tape_settings_api import TapeRunSettingViewSet
 
 from . import views
 from .counters_api import CounterReadingViewSet
+from .floor_api import EquipmentViewSet
 from .station_views import LoomStationViewSet, ScaleReadingViewSet, StationReportViewSet
 from .weighbridge_api import WeighbridgeViewSet
 from .complaint_views import ComplaintViewSet, CorrectiveActionViewSet, QualityAlertViewSet
@@ -122,6 +123,7 @@ router.register("lot-trace", LotTraceViewSet, basename="lot-trace")
 router.register("stations", LoomStationViewSet, basename="station")
 router.register("scale-readings", ScaleReadingViewSet, basename="scale-reading")
 router.register("counter-readings", CounterReadingViewSet)
+router.register("equipment", EquipmentViewSet)
 router.register("weighbridge", WeighbridgeViewSet, basename="weighbridge")
 router.register("job-work-challans", JobWorkChallanViewSet)
 router.register("job-work-lines", JobWorkLineViewSet)
