@@ -68,3 +68,18 @@ class InvoicesInTheBrowserTests(BrowserMixin, LedgerTestCase, StaticLiveServerTe
         refused = [problem for problem in self.problems if "status of 400" in problem]
         self.assertEqual(len(refused), 1, self.problems)  # the refusal's own 400, logged once by the browser
         self.assertEqual([problem for problem in self.problems if problem not in refused], [])
+
+
+class GstSettingsInTheBrowserTests(BrowserMixin, CreditLedgerTestCase, StaticLiveServerTestCase):
+    def test_a_filing_is_headed_and_listed_by_its_returns_name(self):
+        # gst4: the heading read 'GSTR3B 2026-10' and the list's Return column 'gstr3b'.
+        filing = GstReturnFiled.objects.create(return_name="gstr3b", period="2026-10",
+                                               filed_on=datetime.date(2026, 11, 20), arn="AA2711260000001")
+        page = self.sign_in(self.person("GST Officer"), "/app/settings/gst-returns-filed")
+        row = page.locator("tbody tr", has_text="2026-10")
+        expect(row).to_contain_text("GSTR-3B")
+        expect(row).not_to_contain_text("gstr3b")
+        page.goto(f"{self.live_server_url}/app/settings/gst-returns-filed/{filing.pk}")
+        expect(page.get_by_role("heading", name="GSTR-3B 2026-10")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text("GSTR3B")
+        self.assertEqual(self.problems, [])
