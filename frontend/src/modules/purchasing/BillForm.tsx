@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
 import { Trail } from "../../views/Trail";
 
@@ -7,6 +5,7 @@ import { useAct, useRecord, useRows } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { ExtraFields } from "../../forms/ExtraFields";
 import { useAsk } from "../../forms/Ask";
+import { useDeleteDraft } from "../../forms/deleteDraft";
 import { ActionButton, DocHeader, Sheet, Totals } from "../../forms/Document";
 import { Field, today } from "../../forms/fields";
 import { Lines, NewLines, lineBody, type NewLine, type TradeLine } from "../../forms/Lines";
@@ -104,13 +103,13 @@ export default function BillForm() {
   const isNew = id === "new";
   const navigate = useNavigate();
   const { can } = useAccess();
+  const act = useAct<Bill>();
   // Deleting, the record is not read again: every write reads the screen's queries again, and a deleted draft's
   // record and trail would answer 404 before the list was shown.
-  const [gone, setGone] = useState(false);
+  const { gone, remove: removeDraft } = useDeleteDraft(act.run, "/purchasing/bills");
   const record = useRecord<Bill>(ENDPOINT, gone ? undefined : id);
   const bill = record.data;
   const draft = useDraft<Bill>(isNew ? ({ vendor: null, bill_date: today(), reference: "" } as unknown as Bill) : bill);
-  const act = useAct<Bill>();
   const { ask, dialog } = useAsk();
   const seesPayments = can("purchasing.view_billpayment");
   const allocations = useRows<Allocation>("/api/purchasing/bill-payments/", { bill: bill?.id }, Boolean(bill?.posted) && seesPayments);
@@ -154,15 +153,7 @@ export default function BillForm() {
     });
   };
   // A draft made by mistake is deleted (Bill.delete refuses a posted one), freeing its supplier's invoice number.
-  const remove = async () => {
-    if (!window.confirm(`Delete this draft ${title.toLowerCase()}? It was never posted; nothing else changes.`)) return;
-    // Drawn as gone before the request leaves: closing the question refocuses the window, which reads the
-    // screen's live queries again, and the record's read would race the delete into a 404.
-    flushSync(() => setGone(true));
-    const outcome = await act.run("DELETE", `${ENDPOINT}${bill!.id}/`, undefined, { done: "Draft deleted" });
-    if (outcome.ok) navigate("/purchasing/bills", { replace: true });
-    else setGone(false);
-  };
+  const remove = () => removeDraft(`${ENDPOINT}${bill!.id}/`, title.toLowerCase());
   const debit = async () => {
     // A prepayment is taken back by amount: part of what is left, or all of it.
     let body: Record<string, string> = {};

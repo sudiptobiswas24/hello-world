@@ -5,6 +5,7 @@ import { useAct, useRecord, useRows } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { ExtraFields } from "../../forms/ExtraFields";
 import { useAsk } from "../../forms/Ask";
+import { useDeleteDraft } from "../../forms/deleteDraft";
 import { ActionButton, DocHeader, Sheet, Totals } from "../../forms/Document";
 import { Field, today } from "../../forms/fields";
 import { Lines, NewLines, lineBody, type NewLine, type TradeLine } from "../../forms/Lines";
@@ -82,16 +83,18 @@ export default function InvoiceForm() {
   const isNew = id === "new";
   const navigate = useNavigate();
   const { can } = useAccess();
-  const record = useRecord<Invoice>(ENDPOINT, id);
+  const act = useAct<Invoice>();
+  // A draft deleted is not read again (forms/deleteDraft), as on the bill screen.
+  const { gone, remove: removeDraft } = useDeleteDraft(act.run, "/sales/invoices");
+  const record = useRecord<Invoice>(ENDPOINT, gone ? undefined : id);
   const invoice = record.data;
   const draft = useDraft<Invoice>(isNew ? ({ customer: null, invoice_date: today(), reference: "" } as unknown as Invoice) : invoice);
-  const act = useAct<Invoice>();
   const { ask, dialog } = useAsk();
   const seesPayments = can("sales.view_invoicepayment");
   const allocations = useRows<Allocation>("/api/sales/invoice-payments/", { invoice: invoice?.id }, Boolean(invoice?.posted) && seesPayments);
 
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
-  if (!isNew && !invoice) return <div className="loading">Opening…</div>;
+  if (!isNew && !invoice) return <div className="loading">{gone ? "Deleting…" : "Opening…"}</div>;
 
   const editable = isNew || (!invoice!.posted && can("sales.change_invoice"));
   const value = draft.value;
@@ -119,6 +122,9 @@ export default function InvoiceForm() {
   const post = () => act.run("POST", `${ENDPOINT}${invoice!.id}/post_invoice/`, {}, {
     done: (result) => `${(result as Invoice).number} posted`,
   });
+  // A draft made by mistake, or one whose order should be invoiced again, is deleted: Invoice.delete refuses a
+  // posted one, which is corrected by a credit note (gst8: the bill screen had this and the invoice screen not).
+  const remove = () => removeDraft(`${ENDPOINT}${invoice!.id}/`, title.toLowerCase());
   const credit = async () => {
     // A deposit is given back by amount: part of what is left, or all of it.
     let body: Record<string, string> = {};
@@ -184,6 +190,9 @@ export default function InvoiceForm() {
         )}
         {invoice && !invoice.posted && !draft.dirty && !invoice.credits && can("sales.post_invoice") && (
           <ActionButton pending={act.pending} disabled={invoice.lines.length === 0} onClick={() => void enterBack()}>Enter back from paper</ActionButton>
+        )}
+        {invoice && !invoice.posted && can("sales.delete_invoice") && (
+          <ActionButton pending={act.pending} onClick={() => void remove()}>Delete draft</ActionButton>
         )}
         {invoice?.posted && !invoice.credits && can("sales.post_invoice") && positive(minus(invoice.total, invoice.amount_credited)) && (
           <ActionButton pending={act.pending} onClick={() => void credit()}>Credit note</ActionButton>

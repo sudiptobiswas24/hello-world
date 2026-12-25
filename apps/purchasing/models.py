@@ -6094,10 +6094,12 @@ class BillLine(PostedLineMixin, TaxedLineMixin, AuditModel):
         # nothing but stock configure an account it never posts to.
         account = Company.get().default_purchase_expense_account
         if account is None:
+            # Said with who mends it and where (gst8): the line editor offers no account, so the company's
+            # default is the one place a person can give it one.
             raise ValidationError(
-                f"{self.label()} expenses rather than clearing an accrual, but has "
-                "no expense account and the company has no default purchase expense "
-                "account configured."
+                f"{self.label()} is an expense, not stock received, and names no account to book it to; the "
+                "company has no default for purchases either. Whoever keeps the company's settings sets its "
+                "Default purchase expense account in Settings > Company, and the bill then posts."
             )
         return account
 
