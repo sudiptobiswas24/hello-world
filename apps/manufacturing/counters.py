@@ -240,14 +240,26 @@ def reset(machine, kind, value, reason, by=None):
 
 
 def counted_for(work_order):
-    """What the counters say a run made: kilogrammes and metres, against what was weighed and booked."""
-    standing = work_order.counter_readings.filter(voided_at__isnull=True)
-    kg = sum((row.kg or Decimal("0") for row in standing), Decimal("0"))
-    metres = sum((row.metres or Decimal("0") for row in standing), Decimal("0"))
+    """
+    What the counters say a run made: kilogrammes and metres, against what was weighed and booked off it, good and
+    spoiled. The difference is in kilogrammes where the run's item is stocked by weight; a run of sacks counted in
+    pieces has none: its counters count the fabric, not the sacks.
+    """
+    from .daily import kilogramme
+
+    standing = list(work_order.counter_readings.filter(voided_at__isnull=True))
+    # Each reading's six places summed, and rounded once.
+    kg = sum((row.kg or Decimal("0") for row in standing), Decimal("0")).quantize(Decimal("0.001"))
+    metres = sum((row.metres or Decimal("0") for row in standing), Decimal("0")).quantize(Decimal("0.001"))
+    stock_uom = work_order.item.uom
     booked = work_order.item.to_stock_quantity(
         work_order.quantity_produced() + work_order.quantity_scrapped(), work_order.uom)
-    return {"kg": kg.quantize(Decimal("0.001")), "metres": metres.quantize(Decimal("0.001")),
-            "readings": standing.count(), "booked": booked, "booked_uom": work_order.item.uom.code}
+    kilo = kilogramme()
+    booked_kg = None
+    if kilo is not None and stock_uom.category == kilo.category:
+        booked_kg = stock_uom.convert_to(booked, kilo).quantize(Decimal("0.001"))
+    return {"kg": kg, "metres": metres, "readings": len(standing), "booked": booked, "booked_uom": stock_uom.code,
+            "booked_kg": booked_kg, "difference_kg": (kg - booked_kg) if booked_kg is not None else None}
 
 
 def last_readings():

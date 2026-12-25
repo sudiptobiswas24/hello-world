@@ -4,7 +4,8 @@ L25: machine counters turned into output on the running run (calc_w2-mfg/l25_cou
 Loom L-17 weaves F-60 (tests_station's fixture): 10 picks an inch, and the mesh's own 87.4891 GSM, not the 87
 quoted, so 104.9869 g a metre as kept. 50,000 picks are 127 m and 13.333336 kg; after the counter is replaced and
 reset to nought, 30,000 more are 76.2 m and 8.000002 kg, so the run's counters say 21.333 kg. An extruder counting
-5,000.0 then 5,320.5 kg made 320.5 kg, and 79.5 more by 5,400.
+5,000.0 then 5,320.5 kg made 320.5 kg, and 79.5 more by 5,400. The 13.333 kg counted against nothing weighed is 13.333
+over; against a 104.4 kg roll booked, 91.067 under.
 """
 
 from decimal import Decimal
@@ -89,6 +90,17 @@ class ACounterBecomesOutputTests(CounterTestCase):
         # The reset gone, the next reading counts from 1,050,000 again.
         self.assertEqual(self.read("1060000").moved, Decimal("10000"))
 
+    def test_what_the_counters_say_against_what_was_weighed_off_the_run(self):
+        self.read("1000000")
+        self.read("1050000")
+        counted = counted_for(self.run)
+        self.assertEqual((counted["kg"], counted["booked_kg"], counted["difference_kg"]),
+                         (Decimal("13.333"), Decimal("0.000"), Decimal("13.333")))
+        self.weigh()  # 106.8 kg gross on a 2.4 kg core: 104.4 kg booked off L-17
+        counted = counted_for(self.run)
+        self.assertEqual((counted["booked_uom"], counted["booked_kg"], counted["difference_kg"]),
+                         ("kg", Decimal("104.400"), Decimal("-91.067")))
+
     def test_an_extruder_counts_kilogrammes_and_an_idle_machine_keeps_its_reading(self):
         extruder = Machine.objects.create(work_centre=self.centre, code="EXT-1")
         self.read("5000.0", machine="EXT-1", kind="kg")
@@ -155,7 +167,8 @@ class CountersOverTheApiTests(CounterTestCase):
         self.assertEqual(supervisor.post(f"{url}{last.pk}/void/", {"reason": "Sensor chatter"},
                                          format="json").status_code, 200)
         counted = engineer.get(f"{url}counted/?work_order={self.run.pk}").json()
-        self.assertEqual((counted["kg"], counted["readings"]), ("13.333", 1))  # the first only started the count
+        # The first only started the count.
+        self.assertEqual((counted["kg"], counted["readings"], counted["difference_kg"]), ("13.333", 1, "13.333"))
         latest = engineer.get(f"{url}latest/").json()
         self.assertEqual([(row["machine_code"], row["value"], row["is_reset"]) for row in latest],
                          [("L-17", "0.000", True)])

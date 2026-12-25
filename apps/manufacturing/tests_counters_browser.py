@@ -41,6 +41,11 @@ class MachineCountersInTheBrowserTests(BrowserMixin, StationTestCase, StaticLive
         expect(counted.locator("tbody tr")).to_contain_text("50,000 picks")
         self.assertEqual([cell.strip() for cell in counted.locator("tbody tr td").all_inner_texts()][1:],
                          ["L-17", "50,000 picks", "127", "13.333"])
+        against = page.locator("section.related").filter(
+            has=page.get_by_role("heading", name="Counted against booked", exact=True))
+        expect(against.locator("tbody tr")).to_contain_text("13.333")  # the row, not the skeleton
+        self.assertEqual([cell.strip() for cell in against.locator("tbody tr td").all_inner_texts()],
+                         ["1", "127", "13.333", "0 kg", "13.333"])
 
         page.goto(f"{self.live_server_url}/app/plant/counter-readings/new")
         page.get_by_label("Machine").select_option(label="L-17 · ")

@@ -23,3 +23,24 @@ export const COUNTED_AT_THE_MACHINES: PanelDef = {
     { key: "kg", label: "Kilogrammes", kind: "quantity", width: "9rem", render: (row: Row) => blank(row.kg, 3) },
   ],
 };
+
+/**
+ * The counters' total for the run against what was weighed and booked off it (counters.counted_for): a loom whose
+ * rolls weigh less than its picks made shows here the day it happens, not at the month's material variance.
+ */
+export const COUNTED_AGAINST_BOOKED: PanelDef = {
+  title: "Counted against booked", permission: "manufacturing.view_counterreading", endpoint: "", query: () => ({}),
+  read: {
+    path: (record) => `/api/manufacturing/counter-readings/counted/?work_order=${String(record.id)}`,
+    rows: (data) => [{ ...(data as Record<string, unknown>), id: 1 }],
+  },
+  columns: [
+    { key: "readings", label: "Readings", kind: "quantity", width: "7rem", render: (row: Row) => quantity(String(row.readings), 0) },
+    { key: "metres", label: "Counted (m)", kind: "quantity", width: "9rem", render: (row: Row) => blank(row.metres, 2) },
+    { key: "kg", label: "Counted (kg)", kind: "quantity", width: "9rem", render: (row: Row) => blank(row.kg, 3) },
+    { key: "booked", label: "Booked", kind: "quantity", width: "10rem",
+      render: (row: Row) => `${blank(row.booked, 3)} ${String(row.booked_uom)}` },
+    { key: "difference_kg", label: "Counted less booked (kg)", kind: "quantity", width: "12rem",
+      render: (row: Row) => blank(row.difference_kg, 3) },
+  ],
+};
