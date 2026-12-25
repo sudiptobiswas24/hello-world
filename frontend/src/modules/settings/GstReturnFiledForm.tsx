@@ -8,7 +8,7 @@ export default function GstReturnFiledForm() {
       back="/settings/gst-returns-filed"
       backLabel="GST returns filed"
       newTitle="Record a return filed"
-      heading={(row) => `${String(row.return_name ?? "").toUpperCase()} ${String(row.period ?? "")}`}
+      heading={(row) => `${String(row.return_label ?? row.return_name ?? "")} ${String(row.period ?? "")}`}
       permissions={{ add: "accounting.add_gstreturnfiled" }}
       editable={() => false}
       fields={[
