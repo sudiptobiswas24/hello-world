@@ -75,6 +75,12 @@ class ManufacturingConfig(AppConfig):
         register_lot_sources(held_inputs, made_into_by_runs)
         # A bundle decided closes the to-dos on the off roll and coating it came from (review F8).
         register_lot_decided(floor_checks_decided)
+        # The ISI register counts a lot's bags by what production put into it, net of voids (review of L29).
+        from apps.quality.bis import register_lot_output
+
+        from .orders import output_into
+
+        register_lot_output(output_into)
         register_material_checker(material_problems)
         register_ownership_checker(ownership_problems)
         register_piece_measure("metres_woven", "Metres woven", metres_woven)
