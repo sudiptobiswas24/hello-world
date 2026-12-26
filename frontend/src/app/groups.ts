@@ -10,13 +10,13 @@
 export const GROUPS: Record<string, [string, string[]][]> = {
   sales: [
     ["Orders", ["tenders", "quotations", "orders", "artworks", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
-    ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts"]],
+    ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts", "exports", "igst-refunds"]],
     ["Customers", ["customers", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses", "item-terms"]],
     ["Team", ["reps", "teams", "targets", "commission-plans", "commission"]],
     ["Brokers", ["broker-schemes", "broker-commission", "broker-bills"]],
-    ["Reporting", ["aging", "revenue", "margins", "targets-report"]],
-    ["Configuration", ["reminder-levels", "sales-settings", "quotation-templates"]],
+    ["Reporting", ["aging", "revenue", "margins", "targets-report", "export-proceeds"]],
+    ["Configuration", ["reminder-levels", "sales-settings", "quotation-templates", "realisation-periods"]],
   ],
   purchasing: [
     ["Orders", ["requisitions", "to-quote", "rfqs", "orders", "blanket-orders", "reorder", "rate-contracts", "rate-differences"]],

@@ -2,6 +2,10 @@ from rest_framework.routers import DefaultRouter
 
 from .tcs_api import TcsChallanViewSet, TcsCollectionViewSet
 from .tds_api import CustomerTdsViewSet
+from .exports_api import (
+    ExportIgstViewSet, ExportInvoiceViewSet, ExportProceedsViewSet, ExportRealisationViewSet, IgstRefundClaimLineViewSet,
+    IgstRefundClaimViewSet, IgstRefundReceiptViewSet, RealisationPeriodViewSet, ShippingBillViewSet,
+)
 
 from .writeoffs_api import InvoiceWriteOffViewSet
 
@@ -104,5 +108,15 @@ router.register("campaigns", CampaignViewSet)
 router.register("pending-orders", PendingOrdersViewSet, basename="pending-orders")
 router.register("return-inspections", ReturnInspectionViewSet)
 router.register("item-sales-terms", ItemSalesTermsViewSet)
+# Export papers (L20, exports.py).
+router.register("export-invoices", ExportInvoiceViewSet, basename="export-invoice")
+router.register("export-proceeds", ExportProceedsViewSet, basename="export-proceeds")
+router.register("export-igst", ExportIgstViewSet)
+router.register("shipping-bills", ShippingBillViewSet)
+router.register("export-realisations", ExportRealisationViewSet)
+router.register("realisation-periods", RealisationPeriodViewSet)
+router.register("igst-refund-claims", IgstRefundClaimViewSet)
+router.register("igst-refund-claim-lines", IgstRefundClaimLineViewSet)
+router.register("igst-refund-receipts", IgstRefundReceiptViewSet)
 
 urlpatterns = router.urls

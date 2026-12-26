@@ -16,38 +16,30 @@ its principal supply (s.8(a)). The principal supply is the goods line of the gre
 bear one tax, as a sack plant's invoice nearly always does, that is simply theirs. A freight line takes those taxes
 when it is made where goods lines exist, and posting asks again, because lines can be added in any order.
 
-The terms extend accounting's FreightTerms by 'paid', which only a sale has: the plant pays and bills. Kept here
-so no other module's migrations move; accounting.trade_terms may take it over (left in the w2-sal report).
+The terms are accounting's FreightTerms, one list for both sides, 'paid' included (O853): a copy kept here had a
+term added to one list missing from the other.
 """
 
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import models
 
 from apps.accounting.trade_terms import FreightTerms
 
 
-class SalesFreightTerms(models.TextChoices):
-    EX_WORKS = FreightTerms.EX_WORKS.value, FreightTerms.EX_WORKS.label
-    FOR_DESTINATION = FreightTerms.FOR_DESTINATION.value, FreightTerms.FOR_DESTINATION.label
-    TO_PAY = FreightTerms.TO_PAY.value, FreightTerms.TO_PAY.label
-    PAID = "paid", "Paid: the seller pays the transporter and bills the freight on the invoice"
-
-
 # Why each of the other terms bills no freight on the invoice.
 NOT_BILLED = {
-    SalesFreightTerms.EX_WORKS: "ex works: the customer collects the goods, so there is no freight to bill",
-    SalesFreightTerms.FOR_DESTINATION: "FOR destination: the freight is in the price, not billed beside it",
-    SalesFreightTerms.TO_PAY: "to pay: the customer pays the transporter, so the freight is not billed to them",
+    FreightTerms.EX_WORKS: "ex works: the customer collects the goods, so there is no freight to bill",
+    FreightTerms.FOR_DESTINATION: "FOR destination: the freight is in the price, not billed beside it",
+    FreightTerms.TO_PAY: "to pay: the customer pays the transporter, so the freight is not billed to them",
 }
 
 # Who bears the transporter's bill, in words, by terms; blank is the plant's, as before terms were kept.
 BORNE_BY = {
-    SalesFreightTerms.EX_WORKS: "Nobody here: the customer collects",
-    SalesFreightTerms.FOR_DESTINATION: "The plant: the freight is in the price",
-    SalesFreightTerms.TO_PAY: "The customer: they pay the transporter",
-    SalesFreightTerms.PAID: "The plant, billed to the customer on the invoice",
+    FreightTerms.EX_WORKS: "Nobody here: the customer collects",
+    FreightTerms.FOR_DESTINATION: "The plant: the freight is in the price",
+    FreightTerms.TO_PAY: "The customer: they pay the transporter",
+    FreightTerms.PAID: "The plant, billed to the customer on the invoice",
     "": "The plant",
 }
 
@@ -67,7 +59,7 @@ def is_freight(line, charge_id=None):
 
 def borne_by_the_plant(terms):
     """Whether the transporter's bill for goods sent on `terms` is the plant's to pay."""
-    return terms not in (SalesFreightTerms.EX_WORKS, SalesFreightTerms.TO_PAY)
+    return terms not in (FreightTerms.EX_WORKS, FreightTerms.TO_PAY)
 
 
 def refuse_freight_on(terms, document):
@@ -143,7 +135,7 @@ def refuse_at_posting(invoice):
     freight = [line for line in lines if is_freight(line, charge_id)]
     if freight:
         refuse_freight_on(terms, invoice.number or "This invoice")
-    if terms == SalesFreightTerms.PAID:
+    if terms == FreightTerms.PAID:
         if charge_id is None:
             raise ValidationError("The invoice is on 'paid' freight terms, and the sales settings name no freight "
                                   "charge to bill it under. Name one there first.")
