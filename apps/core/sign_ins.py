@@ -112,6 +112,7 @@ NO_SUCH_LOGIN = "No login has this name"
 LOCKED = "Locked after too many failures"
 INTEGRATION = "An integration signs in with its key, not a password"
 WRONG_CODE = "Wrong code"
+CODE_USED = "Code already used"  # right, and given before within its thirty seconds: a replay (O860)
 CODE_LOCKED = "Code step locked after too many wrong codes"
 ENDED_BECAUSE = {"idle": "Left idle too long", "absolute": "Signed in too long"}
 
