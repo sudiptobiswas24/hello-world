@@ -7,6 +7,8 @@ Wave 3's fixes to manufacturing and stores, driven in the browser as the people 
 - O818, O819: two runs released on one weaving bank with no loom named, so no station can tell whose a photo is. The
   supervisor takes both of the first run's checks on its page, naming EMP-0142, voids one ("The wrong roll") and
   takes it again; the run's checks then read taken. The process engineer is offered no way to take one.
+- O812: the quality manager opens the roll woven at 10:42 and reads the doffs on its loom: D-1 on the warp from
+  09:00 (30 kg) and D-2 on the weft from 09:05 (20 kg).
 """
 
 import re
@@ -27,6 +29,7 @@ from .routing import RoutingOperation
 from .tests_cylinders import approved_artwork
 from .tests_photo_checks import FIRST, SELVEDGE, png_bytes
 from .tests_station import StationTestCase
+from .tests_tape_loads import TapeLoadTestCase
 from .tests_tooling import ToolingTestCase
 from .tooling import PrintDesign
 
@@ -120,4 +123,19 @@ class APhotoNoStationCanTakeTests(BrowserMixin, StationTestCase, StaticLiveServe
         page = self.sign_in(self.person("Process Engineer"), f"/app/production/work-orders/{self.run.pk}")
         expect(panel(page, "Photo checks").locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")
         expect(panel(page, "Take a photo check in the office")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+class TheTapeOnARollsLoomTests(BrowserMixin, TapeLoadTestCase, StaticLiveServerTestCase):
+    def test_the_quality_manager_reads_the_doffs_on_its_loom(self):
+        first, _second = self.two_rolls()
+        page = self.sign_in(self.person("Quality Manager"), f"/app/stores/batches/{first.lot_id}")
+        doffs = panel(page, "Tape on its loom while it was woven")
+        rows = doffs.locator("tbody tr")
+        expect(rows).to_have_count(2)
+        for row, (doff, side, kg, loaded) in zip(
+                (rows.nth(0), rows.nth(1)),
+                (("D-1", "warp", "30", "01 Jun 2026, 09:00"), ("D-2", "weft", "20", "01 Jun 2026, 09:05"))):
+            for text in (doff, side, kg, loaded):
+                expect(row).to_contain_text(text)
         self.assertEqual(self.problems, [])
