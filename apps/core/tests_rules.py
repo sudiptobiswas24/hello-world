@@ -43,6 +43,10 @@ class RulesTestCase(SalesTestCase):
         call_command("setup_roles", verbosity=0)
         self.keeper = User.objects.create_user("keeper")
         self.keeper.groups.add(Group.objects.get(name="Controller"))
+        # Whoever sets up a rule reads what it watches and changes what it sets (review F4): the Controller keeps the
+        # rules and reads no leads nor changes invoices, so the rules here are set up by one who also does.
+        self.setter = User.objects.create_user("setter")
+        self.setter.groups.add(*Group.objects.filter(name__in=["Controller", "Sales Manager", "AR Manager"]))
         self.ar_manager = User.objects.create_user("arm")
         self.ar_manager.groups.add(Group.objects.get(name="AR Manager"))
         # Whoever a follow-up is for must be able to open the record (FollowUp.save): the clerk reads every lead.
@@ -54,7 +58,7 @@ class RulesTestCase(SalesTestCase):
 
     def rule(self, **values):
         values.setdefault("name", "A rule")
-        return Rule.objects.create(created_by=self.keeper, updated_by=self.keeper, **values)
+        return Rule.objects.create(created_by=self.setter, updated_by=self.setter, **values)
 
     def runs(self, rule):
         return list(RuleRun.objects.filter(rule=rule).order_by("pk").values_list("done", "words"))
@@ -231,3 +235,56 @@ class RulesOnTheScreenTests(RulesTestCase):
         other = APIClient()
         other.force_authenticate(self.ar_manager)
         self.assertEqual(other.post("/api/core/rules/", {"name": "Mine"}, format="json").status_code, 403)
+
+
+class WhoMaySetUpARuleTests(RulesTestCase):
+    """Review F4: a rule does what whoever sets it up may, and tells only a role that may read what it is about."""
+
+    def client_for(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_p5_a_controller_who_reads_no_leads_sets_up_no_rule_on_them(self):
+        self.assertFalse(self.keeper.has_perm("sales.view_lead"))
+        answer = self.client_for(self.keeper).post("/api/core/rules/", {
+            "name": "Every lead to Imran", "model": kind(Lead).pk, "event": "created", "action": "set",
+            "set_field": "owner", "set_value": str(self.rep2.pk)}, format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertEqual(answer.data["model"], ["keeper may not read leads; a rule tells whoever sets it up which of "
+                                                "them it ran on, and so what its conditions found in them."])
+        self.assertFalse(Rule.objects.exists())
+        lead = Lead.objects.create(company_name="Ambuja Cement")
+        self.assertIsNone(Lead.objects.get(pk=lead.pk).owner_id)
+
+    def test_a_controller_who_changes_no_invoices_sets_none_of_their_fields(self):
+        self.assertTrue(self.keeper.has_perm("sales.view_invoice"))
+        self.assertFalse(self.keeper.has_perm("sales.change_invoice"))
+        answer = self.client_for(self.keeper).post("/api/core/rules/", {
+            "name": "Every invoice to Imran", "model": kind(Invoice).pk, "event": "created", "action": "set",
+            "set_field": "sales_rep", "set_value": str(SalesRep.objects.get(party=self.rep2).pk)}, format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertEqual(answer.data["set_field"], ["keeper may not change invoices; a rule sets only what whoever "
+                                                    "sets it up may."])
+
+    def test_a_role_told_of_a_record_reads_its_kind(self):
+        guard = Group.objects.get(name="Security Guard")
+        self.assertFalse(guard.permissions.filter(codename="view_invoice").exists())
+        answer = self.client_for(self.keeper).post("/api/core/rules/", {
+            "name": "Posted invoices to the gate", "model": kind(Invoice).pk, "event": "posted", "action": "notify",
+            "notify_role": guard.pk, "message": "Posted"}, format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertEqual(answer.data["notify_role"], ["Security Guard may not read invoices; each of its people would "
+                                                      "be told of one and sent to it. Choose a role that may."])
+
+    def test_the_runs_name_only_records_their_reader_may_read(self):
+        rule = self.rule(name="Exhibition leads", model=kind(Lead), event="created", action="follow_up",
+                         message="Ring them", follow_up_to="created_by", follow_up_days=2, follow_up_kind="call")
+        Lead.objects.create(company_name="Ambuja Cement", created_by=self.clerk)
+        self.assertEqual(len(self.runs(rule)), 1)
+        read = self.client_for(self.keeper).get("/api/core/rule-runs/").data
+        self.assertEqual(read.get("results", read) if isinstance(read, dict) else read, [])
+        admin = User.objects.create_superuser("root")
+        read = self.client_for(admin).get("/api/core/rule-runs/").data
+        rows = read.get("results", read) if isinstance(read, dict) else read
+        self.assertEqual([row["record"] for row in rows], [str(Lead.objects.get())])
