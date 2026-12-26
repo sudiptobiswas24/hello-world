@@ -1134,3 +1134,12 @@ for _role, _extra in (
         ("Production Supervisor", [*view("sales", "artwork", "artworkversion")]),
         ("Quality Manager", [*view("sales", "artwork", "artworkversion")])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# L13: templates and activity plans are the sales manager's to keep and every rep's to use; a rep writes a draft
+# quotation's headings and notes, merges their own leads twice entered and undoes the merge.
+for _role, _extra in (
+        ("Sales Rep", [*view("sales", "quotationtemplate", "quotationtemplateline", "activityplan", "activityplanstep"),
+                       *full("sales", "quotationtext"), *crud("sales", "leadmerge", actions=("add", "change", "view"))]),
+        ("Sales Manager", [*full("sales", "quotationtemplate", "quotationtemplateline", "quotationtext", "activityplan",
+                                 "activityplanstep"), *crud("sales", "leadmerge", actions=("add", "change", "view"))])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

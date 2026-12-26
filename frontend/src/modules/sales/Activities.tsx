@@ -22,6 +22,7 @@ export default function Activities() {
       facets={[
         { label: "To do", params: { done_on__isnull: "true" } },
         { label: "Done", params: { done_on__isnull: "false" } },
+        { label: "Planned", params: { done_on__isnull: "true", plan__isnull: "false" } },
       ]}
       rowKey={(row) => row.id}
       rowHref={(row) => `/sales/activities/${row.id}`}

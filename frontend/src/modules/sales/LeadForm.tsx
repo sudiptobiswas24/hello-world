@@ -1,5 +1,5 @@
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
-import { activitiesPanel, CAMPAIGN_REF, LEAD_TONES, REP_PICK, SOURCES } from "./crmRefs";
+import { activitiesPanel, ACTIVITY_PLAN_REF, CAMPAIGN_REF, LEAD_PICK, LEAD_TONES, REP_PICK, SOURCES } from "./crmRefs";
 
 type Row = Record<string, unknown> & { id: number };
 const open = (row: Row) => row.status === "new" || row.status === "working";
@@ -24,6 +24,7 @@ export const LEAD_FIELDS: FieldDef[] = [
   { key: "converted_party_name", label: "Became", readOnly: true, existingOnly: true },
   { key: "converted_on", label: "On", kind: "date", readOnly: true, existingOnly: true },
   { key: "lost_reason", label: "Lost because", readOnly: true, existingOnly: true },
+  { key: "merged_into_label", label: "Merged into", readOnly: true, existingOnly: true, show: (row) => String(row.merged_into_label || "—") },
 ];
 
 /**
@@ -61,6 +62,25 @@ export default function LeadForm() {
           then: (result) => `/sales/opportunities/${String(result.opportunity)}` },
         { label: "Lost", path: "lose", permission: "sales.change_lead", when: open, danger: true, done: "Lost",
           fields: [{ key: "reason", label: "Why", kind: "text" }] },
+        // One enquiry entered twice (L13): the other closed into this one, which takes its calls and missing details.
+        { label: "Merge in a duplicate", path: "merge", url: () => "/api/sales/lead-merges/merge/", permission: "sales.add_leadmerge",
+          when: open, fields: [{ key: "merged", label: "The duplicate", kind: "pick", pick: LEAD_PICK }],
+          body: (values, record) => ({ merged: values.merged, survivor: record.id }), done: "Merged" },
+        { label: "Undo the merge", path: "undo", url: (row) => `/api/sales/lead-merges/${String(row.standing_merge)}/undo/`,
+          permission: "sales.change_leadmerge", when: (row) => row.status === "merged" && Boolean(row.standing_merge), danger: true,
+          fields: [{ key: "reason", label: "Why they are not one lead", kind: "text" }], done: "Merge undone" },
+        // Planned calls and visits, each due on its day (L13); withdrawn, those not done go.
+        { label: "Plan calls and visits", path: "plan", url: () => "/api/sales/activity-plans/start/", permission: "sales.add_activity",
+          when: open, fields: [
+            { key: "plan", label: "Plan", kind: "ref", ref: ACTIVITY_PLAN_REF },
+            { key: "start_on", label: "Starting", kind: "date" },
+          ],
+          body: (values, record) => ({ ...values, lead: record.id }),
+          done: (result) => `Planned: ${String(result.planned)}` },
+        { label: "Withdraw a plan", path: "withdraw", url: () => "/api/sales/activity-plans/withdraw/", permission: "sales.delete_activity",
+          when: open, danger: true, fields: [{ key: "plan", label: "Plan", kind: "ref", ref: ACTIVITY_PLAN_REF }],
+          body: (values, record) => ({ ...values, lead: record.id }),
+          done: (result) => `Withdrawn: ${String(result.withdrawn)} not yet done` },
       ]}
       panels={[activitiesPanel("lead", open)]}
     />
