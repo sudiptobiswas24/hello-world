@@ -184,8 +184,10 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
                       mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """
     POST {invoice} builds the payload to register (again, until the portal
-    has answered); record/ keeps the portal's answer, checked against it.
-    Nothing is sent from here.
+    has answered). Through the GSP (gst.portal): register/ sends it and keeps
+    the answer, cancel-on-portal/ cancels the IRN and posts the credit note.
+    By hand: record/ keeps the portal's answer, checked against it; cancel/
+    builds the cancellation and record_cancellation/ keeps its answer.
     """
 
     queryset = einvoice.EInvoice.objects.select_related("invoice")
@@ -193,9 +195,33 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
     filter_fields = ["invoice"]
     search_fields = ["invoice__number", "irn", "ack_number"]
     # Recording the portal's cancellation posts a full credit note: whoever posts invoices does it,
-    # not the officer who files the return and books nothing (review F8).
+    # not the officer who files the return and books nothing (review F8). Through the GSP the same.
     action_permission_map = {"record": "gst.change_einvoice", "cancel": "gst.change_einvoice",
-                             "record_cancellation": "sales.post_invoice"}
+                             "record_cancellation": "sales.post_invoice", "register": "gst.change_einvoice",
+                             "cancel_on_portal": "sales.post_invoice"}
+
+    @action(detail=True, methods=["post"])
+    def register(self, request, pk=None):
+        """{}: send the payload to the portal through the GSP and keep its answer (gst.portal)."""
+        from .portal import register_einvoice
+
+        takes_only(request.data)
+        return Response(EInvoiceSerializer(register_einvoice(self.get_object())).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel-on-portal")
+    def cancel_on_portal(self, request, pk=None):
+        """
+        {reason, remarks}: cancel the IRN through the GSP, within 24 hours, and post the full credit note that
+        follows it. Needs the right to post invoices and to read e-invoices, as recording one by hand does.
+        """
+        from .portal import cancel_einvoice
+
+        if not request.user.has_perm("gst.view_einvoice"):
+            raise PermissionDenied("Cancelling an IRN needs the e-invoices as well as the right to post.")
+        takes_only(request.data, "reason", "remarks")
+        record = cancel_einvoice(self.get_object(), str(request.data.get("reason", "")),
+                                 str(request.data.get("remarks", "")))
+        return Response(EInvoiceSerializer(record).data)
 
     def create(self, request):
         from apps.sales.models import Invoice
@@ -265,7 +291,11 @@ class EwayBillViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
                              "consignments": "gst.view_ewaybill", "lacking": "gst.view_ewaybill",
                              # Where a posted invoice's goods went is recorded by whoever makes its bill.
                              "record_where_it_went": "gst.add_ewaybill",
-                             "withdraw_where_it_went": "gst.change_ewaybill"}
+                             "withdraw_where_it_went": "gst.change_ewaybill",
+                             # Through the GSP (gst.portal), and the same changes recorded by hand.
+                             "generate": "gst.change_ewaybill", "cancel_on_portal": "gst.change_ewaybill",
+                             "extend": "gst.change_ewaybill", "update_vehicle": "gst.change_ewaybill",
+                             "record_extension": "gst.change_ewaybill", "record_vehicle": "gst.change_ewaybill"}
 
     def create(self, request):
         from apps.manufacturing.jobwork import JobWorkChallan
@@ -367,6 +397,86 @@ class EwayBillViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
         bill = self.get_object()
         bill.cancel(str(request.data.get("reason", "")), str(request.data.get("remarks", "")))
         return Response(EwayBillSerializer(bill).data)
+
+    @action(detail=True, methods=["post"])
+    def generate(self, request, pk=None):
+        """{}: send the payload to the portal through the GSP and keep the number and validity it gives."""
+        from .portal import generate_eway_bill
+
+        takes_only(request.data)
+        return Response(EwayBillSerializer(generate_eway_bill(self.get_object())).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel-on-portal")
+    def cancel_on_portal(self, request, pk=None):
+        """{reason, remarks}: cancel it through the GSP, within 24 hours of generation."""
+        from .portal import cancel_eway_bill
+
+        takes_only(request.data, "reason", "remarks")
+        bill = cancel_eway_bill(self.get_object(), str(request.data.get("reason", "")),
+                                str(request.data.get("remarks", "")))
+        return Response(EwayBillSerializer(bill).data)
+
+    @action(detail=True, methods=["post"])
+    def extend(self, request, pk=None):
+        """{EXTENSION_TAKES}: extend it through the GSP, within 8 hours either side of its expiry."""
+        from .portal import extend_eway_bill
+
+        takes_only(request.data, *EXTENSION_TAKES)
+        bill = extend_eway_bill(self.get_object(), **_road_change(request.data, EXTENSION_TAKES))
+        return Response(EwayBillSerializer(bill).data)
+
+    @action(detail=True, methods=["post"], url_path="update-vehicle")
+    def update_vehicle(self, request, pk=None):
+        """{VEHICLE_TAKES}: Part B through the GSP, the vehicle the goods now move on."""
+        from .portal import update_vehicle
+
+        takes_only(request.data, *VEHICLE_TAKES)
+        bill = update_vehicle(self.get_object(), **_road_change(request.data, VEHICLE_TAKES))
+        return Response(EwayBillSerializer(bill).data)
+
+    @action(detail=True, methods=["post"], url_path="record-extension")
+    def record_extension(self, request, pk=None):
+        """{EXTENSION_TAKES, at, valid_until}: an extension made on the portal by hand."""
+        takes_only(request.data, *EXTENSION_TAKES, "at", "valid_until")
+        bill = self.get_object()
+        bill.record_extension(_moment(request.data.get("at"), "When it was extended"),
+                              _moment(request.data.get("valid_until"), "The new expiry"),
+                              **_road_change(request.data, EXTENSION_TAKES))
+        return Response(EwayBillSerializer(ewaybill.EwayBill.objects.get(pk=bill.pk)).data)
+
+    @action(detail=True, methods=["post"], url_path="record-vehicle")
+    def record_vehicle(self, request, pk=None):
+        """{VEHICLE_TAKES, at, valid_until}: a change of vehicle made on the portal by hand."""
+        takes_only(request.data, *VEHICLE_TAKES, "at", "valid_until")
+        bill = self.get_object()
+        bill.record_vehicle(_moment(request.data.get("at"), "When the vehicle changed"),
+                            _moment(request.data.get("valid_until"), "The expiry"),
+                            **_road_change(request.data, VEHICLE_TAKES))
+        return Response(EwayBillSerializer(ewaybill.EwayBill.objects.get(pk=bill.pk)).data)
+
+
+# What a change on the road takes (gst.ewaybill vehicle_request, extension_request): every key read, any other refused.
+VEHICLE_TAKES = ("vehicle_number", "reason", "remarks", "from_place", "from_state", "mode", "transport_doc_number",
+                 "transport_doc_date")
+EXTENSION_TAKES = ("reason", "remarks", "remaining_km", "from_place", "from_state", "from_pin", "vehicle_number",
+                   "mode", "transport_doc_number", "transport_doc_date")
+
+
+def _road_change(data, takes):
+    """The keys of `takes` the request gave, as the model reads them: a date as a date, the rest as text."""
+    given = {}
+    for key in takes:
+        value = data.get(key)
+        if value in (None, ""):
+            continue
+        if key == "transport_doc_date":
+            value = parse_date(str(value))
+            if value is None:
+                raise DRFValidationError({key: ["A date, YYYY-MM-DD."]})
+        else:
+            value = str(value)
+        given[key] = value
+    return given
 
 
 def _where_it_went(invoice):

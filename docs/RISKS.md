@@ -728,9 +728,12 @@ people. After g21's go-live items, in this order:
 - **L13 CRM basics,** what is left: mail to a sales address as a lead,
   which waits on an inbound-mail hook (L6). Quotation templates, section and
   note lines, lead merge and activity planning were done in wave 2.
-- **L14 Law as data everywhere.** One dated-parameter mechanism for every
-  rate, ceiling, slab and threshold the law sets (g21 starts it in
-  payroll and TCS); the next budget or notification is a data entry.
+- **L14 Law as data everywhere,** what is left: the B2CL and e-way bill
+  limits are GST settings, not dated rows (accounting.gst.GstSettings), and
+  the e-way bill's validity (a day per 200 km) is code. Payroll and TCS
+  (g21), TDS thresholds, GST interest, late fees and their ceilings, the
+  e-invoice window and GST rates by HSN (wave 3) are dated rows on the one
+  mechanism (accounting.dated_rates); the next budget is a data entry.
 - **L15 Plastic-waste EPR,** if the tax adviser confirms the plant must
   register as a plastic-packaging producer under the Plastic Waste
   Management Rules: what it places on the market, what it recovers and

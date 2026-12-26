@@ -7,6 +7,9 @@ const columns: Column<Row>[] = [
   { key: "applies_from", label: "From", kind: "date", width: "8rem" },
   { key: "rate_percent", label: "Rate %", width: "6rem" },
   { key: "no_pan_rate_percent", label: "Without PAN %", width: "8rem" },
+  // L14: the thresholds are the row's, from its day.
+  { key: "single_threshold", label: "One bill above", kind: "money", width: "9rem" },
+  { key: "annual_threshold", label: "The year above", kind: "money", width: "9rem" },
   { key: "authority", label: "Authority" },
   { key: "confirmed_on", label: "", width: "9rem", render: (row) => (row.confirmed_on ? "Confirmed" : "To confirm") },
 ];

@@ -118,8 +118,11 @@ def load_tds(loader):
         if section.rates.filter(applies_from=applies).exists():
             loader.kept.append(f"TDS rate {section.code} from {applies}")
             continue
+        # The thresholds are the row's own, from its day (L14): the file carries them on every dated row.
         rate = TdsRate.objects.create(section=section, applies_from=applies, rate_percent=number(row["rate"]),
-                                      no_pan_rate_percent=number(row["no_pan_rate"]), authority=row["source"][:128])
+                                      no_pan_rate_percent=number(row["no_pan_rate"]), authority=row["source"][:128],
+                                      single_threshold=number(row["single_threshold"]),
+                                      annual_threshold=number(row["annual_threshold"]))
         label = f"TDS rate {section.code} {rate.rate_percent.normalize():f}% from {rate.applies_from:%d %b %Y}"
         loader.seeded(rate, f"{label}, unconfirmed")
         loader.settle(rate, row, "accounting.confirm_tdsrate", label)
