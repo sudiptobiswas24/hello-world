@@ -20,6 +20,8 @@ The terms extend accounting's FreightTerms by 'paid', which only a sale has: the
 so no other module's migrations move; accounting.trade_terms may take it over (left in the w2-sal report).
 """
 
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -97,10 +99,43 @@ def _named(taxes):
     return ", ".join(sorted(tax.name or tax.code for tax in taxes)) or "no tax"
 
 
+def dispatched_goods(lines):
+    """The lines that bill goods sent: not a charge, and not a price clause's variation of goods billed before."""
+    return [line for line in lines if not line.is_charge() and not getattr(line, "varies_id", None)
+            and line.unit_price is not None]
+
+
+def freight_billed_before(invoice, lines, charge_id):
+    """
+    Whether freight has been billed already, on another posted invoice, for an order this invoice bills: the
+    order it names, or an order one of its lines names. Net of what notes gave back. Paid freight may be agreed
+    once for the order: its one freight line billed with the first lorry, the second lorry's invoice bills goods
+    alone, and asked again it could post only by billing the customer the freight twice.
+    """
+    from django.db.models import Q
+
+    from .models import InvoiceLine
+
+    orders = {invoice.sales_order_id} | {line.order_line.order_id for line in lines if line.order_line_id}
+    orders.discard(None)
+    if not orders:
+        return False
+    billed = (InvoiceLine.objects.filter(charge_id=charge_id, invoice__posted=True).exclude(invoice_id=invoice.pk)
+              .filter(Q(invoice__sales_order_id__in=orders) | Q(order_line__order_id__in=orders))
+              .select_related("invoice").distinct())
+    net = sum(((-1 if line.invoice.credits_id else 1) * line.net_amount() for line in billed), Decimal("0"))
+    return net > 0
+
+
 def refuse_at_posting(invoice):
     """
     Asked as an invoice for goods posts (not a note, an advance or an opening balance): the terms bill freight
     or not, a 'paid' invoice bills it, and every freight line bears the goods' taxes.
+
+    'Paid' asks for a freight line where the invoice bills goods sent and no freight has been billed yet for its
+    order: the order's first invoice, or an invoice naming no order. A later lorry's invoice bills its freight if
+    the freight was agreed by the lorry, and may leave it off where it was agreed once for the order; a price
+    clause's variation bills no dispatch at all.
     """
     charge_id = freight_charge_id()
     terms = invoice.freight_terms
@@ -112,7 +147,8 @@ def refuse_at_posting(invoice):
         if charge_id is None:
             raise ValidationError("The invoice is on 'paid' freight terms, and the sales settings name no freight "
                                   "charge to bill it under. Name one there first.")
-        if principal_line(lines) is not None and not any(line.net_amount() > 0 for line in freight):
+        if (dispatched_goods(lines) and not any(line.net_amount() > 0 for line in freight)
+                and not freight_billed_before(invoice, lines, charge_id)):
             raise ValidationError(f"{invoice.number or 'This invoice'} is on 'paid' freight terms: the plant pays "
                                   "the transporter and the freight is billed here. Add the freight line.")
     principal = principal_line(lines)

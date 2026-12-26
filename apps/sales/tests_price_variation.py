@@ -423,3 +423,43 @@ class TaxedAsWhatItVariesTests(PriceVariationTestCase):
         invoice.lines.get().taxes.clear()
         invoice.post()
         self.assertEqual(invoice.total(), Decimal("264.00"))
+
+
+class PaidFreightOrderVariedTests(PriceVariationTestCase):
+    """
+    Review of w2-sal (probe test_P): a price variation invoice bills no dispatch, so 'paid' freight terms ask it no
+    freight line. Asked one, it could never post on a paid-terms order (calc_w2-sal/review_fix.py, P).
+    """
+
+    def test_the_variation_on_a_paid_freight_order_posts_at_277_20(self):
+        from apps.accounting.models import Account, AccountType, ChargeType, Tax
+
+        from .freight import SalesFreightTerms
+        from .models import SalesSettings
+
+        output = Account.objects.create(code="2300", name="Output tax", account_type=AccountType.LIABILITY)
+        gst5 = Tax.objects.create(code="GST5", name="GST 5%", rate=Decimal("5"), collected_account=output,
+                                  paid_account=output)
+        self.item.sales_taxes.set([gst5])
+        freight = ChargeType.objects.create(code="FRT", name="Freight", revenue_account=Account.objects.create(
+            code="4100", name="Freight recovered", account_type=AccountType.INCOME))
+        settings = SalesSettings.get()
+        settings.freight_charge = freight
+        settings.save()
+        order = SalesOrder.objects.create(customer=self.customer, order_date=before(30), currency=self.usd,
+                                          freight_terms=SalesFreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
+        line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("400"),
+                                             unit_price=Decimal("12"), revenue_account=self.revenue)
+        SalesOrderLine.objects.create(order=order, charge=freight, description="Freight", quantity=Decimal("1"),
+                                      unit_price=Decimal("1200"))
+        order.confirm()
+        PriceVariationClause.objects.create(order_line=line, index=self.index, base_value=Decimal("100"),
+                                            polymer_kg_per_unit=Decimal("0.11"), threshold_percent=Decimal("2"))
+        delivery = Delivery.objects.create(sales_order=order, delivery_date=before(15))
+        DeliveryLine.objects.create(delivery=delivery, order_line=line, warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("400"))
+        delivery.post()
+        order.create_invoice(self.ar, invoice_date=before(15)).post()
+        bill = bill_variation(order, before(30), before(1), self.ar, invoice_date=T)
+        bill.invoice.post()  # 400 x 6 x 0.11 = 264.00, taxed 5%
+        self.assertEqual((bill.invoice.subtotal(), bill.invoice.total()), (Decimal("264.00"), Decimal("277.20")))
