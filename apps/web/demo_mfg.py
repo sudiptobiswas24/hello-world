@@ -35,13 +35,17 @@ def load(day):
     kg = M("core.UnitOfMeasure").objects.get(code="kg")
     nos = centre["CONV"].capacity_uom
     Target = M("manufacturing.ProductionTarget")
-    for where, on, shift, quantity, uom, note in (
-            ("EXT", machine["EXT-1"], None, "3200", kg, "The 120 mm line at its rated draw, less a die change"),
-            ("LOOM", None, None, "480", kg, "Any six-shuttle loom, a shift"),
-            ("LOOM", machine["LOOM-05"], day_shift, "520", kg, "The 50 cm loom on days, with its best crew"),
-            ("CONV", machine["STITCH-1"], None, "16000", nos, "A cut-and-stitch line, a shift")):
-        Target.objects.create(work_centre=centre[where], machine=on, shift=shift, quantity=D(quantity), uom=uom,
-                              valid_from=day(-30), note=note)
+    # Entered on the day they took effect: a target is never entered from a day gone by (O817).
+    from unittest import mock
+
+    with mock.patch("django.utils.timezone.localdate", return_value=day(-30)):
+        for where, on, shift, quantity, uom, note in (
+                ("EXT", machine["EXT-1"], None, "3200", kg, "The 120 mm line at its rated draw, less a die change"),
+                ("LOOM", None, None, "480", kg, "Any six-shuttle loom, a shift"),
+                ("LOOM", machine["LOOM-05"], day_shift, "520", kg, "The 50 cm loom on days, with its best crew"),
+                ("CONV", machine["STITCH-1"], None, "16000", nos, "A cut-and-stitch line, a shift")):
+            Target.objects.create(work_centre=centre[where], machine=on, shift=shift, quantity=D(quantity),
+                                  uom=uom, valid_from=day(-30), note=note)
     Target.objects.create(work_centre=centre["LOOM"], quantity=D("500"), uom=kg, valid_from=day(7),
                           note="With the new shuttle wheels in")
 

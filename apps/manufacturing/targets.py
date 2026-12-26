@@ -13,8 +13,9 @@ shift, with who ran it:
   machine, should make in one shift, or in one named shift. The most
   particular row in force on the day answers (the machine and the shift,
   then the machine, then the section and the shift, then the section). It
-  is superseded from a date, never edited (quoting.DatedRate), so last
-  month's report still reads against last month's target.
+  is superseded from a date, never edited (quoting.DatedRate), and never
+  entered from a day gone by (O817), so last month's report still reads
+  against last month's target.
 - **The norm** is the specification the run's bill was computed from
   (traveller.specification_of), as the run was released against it (kept on
   the run, WorkOrder.norms: a specification is edited in place, and an edit
@@ -43,6 +44,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.core.models import lock_rows
 
@@ -111,6 +113,15 @@ class ProductionTarget(DatedRate):
             if twin is not None:
                 raise ValidationError(f"{twin} already stands; a second from the same day would leave the "
                                       "report to pick one.")
+            # O817: from a day gone by, it would re-read every day since against itself, which is what the refused
+            # edit would have done. A target is what each day was read against: it starts today or later. Not
+            # correction_date(), which refuses a day still to come, and a target from next month is one.
+            today = timezone.localdate()
+            if self.valid_from < today:
+                raise ValidationError({"valid_from": [
+                    f"From {self.valid_from:%d %b %Y} it would re-read every day since against itself; the days "
+                    f"already read stay read against what stood then. Enter it from today ({today:%d %b %Y}) or a "
+                    "day to come."]})
             super().save(*args, **kwargs)
 
     @staticmethod
