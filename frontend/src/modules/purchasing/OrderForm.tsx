@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Trail } from "../../views/Trail";
 
 import { useAct, useGet, useRecord } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
+import { useAsk } from "../../forms/Ask";
 import { ExtraFields } from "../../forms/ExtraFields";
 import { FieldSection } from "../../forms/FieldSection";
 import { ActionButton, DocHeader, Sheet, Steps, Totals } from "../../forms/Document";
@@ -43,8 +45,12 @@ interface PurchaseOrder {
   foreign_currency?: string | null;
   receipt_status: string;
   bill_status: string;
+  // Job work out: the subcontractor's own warehouse, where the components sent for it are still counted as ours.
+  subcontract_warehouse: number | null;
   [key: string]: unknown;
 }
+
+interface Issued { issued: { item: number; sku: string; quantity: string }[] }
 
 interface Approval {
   status: string;
@@ -76,6 +82,9 @@ export default function OrderForm() {
   const order = record.data;
   const draft = useDraft<PurchaseOrder>(isNew ? ({ vendor: null, order_date: today(), reference: "" } as unknown as PurchaseOrder) : order);
   const act = useAct<PurchaseOrder>();
+  // Each send closes the choice of where from: the next press asks again.
+  const [sends, setSends] = useState(0);
+  const { ask, dialog } = useAsk();
   const approval = useGet<Approval>(`${ENDPOINT}${order?.id}/approval/`, undefined, order?.status === "draft");
 
   const refs = useRefs(TERM_FIELDS);
@@ -110,6 +119,20 @@ export default function OrderForm() {
   const run = (action: string, done: string, then?: (result: unknown) => void, body?: unknown) =>
     act.run("POST", `${ENDPOINT}${order!.id}/${action}/`, body ?? {}, { done, onDone: then as never });
 
+  const askPrepayment = async () => {
+    const said = await ask({ title: `A prepayment on ${order!.number}`, submit: "Draft the prepayment bill",
+      note: "An amount, or a percent of the order: one of them. The bill is a draft until it is posted.",
+      fields: [
+        { key: "amount", label: "Amount", kind: "money" },
+        { key: "percent", label: "Or a percent of the order", hint: "30 for thirty per cent" },
+        { key: "bill_date", label: "Dated", kind: "date" },
+        { key: "description", label: "What for", initial: `Advance against ${order!.number}` },
+      ] });
+    if (said === null) return;
+    const body = Object.fromEntries(Object.entries(said).filter(([, value]) => value !== ""));
+    void run("prepayment", "Prepayment bill drafted", (made) => navigate(`/purchasing/bills/${(made as { id: number }).id}`), body);
+  };
+
   return (
     <article className="doc">
       <DocHeader back="/purchasing/orders" backLabel="Purchase orders" title="New purchase order" number={order?.number}
@@ -133,10 +156,27 @@ export default function OrderForm() {
             go={(warehouse) => void run("receive", "Receipt drafted", (r) => navigate(`/purchasing/goods-in/${(r as { id: number }).id}`),
               warehouse ? { warehouse } : {})} />
         )}
+        {order?.status === "confirmed" && order.subcontract_warehouse && order.receipt_status !== "full"
+          && can("inventory.add_stocktransfer") && (
+          // What the order still needs that has not gone, moved to the subcontractor's warehouse: still ours, still
+          // counted. A second press is refused in the server's words, everything having gone. What comes back unused
+          // returns by a stock transfer.
+          <WarehouseChoice key={sends} label="Send components" prompt="Send from" confirm="Send" pending={act.pending} needsOne
+            go={(warehouse) => void act.run("POST", `${ENDPOINT}${order.id}/issue_components/`, { warehouse }, {
+              done: (result) => `Sent ${(result as unknown as Issued).issued
+                .map((row) => `${quantity(row.quantity)} ${row.sku}`).join(", ")}`,
+              onDone: () => setSends((n) => n + 1),
+            })} />
+        )}
         {order?.status === "confirmed" && order.bill_status !== "full" && can("purchasing.add_bill") && (
           <ActionButton pending={act.pending} onClick={() => void run("create_bill", "Bill drafted", (bill) => navigate(`/purchasing/bills/${(bill as { id: number }).id}`))}>
             Bill
           </ActionButton>
+        )}
+        {order?.status === "confirmed" && order.bill_status !== "full" && can("purchasing.add_bill") && (
+          // The vendor asks for money before anything comes: a draft bill on the prepayment asset, drawn down by the
+          // real bill later. Taken back by deleting the draft, or by a debit note on it once posted.
+          <ActionButton pending={act.pending} onClick={() => void askPrepayment()}>Prepayment</ActionButton>
         )}
         {order && order.status !== "cancelled" && !order.not_cancellable && can("purchasing.change_purchaseorder") && (
           <ActionButton danger pending={act.pending} onClick={() => {
@@ -150,6 +190,7 @@ export default function OrderForm() {
           <ActionButton pending={act.pending} onClick={() => void run("send", "Sent to the vendor")}>Email</ActionButton>
         )}
       </DocHeader>
+      {dialog}
       {order && <SmartButtons buttons={purchaseOrderButtons(order.id)} />}
 
       {order && order.status !== "cancelled" && <Steps steps={["Draft", "Confirmed", "Received", "Billed"]} at={stage(order)} />}

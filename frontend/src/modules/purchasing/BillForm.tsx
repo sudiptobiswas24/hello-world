@@ -14,10 +14,11 @@ import { RecordPicker } from "../../forms/RecordPicker";
 import { OldSupplyNote } from "../../forms/OldSupplyNote";
 import { useDraft } from "../../forms/useDraft";
 import { minus, positive } from "../../lib/decimal";
-import { date, money } from "../../lib/format";
+import { date, money, quantity } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPanel, type PanelDef } from "../../views/RecordScreen";
 import { billState } from "./Bills";
+import { CapitaliseLine } from "./CapitaliseLine";
 
 /** A transporter's freight bill, matched to the deliveries it charges for: each is charged for once. */
 const CARRIED: PanelDef = {
@@ -46,6 +47,27 @@ const CARRIED: PanelDef = {
   },
 };
 
+/**
+ * Each line against its order: ordered, received net of returns and billed, the prices beside each other and the
+ * difference, for whoever checks a bill before it is posted or paid. A line with no order is said to have none.
+ */
+const MATCHED: PanelDef = {
+  title: "Against the order", permission: "purchasing.view_bill", endpoint: "", query: () => ({}),
+  read: { path: (bill) => `/api/purchasing/bills/${String(bill.id)}/match_report/`,
+    rows: (data) => (data as Record<string, unknown>[]).map((row) => ({ ...row, id: Number(row.line) })) },
+  columns: [
+    { key: "label", label: "Line" },
+    { key: "quantity_ordered", label: "Ordered", kind: "quantity", width: "8rem",
+      render: (row) => (row.matched ? quantity(String(row.quantity_ordered)) : "No order") },
+    { key: "quantity_received", label: "Received", kind: "quantity", width: "8rem" },
+    { key: "quantity_billed", label: "Billed", kind: "quantity", width: "8rem" },
+    { key: "price_ordered", label: "Price ordered", kind: "money", width: "9rem" },
+    { key: "price_billed", label: "Price billed", kind: "money", width: "9rem" },
+    { key: "price_variance", label: "Difference", kind: "money", width: "8rem" },
+    { key: "billed_not_held", label: "Billed, not held", kind: "quantity", width: "8rem" },
+  ],
+};
+
 interface Bill {
   id: number;
   number: string;
@@ -59,6 +81,9 @@ interface Bill {
   // The day of acceptance the MSME Act counts from, for a micro or small vendor's posted bill.
   accepted_on: string | null;
   reference: string;
+  /** On a debit note: the supplier's credit note that answers it, recorded when it arrives (O159). */
+  supplier_note_number: string;
+  supplier_note_date: string | null;
   purchase_order: number | null;
   debits: number | null;
   posted: boolean;
@@ -172,6 +197,30 @@ export default function BillForm() {
     if (outcome.ok) navigate(`/purchasing/bills/${outcome.data.id}`);
   };
 
+  // A draft whose lines took the vendor's taxes under a position the vendor has since left is refused at posting
+  // (O446) until they are taken again: lines typed with their own taxes are left as typed.
+  const retake = () => void act.run("POST", `${ENDPOINT}${bill!.id}/retake_taxes/`, {}, {
+    done: "Taxes taken again under the vendor's position now",
+  });
+
+  // The supplier's credit note answering a debit note, recorded when it arrives, posted or not (O159). Recorded on a
+  // posted note it is a fact: corrected only with a reason the history keeps, never cleared.
+  const supplierNote = async () => {
+    const correcting = bill!.posted && Boolean(bill!.supplier_note_number);
+    const said = await ask({ title: "The supplier's credit note", submit: correcting ? "Correct it" : "Record it",
+      note: correcting ? `Recorded as ${bill!.supplier_note_number}; corrected only with a reason.` : undefined,
+      fields: [
+        { key: "supplier_note_number", label: "Its number", initial: bill!.supplier_note_number || "" },
+        { key: "supplier_note_date", label: "Its date", kind: "date", initial: bill!.supplier_note_date },
+        ...(correcting ? [{ key: "reason", label: "Why it is corrected" }] : []),
+      ] });
+    if (said === null) return;
+    void act.run("POST", `${ENDPOINT}${bill!.id}/supplier_note/`, said, {
+      done: "Supplier's credit note recorded",
+      labels: { supplier_note_number: "Its number", supplier_note_date: "Its date", reason: "Why it is corrected" },
+    });
+  };
+
   const deductTds = () => {
     if (!window.confirm(`Deduct TDS on ${bill!.number} under the vendor's section? It is taken off what the bill owes.`)) return;
     void act.run("POST", `${ENDPOINT}${bill!.id}/deduct_tds/`, {}, { done: "TDS deducted" });
@@ -189,11 +238,19 @@ export default function BillForm() {
             {bill.late_into ? `Post late, into ${bill.late_into}` : "Post"}
           </ActionButton>
         )}
+        {bill && !bill.posted && !draft.dirty && bill.lines.length > 0 && can("purchasing.change_bill") && (
+          <ActionButton pending={act.pending} onClick={retake}>Re-take taxes</ActionButton>
+        )}
         {bill && !bill.posted && can("purchasing.delete_bill") && (
           <ActionButton pending={act.pending} onClick={() => void remove()}>Delete draft</ActionButton>
         )}
         {bill?.posted && !bill.debits && can("purchasing.post_bill") && positive(minus(bill.total, bill.amount_debited)) && (
           <ActionButton pending={act.pending} onClick={() => void debit()}>Debit note</ActionButton>
+        )}
+        {bill?.debits && !draft.dirty && can("purchasing.post_bill") && (
+          <ActionButton pending={act.pending} onClick={() => void supplierNote()}>
+            {bill.supplier_note_number ? "Correct the supplier's note" : "Supplier's credit note"}
+          </ActionButton>
         )}
         {bill?.posted && !bill.debits && !bill.is_prepayment && positive(bill.amount_due) && can("purchasing.add_tdsdeduction") && (
           <ActionButton pending={act.pending} onClick={deductTds}>Deduct TDS</ActionButton>
@@ -256,6 +313,15 @@ export default function BillForm() {
           {bill?.debits && (
             <Field label="Debits">{(fid) => <output id={fid}><Link to={`/purchasing/bills/${bill.debits}`}>Open the bill</Link></output>}</Field>
           )}
+          {bill?.debits && (
+            <Field label="Supplier's credit note" hint="Their note answering this one, as GSTR-2B pairs it">
+              {(fid, described) => <output id={fid} aria-describedby={described}>
+                {bill.supplier_note_number
+                  ? `${bill.supplier_note_number}${bill.supplier_note_date ? ` of ${date(bill.supplier_note_date)}` : ""}`
+                  : "Not yet received"}
+              </output>}
+            </Field>
+          )}
         </div>
         <ExtraFields kind="purchasing.bill" value={value.extra as Record<string, unknown> | undefined} set={(next) => draft.set("extra", next as never)} errors={draft.errors} editable={editable} />
         {["payable_account", "non_field_errors"].map((key) => draft.errors[key] && (
@@ -296,6 +362,12 @@ export default function BillForm() {
           title="Debit note with GST" accountField="expense_account" accountType="expense"
           askValue valueLabel="What the old bill was for in all, if known"
           href={(id) => `/purchasing/bills/${id}`} />
+      )}
+
+      {bill?.posted && !bill.debits && !bill.is_prepayment && <CapitaliseLine billId={bill.id} lines={bill.lines} />}
+
+      {bill && !bill.debits && bill.purchase_order && (
+        <RecordPanel panel={MATCHED} record={bill as unknown as Record<string, unknown> & { id: number }} />
       )}
 
       {bill && !bill.debits && (bill.lines.some((line) => line.charge) || ((bill as unknown as { carried?: unknown[] }).carried ?? []).length > 0) && (

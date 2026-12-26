@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useAct, useRecord, useReference } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
+import { useAsk } from "../../forms/Ask";
 import { ActionButton, DocHeader, Sheet } from "../../forms/Document";
 import { CommitDecimal, CommitText, DecimalInput, Field } from "../../forms/fields";
 import { aboveZero } from "../../lib/decimal";
@@ -40,6 +41,11 @@ interface Receipt {
   weighing_number: string;
   documented_weight_kg: string | null;
   weight: WeightComparison | null;
+  // The company's written objection to the goods (MSMED Act s.2(b)): made within 15 days of delivery, it moves the
+  // day of acceptance, and a micro or small supplier's due date, to the day the supplier removes it.
+  objected_on: string | null;
+  objection: string;
+  objection_removed_on: string | null;
 }
 
 /** The weighbridge's net beside the invoice weight and what was received, in the item's stocking unit. */
@@ -77,6 +83,7 @@ export default function GoodsReceiptForm() {
   const act = useAct<Receipt>();
   const [returning, setReturning] = useState<Record<number, string> | null>(null);
   const [debit, setDebit] = useState(true);
+  const { ask, dialog } = useAsk();
 
   if (record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
   const receipt = record.data;
@@ -86,6 +93,27 @@ export default function GoodsReceiptForm() {
   const where = (wid: number) => warehouses.data?.find((w) => w.id === wid)?.code ?? `#${wid}`;
   const unnamed = receipt.lines.filter((line) => line.tracking !== "none" && !line.lot);
   const state = receipt.reverses ? "Sent back" : receipt.posted ? "Received" : "Draft";
+
+  const object = async () => {
+    const said = await ask({ title: "Object to the goods", submit: "Record the objection",
+      note: "Made in writing within 15 days of delivery, it moves the day the goods count as accepted to the day the supplier removes it.",
+      fields: [{ key: "objected_on", label: "Objected on", kind: "date" },
+        { key: "objection", label: "What it said", hint: "As in the letter; its number is filed with it" }] });
+    if (said === null) return;
+    void act.run("POST", `${ENDPOINT}${receipt.id}/objection/`, said, { done: "Objection recorded" });
+  };
+  const removed = async () => {
+    const said = await ask({ title: "The objection removed", submit: "Record it removed",
+      note: "The day the supplier put it right: the goods count as accepted on it.",
+      fields: [{ key: "objection_removed_on", label: "Removed on", kind: "date" }] });
+    if (said === null) return;
+    void act.run("POST", `${ENDPOINT}${receipt.id}/objection/`, said, { done: "Objection removed" });
+  };
+  const withdraw = () => {
+    if (!window.confirm("Withdraw the objection? Use this only for one keyed in error: the goods then count as accepted on delivery.")) return;
+    void act.run("DELETE", `${ENDPOINT}${receipt.id}/objection/`, undefined, { done: "Objection withdrawn" });
+  };
+  const objects = receipt.posted && !receipt.reverses && can("purchasing.object_goodsreceipt");
 
   const post = () => act.run("POST", `${ENDPOINT}${receipt.id}/post_receipt/`, {}, {
     done: (result) => `${(result as Receipt).number} received`,
@@ -112,8 +140,18 @@ export default function GoodsReceiptForm() {
         {receipt.posted && !receipt.reverses && can("purchasing.post_goodsreceipt") && returning === null && (
           <ActionButton pending={act.pending} onClick={() => setReturning({})}>Send goods back</ActionButton>
         )}
+        {objects && !receipt.objected_on && (
+          <ActionButton pending={act.pending} onClick={() => void object()}>Object to the goods</ActionButton>
+        )}
+        {objects && receipt.objected_on && !receipt.objection_removed_on && (
+          <ActionButton pending={act.pending} onClick={() => void removed()}>Objection removed</ActionButton>
+        )}
+        {objects && receipt.objected_on && (
+          <ActionButton pending={act.pending} onClick={withdraw}>Withdraw the objection</ActionButton>
+        )}
         <a className="btn" href={`${ENDPOINT}${receipt.id}/pdf/`} target="_blank" rel="noopener">PDF</a>
       </DocHeader>
+      {dialog}
 
       {!receipt.posted && unnamed.length > 0 && (
         <div className="note warn" role="note">
@@ -157,6 +195,14 @@ export default function GoodsReceiptForm() {
                 {receipt.weight!.documented && <>; invoice {quantity(receipt.weight!.documented)}</>}
                 ; received {quantity(receipt.weight!.received)}
                 {receipt.weight!.shortage && <>; {againstTheInvoice(receipt.weight!.shortage, receipt.weight!.beyond_tolerance)}</>}
+              </output>
+            )}</Field>
+          )}
+          {receipt.objected_on && (
+            <Field label="Objection">{(fid) => (
+              <output id={fid}>
+                Made {date(receipt.objected_on)}: {receipt.objection}
+                {receipt.objection_removed_on ? `; removed ${date(receipt.objection_removed_on)}` : "; not yet removed"}
               </output>
             )}</Field>
           )}

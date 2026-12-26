@@ -73,6 +73,21 @@ export default function RequisitionForm() {
         remover: { permission: "purchasing.delete_purchaserequisitionline", when: is("draft"),
           url: (row) => `/api/purchasing/requisition-lines/${row.id}/` },
       }, {
+        // Who each line could be bought from: the vendor in mind, else the preferred or cheapest agreed price on the
+        // day asked. Read by whoever orders it, who may order one line from them: a requisition is split across
+        // vendors, and a line with no agreed price goes out for quotes instead. The order is cancelled from its page.
+        title: "Who to buy from", permission: "purchasing.add_purchaseorder", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/purchasing/requisitions/${String(record.id)}/suggested_vendors/`,
+          rows: (data) => (data as Row[]).map((row) => ({ ...row, id: Number(row.line) })) },
+        columns: [
+          { key: "item_label", label: "Item" },
+          { key: "vendor_name", label: "Vendor", render: (row) => String(row.vendor_name || "No agreed price: ask for quotes") },
+          { key: "left", label: "Not on order", kind: "quantity", width: "8rem" },
+        ],
+        rowAction: { label: "Order from them", permission: "purchasing.add_purchaseorder", when: (row) => row.orderable === true,
+          url: (_row, record) => `/api/purchasing/requisitions/${String(record.id)}/order/`,
+          body: (row) => ({ vendor: row.vendor, lines: [row.line] }), done: "Ordered" },
+      }, {
         title: "On order", permission: "purchasing.view_purchaseorderline", endpoint: "/api/purchasing/purchase-order-lines/",
         query: (record) => ({ requisition_line__requisition: String(record.id) }),
         href: (row) => `/purchasing/orders/${String(row.order)}`,
