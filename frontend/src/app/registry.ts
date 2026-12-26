@@ -2087,6 +2087,19 @@ export const MODULES: Module[] = [
           ],
         },
       },
+      {
+        path: "letterhead", label: "Logo and letterhead", permission: "core.view_company",
+        keep: "core.change_company",
+        keywords: "logo letterhead print pdf header picture brand", load: () => import("../views/Letterhead"),
+        help: {
+          what: "The logo every printed document carries at its head, beside the company's name, address and GSTIN.",
+          steps: [
+            "Choose the logo: a PNG or JPEG picture of up to 1 MB.",
+            "Every PDF the system prints carries it from then on: invoices, orders, challans, payslips.",
+            "Take the logo off to print without one; a logo once used stays on file for the documents that printed it.",
+          ],
+        },
+      },
     ],
   },
 ];

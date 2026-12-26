@@ -802,3 +802,11 @@ form.refuse input { min-width: 260px; }
 /* An action's questions (forms/Ask.tsx): a labelled dialog over the screen, not window.prompt (O418). */
 .ask-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px; z-index: 50; }
 .ask-backdrop .ask { width: min(560px, 100%); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
+
+/* The company's logo and the head of every printed page (views/Letterhead.tsx, apps/core/company_logo.py). */
+.letterhead-preview { display: flex; gap: 16px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); max-width: 640px; }
+.letterhead-preview img { max-width: 160px; max-height: 72px; object-fit: contain; }
+.letterhead-preview div { display: grid; gap: 2px; }
+.logo-upload { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+.logo-upload label { display: grid; gap: 4px; }
+.logo-facts { color: var(--ink-2); }

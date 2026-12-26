@@ -18,11 +18,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from django.utils.html import conditional_escape, format_html
-from django.utils.safestring import mark_safe
+from django.utils.safestring import SafeString, mark_safe
 from reportlab.platypus import Paragraph as _ReportlabParagraph
 from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
 
-from apps.core import barcode
+from apps.core import barcode, company_logo
 from apps.core.models import Company
 
 INK = colors.HexColor("#1a1a1a")
@@ -147,10 +147,15 @@ def in_words_of_money(*amounts):
     return tuple(money(amount, base) for amount in amounts)
 
 
+# render_document's `logo` when the caller says nothing: the company's logo as it stands, unless the letterhead it
+# was given was kept with the logo it printed (printed_letterhead: a kept head reprints the logo it was issued with).
+CURRENT = object()
+
+
 def render_document(*, heading, document, party, address, meta, totals,
                      party_label="BILL TO", note=None, table=None, currency=None,
                      number="", qr=None, letterhead_text=None, party_text=None,
-                     subheading=None, blocks=(), signatory=None, footer=None):
+                     subheading=None, blocks=(), signatory=None, footer=None, logo=CURRENT):
     """
     `meta` is [[label, value]] for the details block; `totals` is
     [[label, Decimal]] with the last row emphasised as the bottom line.
@@ -166,6 +171,11 @@ def render_document(*, heading, document, party, address, meta, totals,
     the totals; `signatory` closes the page with who signs for whom; `footer`
     is the bottom line's parts, when the company as it stands is not what
     the document was issued by; it prints as passed, nothing added (O566).
+
+    Every page's head carries the company's logo above its letterhead (apps/core/company_logo.py): the one head
+    every PDF of the system is printed with, so the logo uploaded once is on all of them. `logo` names another (a
+    kept CompanyLogo's id) or None for none; a letterhead built by printed_letterhead() from a kept issuer() carries
+    the logo it was issued with, and a page printed from it reprints that one.
     """
     company = Company.get()
     currency = currency or getattr(document, "currency", None)
@@ -191,9 +201,15 @@ def render_document(*, heading, document, party, address, meta, totals,
             title.append(barcode.drawing(shown_number, height=9 * mm, module=0.3 * mm))
         except ValueError:
             pass  # A character Code 128 set B cannot carry: the paper goes out without the bars.
+    if logo is CURRENT:
+        logo = getattr(letterhead_text, "logo", CURRENT)
+    if logo is CURRENT:
+        logo = company.logo_id
+    head = Paragraph(letterhead_text or letterhead(company), style["body"])
+    drawn = company_logo.drawing(logo)
     story = [
         Table(
-            [[Paragraph(letterhead_text or letterhead(company), style["body"]), title]],
+            [[[drawn, Spacer(1, 2 * mm), head] if drawn is not None else head, title]],
             colWidths=[95 * mm, 79 * mm],
             style=TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -383,7 +399,9 @@ def issuer(company):
     number, label = registered_tax_number(company)
     return {"name": company.name, "legal_name": company.legal_name or "",
             "address": company.address.formatted().splitlines() if company.address_id else [],
-            "tax_id": number, "tax_label": label, "contacts": contacts(company)}
+            "tax_id": number, "tax_label": label, "contacts": contacts(company),
+            # Kept only where there is one: a head issued without a logo reprints without one.
+            **({"logo": company.logo_id} if company.logo_id else {})}
 
 
 def contacts(company):
@@ -391,12 +409,24 @@ def contacts(company):
     return [value for value in (company.email, company.phone, company.website) if value]
 
 
+class KeptHead(SafeString):
+    """A letterhead's markup with the logo it was issued with (`logo`: a CompanyLogo's id, or None for none)."""
+
+    def __new__(cls, text, logo):
+        made = super().__new__(cls, text)
+        made.logo = logo
+        return made
+
+
 def printed_letterhead(kept):
-    """A letterhead from issuer()'s values, kept or as they stand."""
+    """
+    A letterhead from issuer()'s values, kept or as they stand, carrying the logo they name: render_document prints
+    that logo with it. A head kept before logos were printed names none, and reprints without one, as it was issued.
+    """
     parts = [bold(kept.get("name", "")), *kept.get("address", [])]
     if kept.get("tax_id"):
         parts.append(f"{kept.get('tax_label', 'GSTIN')} {kept['tax_id']}")
-    return lines(parts)
+    return KeptHead(lines(parts), kept.get("logo"))
 
 
 def printed_footer(kept):

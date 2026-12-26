@@ -317,6 +317,7 @@ class Command(BaseCommand):
             path.name for path in Path("apps").iterdir()
             if path.is_dir() and (path / "__init__.py").exists() and path.name not in OUR_APPS)
         everywhere = {**sources, **{label: source_of(label) for label in others}}
+        findings += self.pdfs_outside_the_shared_head(everywhere)
         findings += self.numbers_read_around_the_reader([*labels, *others], everywhere)
         findings += self.lookups_that_answer_500([*labels, *others], everywhere)
 
@@ -383,6 +384,25 @@ class Command(BaseCommand):
                         if any(name == f"apps.{other}" or name.startswith(f"apps.{other}.") for other in forbidden):
                             findings.append(("import against the module graph",
                                              f"{path}:{node.lineno} imports {name}: {label} may not depend on it."))
+        return findings
+
+    # A page built anywhere but the one shared head (apps/core/documents.py render_document) prints without the
+    # company's logo and letterhead: the logo is uploaded once and every PDF carries it (w2, print templates).
+    PDF_BUILDERS = re.compile(r"\bSimpleDocTemplate\b|\bBaseDocTemplate\b|\bcanvas\.Canvas\b|reportlab\.pdfgen")
+    SHARED_HEAD = "apps/core/documents.py"
+
+    def pdfs_outside_the_shared_head(self, sources):
+        """A PDF built outside render_document: it would print without the logo and letterhead every page carries."""
+        findings = []
+        for _label, files in sorted(sources.items()):
+            for path, text in sorted(files.items()):
+                if "test" in Path(path).name or str(path) in (self.SHARED_HEAD, *self.IMPORTS_ALLOWED_IN):
+                    continue
+                for number, line in enumerate(text.splitlines(), 1):
+                    if self.PDF_BUILDERS.search(line) and not line.lstrip().startswith("#"):
+                        findings.append(("pdf built outside the letterhead",
+                                         f"{path}:{number} builds a PDF itself; print it through "
+                                         "apps.core.documents.render_document, whose head carries the logo."))
         return findings
 
     RAW_WRITE = re.compile(r"""execute(?:many)?\(\s*[rfbu]*["']{1,3}\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b""", re.I)

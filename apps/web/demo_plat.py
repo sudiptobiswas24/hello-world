@@ -7,6 +7,7 @@ Called from load_demo's last step, after everything the morning checks count exi
 - Every login is told its morning checks in the application, as the nightly run tells them
   (apps.web.checks.tell): the bell shows a count on the first sign-in.
 - Sign-ins of the last two days, at the plant's desks: Anita's, a wrong password of Rohit's, Kiran's with the code.
+- The plant's logo, uploaded by Anita (Settings, Logo and letterhead): every PDF the demo prints carries it.
 """
 
 import datetime
@@ -53,3 +54,28 @@ def load():
     SignInEvent.objects.bulk_create([
         SignInEvent(user=user, username=user.username, kind=kind, detail=detail, address=address, device=DESK, at=at)
         for user, kind, detail, address, at in rows])
+
+    logo(anita)
+
+
+def logo(by):
+    """A plain mark in the plant's colours, as a PNG: the head of every printed page shows it."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    from apps.core import company_logo
+    from apps.core.models import Company
+
+    company = Company.objects.first()
+    if company is None:
+        return
+    picture = Image.new("RGB", (360, 140), (255, 255, 255))
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((6, 6, 134, 134), fill=(20, 84, 140))
+    draw.polygon([(30, 110), (70, 30), (110, 110)], fill=(240, 180, 40))
+    draw.text((150, 50), company.name[:22], fill=(20, 84, 140))
+    draw.text((150, 80), "Woven sacks and fabric", fill=(90, 90, 90))
+    buffer = BytesIO()
+    picture.save(buffer, format="PNG")
+    company_logo.upload(company, buffer.getvalue(), by, "plant-logo.png")

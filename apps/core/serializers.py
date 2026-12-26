@@ -5,6 +5,7 @@ from apps.core.api import ModelSerializer
 from .models import (
     Address,
     Company,
+    CompanyLogo,
     Contact,
     Country,
     Currency,
@@ -128,12 +129,23 @@ class PartySerializer(ExtensibleSerializerMixin, ModelSerializer):
         return [row.role for row in obj.role_assignments.all()]
 
 
+class CompanyLogoSerializer(ModelSerializer):
+    uploaded_by = serializers.CharField(source="uploaded_by.get_username", read_only=True, default="")
+
+    class Meta:
+        model = CompanyLogo
+        fields = ["id", "name", "kind", "width", "height", "uploaded_at", "uploaded_by"]
+
+
 class CompanySerializer(ModelSerializer):
+    # Read here; uploaded and taken off through the company's logo/ action, never set by a PATCH.
+    logo = CompanyLogoSerializer(read_only=True)
+
     class Meta:
         model = Company
         fields = [
             "id", "name", "legal_name", "tax_id", "email", "phone", "website",
             "bank_name", "bank_account_number", "bank_ifsc", "tan",
             "base_currency", "address", "fiscal_year_start_month",
-            "tax_rounding", "default_inventory_account", "default_cogs_account", "grni_account", "settlement_discount_account", "bad_debt_account", "default_revenue_account", "default_receivable_account", "default_payable_account", "default_bank_account", "default_purchase_expense_account", "fx_gain_account", "fx_loss_account", "vendor_prepayment_account", "settlement_discount_received_account", "purchase_price_variance_account", "purchase_price_tolerance_percent", "net_pay_account", "customer_deposit_account", "gate_visit_open_hours", "weighbridge_tolerance_percent", "stock_adjustment_approval_above", "claims_recoverable_account",
+            "tax_rounding", "default_inventory_account", "default_cogs_account", "grni_account", "settlement_discount_account", "bad_debt_account", "default_revenue_account", "default_receivable_account", "default_payable_account", "default_bank_account", "default_purchase_expense_account", "fx_gain_account", "fx_loss_account", "vendor_prepayment_account", "settlement_discount_received_account", "purchase_price_variance_account", "purchase_price_tolerance_percent", "net_pay_account", "customer_deposit_account", "gate_visit_open_hours", "weighbridge_tolerance_percent", "stock_adjustment_approval_above", "claims_recoverable_account", "logo",
         ]
