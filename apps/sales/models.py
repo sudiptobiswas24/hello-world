@@ -6951,7 +6951,8 @@ def reopen_what_it_closed(order):
     What a cancelled order had closed, open again (O722), in words: each quotation accepted into it
     back to sent (to draft where it never went out), or marked expired where its day has gone, which
     a revision offers again; each opportunity won into it back to quoted (qualified with no
-    quotation). Its caller holds the order.
+    quotation); each tender that made it still won, free to make its order again. Its caller holds
+    the order.
     """
     from . import crm  # imported at the foot of this module: read at call time
 
@@ -6964,6 +6965,10 @@ def reopen_what_it_closed(order):
         sales_order=order, stage=crm.Stage.WON).order_by("pk")
     for opportunity in won:
         told.append(opportunity.open_again(f"{order.number or order} cancelled"))
+    from .tenders import Tender
+
+    for tender in Tender.objects.select_for_update(no_key=True).filter(sales_order=order).order_by("pk"):
+        told.append(tender.free_its_order(order))
     return told
 
 

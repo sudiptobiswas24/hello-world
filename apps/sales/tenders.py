@@ -207,16 +207,52 @@ class Tender(AuditModel):
         items = [line.item_id for line in lines]
         if len(set(items)) != len(items):
             raise ValidationError("The bid names an item twice; a rate contract holds one rate an item.")
+        # A rate contract's price is per the item's stocking unit, as every price list's is (pricing.resolve_price);
+        # a bid is per the unit it was made in. 120.00 a dozen is 10.00 an each: written as 120.00, an order of 12
+        # each was priced at 1,440.00 (review of w2-sal, probe test_C).
+        prices = [(line, self.price_per_stocking_unit(line)) for line in lines]
         contract = PriceList.objects.create(code=code, name=self.title[:128], customer=self.customer,
                                             valid_from=to_date(valid_from), valid_to=to_date(valid_to),
                                             created_by=user, updated_by=user)
-        for line in lines:
-            PriceListItem.objects.create(price_list=contract, item=line.item, unit_price=line.rate)
+        for line, price in prices:
+            PriceListItem.objects.create(price_list=contract, item=line.item, unit_price=price)
         self.rate_contract = contract
         super().save(update_fields=["rate_contract", "updated_at"])
         return contract
 
-    @serialised("status", "sales_order", "rate_contract")
+    @staticmethod
+    def price_per_stocking_unit(line):
+        """
+        A bid line's rate restated per its item's stocking unit, for a rate contract. Refused where that is not a
+        price at two places: rounded and multiplied back up, 100.00 a dozen kept as 8.33 an each bills 99.96 for a
+        dozen (never round a per-unit figure and multiply it back).
+        """
+        factor = line.item.unit_factor(line.uom) if line.uom_id else Decimal("1")
+        price = line.rate / factor
+        if price != price.quantize(Decimal("0.01")):
+            per = format(price.quantize(Decimal("0.0001")).normalize(), "f")
+            raise ValidationError(f"{line.item} was bid at {line.rate} a {line.uom}: {per} a {line.item.uom}, which a "
+                                  f"rate contract (a price for each {line.item.uom}, at two places) cannot hold "
+                                  "exactly. Make the order instead, or bid in the item's own unit.")
+        return price.quantize(Decimal("0.01"))
+
+    def orders_first(self):
+        """The order it made, held before the tender where a step reaches both (take_back_what_it_made): the
+        order's cancel holds the order, then frees the tender."""
+        return [self.sales_order] if self.sales_order_id else []
+
+    def free_its_order(self, order):
+        """
+        Its order cancelled (SalesOrder.cancel, which holds both): the tender is still won, and free to make its
+        order again or have its result undone (O722, as a quotation and an opportunity open again). Left pointing
+        at the cancelled order, nothing could make another or undo the result. Says so, in words.
+        """
+        self.sales_order = None
+        super().save(update_fields=["sales_order", "updated_at"])
+        return (f"{self.number} is still won, its order {order.number or order} cancelled: it may make its order "
+                "again, or have its result undone.")
+
+    @serialised("status", "sales_order", "rate_contract", held_first="orders_first")
     def take_back_what_it_made(self):
         """
         The reverse of making: the order deleted while it is a draft, the rate contract while nothing is ordered on
