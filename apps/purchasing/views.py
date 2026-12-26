@@ -12,12 +12,13 @@ from apps.accounting.defaults import chosen_or_default
 from apps.core.api import flag, money_amount, number, posts_its_notes, quantities_by_line, record_or_404, takes_only
 from apps.core.papers import PrintsItsPaper
 from apps.inventory.models import Warehouse
-from apps.core.models import to_date
+from apps.core.models import lock_rows, to_date
 from apps.core.permissions import ActionPermission, RequiredPermission
 from rest_framework.response import Response
 
 from apps.core.audit import AuditableViewSetMixin
 
+from django.db import transaction
 from django.db.models import Prefetch
 
 from .models import (
@@ -274,7 +275,8 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     queryset = Bill.objects.select_related(
         "vendor__tax_profile", "currency", "payment_terms", "debits"
-    ).prefetch_related(*BILL_FIGURES, "lines__item", "lines__charge", "carried__delivery")
+    ).prefetch_related(*BILL_FIGURES, "lines__item", "lines__charge", "carried__delivery",
+                       "carried__release__debit_note", "released__charge__delivery")
     serializer_class = BillSerializer
     action_permission_map = {
         "post_bill": "purchasing.post_bill",
@@ -283,6 +285,7 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "debit_old_supply": "purchasing.post_bill",
         "deduct_tds": "purchasing.add_tdsdeduction",
         "carried": "purchasing.change_bill",
+        "released": "purchasing.change_bill",
         "retake_taxes": "purchasing.change_bill",
         "take_settlement_discount": "purchasing.add_billpayment",
         "match_report": "purchasing.view_bill",
@@ -378,6 +381,23 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         (carry if request.method == "POST" else uncarry)(bill, delivery)
         return Response(self.get_serializer(self.get_queryset().get(pk=bill.pk)).data)
 
+    @action(detail=True, methods=["post", "delete"])
+    def released(self, request, pk=None):
+        """
+        A delivery this draft debit note takes back from the freight bill it corrects ({"delivery"}), or one taken
+        off the note (DELETE ?delivery=): once the note posts, the delivery may be charged on the bill that owes it.
+        """
+        from apps.sales.models import Delivery
+
+        from .freight import release, unrelease
+
+        takes_only(request.data, "delivery")
+        note = self.get_object()
+        given = request.data.get("delivery") if request.method == "POST" else request.query_params.get("delivery")
+        delivery = record_or_404(Delivery, given, "delivery")
+        (release if request.method == "POST" else unrelease)(note, delivery)
+        return Response(self.get_serializer(self.get_queryset().get(pk=note.pk)).data)
+
     @action(detail=True, methods=["post"])
     def deduct_tds(self, request, pk=None):
         """Tax deducted from what the bill owes: under {"section"}, or the vendor's own."""
@@ -454,20 +474,39 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         """
         Debit the whole bill, or pass {"quantities": {"<bill_line_id>": "3"}}
         to give back part of it; {"supplier_note_number", "supplier_note_date"}
-        record the supplier's credit note for it.
+        record the supplier's credit note for it. On a freight bill, {"take_back": [delivery ids]} names the
+        deliveries it charged in error: posted, the note frees each to be carried on the bill that owes it.
         """
-        takes_only(request.data, "amount", "memo", "quantities", "supplier_note_date", "supplier_note_number")
+        from apps.sales.models import Delivery
+
+        from .freight import release
+
+        takes_only(request.data, "amount", "memo", "quantities", "supplier_note_date", "supplier_note_number",
+                   "take_back")
         bill = self.get_object()
         quantities = quantities_by_line(request.data.get("quantities"), bill.lines.all(), "bill")
         amount = money_amount(request.data, "amount")  # a prepayment's, part of what is left
+        take_back = request.data.get("take_back") or []
+        if not isinstance(take_back, list):
+            raise DRFValidationError({"take_back": ["Name the deliveries it takes back as a list."]})
+        deliveries = [record_or_404(Delivery, given, "take_back") for given in take_back]
         try:
-            debit_note = bill.create_debit_note(memo=request.data.get("memo", ""),
-                                                quantities=quantities, amount=amount,
-                                                supplier_note_number=request.data.get("supplier_note_number") or "",
-                                                supplier_note_date=request.data.get("supplier_note_date") or None)
+            with transaction.atomic():
+                # The deliveries first, as carrying holds them before the bill (the lock order); each named on the
+                # note before it posts, as a draft names them (release), then posted.
+                lock_rows(*deliveries)
+                debit_note = bill.create_debit_note(memo=request.data.get("memo", ""),
+                                                    quantities=quantities, amount=amount,
+                                                    supplier_note_number=request.data.get("supplier_note_number") or "",
+                                                    supplier_note_date=request.data.get("supplier_note_date") or None,
+                                                    post=not deliveries)
+                if deliveries:
+                    for delivery in deliveries:
+                        release(debit_note, delivery)
+                    debit_note.post(memo=request.data.get("memo", "") or None)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
-        return Response(self.get_serializer(debit_note).data)
+        return Response(self.get_serializer(self.get_queryset().get(pk=debit_note.pk)).data)
 
 
 class BillPaymentViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
@@ -819,7 +858,9 @@ class PurchasingReportViewSet(viewsets.ViewSet):
         from .freight import unbilled_freight
 
         given = request.query_params.get("transporter")
-        return Response(unbilled_freight(record_or_404(Party, given, "transporter", optional=True)))
+        # ?search= by delivery or LR number: the freight bill's picker reads this list.
+        return Response(unbilled_freight(record_or_404(Party, given, "transporter", optional=True),
+                                         search=request.query_params.get("search", "").strip()))
 
     @action(detail=False, methods=["get"])
     def msme(self, request):
