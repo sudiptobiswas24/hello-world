@@ -6,6 +6,12 @@ with the stage each has reached, the quantity off each of its steps and when it 
 the line ordered, what is on runs, what is made, what has shipped and what nobody has started. All read off the runs,
 their steps' bookings and the schedule as they stand: nothing here is kept.
 
+    came off a step      what the step's own record says came off it: for the last step the run's output (rolls
+                         weighed, production entries), for an earlier one the floor's step counts (OperationReport,
+                         the stations and the "Step counts" screen), for an outside one what came back; or, where
+                         the shift counted more on its time bookings, that. Two claims about one flow, so the larger
+                         and never the two added. Read off bookings alone, a run weighing rolls read "Not started"
+                         with 0 at every step beside its output.
     stage reached        the last step, in routing order, that anybody counted anything off; "Not started" where
                          none has, "Closed" once the run is closed
     expected completion  the committed schedule's finish of the run's last step; the run's own scheduled end where
@@ -17,11 +23,13 @@ The same lines the planner's morning list reads (`demand.coverage`), so the two 
 
 from decimal import Decimal
 
+from django.db.models import Sum
+
 from apps.core.models import to_date
 
 from .demand import coverage
 
-PLACES = Decimal("0.0001")  # a booking's quantity_completed, as stored: SQLite and PostgreSQL then say the same
+PLACES = Decimal("0.0001")  # a count as stored (a booking's, a step count's, an entry's): SQLite and PostgreSQL then say the same
 
 
 def _exact(value):
@@ -37,13 +45,26 @@ def _expected(run, operations):
     return None, ""
 
 
+def _came_off(run, operation, last):
+    """What came off one step, in the run's unit (see the module's note)."""
+    booked = operation.quantity_completed()  # an outside step's is what came back
+    if operation.is_outside:
+        own = Decimal("0")
+    elif operation.pk == last.pk:
+        own = run.quantity_produced()
+    else:
+        own = operation.reports.filter(voided_at__isnull=True).aggregate(
+            total=Sum("quantity_good"))["total"] or Decimal("0")
+    return max(booked, own)
+
+
 def run_progress(run):
     """One run's steps with what came off each, the stage it reached and when it is expected to finish."""
     operations = list(run.operations.select_related("work_centre").order_by("sequence", "id"))
     stages = [{
         "sequence": operation.sequence, "name": operation.name,
         "where": "Outside" if operation.is_outside else (operation.work_centre.code if operation.work_centre_id else ""),
-        "completed": _exact(operation.quantity_completed()),
+        "completed": _exact(_came_off(run, operation, operations[-1])),
         "planned_finish": to_date(operation.planned_finish) if operation.planned_finish else None,
     } for operation in operations]
     if run.status == "closed":
