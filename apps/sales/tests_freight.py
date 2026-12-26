@@ -16,7 +16,8 @@ from rest_framework.test import APIClient
 from apps.accounting.models import Account, AccountType, ChargeType, Tax
 
 from .freight import SalesFreightTerms, borne_by_the_plant
-from .models import Delivery, DeliveryLine, Invoice, InvoiceLine, SalesOrder, SalesOrderLine, SalesSettings
+from .models import (Delivery, DeliveryLine, Invoice, InvoiceLine, InvoicePolicy, SalesOrder, SalesOrderLine,
+                     SalesSettings)
 from .tests_base import SalesTestCase
 
 MARCH = datetime.date(2026, 3, 2)
@@ -160,6 +161,68 @@ class PaidTermsBillTheFreightTests(FreightTestCase):
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
         invoice.post()
         self.assertEqual(invoice.total(), Decimal("11760.00"))
+
+
+class PaidFreightBilledOnceForTheOrderTests(FreightTestCase):
+    """
+    Review of w2-sal (probe test_A): paid freight agreed once for the order is billed with the first lorry, and the
+    second lorry's invoice bills goods alone. Asked a freight line on every invoice, it could post only by billing
+    the customer the freight twice (calc_w2-sal/review_fix.py, A).
+    """
+
+    def order_billed_by_the_lorry(self):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd,
+                                          freight_terms=SalesFreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("400"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue)
+        return order
+
+    def test_a_hand_invoice_naming_no_order_still_bills_its_freight(self):
+        invoice = Invoice.objects.create(customer=self.customer, invoice_date=MARCH, receivable_account=self.ar,
+                                         currency=self.usd, freight_terms=SalesFreightTerms.PAID)
+        InvoiceLine.objects.create(invoice=invoice, item=self.item, quantity=Decimal("10"), unit_price=Decimal("10"),
+                                   revenue_account=self.revenue)
+        with self.assertRaisesMessage(ValidationError, "Add the freight line"):
+            invoice.post()
+
+    def test_the_second_lorry_bills_goods_alone_once_the_orders_freight_is_billed(self):
+        order = self.order_billed_by_the_lorry()
+        self.freight_line(order)
+        order.confirm()
+        self.ship(order, "200")
+        first = order.create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 3))
+        first.post()
+        self.assertEqual(first.total(), Decimal("3360.00"))  # 2,000 + 1,200 + 5% of 3,200
+        self.ship(order, "200")
+        second = order.create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 3))
+        self.assertFalse(second.lines.filter(charge=self.freight).exists())
+        second.post()
+        self.assertEqual(second.total(), Decimal("2100.00"))  # 2,000 + 5%
+        self.assertEqual(self.balance(self.freight_revenue), Decimal("-1200.00"))  # billed once
+
+    def test_the_orders_first_lorry_with_no_freight_anywhere_is_refused(self):
+        order = self.order_billed_by_the_lorry()
+        order.confirm()
+        self.ship(order, "200")
+        first = order.create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 3))
+        with self.assertRaisesMessage(ValidationError, "Add the freight line"):
+            first.post()
+
+    def test_freight_billed_and_credited_back_in_full_is_asked_again(self):
+        order = self.order_billed_by_the_lorry()
+        self.freight_line(order)
+        order.confirm()
+        self.ship(order, "200")
+        first = order.create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 3))
+        first.post()
+        first.create_credit_note(quantities={first.lines.get(charge=self.freight): Decimal("1")},
+                                 on_date=datetime.date(2026, 3, 3))
+        self.ship(order, "200")
+        second = order.create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 3))
+        again = second.lines.get(charge=self.freight)  # given back, the order's freight is drafted again
+        again.delete()
+        with self.assertRaisesMessage(ValidationError, "Add the freight line"):
+            second.post()
 
 
 class WhoBearsTheTransportersBillTests(FreightTestCase):
