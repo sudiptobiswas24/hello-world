@@ -5,8 +5,14 @@ A step names its checks one a line (`RoutingOperation.photo_checks`), and releas
 step's instructions, so a run reads what it was started on. At the station the operator, signed in by PIN, takes each
 on the tablet's camera; the photo is kept on this row, not as a loose attachment, so nobody removes it through the
 attachments list. A photo is never edited or deleted: one taken badly is voided, saying why, and taken again. A run
-is not closed while a check of its steps has no standing photo, and a photo is not voided on a closed run (reopen
-it first), so a closed run always holds every photo it asked for.
+is not closed while a check of a step that ran has no standing photo, and a photo is not voided on a closed run
+(reopen it first), so a closed run always holds every photo its work asked for.
+
+A step that ran is one anything happened at: time booked on it, a count or output off it, scrap booked at it, or a
+photo already taken of it. Asked of every step instead, a run abandoned before its photographed step could be
+neither closed (its checks untaken) nor cancelled (material drawn), and its work in progress stayed put; the only
+way out was a photograph of a step that never happened. Checks are written only on a step at a section a station
+serves, and a run is not released on a step whose section none serves any more, since nobody could take them.
 """
 
 import os
@@ -158,3 +164,42 @@ def checks_of(work_order):
 
 def checks_untaken(work_order):
     return [(operation, check) for operation, check, photo in checks_of(work_order) if photo is None]
+
+
+def step_ran(operation):
+    """Whether anything happened at a step (see the module's note)."""
+    run = operation.work_order
+    entries = run.posted_entries()
+    last = run.operations.order_by("-sequence", "-id").first()
+    return (operation.posted_bookings().exists()
+            or operation.reports.filter(voided_at__isnull=True).exists()
+            or operation.photos.filter(voided_at__isnull=True).exists()
+            or (operation.pk == last.pk and entries.exists())
+            or entries.filter(scrap_lines__operation=operation).exists())
+
+
+def checks_owed(work_order):
+    """The untaken checks of the steps that ran: what a close asks for."""
+    ran = {}
+    owed = []
+    for operation, check in checks_untaken(work_order):
+        if operation.pk not in ran:
+            ran[operation.pk] = step_ran(operation)
+        if ran[operation.pk]:
+            owed.append((operation, check))
+    return owed
+
+
+def check_photographable(operation):
+    """
+    Refuse photo checks on a step at a section no station serves: nobody could take them, and every run released
+    through the step could never be closed. Asked when the step is written and again when a run is released on it.
+    """
+    from .station import LoomStation
+
+    if not photo_checks_in(operation.photo_checks) or operation.is_outside or not operation.work_centre_id:
+        return
+    if not LoomStation.objects.filter(machines__work_centre=operation.work_centre_id).exists():
+        raise ValidationError({"photo_checks": [
+            f"No station serves {operation.work_centre.code}, so nobody can take a photo at {operation.sequence} "
+            f"{operation.name}. Set up a station for its machines first, or ask no photo of this step."]})

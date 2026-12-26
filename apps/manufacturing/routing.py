@@ -220,6 +220,9 @@ class RoutingOperation(AuditModel):
         if self.photo_checks and self.is_outside:
             raise ValidationError({"photo_checks": [
                 "A step a vendor does is photographed by nobody here: no station serves it."]})
+        from .photo_checks import check_photographable
+
+        check_photographable(self)
         super().save(*args, **kwargs)
 
     def __str__(self):

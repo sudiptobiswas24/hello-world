@@ -8,6 +8,7 @@ import datetime
 import struct
 import tempfile
 import zlib
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission, User
@@ -17,7 +18,8 @@ from django.core.management import call_command
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from .photo_checks import PhotoCheck, checks_untaken, take_photo
+from .machines import Machine
+from .photo_checks import PhotoCheck, checks_owed, checks_untaken, take_photo
 from .routing import RoutingOperation
 from .tests_orders import TODAY
 from .tests_station import StationTestCase, at
@@ -228,3 +230,58 @@ class InTheOfficeTests(PhotoTestCase):
         self.assertEqual(floor.patch(f"/api/manufacturing/routing-operations/{self.step.pk}/",
                                      {"instructions": "x"}, format="json").status_code, 403)
         self.assertEqual(self.run.operations.get().photo_checks, f"{FIRST}\n{SELVEDGE}")
+
+
+class AStepThatNeverRanTests(PhotoTestCase):
+    """
+    Review of L11 (probe calc_review_w2-mfg/probe_photo.py): a close asked for every check of every step, steps that
+    never ran included, and once material is drawn a run is not cancelled. A run abandoned before its photographed
+    step could be neither closed nor cancelled, its work in progress held for good, and the only way out was a
+    photograph of a step that never happened.
+    """
+
+    def draw_warp(self):
+        from .orders import MaterialIssue, MaterialIssueLine
+
+        issue = MaterialIssue.objects.create(work_order=self.run, issue_date=TODAY, warehouse=self.plant)
+        MaterialIssueLine.objects.create(issue=issue, item=self.spec.warp_tape.tape_item, quantity=Decimal("100"),
+                                         uom=self.kg, line_number=1)
+        issue.post()
+
+    def test_a_run_abandoned_before_its_photographed_step_is_closed(self):
+        self.draw_warp()
+        self.assertEqual(self.run.unaccounted(), Decimal("12000.00"))  # 100 kg of warp at 120
+        self.assertEqual(checks_owed(self.run), [])
+        self.assertEqual([check for _, check in checks_untaken(self.run)], [FIRST, SELVEDGE])
+        self.run.close(TODAY)
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.status, "closed")
+
+    def test_a_step_that_ran_owes_every_check(self):
+        self.draw_warp()
+        self.weigh()
+        with self.assertRaisesMessage(ValidationError, f"is not closed while its photo checks are not all taken: "
+                                                       f"10 Weave: {FIRST}; 10 Weave: {SELVEDGE}."):
+            self.run.close(TODAY)
+
+
+class ASectionNoStationServesTests(PhotoTestCase):
+    def test_its_steps_ask_no_photo(self):
+        from .orders import WorkCentre
+
+        printing = WorkCentre.objects.create(code="PRINT", name="Printing")
+        Machine.objects.create(work_centre=printing, code="PR-1")
+        printed = RoutingOperation(routing=self.step.routing, sequence=20, name="Print", work_centre=printing,
+                                   setup_minutes=Decimal("0"), units_per_hour=Decimal("40"), rate_uom=self.kg,
+                                   photo_checks="Registration")
+        with self.assertRaisesMessage(ValidationError, "No station serves PRINT, so nobody can take a photo at "
+                                                       "20 Print. Set up a station for its machines first"):
+            printed.save()
+
+    def test_a_run_is_not_released_on_a_step_whose_station_has_gone(self):
+        # The station taken off the looms after the step was written: a run released on it could never be closed.
+        self.run.cancel()
+        self.station.machines.clear()
+        with self.assertRaisesMessage(ValidationError, "No station serves WEAVE, so nobody can take a photo at "
+                                                       "10 Weave."):
+            self.released_run()
