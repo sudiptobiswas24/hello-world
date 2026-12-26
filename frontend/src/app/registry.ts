@@ -2140,3 +2140,20 @@ export const MODULES: Module[] = [
 export function screenUrl(module: Module, screen: Screen): string {
   return `/${module.key}/${screen.path}`;
 }
+
+/**
+ * Where one record of a kind opens (`model` as the server names it, "sales.salesorder"): the page of the first
+ * screen that reads that kind and has a page for one record, offered before hidden. The server links a record as
+ * /open/<model>/<id> (apps/core/rules.py, record_link) and the route of that name comes here: it knows the kinds,
+ * not the screens, and built /sales/sales-orders/1 from the API's path, which no screen is at (review of w2-plat,
+ * F5). Null where no screen has a page for the kind.
+ */
+export function recordUrl(model: string, id: string): string | null {
+  const [app, name] = model.split(".");
+  if (!app || !name || !/^\d+$/.test(id)) return null;
+  const permission = `${app}.view_${name}`;
+  const found = MODULES.flatMap((module) => module.screens.map((screen) => ({ module, screen })))
+    .filter(({ screen }) => screen.permission === permission && screen.detail)
+    .sort((a, b) => Number(Boolean(a.screen.hidden)) - Number(Boolean(b.screen.hidden)))[0];
+  return found ? `${screenUrl(found.module, found.screen)}/${id}` : null;
+}
