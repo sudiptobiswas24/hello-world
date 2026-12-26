@@ -136,28 +136,69 @@ class ExportTests(ScreensTestCase):
         self.assertIn("may not read", answer.json()["detail"])
         self.assertEqual(APIClient().post(EXPORT, self.book(), format="json").status_code, 403)
 
-    @override_settings(TIME_ZONE="Asia/Kolkata")
+    def listed(self, role="AR Manager"):
+        """The invoice list as the screen reads it, as `role`: its rows, and the workbook's rows and ids from them."""
+        rows = self.as_(role).get(INVOICES, {"posted": "true", "page_size": "500"}).json()
+        cells = [[row["number"], {"d": row["invoice_date"]}, {"n": row["total"]}] for row in rows]
+        return rows, cells, [row["id"] for row in rows]
+
+    def list_book(self, role="AR Manager", **changes):
+        rows, cells, ids = self.listed(role)
+        return {**self.book(), "columns": [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
+                                           {"label": "Total", "kind": "money"}],
+                "rows": cells, "ids": ids, "foot": None, **changes}
+
     def test_a_list_downloads_as_the_screen_shows_it(self):
-        # A moment is written on the plant's clock: 10:30 in Kolkata is 46082.4375 there.
-        answer = self.export()
+        rows, cells, ids = self.listed()
+        self.assertEqual(len(rows), 2)
+        answer = self.as_("AR Manager").post(EXPORT, self.list_book(), format="json")
         self.assertEqual(answer.status_code, 200, answer.content)
         self.assertEqual(answer["Content-Type"], xlsx.CONTENT_TYPE)
         self.assertEqual(answer["Content-Disposition"], 'attachment; filename="invoices.xlsx"')
         book = read_workbook(answer.content)
         self.assertEqual(list(book), ["Invoices", "About"])
-        header, first, second, foot = book["Invoices"]
-        self.assertEqual([value for value, _ in header], ["Number", "Date", "Total", "Signed"])
-        self.assertEqual(first, [("0012", "text"), (Decimal("46082"), "dd-mm-yyyy"), (Decimal("1000.00"), "#,##0.00"),
-                                 (Decimal("46082.4375000000"), "dd-mm-yyyy hh:mm")])
-        self.assertEqual(second[:3], [("INV-2", "text"), (Decimal("46113"), "dd-mm-yyyy"), (Decimal("300.00"), "#,##0.00")])
-        self.assertEqual(foot[2], (Decimal("1300.00"), "#,##0.00"))
+        header, first, second = book["Invoices"]
+        self.assertEqual([value for value, _ in header], ["Number", "Date", "Total"])
+        serial = (datetime.date.fromisoformat(rows[0]["invoice_date"]) - datetime.date(1899, 12, 30)).days
+        self.assertEqual(first, [(rows[0]["number"], "text"), (Decimal(serial), "dd-mm-yyyy"),
+                                 (Decimal(rows[0]["total"]), "#,##0.00")])
+        self.assertEqual(second[0], (rows[1]["number"], "text"))
         about = {row[0][0]: row[1][0] for row in book["About"] if len(row) > 1}
         self.assertEqual((about["Narrowed by"], about["Rows"], about["Read from"]), ("Posted: Yes", Decimal("2"), INVOICES))
         self.assertEqual(about["Downloaded by"], "AR_Manager")
+        self.assertNotIn("Worked out on the screen", about)
+
+    def test_o855_rows_the_list_does_not_hold_are_refused(self):
+        """O855: typed-in rows were written under "Read from /api/sales/invoices/" and "Downloaded by"."""
+        rows, cells, ids = self.listed()
+
+        def refused(changes, key, words):
+            answer = self.as_("AR Manager").post(EXPORT, self.list_book(**changes), format="json")
+            self.assertEqual(answer.status_code, 400, (changes, answer.content))
+            self.assertIn(words, answer.json()[key][0])
+
+        typed = [cells[0][:2] + [{"n": "999.00"}], cells[1]]
+        refused({"rows": typed}, "rows", f"Row 1: 999.00 is not what {INVOICES} holds for that row.")
+        refused({"rows": [cells[0]]}, "rows", f"The screen sent 1 rows; {INVOICES} finds 2 with this narrowing.")
+        refused({"rows": [cells[0], cells[0]], "ids": [ids[0], ids[0]]}, "ids", "These are not the rows")
+        refused({"ids": [ids[0], ids[0] + 1000]}, "ids", "These are not the rows")
+        refused({"ids": None}, "ids", "Send each row's id")
+        # A row the list holds, sent with another row's id, is not that row.
+        refused({"ids": list(reversed(ids))}, "rows", "is not what")
+        refused({"rows": [[cells[0][0], {"d": "2026-01-01"}, cells[0][2]], cells[1]]}, "rows",
+                "2026-01-01 is not what")
+        # Words are the screen's own and are not compared ("Draft" where there is no number yet).
+        words = [["Draft", cells[0][1], cells[0][2]], cells[1]]
+        self.assertEqual(self.as_("AR Manager").post(EXPORT, self.list_book(rows=words), format="json").status_code, 200)
 
     def test_a_rep_downloads_from_the_list_they_read(self):
-        # A rep reads the invoice list (their own customers'); the download asks the same list the same way.
-        self.assertEqual(self.export("Sales Rep").status_code, 200)
+        # A rep reads the invoice list (their own customers'); the download asks the same list the same way, and
+        # compares the rows with what the rep reads there (O855).
+        rows, _cells, _ids = self.listed("Sales Rep")
+        self.assertEqual(len(rows), 2)
+        answer = self.as_("Sales Rep").post(EXPORT, self.list_book("Sales Rep"), format="json")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertEqual(self.export("Sales Rep").status_code, 400)  # rows typed in, not the list's
 
     def test_a_report_downloads_with_its_own_refusals(self):
         # The margins report, as whoever reads the plant's figures; a group it does not offer is its own refusal.
@@ -173,6 +214,20 @@ class ExportTests(ScreensTestCase):
         made = client.post(EXPORT, {**report, "query": {"group_by": "customer"}}, format="json")
         self.assertEqual(made.status_code, 200, made.content)
         self.assertEqual(read_workbook(made.content)["Margins"][2], [("Total", "text"), (Decimal("1300.00"), "#,##0.00")])
+        # A figure the report did not answer is the screen's own working, and the About sheet says so (O855).
+        about = {row[0][0]: row[1][0] for row in read_workbook(made.content)["About"] if len(row) > 1}
+        typed = client.post(EXPORT, {**report, "rows": [["Acme", {"n": "999.00"}]], "query": {"group_by": "customer"}},
+                            format="json")
+        typed_about = {row[0][0]: row[1][0] for row in read_workbook(typed.content)["About"] if len(row) > 1}
+        self.assertEqual(typed_about["Worked out on the screen"], "Sold")
+        self.assertEqual((about.get("Worked out on the screen"), about["Read from"]), (None, "/api/web/margins/"))
+        # A moment is written on the plant's clock: 10:30 in Kolkata is 46082.4375 there (calc_w2-plat).
+        with override_settings(TIME_ZONE="Asia/Kolkata"):
+            signed = client.post(EXPORT, {**report, "columns": [*report["columns"], {"label": "Signed", "kind": "moment"}],
+                                          "rows": [["Acme", {"n": "1300.00"}, {"t": "2026-03-01T10:30:00+05:30"}]],
+                                          "foot": None, "query": {"group_by": "customer"}}, format="json")
+        self.assertEqual(signed.status_code, 200, signed.content)
+        self.assertEqual(read_workbook(signed.content)["Margins"][1][2], (Decimal("46082.4375000000"), "dd-mm-yyyy hh:mm"))
         wrong = client.post(EXPORT, {**report, "query": {"group_by": "colour"}}, format="json")
         self.assertEqual(wrong.status_code, 400)
         self.assertIn("Group by one of", str(wrong.json()))

@@ -35,6 +35,8 @@ export interface ExcelBook {
   title: string;
   columns: ExcelColumn[];
   rows: ExcelCell[][];
+  /** A list's rows by their ids, in the order of `rows`: the server reads the list again and compares (O855). */
+  ids?: unknown[];
   foot?: ExcelCell[] | null;
   narrowing?: string[];
   notes?: string[];

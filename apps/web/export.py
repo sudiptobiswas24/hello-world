@@ -12,6 +12,14 @@ report the screen names, as the person and with the screen's own narrowing, befo
 that answers (refused, not found, a narrowing it does not take), the download answers the same. So a download
 takes exactly the permission of reading what it is a download of, through one path for every screen.
 
+And it compares what it was sent with what it read (O855): the About sheet says "Read from" the list and
+"Downloaded by" the person, and wrote both over rows typed into the request. A list is read whole, every row its
+narrowing finds, and the screen sends each row's id: the rows must be exactly the list's, and every figure, day,
+moment or yes-or-no in a row must be one that row holds. Words are the screen's own ("Draft"), and are not
+compared. A report's rows are worked out on its screen (a margin, a total of a group), so a report's figures are
+looked for in its answer, and the columns holding any it does not hold are named on the About sheet as worked out
+on the screen, not read.
+
 A figure is written as the exact text it arrived as (apps/core/xlsx.py), never through a float: an amount is a
 number in Excel at its own places, a day is a date it sorts and filters by, a code that looks like a number
 (a GSTIN, "0012") stays text.
@@ -49,7 +57,7 @@ def _refused(where, message):
 def read_as(request, endpoint, query):
     """
     Read `endpoint` as the person asking, with `query`, and say no as it would: a list is asked for its first
-    row only, a report as the screen asked it. Nothing it answers is kept.
+    row only, a report as the screen asked it. ("list", None) for a list, ("report", its answer's data) for a report.
     """
     if not isinstance(endpoint, str) or not endpoint.startswith("/api/") or "?" in endpoint or "#" in endpoint:
         _refused("endpoint", "Name the list or report as its API path, with its narrowing apart.")
@@ -65,13 +73,22 @@ def read_as(request, endpoint, query):
     if not isinstance(query, dict) or not all(isinstance(key, str) and isinstance(value, (str, int))
                                               for key, value in query.items()):
         _refused("query", "The screen's narrowing: names, each with its value as text.")
+    if reads == "list":
+        first = _asked(request, match, endpoint, {**query, "page": "1", "page_size": "1"})
+        if isinstance(getattr(first, "data", None), list) and first.get("X-Total-Count") is not None:
+            return "list", None
+        # A report a viewset serves as its list (the margins, the inbox, rows worked out and not paged) is not rows
+        # of a list read page by page: it is read as the screen asked it, and its figures looked for in its answer.
+    return "report", getattr(_asked(request, match, endpoint, query), "data", None)
+
+
+def _asked(request, match, endpoint, query):
+    """`match`'s view asked GET with `query`, as the person: its answer, or the refusal it gave, as ours."""
     asked = copy.copy(request._request)
     asked.method = "GET"
     asked.GET = QueryDict(mutable=True)
     for name, value in query.items():
         asked.GET[name] = str(value)
-    if reads == "list":
-        asked.GET["page"], asked.GET["page_size"] = "1", "1"
     answer = match.func(asked, *match.args, **match.kwargs)
     status = answer.status_code
     if status in (401, 403):
@@ -82,6 +99,117 @@ def read_as(request, endpoint, query):
         raise ValidationError(getattr(answer, "data", None) or {"query": ["The list or report refused this narrowing."]})
     if status >= 300:
         _refused("endpoint", f"{endpoint} answered {status}; there is nothing to download.")
+    return answer
+
+
+def every_row(request, endpoint, query):
+    """Every row the list finds with `query`, read page by page as the person, as the screen read them."""
+    match = resolve(endpoint)
+    rows, page = [], 1
+    while True:
+        answer = _asked(request, match, endpoint, {**query, "page": str(page), "page_size": "500"})
+        got = answer.data if isinstance(answer.data, list) else []
+        rows.extend(got)
+        total = int(answer.get("X-Total-Count") or len(rows))
+        if len(rows) > MOST_ROWS:
+            _refused("rows", f"{total:,} rows is more than one download holds ({MOST_ROWS:,}); narrow the list first.")
+        if not got or len(rows) >= total:
+            return rows
+        page += 1
+
+
+def _comparable(value):
+    """A value as it is compared: ("n", figure), ("d", day), ("t", moment in UTC), ("b", yes or no); None for words."""
+    if isinstance(value, bool):
+        return ("b", value)
+    if isinstance(value, (int, Decimal)):
+        return ("n", Decimal(value))
+    if isinstance(value, float):
+        return ("n", Decimal(repr(value)))
+    if isinstance(value, datetime.datetime):
+        moment = value if timezone.is_aware(value) else timezone.make_aware(value)
+        return ("t", moment.astimezone(datetime.timezone.utc))
+    if isinstance(value, datetime.date):
+        return ("d", value)
+    if isinstance(value, str):
+        if FIGURE.match(value):
+            return ("n", Decimal(value))
+        if DAY.match(value):
+            try:
+                return ("d", datetime.date.fromisoformat(value))
+            except ValueError:
+                return None
+        moment = _moment(value) if "T" in value else None
+        return _comparable(moment) if moment is not None else None
+    return None
+
+
+def _held(value, found=None):
+    """Every value `value` holds, through its nested rows and lists, as compared."""
+    found = set() if found is None else found
+    if isinstance(value, dict):
+        for part in value.values():
+            _held(part, found)
+    elif isinstance(value, (list, tuple)):
+        for part in value:
+            _held(part, found)
+    else:
+        same = _comparable(value)
+        if same is not None:
+            found.add(same)
+    return found
+
+
+def _sent(value):
+    """A cell the screen sent, as compared, where it is a figure, a day, a moment or a yes-or-no; None for words."""
+    return None if isinstance(value, str) else _comparable(value)
+
+
+def _shown(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    return str(value)
+
+
+def compare_with_the_list(request, endpoint, query, ids, rows):
+    """
+    Refuse rows that are not the list's: the ids the screen sent must be exactly the rows the list finds with its
+    narrowing, read as the person, and every figure, day, moment or yes-or-no in a row one that row holds.
+    """
+    listed = every_row(request, endpoint, query)
+    again = "The list may have changed since the screen read it: download again."
+    if len(listed) != len(rows):
+        _refused("rows", f"The screen sent {len(rows):,} rows; {endpoint} finds {len(listed):,} with this narrowing. "
+                         + again)
+    keyed = all(isinstance(row, dict) and "id" in row for row in listed)
+    if keyed:
+        if not isinstance(ids, list) or len(ids) != len(rows):
+            _refused("ids", "Send each row's id, as the list gave it, in the order of the rows.")
+        by_id = {row["id"]: row for row in listed}
+        if len(set(map(str, ids))) != len(ids) or set(map(str, ids)) != set(map(str, by_id)):
+            _refused("ids", f"These are not the rows {endpoint} finds with this narrowing. " + again)
+        by_text = {str(key): row for key, row in by_id.items()}
+        theirs = [by_text[str(pk)] for pk in ids]
+    else:
+        theirs = listed
+    for number, (cells, row) in enumerate(zip(rows, theirs), start=1):
+        held = _held(row)
+        for value in cells:
+            same = _sent(value)
+            if same is not None and same not in held:
+                _refused("rows", f"Row {number}: {_shown(value)} is not what {endpoint} holds for that row. " + again)
+
+
+def worked_out_on_the_screen(answer, rows, labels):
+    """The columns of a report holding a figure, day or moment its answer does not hold: the screen worked them out."""
+    held = _held(answer)
+    worked = []
+    for index, label in enumerate(labels):
+        if any(index < len(row) and (same := _sent(row[index])) is not None and same not in held for row in rows):
+            worked.append(label)
+    return worked
 
 
 def _figure(text):
@@ -182,12 +310,17 @@ def workbook(request, body):
             and column.get("kind", "text") in KINDS for column in columns):
         _refused("columns", f"The columns: 1 to {MOST_COLUMNS}, each with its label and what it holds "
                             f"({', '.join(KINDS)}).")
-    read_as(request, body.get("endpoint"), body.get("query") or {})
+    reads, answer = read_as(request, body.get("endpoint"), body.get("query") or {})
     rows = _rows(body.get("rows"), len(columns), "rows")
     foot = _rows([body["foot"]], len(columns), "foot") if body.get("foot") is not None else []
     narrowing = _texts(body.get("narrowing"), "narrowing", MOST_NOTES)
     notes = _texts(body.get("notes"), "notes", MOST_NOTES)
     labels = [column["label"][:255] or f"Column {index + 1}" for index, column in enumerate(columns)]
+    worked = []
+    if reads == "list":
+        compare_with_the_list(request, body["endpoint"], body.get("query") or {}, body.get("ids"), rows)
+    else:
+        worked = worked_out_on_the_screen(answer, rows, labels)
     data = xlsx.Sheet(title, [[xlsx.Bold(label) for label in labels], *rows,
                               *[[xlsx.Bold(value) for value in line] for line in foot]],
                       widths=[_width(column.get("kind", "text"), label, rows, index)
@@ -198,6 +331,8 @@ def workbook(request, body):
     about += [["Narrowed by", line] for line in narrowing] or [["Narrowed by", "Nothing: every row the screen lists"]]
     about += [["Rows", len(rows)], ["Downloaded by", user.get_full_name() or user.get_username()],
               ["At", timezone.now()], ["Read from", body["endpoint"]]]
+    if worked:
+        about += [["Worked out on the screen", ", ".join(worked)]]
     about += [["Note", note] for note in notes]
     return xlsx.response(title, [data, xlsx.Sheet("About", about, widths=[16, 60])])
 

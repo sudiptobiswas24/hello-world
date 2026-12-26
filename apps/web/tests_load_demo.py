@@ -727,7 +727,7 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
                 "columns": [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
                             {"label": "Total", "kind": "money"}, {"label": "Currency", "kind": "text"}],
                 "rows": [[row["number"], {"d": row["invoice_date"]}, {"n": row["total"]}, row["foreign_currency"]]
-                         for row in rows]}
+                         for row in rows], "ids": [row["id"] for row in rows]}
         answer = self.as_("rohit").post("/api/web/export/", body, format="json")
         self.assertEqual(answer.status_code, 200, answer.content[:300])
         header, *written = read_workbook(answer.content)["Invoices"]
