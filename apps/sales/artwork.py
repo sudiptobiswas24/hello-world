@@ -10,7 +10,8 @@ refuse_unapproved_artwork(item, customer) is the gate, for whatever releases a p
 when the answer can first matter: an order may be taken before the artwork is settled, a loom may not run on it.
 
 Reverse paths: a version sent is withdrawn back to draft; an approval or a rejection is withdrawn, saying why
-(the customer took it back), which closes the gate again; a draft version is deleted, a sent one never is.
+(the customer took it back), which closes the gate again; a draft version is deleted, a sent one never is. An
+artwork retired closes the customer's gate until another is approved in its place; it never opens it.
 """
 
 from django.core.exceptions import ValidationError
@@ -172,8 +173,19 @@ def refuse_unapproved_artwork(item, customer=None):
     The gate before a production order for a printed bag is released: every active artwork on record for the bag
     (the customer's, where the order names one) has its latest version approved. A bag with no artwork on record
     passes: it is not printed, or not yet recorded as printed.
+
+    A customer's bag whose artwork was retired and none stands in its place does not pass: switched off while
+    its v2 waited on the customer, it opened the gate to print what they never approved (review of w2-sal). The
+    artwork it prints now is recorded and approved first. A stock run names no customer, and asks only the
+    standing artworks.
     """
-    for artwork in artwork_for(item, customer):
+    standing = artwork_for(item, customer)
+    if customer is not None and not standing:
+        retired = Artwork.objects.filter(item=item, customer=customer, is_active=False).order_by("-pk").first()
+        if retired is not None:
+            raise ValidationError(f"{retired} was retired, and no artwork stands for {customer}'s bag in its place: "
+                                  "record the artwork it prints now and have the customer approve it.")
+    for artwork in standing:
         shown = artwork.latest_shown()
         if shown is None:
             raise ValidationError(f"{artwork} has no version sent to the customer: they have approved nothing to "

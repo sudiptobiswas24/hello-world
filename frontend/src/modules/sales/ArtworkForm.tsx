@@ -22,7 +22,7 @@ export default function ArtworkForm() {
         { key: "item", label: "Printed bag", kind: "pick", pick: ITEM, createOnly: true,
           show: (row) => `${String(row.item_sku ?? "")} · ${String(row.item_name ?? "")}` },
         { key: "title", label: "Title", wide: true },
-        { key: "is_active", label: "In use", kind: "bool", initial: true, hint: "Off when the bag is no longer printed so" },
+        { key: "is_active", label: "In use", kind: "bool", initial: true, hint: "Off when the bag is no longer printed so: the customer's bag then waits for the artwork it prints now, approved" },
         { key: "latest_status", label: "Latest version", readOnly: true, existingOnly: true,
           show: (row) => (row.latest_number ? `v${String(row.latest_number)}: ${VERSION_STATUS[String(row.latest_status)]}` : "Nothing drawn") },
       ]}
