@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 
 import { get } from "../api/client";
 import { singularWord } from "../lib/words";
+import { t } from "../lib/i18n";
 
 export interface Command {
   label: string;
@@ -110,12 +111,12 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
   };
   return (
     <div className="palette-backdrop" onMouseDown={close}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Go to" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t("Go to")} onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
           value={typed}
-          placeholder="Go to a screen…"
-          aria-label="Go to a screen"
+          placeholder={t("Go to a screen…")}
+          aria-label={t("Go to a screen")}
           aria-controls="palette-results"
           aria-activedescendant={found[active] ? `palette-${active}` : undefined}
           onChange={(event) => setTyped(event.target.value)}
@@ -145,7 +146,7 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
               <small>{command.hint}</small>
             </li>
           ))}
-          {found.length === 0 && <li className="none">Nothing called that.</li>}
+          {found.length === 0 && <li className="none">{t("Nothing called that.")}</li>}
         </ul>
       </div>
     </div>

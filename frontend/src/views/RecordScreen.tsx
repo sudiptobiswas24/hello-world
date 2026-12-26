@@ -16,6 +16,7 @@ import { clock, date, money, quantity } from "../lib/format";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { ExtraFields } from "../forms/ExtraFields";
 import { DataTable, type Column } from "./DataTable";
+import { t } from "../lib/i18n";
 
 type Row = Record<string, unknown> & { id: number };
 /** What an action form's fields hold, by key: what a declared body is given to build what it sends. */
@@ -265,7 +266,7 @@ export function shown(field: FieldDef, record: Row, refs: Row[] | undefined): Re
     case "decimal": return quantity(value as string, field.places ?? 4);
     case "date": return date(value as string);
     case "time": return clock(value);
-    case "bool": return value ? "Yes" : "No";
+    case "bool": return value ? t("Yes") : t("No");
     case "choice": return field.choices?.find(([key]) => key === value)?.[1] ?? String(value);
     case "ref": {
       const row = refs?.find((r) => r.id === value);
@@ -376,7 +377,7 @@ export function Input({ field, value, set, id, refs, invalid, describedBy }: {
               {field.ref!.label(row)}
             </label>
           ))}
-          {refs && refs.length === 0 && <span className="muted">None to choose.</span>}
+          {refs && refs.length === 0 && <span className="muted">{t("None to choose.")}</span>}
         </fieldset>
       );
     }
@@ -470,7 +471,7 @@ function ActionForm({ action, record, endpoint, onClose }: {
       {errors.non_field_errors && <p className="form-error" role="alert">{errors.non_field_errors.join(" ")}</p>}
       <div className="row-actions">
         <button type="submit" className={`btn${action.danger ? " danger" : " primary"}`} disabled={act.pending}>{action.label}</button>
-        <button type="button" className="btn" onClick={onClose}>Not now</button>
+        <button type="button" className="btn" onClick={onClose}>{t("Not now")}</button>
       </div>
     </form>
   );
@@ -487,7 +488,7 @@ function ReadTable({ read, record, columns, href }: {
   const found = useGet<unknown>(read.path(record));
   if (found.isError) return <p className="muted">Could not read it: {found.error.message}</p>;
   return <DataTable rows={found.data === undefined ? [] : read.rows(found.data)} pending={found.isPending}
-    columns={columns} href={href} empty="None." />;
+    columns={columns} href={href} empty={t("None.")} />;
 }
 
 export function RecordScreen(props: RecordScreenProps) {
@@ -509,7 +510,7 @@ export function RecordScreen(props: RecordScreenProps) {
   const [asking, setAsking] = useState<ActionDef | null>(null);
 
   if (!isNew && record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
-  if (!isNew && !saved) return <div className="loading">Opening…</div>;
+  if (!isNew && !saved) return <div className="loading">{t("Opening…")}</div>;
 
   const mayEdit = isNew ? Boolean(permissions.add && can(permissions.add))
     : Boolean(permissions.change && can(permissions.change)) && (!editable || editable(saved!));
@@ -518,10 +519,9 @@ export function RecordScreen(props: RecordScreenProps) {
   if (isNew && !mayEdit) {
     return (
       <div className="error-panel" role="alert">
-        <h2>Not allowed</h2>
-        <p>Your roles do not include making one of these. Whoever keeps them can, or an administrator can add the
-          role to your login.</p>
-        <p><Link to={back}>Back to the list</Link></p>
+        <h2>{t("Not allowed")}</h2>
+        <p>{t("Your roles do not include making one of these. Whoever keeps them can, or an administrator can add the role to your login.")}</p>
+        <p><Link to={back}>{t("Back to the list")}</Link></p>
       </div>
     );
   }
@@ -542,8 +542,8 @@ export function RecordScreen(props: RecordScreenProps) {
     const body = bodyFor(fields, source, isNew, draft.touched);
     if (extras && "extra" in source) body.extra = source.extra;
     const outcome = isNew
-      ? await act.run("POST", createUrl ?? endpoint, body, { done: "Saved", labels })
-      : await act.run("PATCH", `${endpoint}${saved!.id}/`, body, { done: "Saved", labels });
+      ? await act.run("POST", createUrl ?? endpoint, body, { done: t("Saved"), labels })
+      : await act.run("PATCH", `${endpoint}${saved!.id}/`, body, { done: t("Saved"), labels });
     if (outcome.ok) {
       draft.reset();
       if (isNew) navigate(afterCreate ? afterCreate(outcome.data) : `${back}/${outcome.data.id}`, { replace: true });
@@ -552,7 +552,7 @@ export function RecordScreen(props: RecordScreenProps) {
   const remove = async () => {
     if (!window.confirm("Delete this for good?")) return;
     await act.run("DELETE", `${endpoint}${saved!.id}/`, undefined,
-      { done: "Deleted", away: () => navigate(back, { replace: true }) });
+      { done: t("Deleted"), away: () => navigate(back, { replace: true }) });
   };
   const status = saved && state ? state(saved) : null;
   const offered = saved ? actions.filter((a) => can(a.permission) && (!a.when || a.when(saved))) : [];
@@ -563,7 +563,7 @@ export function RecordScreen(props: RecordScreenProps) {
       <DocHeader back={back} backLabel={backLabel} title={newTitle}
         number={saved ? heading(saved) : undefined} state={status?.label} tone={status?.tone}>
         {anyOpen && (isNew || draft.dirty) && (
-          <ActionButton primary pending={act.pending} onClick={() => void save()}>{isNew ? "Create" : "Save"}</ActionButton>
+          <ActionButton primary pending={act.pending} onClick={() => void save()}>{isNew ? t("Create") : t("Save")}</ActionButton>
         )}
         {offered.map((action) => (
           <ActionButton key={action.path} primary={action.primary} danger={action.danger} pending={act.pending}
@@ -578,7 +578,7 @@ export function RecordScreen(props: RecordScreenProps) {
           ? <Link key={link.label} className="btn" to={link.href(saved)}>{link.label}</Link>
           : <a key={link.label} className="btn" href={link.href(saved)} target="_blank" rel="noopener">{link.label}</a>)}
         {saved && permissions.delete && can(permissions.delete) && (!editable || editable(saved)) && (!deletable || deletable(saved)) && (
-          <ActionButton danger pending={act.pending} onClick={() => void remove()}>Delete</ActionButton>
+          <ActionButton danger pending={act.pending} onClick={() => void remove()}>{t("Delete")}</ActionButton>
         )}
       </DocHeader>
       {saved && smart && <SmartButtons buttons={smart(saved)} />}
@@ -649,8 +649,8 @@ export function RecordPanel({ panel, record }: { panel: PanelDef; record: Row })
         const why = remover.refused ? remover.refused(row) : "";
         return why
           ? <span className="muted">{why}</span>
-          : <button type="button" className="icon-btn" aria-label="Remove the line" disabled={act.pending}
-              onClick={() => void act.run("DELETE", remover.url(row), undefined, { done: "Removed" })}>×</button>;
+          : <button type="button" className="icon-btn" aria-label={t("Remove the line")} disabled={act.pending}
+              onClick={() => void act.run("DELETE", remover.url(row), undefined, { done: t("Removed") })}>×</button>;
       },
     });
   }
@@ -659,13 +659,13 @@ export function RecordPanel({ panel, record }: { panel: PanelDef; record: Row })
     <section className="related">
       <h2 className="section-title">{panel.title}</h2>
       {panel.rows
-        ? <DataTable rows={panel.rows(record)} columns={columns} href={panel.href} empty="None yet." />
+        ? <DataTable rows={panel.rows(record)} columns={columns} href={panel.href} empty={t("None yet.")} />
         : panel.read
           ? <ReadTable read={panel.read} record={record} columns={columns} href={panel.href} />
-          : <DataTable endpoint={panel.endpoint} query={panel.query(record)} columns={columns} href={panel.href} empty="None yet." />}
+          : <DataTable endpoint={panel.endpoint} query={panel.query(record)} columns={columns} href={panel.href} empty={t("None yet.")} />}
       {adder && (adding
         ? <ActionForm record={record} endpoint="" onClose={() => setAdding(false)} action={{
-            label: adder.label, path: "", permission: adder.permission, done: "Added",
+            label: adder.label, path: "", permission: adder.permission, done: t("Added"),
             fields: typeof adder.fields === "function" ? adder.fields(record) : adder.fields,
             url: adder.url, body: adder.body,
           }} />
