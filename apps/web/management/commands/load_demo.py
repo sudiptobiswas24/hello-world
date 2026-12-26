@@ -1624,6 +1624,7 @@ class Command(BaseCommand):
             line.taxes.set(gst18)
 
         with step("Sales, wave 2: an item policy, a return in the bay, an opportunity reopened"): __import__("apps.web.demo_sal", fromlist=["load"]).load(TODAY)  # noqa: E501,E701
+        with step("Export papers: the shipping bills, an eBRC, the IGST refund account (L20)"): __import__("apps.web.demo_w3trade", fromlist=["load"]).load(TODAY)  # noqa: E501,E701
         with step("GST documents: the latest invoice's e-invoice and e-way bill, waiting for the portals"):
             # O613: e-invoices and e-way bills answered nothing on the demo. The latest invoice in rupees, inside
             # the thirty days a large company has to register it, has both built and kept for the accountant to

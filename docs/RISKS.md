@@ -802,7 +802,16 @@ on the owner's answer.
 - ~~L17 Weighbridge~~ — done: inventory/gate.py Weighing, weight claims (checked 23 December).
 - ~~L18 Gate register and gate passes~~ — done: inventory/gate.py GatePass (checked 23 December; O730 fixed 24 December).
 - ~~L19 Post-dated cheques~~ — done: accounting/cheques.py, the register of cheques held, the morning's deposit reminder, bounce with the bank's charges.
-- **L20 Export papers** (the plant exports; owner, 14 October). There
+- ~~L20 Export papers~~ — done in w3: sales/exports.py. The shipping bill
+  on the export invoice and in GSTR-1 table 6A; the packing list and the
+  certificate of origin printed from the invoice's deliveries; proceeds
+  realised against each export with the eBRC, the exchange difference
+  booked by the receipt's own allocation, the FEMA period as dated data
+  and the overdue list; the IGST paid on an export moved off the buyer
+  to a refund receivable, claimed on a refund claim, refunds booked and
+  reversed. Not covered: the RBI's extended periods, the e-invoice's
+  export details (accountant to confirm, w3-trade report). As first
+  written: (the plant exports; owner, 14 October). There
   already: export supply types on the e-invoice (EXPWP/EXPWOP), the LUT
   as a fiscal position, exports zero-rated in the returns. Missing: the
   shipping bill number and date and the port code on the invoice and in

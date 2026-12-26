@@ -1175,3 +1175,22 @@ for _role, _extra in (
         ("Sales Manager", [*full("sales", "quotationtemplate", "quotationtemplateline", "quotationtext", "activityplan",
                                  "activityplanstep"), *crud("sales", "leadmerge", actions=("add", "change", "view"))])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# L20 export papers (sales.exports): accounts receivable type each export's shipping bill, record what the bank
+# realised with its eBRC (applying the receipt, which books the exchange difference) and move IGST still on a buyer
+# to the refund; they book the refund customs pay. The refund claim is the GST officer's to make, lodge and void.
+# The FEMA period is the controller's to keep, as dated data. The sales side reads the papers.
+for _role, _extra in (
+        ("AR Manager", [*full("sales", "shippingbill", "exportrealisation"), "sales.add_exportigst",
+                        "sales.view_exportigst", *view("sales", "realisationperiod", "igstrefundclaim",
+                                                       "igstrefundclaimline"),
+                        *crud("sales", "igstrefundreceipt", actions=("add", "change", "view"))]),
+        ("GST Officer", [*view("sales", "shippingbill", "exportrealisation", "realisationperiod", "exportigst",
+                               "igstrefundreceipt"),
+                         *full("sales", "igstrefundclaim", "igstrefundclaimline"), "sales.lodge_igstrefundclaim"]),
+        ("Controller", [*view("sales", "shippingbill", "exportrealisation", "exportigst", "igstrefundclaim",
+                              "igstrefundclaimline"), "sales.add_exportigst",
+                        *crud("sales", "realisationperiod", actions=("add", "change", "view")),
+                        *crud("sales", "igstrefundreceipt", actions=("add", "change", "view"))]),
+        ("Sales Manager", [*view("sales", "shippingbill", "exportrealisation", "realisationperiod")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

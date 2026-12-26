@@ -3373,6 +3373,21 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             + self.amount_tds()
         )
 
+    def amount_claimed_back(self):
+        """
+        On an export on payment of IGST: the IGST the plant pays and customs refund, moved off the buyer's account
+        as it posted (less what its credit notes gave back), so the buyer owes the price alone (sales.exports).
+        """
+        return sum((row.amount for row in self.export_igst.all()), Decimal("0"))
+
+    def _off_the_buyer(self):
+        """
+        What has settled it: settled otherwise, and the IGST claimed back on an export. Kept apart from
+        _settled_otherwise, which the e-invoice's cancellation asks: a claim settles nothing the buyer did, and
+        the cancelling credit note gives it back.
+        """
+        return self._settled_otherwise() + self.amount_claimed_back()
+
     def amount_tds(self):
         """Tax the customer deducted from paying this, and that still stands."""
         return sum((row.amount for row in self.tds_withheld.all() if row.reversed_entry_id is None),
@@ -3394,7 +3409,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         if not self.is_credit_note():
             return Decimal("0")
         invoice = self.credits
-        capacity = max(invoice.total() - invoice._settled_otherwise(), Decimal("0"))
+        capacity = max(invoice.total() - invoice._off_the_buyer(), Decimal("0"))
         used = Decimal("0")
         for note in invoice.credit_notes.filter(posted=True).order_by("invoice_date", "pk"):
             # Less what it recorded undoing: that part cleared nothing owed (O80).
@@ -3423,7 +3438,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         # past that the customer has paid, so what is left is cash owed back,
         # and it lives on the note. An invoice reading minus forty says the
         # customer owes a negative amount, which is not a thing.
-        settled = self._settled_otherwise()
+        settled = self._off_the_buyer()
         offset = min(self.amount_credited() - self.credit_spent_undoing(), max(self.total() - settled, Decimal("0")))
         return self.total() - settled - offset
 
@@ -3482,6 +3497,10 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
             rows.append((row.date, row.amount, [row.journal_entry], "TDS deducted"))
             if row.reversed_entry_id:
                 rows.append((row.reversed_entry.date, -row.amount, [row.reversed_entry], "TDS reversed"))
+        for row in self.export_igst.all():
+            # Signed as it stands: a claim off the buyer, a credit note's give-back back on (sales.exports).
+            rows.append((row.date, row.amount, [row.journal_entry],
+                         f"IGST given back by {row.note.number}" if row.note_id else "IGST claimed back from customs"))
         rows += discount_history(self)
         return rows
 
@@ -3492,8 +3511,16 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         return self.credits, self.amount_absorbed()
 
     def settled_by_entries(self):
-        """Its credit notes and drawdowns, for an allocation to count at what they booked (settlement.entries_that_settled)."""
-        return entries_that_settled(self.credit_notes.all(), self.deposit_applications.all())
+        """
+        Its credit notes and drawdowns, for an allocation to count at what they booked (settlement.entries_that_settled),
+        and on an export the IGST claimed back as it stands, at what its entries put on the receivable: the claim
+        and each give-back together, one figure, as a drawdown and its exchange entry are.
+        """
+        rows = entries_that_settled(self.credit_notes.all(), self.deposit_applications.all())
+        claims = list(self.export_igst.all())
+        if claims:
+            rows.append((sum((row.amount for row in claims), Decimal("0")), [row.journal_entry for row in claims]))
+        return rows
 
     def credit_spent_undoing(self):
         """
@@ -3959,8 +3986,17 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         # The order's broker earns their commission as the invoice posts; a credit note takes back its share.
         accrue(self)
 
+        from .exports import claim_as_it_posts, give_back_on_the_note
+
         if self.is_credit_note():
+            # An export's IGST it takes back goes back on the buyer's account first, so what it absorbs and owes
+            # back is reckoned on the price the buyer was billed (sales.exports).
+            give_back_on_the_note(self)
             self._undo_settlements_without_money()
+        else:
+            # An export on payment of IGST: the IGST off the buyer, to the refund customs owe (sales.exports).
+            # Before the deposits are drawn, so they are drawn against the price alone.
+            claim_as_it_posts(self)
 
         # Draw down the order's deposits automatically. Leaving this to the
         # caller means the day someone forgets, the customer is billed the
@@ -4390,6 +4426,7 @@ INVOICE_FIGURES = (
     "deposit_applications",
     "applications",
     "tds_withheld",
+    "export_igst__note",
     "payment_terms__lines",
 )
 
@@ -4909,7 +4946,9 @@ def still_owed(invoices):
         not_paid_in_full(invoices.filter(posted=True, credits__isnull=True)),
         notes=(Invoice.objects.filter(posted=True), "credits", "reversed_write_off", "reversed_discount"),
         drawdowns=[(DepositApplication.objects.all(), "invoice"),
-                   (CustomerTds.objects.filter(reversed_entry__isnull=True), "invoice")],
+                   (CustomerTds.objects.filter(reversed_entry__isnull=True), "invoice"),
+                   # Signed as it stands: a credit note's give-back is negative (sales.exports).
+                   (ExportIgst.objects.all(), "invoice")],
         reductions=("written_off_amount", "settlement_discount_amount", "-settlement_discount_withdrawn"),
     )
     unrecorded = invoices.filter(posted=True, credits__isnull=True, posted_total__isnull=True)
@@ -5112,6 +5151,7 @@ def customer_statement(customer, as_of=None, since=None, currency=None):
         .prefetch_related(
             "lines__taxes", "payment_allocations__payment__voided_entry", "write_offs", "discounts__withdrawal_entry",
             "deposit_applications__deposit", "tds_withheld__section", "tds_withheld__reversed_entry",
+            "export_igst__note",
         )
     )
     for invoice in invoices:
@@ -5175,6 +5215,15 @@ def customer_statement(customer, as_of=None, since=None, currency=None):
                 entries.append(StatementEntry(
                     to_date(tds.reversed_entry.date), "TDS reversed", invoice.number, tds.section.code,
                     debit=tds.amount,
+                ))
+        for claim in invoice.export_igst.all():
+            # IGST on an export the plant pays and customs refund: off the buyer's account, and back on by the
+            # credit note that takes it back (sales.exports).
+            if to_date(claim.date) <= as_of:
+                entries.append(StatementEntry(
+                    to_date(claim.date), "IGST given back" if claim.note_id else "IGST claimed from customs",
+                    invoice.number, f"By {claim.note.number}" if claim.note_id else "Paid by us, refunded by customs",
+                    **({"debit": -claim.amount} if claim.note_id else {"credit": claim.amount}),
                 ))
         for discount in invoice.discounts.all():
             if to_date(discount.date) <= as_of:
@@ -7848,3 +7897,7 @@ from .sales_settings import SalesSettings  # noqa: E402,F401
 from .brokers import BrokerBill, BrokerCommission, BrokerScheme  # noqa: E402,F401
 from .tenders import EmdMovement, Tender, TenderBid, TenderLine  # noqa: E402,F401
 from .artwork import Artwork, ArtworkVersion  # noqa: E402,F401
+from .exports import (  # noqa: E402,F401
+    ExportIgst, ExportRealisation, IgstRefundClaim, IgstRefundClaimLine, IgstRefundReceipt, RealisationPeriod,
+    ShippingBill,
+)

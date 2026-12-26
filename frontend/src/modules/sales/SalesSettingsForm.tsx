@@ -23,6 +23,7 @@ export default function SalesSettingsForm() {
         { key: "emd_deposit_account", label: "EMD deposits", kind: "ref", ref: ACCOUNT, hint: "An asset: tender deposits until refunded or forfeited" },
         { key: "emd_forfeit_account", label: "EMD forfeited", kind: "ref", ref: ACCOUNT, hint: "An expense: a deposit the customer kept" },
         { key: "samples_account", label: "Samples", kind: "ref", ref: ACCOUNT, hint: "An expense: what samples sent cost, moved off cost of sales" },
+        { key: "export_igst_refund_account", label: "IGST refund receivable", kind: "ref", ref: ACCOUNT, hint: "An asset: IGST paid on exports, claimed back from customs, until refunded" },
       ]}
     />
   );

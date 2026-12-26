@@ -137,6 +137,35 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/sales/InvoiceForm"),
       },
       {
+        path: "exports", label: "Export invoices", permission: "sales.view_invoice", singular: "export invoice",
+        keywords: "export shipping bill port ebrc realisation fema packing list certificate of origin igst refund",
+        load: () => import("../modules/sales/Exports"), detail: () => import("../modules/sales/ExportForm"),
+        help: {
+          what: "Each posted invoice to a buyer abroad, with its shipping bill, the money the bank realised against it and by when the FEMA period wants the rest home.",
+          steps: [
+            "Open the export and record the shipping bill customs gave: its number, date and port code. GSTR-1 table 6A reports them.",
+            "Print the packing list and the certificate of origin from the deliveries the invoice billed.",
+            "As the bank credits the buyer's money, Realise it against the invoice with the eBRC number: the exchange difference is booked on the day applied.",
+            "IGST paid on the export moves off the buyer to the refund customs owe as the invoice posts; Claim IGST back moves it where the refund account was named later.",
+          ],
+        },
+      },
+      {
+        path: "igst-refunds", label: "IGST refund claims", permission: "sales.view_igstrefundclaim",
+        create: "sales.add_igstrefundclaim", singular: "IGST refund claim",
+        keywords: "igst refund export shipping bill rule 96 customs icegate",
+        load: () => import("../modules/sales/IgstRefundClaims"), detail: () => import("../modules/sales/IgstRefundClaimForm"),
+        help: {
+          what: "The IGST paid on exports, claimed back from customs shipping bill by shipping bill, and the refunds customs paid.",
+          steps: [
+            "Make a claim and add the shipping bills of exports made on payment of IGST.",
+            "Lodge it: it is numbered and each line keeps the IGST its invoice claimed back.",
+            "Book each refund customs pay into the bank against its shipping bill; reverse one booked wrong.",
+            "Void a claim made in error once no refund stands against it: its shipping bills are free for another.",
+          ],
+        },
+      },
+      {
         path: "claims", label: "Claims", permission: "sales.view_invoice", create: "sales.post_invoice",
         keywords: "claim torn short weight rate dispute deduction quality cost", load: () => import("../modules/sales/Claims"),
         detail: () => import("../modules/sales/ClaimForm"),
@@ -274,6 +303,17 @@ export const MODULES: Module[] = [
         path: "broker-commission", label: "Broker commission", permission: "sales.view_brokercommission",
         keywords: "broker commission accrued brokerage taken back",
         load: () => import("../modules/sales/BrokerCommissions"),
+      },
+      {
+        path: "export-proceeds", label: "Export proceeds", permission: "sales.view_exportrealisation",
+        keywords: "export proceeds realisation fema overdue ebrc nine months",
+        load: () => import("../modules/sales/ExportProceeds"),
+      },
+      {
+        path: "realisation-periods", label: "FEMA realisation periods", permission: "sales.view_realisationperiod",
+        create: "sales.add_realisationperiod", singular: "realisation period",
+        keywords: "fema realisation period export nine months rbi",
+        load: () => import("../modules/sales/RealisationPeriods"), detail: () => import("../modules/sales/RealisationPeriodForm"),
       },
       {
         path: "broker-bills", label: "Broker bills", permission: "sales.view_brokerbill",
