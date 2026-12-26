@@ -1277,6 +1277,11 @@ class WorkOrder(AuditModel):
                     planned_minutes=Decimal("0"), instructions=operation.instructions,
                 )
                 continue
+            # L11: a station may have left the section since the step's checks were written; released on it, the
+            # run could never be closed for want of photos nobody can take.
+            from .photo_checks import check_photographable
+
+            check_photographable(operation)
             WorkOrderOperation.objects.create(
                 work_order=self, sequence=operation.sequence,
                 name=operation.name, work_centre=operation.work_centre,
@@ -1483,8 +1488,10 @@ class WorkOrder(AuditModel):
             )
         self._check_no_clock_running("closed")
         # L11: the photographs its steps ask for are part of the run's record; closed without them, nothing asks again.
-        from .photo_checks import checks_untaken
-        untaken = checks_untaken(self)
+        # Only a step that ran owes them: a run abandoned before its photographed step is closed, its work in
+        # progress to variance, rather than held for good for a photograph of work that never happened.
+        from .photo_checks import checks_owed
+        untaken = checks_owed(self)
         if untaken:
             raise ValidationError(
                 f"{self} is not closed while its photo checks are not all taken: "
