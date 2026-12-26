@@ -28,22 +28,54 @@ const CARRIED: PanelDef = {
     { key: "number", label: "Delivery" },
     { key: "date", label: "Date", kind: "date", width: "8rem" },
     { key: "lr_number", label: "LR", width: "9rem" },
+    // A charge made in error, taken back by a posted debit note naming it: the delivery may be charged again.
+    { key: "taken_back_on", label: "Taken back on", width: "10rem" },
   ],
   adder: {
     label: "Add a delivery", permission: "purchasing.change_bill",
     url: (bill) => `/api/purchasing/bills/${String(bill.id)}/carried/`,
+    // The deliveries no freight bill charges for now, one taken back by a debit note among them: read from
+    // purchasing, which knows what was taken back, not from the delivery list's "ever charged".
     fields: (bill) => [{ key: "delivery", label: "Delivery", kind: "pick", pick: {
-      endpoint: "/api/sales/deliveries/", permission: "sales.view_delivery",
-      query: { transporter: String(bill.vendor), freight_charge__isnull: "true", posted: "true" },
+      endpoint: "/api/purchasing/purchasing-reports/unbilled-freight/", permission: "purchasing.view_bill",
+      query: { transporter: String(bill.vendor) },
       label: (row: Record<string, unknown>) => `${String(row.number)} · ${String(row.customer_name)} · ${String(row.lr_number || "no LR")}` } }],
     body: (values) => values,
-    // Posted, what it charges for stands (O723): a charge made in error is a debit note on it.
+    // Posted, what it charges for stands (O723): a charge made in error is a debit note naming the delivery.
     when: (bill) => !bill.debits && !bill.posted,
   },
   remover: {
     permission: "purchasing.change_bill",
     url: (row) => `/api/purchasing/bills/${String(row.bill)}/carried/?delivery=${String(row.delivery)}`,
     when: (bill) => !bill.posted,
+  },
+};
+
+/**
+ * A debit note on a freight bill naming the deliveries it charged in error: once the note posts, each reads as
+ * unbilled again and may be carried on the bill that owes it. Named and taken off while the note is a draft.
+ */
+const RELEASED: PanelDef = {
+  title: "Deliveries taken back", permission: "sales.view_delivery", endpoint: "", query: () => ({}),
+  rows: (note) => ((note.released as Record<string, unknown>[]) ?? []).map((row) => ({ ...row, id: Number(row.id), note: note.id })),
+  columns: [
+    { key: "number", label: "Delivery" },
+    { key: "date", label: "Date", kind: "date", width: "8rem" },
+    { key: "lr_number", label: "LR", width: "9rem" },
+  ],
+  adder: {
+    label: "Take back a delivery", permission: "purchasing.change_bill",
+    url: (note) => `/api/purchasing/bills/${String(note.id)}/released/`,
+    fields: (note) => [{ key: "delivery", label: "Delivery", kind: "choice",
+      choices: ((note.releasable as Record<string, unknown>[]) ?? []).map((row) =>
+        [String(row.delivery), `${String(row.number)} · ${String(row.lr_number || "no LR")}`] as [string, string]) }],
+    body: (values) => ({ delivery: Number(values.delivery) }),
+    when: (note) => !note.posted && ((note.releasable as unknown[]) ?? []).length > 0,
+  },
+  remover: {
+    permission: "purchasing.change_bill",
+    url: (row) => `/api/purchasing/bills/${String(row.note)}/released/?delivery=${String(row.delivery)}`,
+    when: (note) => !note.posted,
   },
 };
 
@@ -183,14 +215,21 @@ export default function BillForm() {
   const remove = () => removeDraft(`${ENDPOINT}${bill!.id}/`, title.toLowerCase());
   const debit = async () => {
     // A prepayment is taken back by amount: part of what is left, or all of it.
-    let body: Record<string, string> = {};
+    let body: Record<string, unknown> = {};
+    // Debited whole, a freight bill charges for none of its deliveries: the note takes back each it still charges,
+    // so each may be carried on the bill that owes it (review of O723).
+    const charged = ((bill as unknown as { carried?: { delivery: number; number: string; taken_back_on: string }[] })
+      .carried ?? []).filter((row) => !row.taken_back_on);
     if (bill!.is_prepayment) {
       const said = await ask({ title: `Debit note on ${bill!.number}`, submit: "Post the debit note",
         note: "A debit note is posted at once.",
         fields: [{ key: "amount", label: "Amount to take back", kind: "money", hint: "Leave it empty for all that is left" }] });
       if (said === null) return;
       if (said.amount) body = { amount: said.amount };
-    } else if (!window.confirm(`Debit all of ${bill!.number}? A debit note is posted at once.`)) return;
+    } else if (!window.confirm(`Debit all of ${bill!.number}? A debit note is posted at once.`
+      + (charged.length ? ` It takes back ${charged.map((row) => row.number).join(", ")}: each may then be carried on`
+        + " the bill that owes it." : ""))) return;
+    else if (charged.length) body = { take_back: charged.map((row) => row.delivery) };
     const outcome = await act.run("POST", `${ENDPOINT}${bill!.id}/debit_note/`, body, {
       done: (result) => `Debit note ${(result as Bill).number} posted`,
     });
@@ -373,6 +412,11 @@ export default function BillForm() {
       {bill && !bill.debits && (bill.lines.some((line) => line.charge) || ((bill as unknown as { carried?: unknown[] }).carried ?? []).length > 0) && (
         <RecordPanel panel={CARRIED} record={bill as unknown as Record<string, unknown> & { id: number }} />
       )}
+
+      {bill?.debits && ((bill as unknown as { released?: unknown[] }).released?.length
+        || (!bill.posted && (bill as unknown as { releasable?: unknown[] }).releasable?.length)) ? (
+        <RecordPanel panel={RELEASED} record={bill as unknown as Record<string, unknown> & { id: number }} />
+      ) : null}
 
       {bill?.posted && seesPayments && (
         <section className="related-list">

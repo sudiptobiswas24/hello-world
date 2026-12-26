@@ -164,6 +164,9 @@ class BillSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSerial
     vendor_name = serializers.CharField(source="vendor.name", read_only=True)
     amount_tds = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     carried = serializers.SerializerMethodField()
+    # A debit note on a freight bill: the deliveries it takes back, and those it still may (a draft's choices).
+    released = serializers.SerializerMethodField()
+    releasable = serializers.SerializerMethodField()
     # The MSME Act's day for a micro or small vendor's posted bill (O483). due_date is the day it must be paid
     # by, the earlier of the two (O498); terms_due_date the terms' alone.
     act_pay_by = serializers.DateField(read_only=True)
@@ -189,13 +192,34 @@ class BillSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSerial
             return ""  # no open month to report it in: Post says why
 
     def get_carried(self, bill):
+        def taken_back_on(row):  # the posted debit note that took the charge back, if one has
+            release = getattr(row, "release", None)
+            return release.debit_note.number if release is not None and release.debit_note.posted else ""
+
         return [{"id": row.pk, "delivery": row.delivery_id, "number": row.delivery.number,
-                 "date": row.delivery.delivery_date, "lr_number": row.delivery.lr_number}
+                 "date": row.delivery.delivery_date, "lr_number": row.delivery.lr_number,
+                 "taken_back_on": taken_back_on(row)}
                 for row in bill.carried.all()]
+
+    def get_released(self, bill):
+        return [{"id": row.pk, "delivery": row.charge.delivery_id, "number": row.charge.delivery.number,
+                 "date": row.charge.delivery.delivery_date, "lr_number": row.charge.delivery.lr_number}
+                for row in bill.released.all()]
+
+    def get_releasable(self, bill):
+        """For a draft debit note: the deliveries the bill it corrects charges for that no note takes back yet."""
+        from .freight import FreightDelivery, standing
+
+        if bill.posted or not bill.debits_id:
+            return []
+        rows = standing(FreightDelivery.objects.filter(bill_id=bill.debits_id, release__isnull=True)).select_related(
+            "delivery").order_by("pk")
+        return [{"delivery": row.delivery_id, "number": row.delivery.number, "lr_number": row.delivery.lr_number}
+                for row in rows]
 
     class Meta:
         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
-        read_back_lists = ["carried"]
+        read_back_lists = ["carried", "released", "releasable"]
         model = Bill
         list_serializer_class = BillListSerializer
         fields = [
@@ -203,6 +227,8 @@ class BillSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, ExtensibleSerial
             "number",
             "amount_tds",
             "carried",
+            "released",
+            "releasable",
             "vendor",
             "vendor_name",
             "bill_date",

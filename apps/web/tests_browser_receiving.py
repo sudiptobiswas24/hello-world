@@ -78,6 +78,49 @@ class FreightBillInTheBrowserTests(BrowserTestCase):
         self.assertEqual(list(self.bill.carried.values_list("delivery", flat=True)), [self.delivery.pk])
         self.assertEqual(self.problems, [])
 
+    def test_carried_in_error_taken_back_and_charged_on_the_bill_that_owes_it(self):
+        """
+        Review of w2-pur, finding 7: the March bill (4,500.00) charged a delivery in error and is posted. Debited
+        whole on the screen, its note takes the delivery back; April's bill then carries it.
+        """
+        from apps.purchasing.freight import carry, unbilled_freight
+
+        carry(self.bill, self.delivery)
+        self.bill.post()
+        self.bill.refresh_from_db()
+        april = Bill.objects.create(vendor=self.carrier, bill_date=datetime.date(2026, 4, 30),
+                                    payable_account=self.payable, reference="DR/430")
+        BillLine.objects.create(bill=april, charge=self.bill.lines.get().charge, description="Freight, April",
+                                quantity=Decimal("1"), unit_price=Decimal("4500"), expense_account=self.cogs)
+        accounts = self.sign_in(self.person("AP Manager"), f"/app/purchasing/bills/{self.bill.pk}")
+        expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text("LR-5521")
+        with self.answering(accounts, "") as asked:
+            accounts.get_by_role("button", name="Debit note").click()
+            taken_back = panel(accounts, "Deliveries taken back")
+            expect(taken_back.locator("tbody")).to_contain_text("LR-5521")
+        self.assertIn(f"It takes back {self.delivery.number}", asked[0])
+        note = Bill.objects.get(debits=self.bill)
+        self.assertEqual((note.posted, note.total()), (True, Decimal("4500.00")))
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [self.delivery.number])
+        # Posted, the note stands: nothing on it is offered to change.
+        expect(taken_back.get_by_role("button", name="Remove the line")).to_have_count(0)
+
+        accounts.goto(f"{self.live_server_url}/app/purchasing/bills/{april.pk}")
+        carried = panel(accounts, "Deliveries carried")
+        carried.get_by_role("button", name="Add a delivery").click()
+        form = accounts.get_by_role("form", name="Add a delivery")
+        form.get_by_role("combobox", name="Delivery").fill("LR-55")
+        accounts.get_by_role("option", name=re.compile(re.escape(self.delivery.number))).click()
+        form.get_by_role("button", name="Add a delivery").click()
+        expect(carried.locator("tbody")).to_contain_text("LR-5521")
+        self.assertEqual(list(april.carried.values_list("delivery", flat=True)), [self.delivery.pk])
+        self.assertEqual(unbilled_freight(self.carrier), [])
+
+        # March still says what it charged for, and the note that took it back.
+        accounts.goto(f"{self.live_server_url}/app/purchasing/bills/{self.bill.pk}")
+        expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text(note.number)
+        self.assertEqual(self.problems, [])
+
     def test_the_purchase_manager_reads_it_and_charges_nothing(self):
         from apps.purchasing.freight import carry
 
