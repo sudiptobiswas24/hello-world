@@ -359,6 +359,18 @@ export const MODULES: Module[] = [
         keywords: "pending overdue late open order lines due chase vendor buyer backlog excel", load: () => import("../modules/purchasing/PendingOrderLines"),
       },
       {
+        path: "payment-run", label: "Payment run", permission: "purchasing.view_bill", also: ["purchasing.view_purchaseorder"],
+        keywords: "payment run due pay vendors proposal bills due by", load: () => import("../modules/purchasing/PaymentRun"),
+      },
+      {
+        path: "billed-not-held", label: "Billed, not held", permission: "purchasing.view_bill", also: ["purchasing.view_purchaseorder"],
+        keywords: "billed not held returned debit note missing goods paid for control", load: () => import("../modules/purchasing/BilledNotHeld"),
+      },
+      {
+        path: "draw-consignment", label: "Draw consignment stock", permission: "purchasing.post_bill", also: ["purchasing.view_purchaseorder"],
+        keywords: "consignment draw vendor stock ownership bill", load: () => import("../modules/purchasing/DrawConsignment"),
+      },
+      {
         path: "reorder", label: "What to reorder", permission: "purchasing.view_purchaseorder",
         keywords: "reorder suggestions under minimum level shortfall order", load: () => import("../modules/purchasing/Reorder"),
       },

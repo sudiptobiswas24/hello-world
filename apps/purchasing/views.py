@@ -335,7 +335,8 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
         bill = self.get_object()
         return Response([{**{key: places(key, value) for key, value in row.items() if key not in ("line", "item")},
-                          "line": row["line"].pk, "item": row["item"].pk if row["item"] else None}
+                          "line": row["line"].pk, "item": row["item"].pk if row["item"] else None,
+                          "label": row["line"].description or (str(row["item"]) if row["item"] else "")}
                          for row in bill.match_report()])
 
     @action(detail=True, methods=["post"])
@@ -747,6 +748,9 @@ class PurchasingReportViewSet(viewsets.ViewSet):
 
     action_permission_map = {"draw": "purchasing.post_bill", "raise_reorder": "purchasing.add_purchaserequisition",
                              "raised_by_rules": "purchasing.view_purchaserequisition",
+                             # Payables, read as bills are: a store or a planner reads orders, not what is owed.
+                             "payment_run_report": "purchasing.view_bill", "balance": "purchasing.view_bill",
+                             "billed_not_held_report": "purchasing.view_bill",
                              "msme": "purchasing.view_bill", "msme_statement": "purchasing.view_bill",
                              "unbilled_freight": "purchasing.view_bill",
                              "to_quote": "purchasing.view_purchaserequisitionline",
@@ -949,9 +953,9 @@ class PurchasingReportViewSet(viewsets.ViewSet):
     def consignment(self, request):
         return Response([
             {
-                "item": str(row["item"]),
-                "warehouse": str(row["warehouse"]),
-                "vendor": str(row["vendor"]),
+                "item": str(row["item"]), "item_id": row["item"].pk,
+                "warehouse": str(row["warehouse"]), "warehouse_id": row["warehouse"].pk,
+                "vendor": str(row["vendor"]), "vendor_id": row["vendor"].pk,
                 "quantity": row["quantity"],
             }
             for row in consignment_on_hand()
@@ -996,16 +1000,14 @@ class PurchasingReportViewSet(viewsets.ViewSet):
         A POST because it buys goods; a GET that bought things would be
         bought again by every refresh.
         """
-        from apps.accounting.models import Account
         from apps.inventory.models import Item, Warehouse
 
         takes_only(request.data, "from_warehouse", "item", "on_date", "payable_account", "quantity", "to_warehouse",
                    "unit_price")
-        required = ("item", "from_warehouse", "to_warehouse", "quantity",
-                    "payable_account")
-        missing = [field for field in required if request.data.get(field) is None]
+        required = ("item", "from_warehouse", "to_warehouse", "quantity")
+        missing = [field for field in required if request.data.get(field) in (None, "")]
         if missing:
-            raise DRFValidationError(f"{', '.join(missing)} are required.")
+            raise DRFValidationError({field: ["This is required to draw."] for field in missing})
         order, bill = _run(
             draw_consignment,
             item=get_object_or_404(Item, pk=request.data["item"]),
@@ -1013,14 +1015,14 @@ class PurchasingReportViewSet(viewsets.ViewSet):
                 Warehouse, pk=request.data["from_warehouse"]
             ),
             to_warehouse=get_object_or_404(Warehouse, pk=request.data["to_warehouse"]),
-            quantity=request.data["quantity"],
-            payable_account=get_object_or_404(
-                Account, pk=request.data["payable_account"]
-            ),
-            unit_price=request.data.get("unit_price"),
+            quantity=number(request.data, "quantity", 4),
+            # The company's payables account unless one is named, as a bill made by hand takes it.
+            payable_account=chosen_or_default(request.data, "payable_account", "payable"),
+            unit_price=number(request.data, "unit_price", 4) if request.data.get("unit_price") not in (None, "") else None,
             on_date=request.data.get("on_date"),
         )
-        return Response({"order": order.number, "bill": bill.number})
+        return Response({"order": order.number, "order_id": order.pk, "bill": bill.number, "bill_id": bill.pk},
+                        status=201)
 
     @action(detail=False, methods=["post"], url_path="raise-reorder-requisition")
     def raise_reorder(self, request):
