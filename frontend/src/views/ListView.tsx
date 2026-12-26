@@ -384,9 +384,11 @@ export function ListView<T>(props: ListViewProps<T>) {
   };
   const exportExcel = () => void excel.run(async () => {
     if (total > MOST_ROWS) return `${count(total)} ${noun[1]} is more than one download holds (${count(MOST_ROWS)}); narrow the list first.`;
-    const sheet = sheetOf(columns, await everyRow());
+    const all = await everyRow();
+    const sheet = sheetOf(columns, all);
     return { endpoint, query: asText({ ...fixed, ...narrowing, search: q, ordering }), title,
-      columns: sheet.columns, rows: sheet.rows, narrowing: narrowedAs(), notes: sheet.notes };
+      columns: sheet.columns, rows: sheet.rows, ids: all.map((row) => (row as Record<string, unknown>).id),
+      narrowing: narrowedAs(), notes: sheet.notes };
   });
 
   return (

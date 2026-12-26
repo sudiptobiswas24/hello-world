@@ -196,7 +196,9 @@ export function Grouped({ title, endpoint, narrowing, by, then, show, chart, fig
       foot = whole ? ["Total", whole.count, ...sums.map((sum) => figureCell(whole.sums[sum.key])),
         ...(codedSums ? [whole.currency || null] : [])] : null;
     }
-    return { endpoint, query: asText(narrowing), title: heading, columns: head, rows: body, foot,
+    // Named as what it is a download of: the summary of the list, read again with the screen's grouping, its figures
+    // looked for in that answer. Named as the list, its group rows were not the list's rows (O855).
+    return { endpoint: SUMMARY, query: asText({ ...narrowing, endpoint, by, then }), title: heading, columns: head, rows: body, foot,
       narrowing: narrowedAs(),
       notes: [...(crossed ? [`Each cell is the ${measureLabel.toLowerCase()} of the rows in both its row and its column.`] : []),
         ...(grouped.data?.note ? [grouped.data.note] : [])] };
