@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Component, type ReactNode } from "react";
-import { createBrowserRouter, RouterProvider, type RouteObject } from "react-router";
+import { createBrowserRouter, redirect, RouterProvider, type RouteObject } from "react-router";
 
 import { ApiError } from "../api/client";
 import { AccessProvider } from "../auth/me";
@@ -8,7 +8,7 @@ import { ErrorPanel } from "../shell/ErrorPanel";
 import { RouteError } from "../shell/RouteError";
 import { Shell } from "../shell/Shell";
 import { ToastProvider } from "../shell/Toasts";
-import { MODULES } from "./registry";
+import { MODULES, recordUrl } from "./registry";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,6 +34,15 @@ const routes: RouteObject[] = [
           // Each person's own, whatever their roles: what they have been told, and their sign-ins.
           { path: "notifications", lazy: async () => ({ Component: (await import("../views/Notifications")).default }) },
           { path: "sign-ins", lazy: async () => ({ Component: (await import("../views/MySignIns")).default }) },
+          // A record as the server links it (a rule's notification, a follow-up): the page of the screen for its kind.
+          {
+            path: "open/:model/:id",
+            loader: ({ params }: { params: { model?: string; id?: string } }) => {
+              const url = recordUrl(params.model ?? "", params.id ?? "");
+              if (!url) throw new Response("", { status: 404 });
+              return redirect(url);
+            },
+          },
           ...MODULES.flatMap((module) =>
             module.screens.flatMap((screen) => {
               const { detail, edit } = screen;

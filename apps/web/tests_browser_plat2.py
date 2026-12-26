@@ -293,8 +293,12 @@ class RulesInTheBrowserTests(BrowserTestCase):
         self.assertEqual([row.text for row in told], [f"An invoice of 250.00 or more is posted: {self.big}"])
         theirs.reload()
         theirs.get_by_role("button", name="Notifications, 1 unread").click()
-        expect(theirs.get_by_role("dialog", name="Notifications")).to_contain_text(
-            "An invoice of 250.00 or more is posted")
+        bell = theirs.get_by_role("dialog", name="Notifications")
+        expect(bell).to_contain_text("An invoice of 250.00 or more is posted")
+        # Opened, it goes to the invoice's own screen (review F5: /open/sales.invoice/<id> through the registry).
+        bell.get_by_text("An invoice of 250.00 or more is posted").click()
+        theirs.wait_for_url(f"**/app/sales/invoices/{self.big.pk}")
+        expect(theirs.get_by_role("heading", name=re.compile(re.escape(self.big.number)))).to_be_visible()
 
         # What it did, on its own page.
         page.reload()
