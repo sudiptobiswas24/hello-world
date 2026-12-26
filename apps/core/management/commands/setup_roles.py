@@ -1180,3 +1180,24 @@ for _role, _extra in (
         ("Sales Manager", [*full("sales", "quotationtemplate", "quotationtemplateline", "quotationtext", "activityplan",
                                  "activityplanstep"), *crud("sales", "leadmerge", actions=("add", "change", "view"))])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# w3-gst part 2: interest and fees on TDS deducted, deposited or filed late (s.201(1A), s.234E), booked and paid over by
+# whoever pays TDS over, who also records each quarter's statement as filed; the due dates and the TDS figures are
+# kept and confirmed by the Controller, as every dated rate is, and read by the officers who work from them.
+for _role, _extra in (
+        ("AP Manager", [*crud("purchasing", "tdscharge", actions=("add", "view")),
+                        *crud("accounting", "tdsstatement", actions=("add", "view")),
+                        *view("accounting", "duedaterule", "tdsfigure")]),
+        ("Controller", [*view("purchasing", "tdscharge"), *view("accounting", "tdsstatement"),
+                        *crud("accounting", "duedaterule"), "accounting.confirm_duedaterule",
+                        *crud("accounting", "tdsfigure"), "accounting.confirm_tdsfigure"]),
+        ("GST Officer", [*view("accounting", "duedaterule")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]
+
+# w3-gst part 2: the annual returns as filed are the GST Officer's to record, as the monthly ones are; the Controller
+# reads them. The statutory calendar is read by whoever reads the due dates: the payroll officer too, for PF and ESI.
+for _role, _extra in (
+        ("GST Officer", [*crud("gst", "annualreturnfiled", actions=("add", "view"))]),
+        ("Controller", [*view("gst", "annualreturnfiled")]),
+        ("Payroll Officer", [*view("accounting", "duedaterule")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

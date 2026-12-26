@@ -193,3 +193,218 @@ def rate_standing(section, day, tax, taken, screen):
             f"is not confirmed by the accountant, so this cannot be posted and nothing is {taken} at it yet: "
             f"confirm it, or correct it, under Settings > {screen}.")
     return rate
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The days the law sets for paying and filing (w3-gst part 2): dated rows on the same mechanism, read by the TDS
+# deposit check and its interest, the 234E fee, the GST set-off and the statutory calendar (gst.duedates).
+# ---------------------------------------------------------------------------------------------------------------
+
+from django.conf import settings as _settings  # noqa: E402
+from django.db import models as _models  # noqa: E402
+
+from apps.core.models import AuditModel as _AuditModel  # noqa: E402
+
+
+class Obligation(_models.TextChoices):
+    GSTR1 = "gstr1", "GSTR-1"
+    GSTR3B = "gstr3b", "GSTR-3B"
+    GSTR9 = "gstr9", "GSTR-9"
+    GSTR9C = "gstr9c", "GSTR-9C"
+    TDS_DEPOSIT = "tds_deposit", "TDS deposit"
+    TCS_DEPOSIT = "tcs_deposit", "TCS deposit"
+    STATEMENT_24Q = "24q", "Form 24Q (TDS on salary)"
+    STATEMENT_26Q = "26q", "Form 26Q (TDS, residents)"
+    STATEMENT_27Q = "27q", "Form 27Q (TDS, non-residents)"
+    STATEMENT_27EQ = "27eq", "Form 27EQ (TCS)"
+    PF = "pf", "Provident fund"
+    ESI = "esi", "ESI"
+    PT = "pt", "Professional tax"
+    ADVANCE_TAX = "advance_tax", "Advance tax instalment"
+
+
+# How long a period each obligation is for: what it is paid or filed for.
+PERIOD_OF = {
+    Obligation.GSTR1: "month", Obligation.GSTR3B: "month", Obligation.TDS_DEPOSIT: "month",
+    Obligation.TCS_DEPOSIT: "month", Obligation.PF: "month", Obligation.ESI: "month", Obligation.PT: "month",
+    Obligation.STATEMENT_24Q: "quarter", Obligation.STATEMENT_26Q: "quarter", Obligation.STATEMENT_27Q: "quarter",
+    Obligation.STATEMENT_27EQ: "quarter", Obligation.ADVANCE_TAX: "quarter",
+    Obligation.GSTR9: "year", Obligation.GSTR9C: "year",
+}
+# The quarterly statements: the form's name for each obligation, and back.
+STATEMENT_FORMS = {Obligation.STATEMENT_24Q: "24Q", Obligation.STATEMENT_26Q: "26Q",
+                   Obligation.STATEMENT_27Q: "27Q", Obligation.STATEMENT_27EQ: "27EQ"}
+DUE_DATE_SCREEN = "Due dates"
+
+
+def month_end(year, month):
+    import calendar
+
+    return datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+def add_months(day, months):
+    """`day` moved by `months` calendar months, the day of the month kept where the month has it, else its last."""
+    year, index = divmod(day.month - 1 + months, 12)
+    year, month = day.year + year, index + 1
+    return datetime.date(year, month, min(day.day, month_end(year, month).day))
+
+
+def period_of(obligation, day):
+    """(first day, last day) of the period of `obligation` that `day` falls in: its month, its quarter of the April
+    year, or the April year itself."""
+    kind = PERIOD_OF[Obligation(obligation)]
+    if kind == "month":
+        return day.replace(day=1), month_end(day.year, day.month)
+    if kind == "quarter":
+        first_month = day.month - (day.month - 1) % 3
+        start = day.replace(month=first_month, day=1)
+        return start, month_end(start.year, first_month + 2)
+    start = datetime.date(day.year if day.month >= 4 else day.year - 1, 4, 1)
+    return start, datetime.date(start.year + 1, 3, 31)
+
+
+# Readers of whether something was worked from a due-date row (a TDS charge, a GST set-off), registered by the
+# module that keeps it: accounting imports neither. `reader(rule)` is True when a standing record read its due.
+DUE_DATE_USES = []
+
+
+def register_due_date_use(reader):
+    if reader not in DUE_DATE_USES:
+        DUE_DATE_USES.append(reader)
+
+
+class DueDateRule(DatedRate, _AuditModel):
+    """
+    The day the law sets for paying or filing one obligation, for periods from a day: so many months after the
+    period's last month, on a day of that month (past its end, its last day). A row that names the period's last
+    month (`period_end_month`) is for those periods alone (March's TDS, deposited by 30 April; the fourth quarter's
+    statement, by 31 May); 0 is every other period. Professional tax is the state's: `region` names it.
+
+    Read at the period's first day: a notification "for the tax periods from January 2021" is a row from 1 January
+    2021, and never moves a period before it. Taken at only once the accountant confirms it, as every dated row.
+    """
+
+    obligation = _models.CharField(max_length=16, choices=Obligation.choices)
+    region = _models.CharField(max_length=4, blank=True, default="",
+                               help_text="The state for professional tax (MH); empty where the law is the country's.")
+    applies_from = _models.DateField(help_text="The first period (by its first day) the law sets this day for.")
+    period_end_month = _models.PositiveSmallIntegerField(
+        default=0, help_text="1 to 12: for periods ending in this month only (March's TDS); 0: every other period.")
+    months_after = _models.PositiveSmallIntegerField(
+        help_text="Months after the period's last month: 1 is the month after, 0 the period's own last month.")
+    day = _models.PositiveSmallIntegerField(help_text="The day of that month; past its end, its last day (31: the "
+                                                      "last day of any month).")
+    portion_percent = _models.DecimalField(
+        max_digits=7, decimal_places=4, null=True, blank=True,
+        help_text="For an advance tax instalment: the share of the year's tax paid by this day, all instalments to "
+                  "date (s.211).")
+    authority = _models.CharField(max_length=255, blank=True,
+                                  help_text="Where it comes from: the section, the rule, the notification.")
+    confirmed_by = _models.ForeignKey(_settings.AUTH_USER_MODEL, null=True, blank=True,
+                                      on_delete=_models.PROTECT, related_name="+", editable=False)
+    confirmed_on = _models.DateField(null=True, blank=True, editable=False,
+                                     help_text="When the accountant confirmed it, or when it was carried from the "
+                                               "statutory file. Until then no due is read from it.")
+
+    FIGURES = ("obligation", "region", "applies_from", "period_end_month", "months_after", "day", "portion_percent")
+    TAKEN_WORDS = "A charge or set-off was worked from this due date"
+
+    class Meta:
+        app_label = "accounting"
+        ordering = ["obligation", "region", "period_end_month", "-applies_from"]
+        verbose_name = "due date"
+        permissions = [("confirm_duedaterule", "Can confirm a due date as the law's")]
+        constraints = [
+            _models.UniqueConstraint(fields=["obligation", "region", "period_end_month", "applies_from"],
+                                     name="one_due_date_rule_a_day"),
+            _models.CheckConstraint(check=_models.Q(day__gte=1, day__lte=31, period_end_month__lte=12,
+                                                    months_after__lte=12),
+                                    name="due_date_rule_in_the_calendar"),
+        ]
+
+    def __str__(self):
+        which = f" (periods ending in month {self.period_end_month})" if self.period_end_month else ""
+        return f"{self.get_obligation_display()}{which}: day {self.day}, {self.months_after} month(s) after, from " \
+               f"{self.applies_from}"
+
+    def save(self, *args, **kwargs):
+        # A serializer runs neither clean() nor the constraint's words.
+        problems = {}
+        if self.obligation not in Obligation.values:
+            problems["obligation"] = [f"{self.obligation!r} is not an obligation kept here."]
+        if self.day is not None and not 1 <= int(self.day) <= 31:
+            problems["day"] = ["A day of the month, 1 to 31 (31: the last day of any month)."]
+        if self.period_end_month is not None and not 0 <= int(self.period_end_month) <= 12:
+            problems["period_end_month"] = ["A month, 1 to 12, or 0 for every period."]
+        if self.months_after is not None and int(self.months_after) > 12:
+            problems["months_after"] = ["At most twelve months after the period."]
+        if self.portion_percent is not None and not 0 < Decimal(self.portion_percent) <= 100:
+            problems["portion_percent"] = ["A share of the year's tax, above nothing and at most 100."]
+        if problems:
+            raise ValidationError(problems)
+        self.region = (self.region or "").strip().upper()
+        return super().save(*args, **kwargs)
+
+    def taken(self):
+        return self.pk is not None and any(reader(self) for reader in DUE_DATE_USES)
+
+    def span(self):
+        """(first, last) period start this row is read for: to the day before its next row, or None while it stands."""
+        later = DueDateRule.objects.filter(obligation=self.obligation, region=self.region,
+                                           period_end_month=self.period_end_month,
+                                           applies_from__gt=self.applies_from).order_by("applies_from").first()
+        return self.applies_from, (later.applies_from - datetime.timedelta(days=1) if later is not None else None)
+
+    def due_for(self, period_end):
+        """The day this row sets for the period ending `period_end`."""
+        month = add_months(period_end.replace(day=1), self.months_after)
+        return month.replace(day=min(self.day, month_end(month.year, month.month).day))
+
+
+def _seed_due_dates(obligation):
+    """The obligation's rows from statutory/due_dates.csv, where it has none: confirmed as carried (gst.figures)."""
+    from django.utils import timezone
+
+    from apps.core.models import numbering_first
+
+    from .statutory_load import rows
+
+    with transaction.atomic():
+        numbering_first()
+        if DueDateRule.objects.filter(obligation=obligation).exists():
+            return
+        today = timezone.localdate()
+        for row in rows("due_dates"):
+            if row["obligation"] != obligation:
+                continue
+            DueDateRule.objects.create(
+                obligation=obligation, region=row["region"], applies_from=parse_date(row["applies_from"]),
+                period_end_month=int(row["period_end_month"] or 0), months_after=int(row["months_after"]),
+                day=int(row["day"]), portion_percent=Decimal(row["portion_percent"]) if row["portion_percent"] else None,
+                authority=row["source"][:255], confirmed_on=today)
+
+
+def due_date_rows(obligation, region=""):
+    if not DueDateRule.objects.filter(obligation=obligation).exists():
+        _seed_due_dates(obligation)
+    return DueDateRule.objects.filter(obligation=obligation, region=region)
+
+
+def due_rule(obligation, period_start, period_end, region=""):
+    """The confirmed row that sets `obligation`'s due for the period: its own month's row if one stands, else the
+    row for every period; refused in words where none is confirmed."""
+    label = Obligation(obligation).label
+    rows = due_date_rows(obligation, region)
+    own = rows.filter(period_end_month=period_end.month)
+    if row_on(own, period_start) is not None:
+        return standing(own, period_start, f"The due date of {label} for periods ending in {period_end:%B}",
+                        "read", DUE_DATE_SCREEN, figure=lambda row: f"day {row.day}")
+    return standing(rows.filter(period_end_month=0), period_start, f"The due date of {label}", "read",
+                    DUE_DATE_SCREEN, figure=lambda row: f"day {row.day}")
+
+
+def statutory_due(obligation, day, region=""):
+    """The day `obligation` for the period `day` falls in is due: read from its confirmed dated row."""
+    start, end = period_of(obligation, day)
+    return due_rule(obligation, start, end, region).due_for(end)

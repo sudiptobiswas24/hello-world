@@ -41,7 +41,8 @@ from apps.core.models import AuditModel, serialised
 
 ZERO = Decimal("0")
 HEADS = ("igst", "cgst", "sgst", "cess")
-DUE_DAY = 20  # GSTR-3B is due by the 20th of the month after (s.39(1), rule 61(5))
+# GSTR-3B is due by the 20th of the month after (s.39(1), rule 61(5)): a dated due-date row now (accounting.dated_rates,
+# w3-gst part 2), read for the month, as the calendar reads it.
 # The interest rate, the late fee a day and its ceilings are dated rows the law sets (gst.figures, L14), read for
 # the days they stood: they were constants here, and the next notification would have been a release.
 
@@ -82,8 +83,9 @@ def utilise(liability, credit):
 
 
 def due_date(period):
-    year, month = int(period[:4]), int(period[5:])
-    return datetime.date(year + month // 12, month % 12 + 1, DUE_DAY)
+    from apps.accounting.dated_rates import statutory_due
+
+    return statutory_due("gstr3b", datetime.date(int(period[:4]), int(period[5:]), 1))
 
 
 def interest(cash, period, day):

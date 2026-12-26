@@ -849,9 +849,9 @@ on the owner's answer.
 - ~~L29 BIS test plans and ISI marking records~~ — done: quality/bis.py (the licence and its products, the
   scheme of testing by lot, bags or days, tests due and overdue, the marking register refusing a lot whose tests
   are missing or failed, voided not edited, and the records a BIS inspection reads, with Excel).
-- **L30 The annual accounts:** Schedule III balance sheet and P&L, cash
-  flow statement, day book, GSTR-9 and 9C, past-year credit notes
-  flagged after 30 November.
+- **L30,** what is left: a credit note on an earlier year's invoice dated after 30 November flagged where it is
+  raised (sales), saying it reduces no tax (CGST s.34(2)). The annual accounts (Schedule III, cash flow, day book)
+  were done in wave 1; GSTR-9 and 9C in wave 3 (gst/annual.py), GSTR-9 flagging such a note in its warnings.
 - **L31 E-invoice and e-way bill sent through a GST service provider,**
   not uploaded by hand.
 - **L32 Year-end closing checklist and the tax-return lock.**

@@ -211,6 +211,9 @@ class TdsDeduction(AsksTheRestatement, AuditModel):
                 raise ValidationError("This deduction has already been reversed.")
             if part.is_paid_over():
                 raise ValidationError(f"Challan {part.challan} has paid this over; void the challan first.")
+            # Interest booked on it was worked from it: taken back first, so no charge stands on tax never owed.
+            if part.charges.filter(reversed_on__isnull=True).exists():
+                raise ValidationError(f"Interest is booked on {part}; reverse it first (TDS interest and fees).")
         day = correction_date(to_date(on_date) or self.date, self.date, f"{self} is not reversed on",
                               "it was deducted")
         for part in parts:
@@ -525,6 +528,30 @@ class TdsChallan(PaidChallan, AuditModel):
                 challan_number=challan_number, bsr_code=bsr_code, amount=total, journal_entry=entry),
             period=month, paid=amount)
 
+    @classmethod
+    def pay_charges(cls, section, date, bank_account, challan_number, bsr_code, amount=None):
+        """
+        Pay over the interest and fees booked under `section` (TdsCharge) and not yet paid, by one challan, through
+        the path tax is paid by (challans.pay_over): the counterfoil's amount, the CIN asked, the rows locked.
+        """
+        from apps.accounting.challans import pay_over
+
+        waiting = TdsCharge.objects.filter(section=section).filter(
+            Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False))
+        month = to_date(date).replace(day=1)
+        return pay_over(
+            section, waiting, lambda rows: rows.filter(reversed_on__isnull=True), bank_account, date,
+            challan_number, bsr_code, what=f"booked as interest or fee under {section.code}",
+            memo=f"TDS interest and fees {section.code}, challan {challan_number}",
+            make_challan=lambda total, entry, **kept: cls.objects.create(
+                **kept, section=section, month=month, date=to_date(date), bank_account=bank_account,
+                challan_number=challan_number, bsr_code=bsr_code, amount=total, journal_entry=entry),
+            period=month, paid=amount)
+
+    def pays(self):
+        """What it paid over: tax (its deductions) or interest and fees (its charges). Derived, not kept."""
+        return "charges" if self.charges.exists() else "tax"
+
     @serialised("voided_entry")
     @takes_back
     def void(self, on_date=None):
@@ -583,12 +610,10 @@ def tds_return(start, end):
 
 def deposit_due(month):
     """The day TDS deducted in `month` is deposited by (Income-tax Rules, rule 30(2)): the 7th of the next month,
-    and for March, 30 April."""
-    month = to_date(month)
-    if month.month == 3:
-        return datetime.date(month.year, 4, 30)
-    following = (month.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
-    return following.replace(day=7)
+    and for March, 30 April; read from the dated due-date rows (accounting.dated_rates), never a constant."""
+    from apps.accounting.dated_rates import statutory_due
+
+    return statutory_due("tds_deposit", to_date(month))
 
 
 def tds_deposited(period):
@@ -622,3 +647,330 @@ def tds_deposited(period):
 from apps.accounting.tds import register_threshold_use  # noqa: E402
 
 register_threshold_use(worked_at_its_thresholds)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Interest on TDS deducted or deposited late (s.201(1A)) and the fee on a statement filed late (s.234E), booked as
+# a charge and paid over by challan through the one challan path (accounting.challans.pay_over), w3-gst part 2.
+# ---------------------------------------------------------------------------------------------------------------
+
+from apps.accounting.tds import (  # noqa: E402
+    TdsFigure, TdsFigureKind, TdsStatement, calendar_months, interest_base, interest_on, months_or_part,
+    quarter_of, statement_due, statement_tax, tds_figure_on)
+
+
+class ChargeKind(models.TextChoices):
+    LATE_DEDUCTION = "late_deduction", "Interest: deducted late (s.201(1A)(i))"
+    LATE_DEPOSIT = "late_deposit", "Interest: deposited late (s.201(1A)(ii))"
+    LATE_FILING = "late_filing", "Fee: statement filed late (s.234E)"
+
+
+FIGURE_OF = {ChargeKind.LATE_DEDUCTION: TdsFigureKind.LATE_DEDUCTION,
+             ChargeKind.LATE_DEPOSIT: TdsFigureKind.LATE_DEPOSIT, ChargeKind.LATE_FILING: TdsFigureKind.LATE_FILING}
+
+
+class TdsCharge(AuditModel):
+    """
+    Interest or a fee the law charges for TDS deducted, deposited or filed late, as booked: Dr the expense account
+    chosen / Cr the section's TDS payable, then paid over by challan as tax is (TdsChallan.pay_charges). What it was
+    worked from is kept on it (the days, the months, the figure, the base, the due date read): a figure or due date
+    changed later moves nothing booked (mistake 4). A row books what the working comes to less what stood booked
+    before it, so a fee booked to the day it was paid and a statement filed two days later is a second row of 400.
+    Never edited or deleted; reversed while no live challan has paid it.
+    """
+
+    kind = models.CharField(max_length=16, choices=ChargeKind.choices, editable=False)
+    section = models.ForeignKey(TdsSection, on_delete=models.PROTECT, related_name="+", editable=False)
+    deduction = models.ForeignKey(TdsDeduction, null=True, blank=True, on_delete=models.PROTECT,
+                                  related_name="charges", editable=False,
+                                  help_text="The deduction interest is worked on; empty on a fee.")
+    form = models.CharField(max_length=4, blank=True, editable=False, help_text="The statement a fee is for.")
+    quarter_start = models.DateField(null=True, blank=True, editable=False)
+    worked_from = models.DateField(editable=False, help_text="Interest: the day it began to run. A fee: the due "
+                                                             "date.")
+    worked_to = models.DateField(editable=False, help_text="Interest: the day deducted or paid. A fee: the day the "
+                                                           "statement was filed, or worked to.")
+    due_on = models.DateField(editable=False, help_text="The due date read: deposit, or the statement's.")
+    due_rule = models.ForeignKey("accounting.DueDateRule", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="+", editable=False)
+    months = models.PositiveSmallIntegerField(default=0, editable=False)
+    days = models.PositiveIntegerField(default=0, editable=False)
+    figure = models.ForeignKey(TdsFigure, on_delete=models.PROTECT, related_name="charges", editable=False)
+    rate = models.DecimalField(max_digits=18, decimal_places=4, editable=False,
+                               help_text="% a month, or rupees a day, as the figure stood.")
+    base = models.DecimalField(max_digits=18, decimal_places=2, editable=False,
+                               help_text="Interest: the tax rounded down to 100 (rule 119A(c)). A fee: its ceiling, "
+                                         "the statement's tax.")
+    worked = models.DecimalField(max_digits=18, decimal_places=2, editable=False,
+                                 help_text="The whole charge to its day; the row books it less what stood booked.")
+    amount = models.DecimalField(max_digits=18, decimal_places=2, editable=False)
+    date = models.DateField(editable=False, help_text="The day it was booked.")
+    expense_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", editable=False)
+    posted_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", editable=False,
+                                       help_text="The TDS payable account it was owed into, as the section named it.")
+    journal_entry = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, related_name="+", editable=False)
+    reversed_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
+                                       related_name="+", editable=False)
+    reversed_on = models.DateField(null=True, blank=True, editable=False)
+    challan = models.ForeignKey("purchasing.TdsChallan", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="charges", editable=False)
+
+    KEPT_FROM = {"section": ("payable_account",)}
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        verbose_name = "TDS interest or fee"
+        constraints = [
+            models.CheckConstraint(check=Q(amount__gt=0), name="tds_charge_positive"),
+            models.CheckConstraint(
+                check=(Q(kind="late_filing", deduction__isnull=True, quarter_start__isnull=False) & ~Q(form=""))
+                | (Q(kind__in=("late_deduction", "late_deposit"), deduction__isnull=False, quarter_start__isnull=True,
+                     form="")),
+                name="tds_charge_names_what_it_is_on"),
+            models.CheckConstraint(
+                check=Q(reversed_on__isnull=True, reversed_entry__isnull=True)
+                | Q(reversed_on__isnull=False, reversed_entry__isnull=False),
+                name="tds_charge_reversed_whole"),
+        ]
+
+    def __str__(self):
+        on = f"Form {self.form} {self.quarter_start:%b %Y}" if self.kind == ChargeKind.LATE_FILING else str(
+            self.deduction)
+        return f"{self.get_kind_display()} {self.amount} on {on}"
+
+    def is_paid_over(self):
+        return bool(self.challan_id and self.challan.voided_entry_id is None)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            before = TdsCharge.objects.get(pk=self.pk)
+            fixed = [field.attname for field in self._meta.concrete_fields
+                     if field.attname not in ("reversed_entry_id", "reversed_on", "challan_id", "updated_at",
+                                              "updated_by_id")]
+            if any(getattr(before, name) != getattr(self, name) for name in fixed) or (
+                    before.reversed_on is not None and (before.reversed_on, before.reversed_entry_id)
+                    != (self.reversed_on, self.reversed_entry_id)):
+                raise ValidationError("A charge is kept as it was booked; reverse it and book again.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A charge is kept as it was booked; reverse it and book again.")
+
+    @serialised("reversed_on", "reversed_entry", "challan")
+    @takes_back
+    def reverse(self, on_date=None):
+        """Take a charge back: booked wrongly, or worked to a day the statement was not filed on. Not once paid."""
+        if self.reversed_on:
+            raise ValidationError("This charge has already been reversed.")
+        if self.is_paid_over():
+            raise ValidationError(f"Challan {self.challan} has paid this over; void the challan first.")
+        day = correction_date(to_date(on_date) or self.date, self.date, f"{self} is not reversed on",
+                              "it was booked")
+        self.reversed_entry = self.journal_entry.create_reversal(entry_date=day,
+                                                                 memo=f"Reversed: {self.journal_entry.memo}")
+        self.reversed_on = day
+        self.save(update_fields=["reversed_entry", "reversed_on", "updated_at"])
+        return self.reversed_entry
+
+
+def _booked(charges):
+    return sum((row.amount for row in charges.filter(reversed_on__isnull=True)), Decimal("0"))
+
+
+def _paid_on(deduction):
+    """The day a live challan paid `deduction` over, or None."""
+    return deduction.challan.date if deduction.is_paid_over() else None
+
+
+def interest_owed(deduction, as_of=None):
+    """
+    What s.201(1A) charges on `deduction`, a row each for (i) deducted late and (ii) deposited late where either
+    ran: {kind, worked_from, worked_to, months, calendar_months, rate, base, worked, booked, to_book, bookable, why,
+    due_on, figure}. Deducted late: credited on the bill's day (the bill posts to the vendor's account) and deducted
+    on a later day, at its payment. Deposited late: paid past its deposit day, from the day deducted to the day a
+    live challan paid it. Unpaid past its deposit day, the interest still runs: shown to `as_of`, not booked until
+    it is paid. A deduction reversed or at nothing owes none.
+    """
+    from django.utils import timezone
+
+    as_of = to_date(as_of) or timezone.localdate()
+    rows = []
+    if deduction.reversed_on or deduction.amount <= 0:
+        return rows
+    credited, deducted = to_date(deduction.bill.bill_date), to_date(deduction.date)
+    spans = []
+    if deducted > credited:
+        spans.append((ChargeKind.LATE_DEDUCTION, credited, deducted, credited, None, True, ""))
+    due = deposit_due(deducted)
+    paid = _paid_on(deduction)
+    if paid is not None and paid > due:
+        spans.append((ChargeKind.LATE_DEPOSIT, deducted, paid, due, "tds_deposit", True, ""))
+    elif paid is None and as_of > due:
+        spans.append((ChargeKind.LATE_DEPOSIT, deducted, as_of, due, "tds_deposit", False,
+                      f"Not deposited: interest runs from {deducted:%d %b %Y} until it is paid, and is booked "
+                      "once the challan is."))
+    for kind, start, end, due_day, _obligation, bookable, why in spans:
+        figure = tds_figure_on(FIGURE_OF[kind], start)
+        months = months_or_part(start, end)
+        worked = interest_on(deduction.amount, figure.value, months)
+        booked = _booked(deduction.charges.filter(kind=kind))
+        traces = calendar_months(start, end)
+        rows.append({
+            "kind": kind, "kind_label": ChargeKind(kind).label, "deduction": deduction.pk, "section": deduction.section_id,
+            "section_code": deduction.section.code, "vendor": deduction.bill.vendor.name, "bill": deduction.bill.number,
+            "tax": deduction.amount, "worked_from": start, "worked_to": end, "due_on": due_day, "months": months,
+            "calendar_months": traces, "rate": figure.value, "base": interest_base(deduction.amount),
+            "worked": worked, "booked": booked, "to_book": worked - booked if bookable else Decimal("0"),
+            "bookable": bookable, "why": why, "figure": figure.pk,
+            # TRACES counts calendar months (the w3-gst report): said where it would ask more, so nobody is surprised.
+            "traces": interest_on(deduction.amount, figure.value, traces) if traces != months else None,
+        })
+    return rows
+
+
+def fee_owed(form, quarter_start, as_of=None):
+    """
+    The s.234E fee on `form`'s statement for the quarter from `quarter_start`: 200 a day (the figure standing the day
+    after the due date) from the day after its due date to the day it was filed or, not filed yet, to `as_of`, at
+    most the tax the statement deducted. {due_on, filed_on, worked_to, days, rate, base, worked, booked, to_book}.
+    """
+    from django.utils import timezone
+
+    as_of = to_date(as_of) or timezone.localdate()
+    start, end = quarter_of(to_date(quarter_start))
+    due = statement_due(form, start)
+    filed = TdsStatement.objects.filter(form=form, quarter_start=start).first()
+    to_day = filed.filed_on if filed is not None else as_of
+    days = max((to_day - due).days, 0)
+    booked = _booked(TdsCharge.objects.filter(kind=ChargeKind.LATE_FILING, form=form, quarter_start=start))
+    row = {"form": form, "quarter_start": start, "quarter_end": end, "due_on": due,
+           "filed_on": filed.filed_on if filed is not None else None, "worked_to": to_day, "days": days,
+           "rate": Decimal("0"), "base": Decimal("0"), "worked": Decimal("0"), "booked": booked, "figure": None}
+    if days:
+        figure = tds_figure_on(TdsFigureKind.LATE_FILING, due + datetime.timedelta(days=1))
+        ceiling = statement_tax(form, start, end)
+        row.update(rate=figure.value, base=ceiling, worked=min(figure.value * days, ceiling).quantize(Decimal("0.01")),
+                   figure=figure.pk)
+    row["to_book"] = row["worked"] - booked
+    return row
+
+
+def _book_tds_charge(kind, section, worked_row, expense_account, on_date, memo, **on):
+    from apps.accounting.dated_rates import due_rule, period_of
+    from apps.accounting.models import AccountType
+
+    if expense_account is None or expense_account.account_type != AccountType.EXPENSE:
+        raise ValidationError({"expense_account": "Interest and fees on TDS are booked to an expense account."})
+    if section.payable_account_id is None:
+        raise ValidationError(f"{section} has no payable account to owe it into.")
+    amount = worked_row["to_book"]
+    if amount <= 0:
+        if amount < 0:
+            raise ValidationError(f"More is booked than is owed ({worked_row['booked']} booked, {worked_row['worked']} "
+                                  "owed): reverse what was booked and book again.")
+        raise ValidationError("Nothing more is owed: " + (
+            worked_row.get("why") or ("it was paid or filed by its due date." if not worked_row["booked"] else
+                                      f"{worked_row['booked']} is booked already.")))
+    day = correction_date(to_date(on_date) or None, worked_row["worked_to"], f"{memo} is not booked on",
+                          "it was worked to")
+    rule = None
+    if kind == ChargeKind.LATE_DEPOSIT:
+        start, end = period_of("tds_deposit", worked_row["worked_from"])
+        rule = due_rule("tds_deposit", start, end)
+    elif kind == ChargeKind.LATE_FILING:
+        from apps.accounting.dated_rates import STATEMENT_FORMS
+
+        obligation = {name: key for key, name in STATEMENT_FORMS.items()}[on["form"]]
+        start, end = period_of(obligation, on["quarter_start"])
+        rule = due_rule(obligation, start, end)
+    figure = TdsFigure.objects.get(pk=worked_row["figure"])
+    account = section.payable_account  # read once at the event, kept on the charge
+    entry = JournalEntry.objects.create(date=day, reference=f"TDS {section.code}", memo=memo)
+    JournalLine.objects.create(entry=entry, account=expense_account, debit=amount, description=memo)
+    JournalLine.objects.create(entry=entry, account=account, credit=amount, description=memo)
+    entry.post()
+    return TdsCharge.objects.create(
+        kind=kind, section=section, worked_from=worked_row["worked_from"] if kind != ChargeKind.LATE_FILING
+        else worked_row["due_on"], worked_to=worked_row["worked_to"], due_on=worked_row["due_on"], due_rule=rule,
+        months=worked_row.get("months", 0) if kind != ChargeKind.LATE_FILING else 0,
+        days=worked_row.get("days", 0) if kind == ChargeKind.LATE_FILING else 0, figure=figure,
+        rate=worked_row["rate"], base=worked_row["base"], worked=worked_row["worked"], amount=amount, date=day,
+        expense_account=expense_account, posted_account=account, journal_entry=entry, **on)
+
+
+def book_interest(deduction, kind, expense_account, on_date=None):
+    """Book what s.201(1A) charges on `deduction` under `kind` and is not booked yet; refused where nothing is."""
+    with transaction.atomic():
+        lock_rows(deduction)
+        found = [row for row in interest_owed(deduction, on_date) if row["kind"] == kind]
+        if not found:
+            raise ValidationError(f"Nothing is owed on {deduction} as {ChargeKind(kind).label.lower()}: "
+                                  + ("it was deposited by its due date." if kind == ChargeKind.LATE_DEPOSIT else
+                                     "it was deducted on the day it was credited."))
+        if not found[0]["bookable"]:
+            raise ValidationError(found[0]["why"])
+        return _book_tds_charge(kind, deduction.section, found[0], expense_account, on_date,
+                     f"{ChargeKind(kind).label} on {deduction.bill.number}, {deduction.section.code}",
+                     deduction=deduction)
+
+
+def book_fee(form, quarter_start, section, expense_account, on_date=None):
+    """Book the s.234E fee on `form`'s statement for the quarter, to the day filed (or today), less what stands booked."""
+    with transaction.atomic():
+        lock_rows(section)
+        worked = fee_owed(form, quarter_start, on_date)
+        start = worked["quarter_start"]
+        return _book_tds_charge(ChargeKind.LATE_FILING, section, worked, expense_account, on_date,
+                     f"Fee under s.234E, Form {form} for the quarter from {start:%b %Y}", form=form,
+                     quarter_start=start)
+
+
+def charges_owed(as_of=None):
+    """
+    Every interest and fee the TDS kept here owes to `as_of`: each standing deduction that ran late (paid or not),
+    and each quarter's 26Q from the first deduction kept, filed or past its due date. What the screen lists.
+    """
+    from django.utils import timezone
+
+    as_of = to_date(as_of) or timezone.localdate()
+    interest = []
+    for deduction in _live(TdsDeduction.objects.filter(amount__gt=0)).select_related(
+            "bill__vendor", "section", "challan").order_by("date", "pk"):
+        interest.extend(interest_owed(deduction, as_of))
+    fees = []
+    first = TdsDeduction.objects.order_by("date").values_list("date", flat=True).first()
+    statements = set(TdsStatement.objects.values_list("form", "quarter_start"))
+    if first is not None:
+        start = quarter_of(first)[0]
+        while start <= as_of:
+            if statement_due("26Q", start) < as_of or ("26Q", start) in statements:
+                fees.append(fee_owed("26Q", start, as_of))
+            start = quarter_of(quarter_of(start)[1] + datetime.timedelta(days=1))[0]
+    for form, start in sorted(statements):
+        if form != "26Q":
+            try:
+                fees.append(fee_owed(form, start, as_of))
+            except ValidationError:
+                continue
+    return {"as_of": as_of, "interest": interest, "fees": [row for row in fees if row["worked"] or row["booked"]]}
+
+
+def _statement_26q(start, end):
+    """What the quarter's 26Q deducted, net of what it took back: the ceiling of its s.234E fee."""
+    return sum((row["amount"] for row in tds_return(start, end)), Decimal("0"))
+
+
+def _charges_at_figure(row):
+    return TdsCharge.objects.filter(figure=row, reversed_on__isnull=True).exists()
+
+
+def _charges_at_due(rule):
+    return TdsCharge.objects.filter(due_rule=rule, reversed_on__isnull=True).exists()
+
+
+from apps.accounting.dated_rates import register_due_date_use  # noqa: E402
+from apps.accounting.tds import register_figure_use, register_statement_tax  # noqa: E402
+
+register_statement_tax("26Q", _statement_26q)
+register_figure_use(_charges_at_figure)
+register_due_date_use(_charges_at_due)

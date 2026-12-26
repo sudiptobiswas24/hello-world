@@ -4150,6 +4150,8 @@ class Command(BaseCommand):
         "sales.Delivery": "read by the e-way bill, which is made for a delivery already posted; no return lists it",
         "purchasing.GoodsReceipt": "read only for the day a reverse-charge supply was received (Rule 47A's thirty "
                                    "days); the self-invoice keeps that day as issued, and no return reads it",
+        "hr.PayRun": "post() always writes its entry and posts it, and void() reverses it, so JournalEntry.post asks "
+                     "the period both ways; read by the statutory calendar's PF, ESI and PT dues, not by a return",
     }
 
     # -- shape 1: a document reported without an entry, dated into a closed month --

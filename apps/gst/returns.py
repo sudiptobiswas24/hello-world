@@ -1086,12 +1086,14 @@ def _filing_line(filing):
     return f"{filing} was filed on {filing.filed_on:%d-%m-%Y}" + (f" (ARN {filing.arn})" if filing.arn else "")
 
 
-def reported(name, period):
+def reported(name, period, compare=True):
     """
     The return `name` ("gstr1", "gstr3b") for `period` (YYYY-MM) as the office reads it: as filed,
     when its filing is recorded with its figures (O386); else compiled from the books as they stand.
     Either way the warnings say where the books have moved from a return filed: the filed month's own,
-    and every later month's of the fiscal year until the change is reported there.
+    and every later month's of the fiscal year until the change is reported there. `compare=False`
+    reads the same figures without those warnings, which compile each filed month again: GSTR-9 reads
+    thirty-two months and shows none of them (annual.py).
     """
     from apps.accounting.gst import GstReturnFiled
     from apps.core.models import Company
@@ -1104,7 +1106,7 @@ def reported(name, period):
         result["warnings"] = list(result["warnings"]) + [
             f"{_filing_line(filing)}: these are its figures as kept when the filing was recorded."]
         try:
-            moved = _moved(result, COMPILERS[name](start, end))
+            moved = _moved(result, COMPILERS[name](start, end)) if compare else []
         except ValidationError:
             moved = []
         if moved:
@@ -1117,7 +1119,7 @@ def reported(name, period):
             why = record.not_kept if record is not None else "it was recorded before filed figures were kept"
             result["warnings"].append(f"{_filing_line(filing)}, but its figures were not kept ({why}): these are "
                                       "the books as they stand now.")
-        else:
+        elif compare:
             fy_start, _ = Company.get().fiscal_year_bounds(start)
             earlier = GstReturnFiled.objects.filter(
                 return_name=name, period__gte=f"{fy_start:%Y-%m}", period__lt=period,

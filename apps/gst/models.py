@@ -183,3 +183,4 @@ from .figures import GstFigure  # noqa: E402,F401
 from .rates import GstRate  # noqa: E402,F401
 from .ewaybill import EwayBillUpdate  # noqa: E402,F401
 from .portal import PortalExchange  # noqa: E402,F401
+from .annual import AnnualReturnFiled  # noqa: E402,F401
