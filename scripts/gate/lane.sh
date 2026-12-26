@@ -196,6 +196,11 @@ mig)
     # killed at 5.5 GB, the runner then waiting for it with no CPU). Run this lane detached
     # (setsid nohup ... &) and run it again after any restart: an app that passed on this HEAD is not re-run.
     # The tests SQLite skips are PostgreSQL's own and run there after: before g25 one had run in no gate.
+    # Each app has 18,000 seconds, not the 7,000 it had until g135: a migration test undoes and redoes every
+    # migration after its own, and Django re-renders the models around each one. Waves 1 and 2 took the
+    # models from 358 to 426 and those chains up by half, and the same tests ran 1.85 to 2.27 times as long
+    # (assets 719 to 1,331 seconds, accounting 1,621 to 3,684); inventory, sales and core were heading past
+    # 7,000. The limit is for a hang, which a longer one still stops. Measured in g135 (O879).
     M="$LOGS/${P}_mig"; mkdir -p "$M"; HEAD=$(git rev-parse HEAD)
     .venv/bin/python scripts/gate/migcount.py > "$M/count.txt" || { echo "mig: counting failed"; exit 1; }
     .venv/bin/python scripts/gate/migcount.py --skips > "$M/skips.txt" || { echo "mig: listing skips failed"; exit 1; }
@@ -223,7 +228,7 @@ mig)
             echo "$app skipped: no migration change since $SINCE"; continue
         fi
         if [ "$(cat "$M/$app.done" 2>/dev/null)" = "$HEAD" ]; then echo "$app passed already on this HEAD"; continue; fi
-        timed 7000 env $PW .venv/bin/python manage.py test "apps.$app" --tag migration --parallel 2 \
+        timed 18000 env $PW .venv/bin/python manage.py test "apps.$app" --tag migration --parallel 2 \
             > "$M/$app.log" 2>&1
         rc=$?; echo "$app exit=$rc $(grep -E '^Ran|^OK|^FAILED' "$M/$app.log" | tr '\n' ' ')"
         [ $rc = 0 ] && echo "$HEAD" > "$M/$app.done"
