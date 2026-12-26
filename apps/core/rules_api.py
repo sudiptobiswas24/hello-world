@@ -1,9 +1,11 @@
 """
-Rules through the API, set up on a screen (Settings, Rules):
+Rules and approval stages through the API, set up on screens (Settings, Rules; Settings, Approval stages):
 
 - /api/core/rules/: the plant's rules; kinds/ says, for each kind of record a rule may watch, its events, the
   fields a condition may ask of, whom a follow-up may be for and what a rule may set.
 - /api/core/rule-runs/?rule=7: what a rule did, record by record, read-only.
+- /api/core/approval-stages/: the stages; kinds/ says which kinds of document are approved, and what a condition
+  may ask of them. Where a document stands in its stages is in its own approval reasons, on its own screen.
 """
 
 from django.contrib.contenttypes.models import ContentType
@@ -12,6 +14,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .api import ModelSerializer
+from .approval_stages import ApprovalStage, approvable_models, approve_right
 from .audit import AuditableViewSetMixin
 from .chatter import FollowUpKind
 from .endpoints import model_named, served
@@ -112,3 +115,33 @@ class RuleRunViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["record", "words"]
     date_field = "at"
     ordering_fields = ["at"]
+
+
+class ApprovalStageSerializer(ModelSerializer):
+    document_label = serializers.SerializerMethodField()
+    role_name = serializers.CharField(source="role.name", read_only=True)
+    approvals = serializers.IntegerField(source="approvals.count", read_only=True)
+
+    class Meta:
+        model = ApprovalStage
+        fields = ["id", "document", "document_label", "sequence", "name", "role", "role_name", "from_amount",
+                  "conditions", "active", "approvals"]
+
+    def get_document_label(self, stage):
+        model = stage.document.model_class()
+        return str(model._meta.verbose_name).capitalize() if model else ""
+
+
+class ApprovalStageViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+    queryset = ApprovalStage.objects.select_related("document", "role")
+    serializer_class = ApprovalStageSerializer
+    filter_fields = ["document", "role", "active"]
+    search_fields = ["name", "role__name"]
+    ordering_fields = ["sequence"]
+    action_permission_map = {"kinds": "core.view_approvalstage"}
+
+    @action(detail=False, methods=["get"])
+    def kinds(self, request):
+        return Response({"kinds": [{**_kind(model, events=False), "approved_with": approve_right(model)}
+                                   for model in approvable_models()],
+                         "ops": [[key, words] for key, words in OPS.items()]})
