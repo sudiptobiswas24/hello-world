@@ -843,7 +843,17 @@ on the owner's answer.
   rule per policy, hr/compoff.py (earned by a day off worked or overtime taken off, spent as leave, voided); the
   biometric reader's file was already read (attendance.import_punches).
 - **L36 Attachments in offsite storage,** with the backup (O221).
-- **L37 Export incentives and duty-free imports** (not used yet; the
+- ~~L37 Export incentives and duty-free imports~~ — done in w3:
+  sales/incentives.py, purchasing/licences.py. RoDTEP and drawback booked
+  on each shipping bill at the rate in force on its date (dated data with
+  its source), cleared by the e-scrip or the money, a shortfall written
+  off; the scrip sold, lapsed or spent on a bill of entry's basic duty;
+  Advance Authorisation and EPCG licences with the rule's period, EPCG's
+  multiple and first block, bills of entry under them keeping the duty
+  foregone, the shipping bills that discharge them, redeemed by the EODC,
+  the obligations near their end listed. Not covered: the rates and the
+  rules confirmed (tax adviser, w3-trade report). As first written: (not
+  used yet; the
   owner plans to start soon, 14 October: build before the first claim): RoDTEP or duty drawback receivable on each shipping bill, and
   Advance Authorisation or EPCG licences with their export obligation
   tracked against the imports made under them.

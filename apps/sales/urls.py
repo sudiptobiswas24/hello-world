@@ -7,6 +7,10 @@ from .exports_api import (
     IgstRefundClaimViewSet, IgstRefundReceiptViewSet, RealisationPeriodViewSet, ShippingBillViewSet,
 )
 
+from .incentives_api import (
+    ExportIncentiveViewSet, IncentiveClearingViewSet, IncentiveRateViewSet, IncentiveScripViewSet, ScripLineViewSet,
+    ScripUseViewSet,
+)
 from .writeoffs_api import InvoiceWriteOffViewSet
 
 from .call_off_views import CallOffViewSet
@@ -118,5 +122,12 @@ router.register("realisation-periods", RealisationPeriodViewSet)
 router.register("igst-refund-claims", IgstRefundClaimViewSet)
 router.register("igst-refund-claim-lines", IgstRefundClaimLineViewSet)
 router.register("igst-refund-receipts", IgstRefundReceiptViewSet)
+# Export incentives (L37, incentives.py).
+router.register("incentive-rates", IncentiveRateViewSet)
+router.register("export-incentives", ExportIncentiveViewSet)
+router.register("incentive-clearings", IncentiveClearingViewSet)
+router.register("rodtep-scrips", IncentiveScripViewSet)
+router.register("scrip-lines", ScripLineViewSet)
+router.register("scrip-uses", ScripUseViewSet)
 
 urlpatterns = router.urls

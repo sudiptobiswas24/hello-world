@@ -1,4 +1,7 @@
+import { aboveZero } from "../../lib/decimal";
+import { date, money } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
+import { OPEN_LICENCE } from "./licenceRefs";
 
 type Row = Record<string, unknown> & { id: number };
 const draft = (row: Row) => row.status === "draft";
@@ -15,6 +18,9 @@ const RECEIPT = { endpoint: "/api/purchasing/goods-receipts/", permission: "purc
   label: (row: Row) => `${String(row.number)} · ${String(row.vendor_name ?? "")}` };
 const BILL = { endpoint: "/api/purchasing/bills/", permission: "purchasing.view_bill", query: { posted: "true" },
   label: (row: Row) => `${String(row.number)} · ${String(row.vendor_name ?? "")} · ${String(row.reference ?? "")}` };
+/** A credited RoDTEP scrip with something left on it, to pay basic customs duty from. */
+const SCRIP = { endpoint: "/api/sales/rodtep-scrips/", permission: "sales.view_incentivescrip", query: { status: "credited" },
+  label: (row: Row) => `${String(row.scrip_number)} · ${money(String(row.balance))} left · expires ${date(String(row.expires_on))}` };
 const ENTRY = { endpoint: "/api/purchasing/bills-of-entry/", permission: "purchasing.view_billofentry",
   query: { status: "posted" }, label: (row: Row) => `${String(row.number)} · BE ${String(row.be_number)}` };
 
@@ -47,6 +53,8 @@ export default function BillOfEntryForm() {
         { key: "payable_account", label: "Customs duty payable", kind: "pick", pick: ACCOUNT, show: (row: Row) => String(row.payable_account_name || "—") },
         { key: "duty_account", label: "Customs duty account", kind: "pick", pick: ACCOUNT, show: (row: Row) => String(row.duty_account_name || "—") },
         { key: "igst_account", label: "Input IGST account", kind: "pick", pick: ACCOUNT, show: (row: Row) => String(row.igst_account_name || "—") },
+        { key: "licence", label: "Under licence", kind: "ref", ref: OPEN_LICENCE, show: (row: Row) => String(row.licence_number || "—"),
+          hint: "An Advance Authorisation or EPCG licence the goods clear under, free of duty" },
         { key: "supersedes", label: "Re-assesses", kind: "pick", pick: ENTRY, show: (row: Row) => String(row.supersedes_number || "—"), createOnly: true, hint: "Only for a re-assessment of a posted BE" },
         { key: "valuation_rule", label: "Valuation", kind: "text", readOnly: true, existingOnly: true, wide: true },
         { key: "freight_taken", label: "Freight taken", kind: "decimal", readOnly: true, existingOnly: true },
@@ -55,6 +63,7 @@ export default function BillOfEntryForm() {
         { key: "bcd_total", label: "Basic customs duty", kind: "money", readOnly: true, existingOnly: true },
         { key: "sws_total", label: "Social welfare surcharge", kind: "money", readOnly: true, existingOnly: true },
         { key: "igst_total", label: "IGST", kind: "money", readOnly: true, existingOnly: true },
+        { key: "foregone_total", label: "Duty foregone under the licence", kind: "money", readOnly: true, existingOnly: true },
         { key: "duty_bill_number", label: "Duty bill", kind: "text", readOnly: true, existingOnly: true },
         { key: "void_note_number", label: "Voided by", kind: "text", readOnly: true, existingOnly: true },
         { key: "void_reason", label: "Why voided", kind: "text", readOnly: true, existingOnly: true },
@@ -63,9 +72,30 @@ export default function BillOfEntryForm() {
         { label: "Post", path: "post", permission: "purchasing.post_billofentry", primary: true, when: draft, done: "Posted" },
         { label: "Void", path: "void", permission: "purchasing.post_billofentry", danger: true, when: posted, done: "Voided",
           fields: [{ key: "reason", label: "Why", kind: "text" }, { key: "on_date", label: "On", kind: "date" }] },
+        { label: "Pay duty with scrip", path: "pay", permission: "purchasing.add_billscrippayment",
+          url: () => "/api/purchasing/bill-scrip-payments/pay/",
+          when: (row) => posted(row) && Boolean(row.duty_bill) && aboveZero(String(row.bcd_total ?? "0")),
+          fields: [
+            { key: "scrip", label: "RoDTEP scrip", kind: "ref", ref: SCRIP },
+            { key: "amount", label: "Amount", kind: "money", hint: "Of its basic customs duty; the scrip pays nothing else" },
+            { key: "date", label: "Paid on", kind: "date" },
+          ],
+          body: (values, row) => ({ ...values, bill: row.duty_bill }), done: "Duty paid by scrip" },
       ]}
       links={[{ label: "Print", href: (row) => `/api/purchasing/bills-of-entry/${String(row.id)}/document/` }]}
       panels={[{
+        title: "Duty paid by scrip", permission: "purchasing.view_billscrippayment", endpoint: "/api/purchasing/bill-scrip-payments/",
+        query: (row) => ({ bill__bill_of_entry: String(row.id) }),
+        columns: [
+          { key: "date", label: "Date", kind: "date" }, { key: "scrip_number", label: "Scrip" },
+          { key: "amount", label: "Amount", kind: "money" },
+          { key: "reversed", label: "", render: (row) => (row.reversed ? "Reversed" : "") },
+        ],
+        rowAction: { label: "Reverse", permission: "purchasing.change_billscrippayment",
+          url: (row) => `/api/purchasing/bill-scrip-payments/${String(row.id)}/reverse/`,
+          when: (row) => !row.reversed, done: "Scrip payment reversed",
+          confirm: "Reverse this? The scrip's use is reversed today and the duty bill owes it again." },
+      }, {
         title: "Goods cleared", permission: "purchasing.view_billofentryline", endpoint: "/api/purchasing/bill-of-entry-lines/",
         query: (row) => ({ entry: String(row.id) }),
         columns: [
@@ -77,6 +107,8 @@ export default function BillOfEntryForm() {
           { key: "bcd", label: "BCD", kind: "money", width: "8rem" },
           { key: "sws", label: "SWS", kind: "money", width: "7rem" },
           { key: "igst", label: "IGST", kind: "money", width: "8rem" },
+          { key: "bcd_foregone", label: "BCD foregone", kind: "money", width: "8rem" },
+          { key: "igst_foregone", label: "IGST foregone", kind: "money", width: "8rem" },
         ],
         adder: { label: "Clear a receipt", permission: "purchasing.change_billofentry", when: draft,
           url: (row) => `/api/purchasing/bills-of-entry/${String(row.id)}/clear_receipt/`,

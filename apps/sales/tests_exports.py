@@ -18,7 +18,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounting.gst import GstReturnFiled
-from apps.accounting.models import Account, AccountType, Payment, PaymentDirection
+from apps.accounting.models import Account, AccountType, Payment, PaymentDirection, bank_movements
 from apps.core.models import Company, ExchangeRate
 from apps.gst.returns import gstr1, gstr1_json
 from apps.gst.tests import DAY, SEPTEMBER, GstReturnTestCase, gstin
@@ -386,6 +386,11 @@ class RefundClaimTests(ExportTestCase):
             row.reverse(on_date=datetime.date(2026, 11, 4))
         row.reverse(on_date=datetime.date(2026, 11, 6))
         self.assertEqual((self.balance(self.refund), claim.lines.get().received()), (D("20467.80"), D("0")))
+        # The refund and its reversal moved money through the bank without a Payment: a statement line is matched
+        # to each, as registered (accounting.register_bank_movements); unregistered, the match was refused.
+        row.refresh_from_db()
+        self.assertEqual(set(bank_movements(self.bank).values_list("pk", flat=True)),
+                         {row.journal_entry_id, row.reversed_entry_id})
         with self.assertRaisesMessage(ValidationError, "is reversed already"):
             row.reverse()
         claim.void(reason="Wrong port", on_date=datetime.date(2026, 11, 6))

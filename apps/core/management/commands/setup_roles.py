@@ -1232,3 +1232,28 @@ for _role, _extra in (
                         *crud("sales", "igstrefundreceipt", actions=("add", "change", "view"))]),
         ("Sales Manager", [*view("sales", "shippingbill", "exportrealisation", "realisationperiod")])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# L37 export incentives (sales.incentives) and licences (purchasing.licences). Accounts receivable book RoDTEP and
+# drawback on each shipping bill, credit the scrips customs issue, book drawback received, write off what customs
+# never credit, and sell a scrip or let it lapse. Accounts payable keep the Advance Authorisation and EPCG licences,
+# the bills of entry under them and the exports that discharge them, redeem a licence by its EODC, and pay basic
+# customs duty from a scrip. The controller keeps the rates and the obligation rules as dated data; the rest read.
+for _role, _extra in (
+        ("AR Manager", [*view("sales", "incentiverate"), *crud("sales", "exportincentive", actions=("add", "change",
+                                                                                                    "view")),
+                        *crud("sales", "incentiveclearing", actions=("add", "change", "view")),
+                        *full("sales", "incentivescrip", "scripline"), "sales.credit_incentivescrip",
+                        *crud("sales", "scripuse", actions=("add", "change", "view"))]),
+        ("AP Manager", [*full("purchasing", "licence", "licenceexport"), "purchasing.redeem_licence",
+                        *view("purchasing", "obligationrule"),
+                        *crud("purchasing", "billscrippayment", actions=("add", "change", "view")),
+                        *view("sales", "shippingbill", "incentivescrip", "scripuse")]),
+        ("Controller", [*full("sales", "incentiverate"), *full("purchasing", "obligationrule"),
+                        *view("sales", "exportincentive", "incentiveclearing", "incentivescrip", "scripline",
+                              "scripuse"),
+                        *view("purchasing", "licence", "licenceexport", "billscrippayment")]),
+        ("GST Officer", [*view("sales", "incentiverate", "exportincentive", "incentiveclearing", "incentivescrip",
+                               "scripline", "scripuse")]),
+        ("Purchase Manager", [*view("purchasing", "licence", "licenceexport", "obligationrule")]),
+        ("Sales Manager", [*view("sales", "exportincentive")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

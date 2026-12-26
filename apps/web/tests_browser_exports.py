@@ -36,7 +36,9 @@ INVOICED = datetime.date(2026, 9, 10)
 REALISED = datetime.date(2026, 10, 15)
 
 
-class ExportsInTheBrowserTests(BrowserTestCase):
+class ExportBrowserCase(BrowserTestCase):
+    """The export of 10 September, posted with its IGST moved to the refund receivable; shared with L37's tests."""
+
     def setUp(self):
         super().setUp()
         from apps.gst.tests import gstin
@@ -94,6 +96,8 @@ class ExportsInTheBrowserTests(BrowserTestCase):
         payment.post()
         return payment
 
+
+class ExportsInTheBrowserTests(ExportBrowserCase):
     def test_receivables_record_the_shipping_bill_realise_the_money_and_withdraw_it(self):
         # The IGST left the buyer's account as the invoice posted: they owe the price, the refund holds the tax.
         self.assertEqual(self.ledger(self.refund), Decimal("295.92"))

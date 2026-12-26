@@ -338,6 +338,8 @@ def _settled_without_money(bill, other):
     """
     dated = [(to_date(note.bill_date), note.total()) for note in bill.debit_notes.all() if note.posted]
     dated += [(to_date(row.date), row.amount) for row in bill.tds_deductions.all() if row.reversed_entry_id is None]
+    dated += [(to_date(row.date), row.amount) for row in bill.scrip_payments.all()
+              if row.use.reversed_entry_id is None]
     dated += [(to_date(row.date), row.amount) for row in bill.prepayment_applications.all()]
     dated += [(to_date(row.journal_entry.date), row.standing()) for row in bill.discounts.all() if row.standing() > 0]
     out, left = [], other

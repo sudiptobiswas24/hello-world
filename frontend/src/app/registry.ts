@@ -166,6 +166,38 @@ export const MODULES: Module[] = [
         },
       },
       {
+        // RoDTEP and drawback booked on each shipping bill, cleared by the scrip or the money (L37).
+        path: "export-incentives", label: "Export incentives", permission: "sales.view_exportincentive",
+        create: "sales.add_exportincentive", singular: "export incentive",
+        keywords: "rodtep drawback export incentive shipping bill receivable duty remission",
+        load: () => import("../modules/sales/ExportIncentives"), detail: () => import("../modules/sales/ExportIncentiveForm"),
+        help: {
+          what: "RoDTEP and duty drawback on each shipping bill, booked at the rate in force on its date, and what customs credited of each.",
+          steps: [
+            "Type the shipping bill's FOB and customs exchange rate on the export, then Book an incentive there or here: the rate is read for its tariff line and the receivable booked to income.",
+            "RoDTEP is cleared when a scrip credits it (RoDTEP scrips); drawback when customs pay it into the bank (Receive drawback).",
+            "What customs never credit is written off back off the income; a receipt or write-off booked wrong is reversed.",
+            "Booked wrong, Void it while nothing has cleared it, and book it again.",
+          ],
+        },
+      },
+      {
+        // The RoDTEP e-scrips, what each credits, sold, spent on duty or lapsed (L37).
+        path: "rodtep-scrips", label: "RoDTEP scrips", permission: "sales.view_incentivescrip",
+        create: "sales.add_incentivescrip", singular: "RoDTEP scrip",
+        keywords: "rodtep scrip escrip icegate ledger sell transfer lapse duty credit",
+        load: () => import("../modules/sales/RodtepScrips"), detail: () => import("../modules/sales/RodtepScripForm"),
+        help: {
+          what: "The RoDTEP e-scrips customs credit in the ICEGATE ledger: the shipping bills each credits, and what became of it.",
+          steps: [
+            "Make the scrip with its number, date and expiry, and add the shipping bills it credits, each for what customs sanctioned.",
+            "Credit it: the scrips held are debited and each bill's RoDTEP receivable cleared.",
+            "Sell part of it for money (the difference to its face is a loss or a premium), or pay basic customs duty from it on a bill of entry; what is left after its last day lapses.",
+            "A sale booked wrong is reversed; the scrip is voided while nothing stands against it.",
+          ],
+        },
+      },
+      {
         path: "claims", label: "Claims", permission: "sales.view_invoice", create: "sales.post_invoice",
         keywords: "claim torn short weight rate dispute deduction quality cost", load: () => import("../modules/sales/Claims"),
         detail: () => import("../modules/sales/ClaimForm"),
@@ -316,6 +348,13 @@ export const MODULES: Module[] = [
         load: () => import("../modules/sales/RealisationPeriods"), detail: () => import("../modules/sales/RealisationPeriodForm"),
       },
       {
+        // RoDTEP and drawback rates by tariff line, as dated data with their source (L37).
+        path: "incentive-rates", label: "Export incentive rates", permission: "sales.view_incentiverate",
+        create: "sales.add_incentiverate", singular: "export incentive rate",
+        keywords: "rodtep drawback rate appendix 4r all industry rate tariff schedule",
+        load: () => import("../modules/sales/IncentiveRates"), detail: () => import("../modules/sales/IncentiveRateForm"),
+      },
+      {
         path: "broker-bills", label: "Broker bills", permission: "sales.view_brokerbill",
         create: "sales.add_brokerbill", singular: "broker bill",
         keywords: "broker bill brokerage tds 194h commission",
@@ -424,6 +463,33 @@ export const MODULES: Module[] = [
         create: "purchasing.add_billofentry", keep: "purchasing.change_billofentry",
         keywords: "import customs duty bcd sws igst be icegate port assessable", load: () => import("../modules/purchasing/BillsOfEntry"),
         detail: () => import("../modules/purchasing/BillOfEntryForm"),
+      },
+      {
+        // Advance Authorisation and EPCG licences with their export obligation (L37).
+        path: "licences", label: "Export licences", permission: "purchasing.view_licence",
+        create: "purchasing.add_licence", keep: "purchasing.change_licence", singular: "export licence",
+        keywords: "advance authorisation epcg licence export obligation dgft eodc duty free import",
+        load: () => import("../modules/purchasing/Licences"), detail: () => import("../modules/purchasing/LicenceForm"),
+        help: {
+          what: "Advance Authorisation and EPCG licences: the duty-free imports made under each and the exports that discharge its obligation.",
+          steps: [
+            "Enter the licence as DGFT issued it: an Advance Authorisation with its export value and quantity and the inputs it allows; EPCG with the duty saved. The period is read from the rule in force on the day of issue.",
+            "Name the licence on each bill of entry clearing goods under it: the duty it did not pay is kept as foregone, and an Advance Authorisation's inputs are held within its caps.",
+            "Add each shipping bill filed under it to its exports; the obligation left, and EPCG's first block, are shown here and in Export obligations.",
+            "Met, Redeem it with DGFT's discharge certificate; Reopen it if the certificate is withdrawn.",
+          ],
+        },
+      },
+      {
+        path: "export-obligations", label: "Export obligations", permission: "purchasing.view_licence",
+        keywords: "export obligation due advance authorisation epcg first block eodc near end",
+        load: () => import("../modules/purchasing/ExportObligations"),
+      },
+      {
+        path: "obligation-rules", label: "Export obligation rules", permission: "purchasing.view_obligationrule",
+        create: "purchasing.add_obligationrule", keep: "purchasing.change_obligationrule", singular: "export obligation rule",
+        keywords: "export obligation period months epcg multiple first block foreign trade policy",
+        load: () => import("../modules/purchasing/ObligationRules"), detail: () => import("../modules/purchasing/ObligationRuleForm"),
       },
       {
         // What a bill of entry takes freight and insurance as when the actuals are not known (CVR 2007 r.10(2)).

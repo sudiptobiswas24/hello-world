@@ -33,6 +33,9 @@ from .views import (
     WeightClaimViewSet,
 )
 
+from .licences_api import (
+    BillScripPaymentViewSet, LicenceExportViewSet, LicenceViewSet, ObligationRuleViewSet, ObligationsViewSet,
+)
 from .imports_api import (
     BillOfEntryLineViewSet, BillOfEntryViewSet, CustomsValuationDefaultViewSet, PurchaseRateContractViewSet,
     RateContractLineViewSet, RateDifferenceLineViewSet, RateDifferenceNoteViewSet,
@@ -40,6 +43,12 @@ from .imports_api import (
 
 router = DefaultRouter()
 router.register("bills-of-entry", BillOfEntryViewSet)
+# Advance Authorisation and EPCG licences, scrip paying duty (L37, licences.py).
+router.register("obligation-rules", ObligationRuleViewSet)
+router.register("licences", LicenceViewSet)
+router.register("licence-exports", LicenceExportViewSet)
+router.register("export-obligations", ObligationsViewSet, basename="export-obligations")
+router.register("bill-scrip-payments", BillScripPaymentViewSet)
 router.register("bill-of-entry-lines", BillOfEntryLineViewSet)
 router.register("customs-valuation-defaults", CustomsValuationDefaultViewSet)
 router.register("rate-contracts", PurchaseRateContractViewSet)
