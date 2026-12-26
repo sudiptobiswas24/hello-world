@@ -226,6 +226,64 @@ class BulkInTheBrowserTests(BrowserTestCase):
         self.assertEqual(self.problems, [])
 
 
+class BulkInTurnsTests(BrowserTestCase):
+    """
+    O865: a choice longer than one request takes (25) is sent in turns, its progress said; where a turn fails, the bar
+    says how far it got and that the rest were not tried. 30 draft invoices of 2 March 2026: in two turns, 25 and 5.
+    """
+
+    def setUp(self):
+        super().setUp()
+        import datetime
+
+        day = datetime.date(2026, 3, 2)
+        self.drafts = [self.invoice(self.customer, day, "100.00", post=False) for _ in range(30)]
+
+    def choose_all_and_set(self, page, value):
+        page.get_by_label("Choose every row on this page").check()
+        bar = page.get_by_role("region", name="Set a field on the chosen rows")
+        expect(bar).to_contain_text("30 chosen")
+        bar.get_by_label("Field to set").select_option(label="Reference")
+        bar.get_by_label("New value").fill(value)
+        bar.get_by_role("button", name="Set on 30").click()
+        return bar
+
+    def test_thirty_rows_go_in_two_turns_and_a_failed_turn_says_how_far_it_got(self):
+        from apps.sales.models import Invoice
+
+        manager = self.person("AR Manager")
+        page = self.sign_in(manager, "/app/sales/invoices")
+        expect(page.get_by_label(f"Choose #{self.drafts[-1].pk}")).to_be_visible()
+        turns = []
+        page.on("request", lambda request: turns.append(request.post_data_json["ids"])
+                if request.method == "POST" and request.url.endswith("/api/web/bulk/") else None)
+        bar = self.choose_all_and_set(page, "PO-77")
+        self.toast(page, "30 changed")
+        expect(bar).to_have_count(0)  # every row changed, and each changed row is let go: the bar goes with them
+        self.assertEqual([len(ids) for ids in turns], [25, 5])
+        self.assertEqual(Invoice.objects.filter(reference="PO-77").count(), 30)
+
+        # The second turn cut off (a timeout): the first 25 stand changed, the bar says the other 5 were not tried.
+        page.reload()
+        expect(page.get_by_label(f"Choose #{self.drafts[-1].pk}")).to_be_visible()
+        seen = []
+
+        def cut_off_the_second(route):
+            seen.append(route.request)
+            if len(seen) == 2:
+                route.abort("timedout")
+            else:
+                route.continue_()
+
+        page.route("**/api/web/bulk/", lambda route: cut_off_the_second(route) if route.request.method == "POST"
+                   else route.continue_())
+        bar = self.choose_all_and_set(page, "PO-78")
+        expect(bar.get_by_text("Stopped after 25 of 30: the rest were not tried, and stand as they were.")).to_be_visible()
+        self.assertEqual(Invoice.objects.filter(reference="PO-78").count(), 25)
+        self.assertEqual(Invoice.objects.filter(reference="PO-77").count(), 5)
+        self.problems.clear()  # the aborted request is this test's own doing
+
+
 class RulesInTheBrowserTests(BrowserTestCase):
     """
     Scenario R17 in calc_w2-plat/part2/scenarios.py: the Controller sets up a rule on screen (an invoice posted at

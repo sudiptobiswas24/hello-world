@@ -190,4 +190,6 @@ export const HINDI: Record<string, string> = {
   "{changed} changed": "{changed} बदले गए",
   "{changed} changed, {refused} refused": "{changed} बदले गए, {refused} अस्वीकार",
   "Refused, and left as they were:": "अस्वीकार, और जैसे थे वैसे ही छोड़े गए:",
+  "{done} of {n} sent": "{n} में से {done} भेजे गए",
+  "Stopped after {done} of {n}: the rest were not tried, and stand as they were.": "{n} में से {done} के बाद रुका: बाकी आज़माए नहीं गए, और जैसे थे वैसे ही हैं।",
 };
