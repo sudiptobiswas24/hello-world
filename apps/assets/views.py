@@ -69,7 +69,7 @@ class FixedAssetViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     queryset = FixedAsset.objects.select_related("category", "vendor").all()
     serializer_class = FixedAssetSerializer
-    filter_fields = ["category", "status"]
+    filter_fields = ["category", "status", "parent"]
     search_fields = ["number", "name"]
     date_field = "acquisition_date"
     # Depreciating, capitalising and undoing it all post to the ledger:
@@ -83,6 +83,9 @@ class FixedAssetViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "place_in_service": "accounting.post_journalentry",
         "uncapitalise": "accounting.post_journalentry",
         "remove_opening": "accounting.post_journalentry",
+        # A part split off a draft, or rejoined to it: the asset is edited, nothing is posted.
+        "split_off": "assets.change_fixedasset",
+        "rejoin": "assets.change_fixedasset",
     }
 
     @action(detail=True, methods=["post"], url_path="place-in-service")
@@ -180,6 +183,38 @@ class FixedAssetViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
                         "amount": row.amount,
                     })
         return Response({"charged": charged})
+
+    @action(detail=True, methods=["post"], url_path="split-off")
+    def split_off(self, request, pk=None):
+        """A component with a life of its own split off a draft (Schedule II): the new part is answered."""
+        takes_only(request.data, "name", "cost", "life_months", "salvage_value")
+        asset = self.get_object()
+        name = str(request.data.get("name") or "").strip()
+        if not name:
+            raise DRFValidationError({"name": ["Say what the part is."]})
+        money = FixedAsset._meta.get_field("cost")
+        part = _run(asset.split_off, name=name, cost=number(request.data, "cost", field=money),
+                    life_months=int(number(request.data, "life_months", 0, digits=5)),
+                    salvage_value=number(request.data, "salvage_value", field=money, sign=NOT_NEGATIVE, default=None))
+        return Response(self.get_serializer(part).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def rejoin(self, request, pk=None):
+        """The reverse of split-off: a draft part back into its machine. The machine is answered."""
+        takes_only(request.data)
+        part = self.get_object()
+        machine = _run(part.rejoin)
+        return Response(self.get_serializer(machine).data)
+
+    @action(detail=False, methods=["get"])
+    def schedule(self, request):
+        """The fixed-asset schedule for the notes, from `start` to `end` (assets.notes)."""
+        from .notes import fixed_asset_schedule
+
+        start, end = _date(request, "start"), _date(request, "end")
+        if start is None or end is None:
+            raise DRFValidationError(["Give the period: start and end."])
+        return Response(_run(fixed_asset_schedule, start, end))
 
     @action(detail=False, methods=["get"])
     def register(self, request):
