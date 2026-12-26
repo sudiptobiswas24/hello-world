@@ -9,7 +9,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from apps.accounting.models import JournalLine
 
@@ -47,6 +47,10 @@ class TheOrderOfTheLawTests(SimpleTestCase):
         found = utilise(heads("0", "0", "5000"), heads("0", "5000", "0"))
         self.assertEqual((found["cash"]["sgst"], found["closing"]["cgst"]), (D("5000"), D("5000")))
 
+
+
+class TheFiguresOfTheLawTests(TestCase):
+    # The rate and the fees are dated rows now (gst.figures, L14), read from the database: no SimpleTestCase.
     def test_interest_and_late_fee_run_from_the_day_after_the_20th(self):
         owed, days = interest(heads("0", "2500", "6000"), "2026-10", datetime.date(2026, 11, 25))
         self.assertEqual((days, owed["cgst"], owed["sgst"]), (5, D("6.16"), D("14.79")))

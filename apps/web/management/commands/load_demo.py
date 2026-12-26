@@ -1635,6 +1635,7 @@ class Command(BaseCommand):
                                                        currency=inr).order_by("-invoice_date", "-pk").first()
             einvoice.prepare(latest)
             ewaybill.prepare(latest, mode=ewaybill.TransportMode.ROAD, distance_km=480, vehicle_number="MH12 RT 5508")
+        with step("GST, wave 3: the law's figures and a granule's rate as dated rows (L14)"): __import__("apps.web.demo_w3gst", fromlist=["load"]).load(anita.user)  # noqa: E501,E701
 
         with step("Purchasing: a year's granule on a blanket agreement, a reorder rule"):
             # O613: blanket agreements and reorder rules answered nothing on the demo. The year's raffia granule is

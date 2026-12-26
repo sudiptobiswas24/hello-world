@@ -41,13 +41,9 @@ from apps.core.models import AuditModel, serialised
 
 ZERO = Decimal("0")
 HEADS = ("igst", "cgst", "sgst", "cess")
-INTEREST_RATE = Decimal("18")  # per cent a year, s.50(1)
 DUE_DAY = 20  # GSTR-3B is due by the 20th of the month after (s.39(1), rule 61(5))
-FEE_PER_DAY = Decimal("25")  # under each of CGST and SGST (s.47)
-NIL_FEE_PER_DAY = Decimal("10")
-# The ceiling under each of CGST and SGST, by the year's turnover (notification 19/2021-CT); nil returns 250.
-FEE_CEILING = {"1.5": Decimal("1000"), "5": Decimal("2500"), "above": Decimal("5000")}
-NIL_FEE_CEILING = Decimal("250")
+# The interest rate, the late fee a day and its ceilings are dated rows the law sets (gst.figures, L14), read for
+# the days they stood: they were constants here, and the next notification would have been a release.
 
 
 def _zero():
@@ -91,18 +87,40 @@ def due_date(period):
 
 
 def interest(cash, period, day):
-    """{head: amount}: s.50(1) on the tax paid in cash, for each day after the due date to `day`."""
+    """
+    {head: amount}: s.50(1) on the tax paid in cash, for each day after the due date to `day`, at the rate standing
+    on each of those days (gst.figures): a rate dated after a day never applies to it. Worked whole and rounded once.
+    """
     from apps.accounting.models import round_money
 
-    days = max((day - due_date(period)).days, 0)
-    return {head: round_money(cash[head] * INTEREST_RATE * days / Decimal("36500")) for head in HEADS}, days
+    from .figures import FigureKind, spans
+
+    due = due_date(period)
+    days = max((day - due).days, 0)
+    if not days or not any(cash[head] for head in HEADS):
+        return {head: ZERO for head in HEADS}, days
+    worked = spans(FigureKind.INTEREST, due + datetime.timedelta(days=1), day)
+    return {head: round_money(sum((cash[head] * rate * span for rate, span in worked), ZERO) / Decimal("36500"))
+            for head in HEADS}, days
 
 
 def late_fee(period, day, nil, band):
-    """{"cgst": amount, "sgst": amount}: s.47, for each day after the due date to `day`, to the ceiling."""
-    days = max((day - due_date(period)).days, 0)
-    per_day, ceiling = (NIL_FEE_PER_DAY, NIL_FEE_CEILING) if nil else (FEE_PER_DAY, FEE_CEILING[band])
-    fee = min(per_day * days, ceiling)
+    """
+    {"cgst": amount, "sgst": amount}: s.47, the fee a day standing on each day after the due date to `day`, to the
+    ceiling for the turnover band standing on the day the return fell due (gst.figures).
+    """
+    from apps.accounting.models import round_money
+
+    from .figures import CEILING_OF_BAND, FigureKind, figure_on, spans
+
+    due = due_date(period)
+    days = max((day - due).days, 0)
+    if not days:
+        return {"cgst": ZERO, "sgst": ZERO}
+    per_day = FigureKind.NIL_LATE_FEE if nil else FigureKind.LATE_FEE
+    ceiling = figure_on(FigureKind.NIL_CEILING if nil else CEILING_OF_BAND[band], due)
+    worked = sum((fee * span for fee, span in spans(per_day, due + datetime.timedelta(days=1), day)), ZERO)
+    fee = round_money(min(worked, ceiling))
     return {"cgst": fee, "sgst": fee}
 
 
