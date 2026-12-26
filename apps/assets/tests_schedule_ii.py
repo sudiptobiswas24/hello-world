@@ -596,3 +596,71 @@ class ASplitPartStaysOnItsMachineTests(AfterReview):
         self.assertFalse(unlinked.json()["split_off"])
         FixedAsset.objects.get(pk=spare.pk).uncapitalise(on_date=D(2026, 4, 10))
         self.assertEqual(self.balance(self.plant), Decimal("100000.00"))
+
+
+class AReinstatedPartTests(AfterReview):
+    def test_r3_a_replacement_is_not_reinstated_while_the_part_it_replaced_stands_again(self):
+        line, screw = self.extrusion_line()
+        spare = self.replacement(line, screw)
+        spare.dispose(on_date=D(2026, 12, 1))
+        screw.refresh_from_db()
+        screw.reinstate()  # its replacement is gone: allowed
+        spare.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "FA-2026-00002 Screw and barrel, which it replaced, is in "
+                                                       "service"):
+            spare.reinstate()
+        # The machine and one screw: 80,000 + 20,000 on the asset account, not 1,24,000.
+        self.assertEqual(self.balance(self.plant), Decimal("100000.00"))
+        # The other way round: the old screw goes again, and the new one comes back in its place.
+        screw.refresh_from_db()
+        screw.dispose(on_date=D(2026, 12, 2))
+        FixedAsset.objects.get(pk=spare.pk).reinstate()
+        self.assertEqual(self.balance(self.plant), Decimal("104000.00"))
+
+    def test_r3_down_a_chain_of_replacements_one_part_fills_the_place(self):
+        line, screw = self.extrusion_line()
+        second = self.replacement(line, screw)
+        third = self.replacement(line, second, on=D(2027, 2, 1), price="26000", name="Screw and barrel, third")
+        screw.refresh_from_db()
+        # Its own replacement is gone, but the part that took that one's place is in service.
+        with self.assertRaisesMessage(ValidationError, "FA-2027-00001 Screw and barrel, third, in the same "
+                                                       "place on the machine, is in service"):
+            screw.reinstate()
+        self.assertEqual(self.balance(self.plant), Decimal("106000.00"))
+        self.assertEqual(third.status, AssetStatus.IN_SERVICE)
+
+    def test_r4_a_part_scrapped_alone_is_not_reinstated_onto_a_machine_sold_since(self):
+        line, screw = self.extrusion_line()
+        line.depreciate(through=D(2026, 10, 31))
+        screw.depreciate(through=D(2026, 10, 31))
+        self.assertEqual(screw.accumulated(), Decimal("2216.67"))
+        screw.dispose(on_date=D(2026, 11, 1))
+        line.refresh_from_db()
+        line.dispose(on_date=D(2026, 12, 1), proceeds=Decimal("50000"), paid_into=self.bank)
+        screw.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "is a component of FA-2026-00001 Extrusion line, which is "
+                                                       "disposed of"):
+            screw.reinstate()
+        self.assertEqual((self.balance(self.plant), self.balance(self.accumulated)), (Decimal("0"), Decimal("0")))
+        # The reverse: the machine back, the part comes back onto it.
+        line.reinstate()
+        FixedAsset.objects.get(pk=screw.pk).reinstate()
+        self.assertEqual(self.balance(self.plant), Decimal("100000.00"))
+
+    def test_r4_a_replaced_part_is_not_reinstated_once_its_machine_took_the_new_one_with_it(self):
+        line, screw = self.extrusion_line()
+        spare = self.replacement(line, screw)
+        line.refresh_from_db()
+        line.dispose(on_date=D(2027, 1, 1), proceeds=Decimal("60000"), paid_into=self.bank)
+        spare.refresh_from_db()
+        self.assertEqual((spare.status, spare.retired_by_id), (AssetStatus.DISPOSED, line.pk))
+        screw.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "which is disposed of"):
+            screw.reinstate()
+        # The machine reinstated brings back the part it took, and the old one still waits on it.
+        line.refresh_from_db()
+        line.reinstate()
+        screw.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "which replaced it, is in service"):
+            screw.reinstate()
+        self.assertEqual(self.balance(self.plant), Decimal("104000.00"))

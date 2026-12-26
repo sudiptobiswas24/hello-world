@@ -786,10 +786,8 @@ class FixedAsset(Extensible, AuditModel):
         parent = self.parent
         if parent.status == AssetStatus.DRAFT and not with_its_machine:
             raise ValidationError(f"{self} is a component of {parent}, a draft: it goes into service with it.")
-        if parent.status != AssetStatus.DRAFT and (parent.status != AssetStatus.IN_SERVICE
-                                                   or in_service < to_date(parent.in_service_date)):
-            raise ValidationError(
-                f"{self} is a component of {parent}, which is not in service on {in_service:%d %b %Y}.")
+        if parent.status != AssetStatus.DRAFT:
+            self._refuse_off_its_machine(in_service)
         if self.replaced_part_id:
             old = self.replaced_part
             if old.status != AssetStatus.IN_SERVICE or old.parent_id != parent.pk:
@@ -797,6 +795,55 @@ class FixedAsset(Extensible, AuditModel):
             if in_service <= to_date(old.in_service_date):
                 raise ValidationError(f"{old} went into service on {to_date(old.in_service_date):%d %b %Y}; its "
                                       "replacement goes in after it.")
+        self._refuse_a_second_in_its_place(f"{self} is not put into service", leaving=self.replaced_part_id)
+
+    # A part's checks, asked by both ways onto its machine: going into service and coming back from a disposal
+    # (reinstate). Asked only going in, a part scrapped alone came back onto a machine sold since, and a
+    # replacement came back beside the part it had replaced (the w3-acct review, findings 3 and 4). Both are asked
+    # with the machine held (held_first), which every step that puts a part in its place takes first.
+    def _refuse_off_its_machine(self, day=None):
+        """A part stands on its machine in service, from the machine's first day."""
+        if not self.parent_id:
+            return
+        parent = FixedAsset.objects.get(pk=self.parent_id)
+        if parent.status == AssetStatus.IN_SERVICE and (day is None or day >= to_date(parent.in_service_date)):
+            return
+        if parent.status == AssetStatus.DISPOSED:
+            raise ValidationError(f"{self} is a component of {parent}, which is disposed of: reinstate {parent} "
+                                  "first; a part stands only on its machine in service.")
+        raise ValidationError(f"{self} is a component of {parent}, which is not in service on {day:%d %b %Y}.")
+
+    def _its_place(self):
+        """
+        The other parts that fill its place on the machine: the part it replaced and the part that replaced it, each
+        of theirs, and so on, every way (a part replaced twice over, or by a draft that never went in). One of them
+        is in service at a time.
+        """
+        seen, todo, place = {self.pk}, [self], []
+        while todo:
+            part = todo.pop()
+            linked = list(FixedAsset.objects.filter(Q(pk=part.replaced_part_id) | Q(replaced_part_id=part.pk))
+                          .order_by("pk"))
+            for other in linked:
+                if other.pk not in seen:
+                    seen.add(other.pk)
+                    todo.append(other)
+                    place.append(other)
+        return place
+
+    def _refuse_a_second_in_its_place(self, doing, leaving=None):
+        """Refused while another part of its place is in service: the machine would stand on both. `leaving`: the
+        part this one takes off as it goes in (place_in_service disposes of it on the same day)."""
+        if not self.parent_id:
+            return
+        for other in self._its_place():
+            if other.status != AssetStatus.IN_SERVICE or other.pk == leaving:
+                continue
+            relation = ("which it replaced" if other.pk == self.replaced_part_id
+                        else "which replaced it" if other.replaced_part_id == self.pk
+                        else "in the same place on the machine")
+            raise ValidationError(f"{doing}: {other}, {relation}, is in service: dispose of {other} first, or the "
+                                  "machine stands on both parts.")
 
     def _settle_schedule_ii(self, in_service):
         """
@@ -1295,7 +1342,7 @@ class FixedAsset(Extensible, AuditModel):
                 f"The sale of {self} to {self.buyer} has been invoiced ({said}); credit the invoice first, "
                 "then reinstate it.")
 
-    @serialised("status")
+    @serialised("status", held_first="_held_with_it")
     def reinstate(self, on_date=None, memo="", _with_what_retired_it=False):
         """
         Take back a disposal recorded in error, by reversing it rather than by editing it.
@@ -1308,18 +1355,16 @@ class FixedAsset(Extensible, AuditModel):
 
         Under Schedule II the part month charged to the day before the sale is taken back too, and the month
         is charged whole by the next run. A machine brings back the components that went with it; a component
-        that went with its machine comes back only with it, and one replaced only once its replacement is gone.
+        that went with its machine comes back only with it, and any other only onto its machine in service and
+        while no other part of its place is (place_in_service asks the same, with the machine held first).
         """
         if self.status != AssetStatus.DISPOSED:
             raise ValidationError(f"{self} is not disposed of; there is nothing to reinstate.")
         retired_by = self.retired_by
-        if retired_by is not None and not _with_what_retired_it:
-            if retired_by.pk == self.parent_id:
-                raise ValidationError(f"{self} went with {retired_by}: reinstate {retired_by}, which brings it back.")
-            if retired_by.status == AssetStatus.IN_SERVICE:
-                raise ValidationError(
-                    f"{self} was replaced by {retired_by}, which is in service: dispose of {retired_by} first, "
-                    "or the machine stands on both parts.")
+        if retired_by is not None and not _with_what_retired_it and retired_by.pk == self.parent_id:
+            raise ValidationError(f"{self} went with {retired_by}: reinstate {retired_by}, which brings it back.")
+        self._refuse_off_its_machine()
+        self._refuse_a_second_in_its_place(f"{self} is not reinstated")
         if self.disposal_entry_id is None:
             raise ValidationError(
                 f"{self} was disposed of before its entry was kept; reverse that entry from the journal.")
@@ -1341,7 +1386,9 @@ class FixedAsset(Extensible, AuditModel):
         # posted before its disposal entry, and a machine's parts before the machine: reversed one by one in
         # the order below, a lower key was locked after a higher one.
         parts = list(self.components.filter(status=AssetStatus.DISPOSED, retired_by=self).order_by("pk"))
-        lock_rows(*parts, refresh=False)
+        # With the parts each one's own reinstate holds first (_held_with_it: the part it replaced), in key order
+        # now: taken by that reinstate after the parts, a lower key followed a higher one.
+        lock_rows(*parts, *(part.replaced_part for part in parts if part.replaced_part_id), refresh=False)
         lock_rows(*(asset.disposal_entry for asset in (self, *parts) if asset.disposal_entry_id),
                   *(entry.journal_entry for entry in DepreciationEntry.objects.select_related("journal_entry").filter(
                       asset__in=(self, *parts), to_disposal=True, reversal__isnull=True)), refresh=False)
