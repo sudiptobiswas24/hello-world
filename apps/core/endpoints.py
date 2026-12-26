@@ -42,6 +42,10 @@ def served():
                 found = DETAIL.match(str(pattern.pattern))
                 if cls is None or queryset is None or actions.get("get") != "retrieve" or not found:
                     continue
+                if getattr(cls, "outside_accounts", None):
+                    # A customer's own view of their records (apps/core/outside.py), not a screen of the office's:
+                    # who in the office may read a record is asked of the office's screens alone.
+                    continue
                 label = queryset.model._meta.label_lower
                 by_endpoint[f"/{prefix}{found['prefix']}"] = label
                 if cls not in by_model.setdefault(label, []):

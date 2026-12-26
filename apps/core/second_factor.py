@@ -164,6 +164,11 @@ def required(user):
         return False
     if user.is_superuser:
         return True
+    from .outside import is_outside
+
+    if is_outside(user):
+        # A customer's person is reached from the internet: a password alone never signs them in (apps/core/outside.py).
+        return True
     guarded = {str(row) for row in GuardedRight.objects.select_related("permission__content_type")}
     if not guarded:
         # Nothing on file is a database set up wrong, not a plant that guards nothing (review F10): the setup's list.
@@ -211,6 +216,15 @@ class Gate:
 
     def __call__(self, request):
         request.user = SimpleLazyObject(lambda: _through_the_gate(request))
+        # An outside login (a customer's person on the portal) reaches only its own pages, whatever a view would let
+        # in: asked here of the address, before any view runs (apps/core/outside.py).
+        from django.contrib.auth.middleware import get_user as session_user
+
+        from .outside import fence
+
+        refused = fence(request, session_user(request))
+        if refused is not None:
+            return refused
         return self.get_response(request)
 
 
@@ -504,11 +518,15 @@ def step(request):
                                     if locked(factor) else "That code did not match. Try the one your app shows now.")
                 sign_ins.record_failure(request, user.get_username(), sign_ins.WRONG_CODE)
         return render(request, "second_factor.html", context)
+    from .outside import kind_of
     from .plant_network import from_the_plant
 
-    if not from_the_plant(request):
+    outside = kind_of(user)
+    if not from_the_plant(request) and not (outside is not None and outside.may_enrol_from_outside(user)):
         # Enrolled from outside, whoever held only this login's password would set up their own phone: a person
-        # enrols at the plant once, and that phone signs in from anywhere after (apps/core/plant_network.py).
+        # enrols at the plant once, and that phone signs in from anywhere after (apps/core/plant_network.py). A
+        # customer's person never comes to the plant: they enrol from outside while the invitation mailed to them
+        # stands, and only then (apps/core/outside.py).
         context.update(mode="outside", error=ENROL_AT_THE_PLANT.format(user=user.get_username()))
         return render(request, "second_factor.html", context, status=403)
     factor, _ = SecondFactor.objects.get_or_create(user=user, defaults={"secret": pyotp.random_base32()})
