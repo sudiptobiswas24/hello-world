@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .dated_api import GstFigureViewSet, GstRateViewSet
 from .views import (
     BlockedCreditViewSet,
     CreditLedgerView,
@@ -31,6 +32,8 @@ router.register("ledger-accounts", GstLedgersViewSet)
 router.register("credit-reversals", CreditReversalViewSet)
 router.register("blocked-credits", BlockedCreditViewSet)
 router.register("set-offs", GstSetOffViewSet)
+router.register("figures", GstFigureViewSet)
+router.register("rates", GstRateViewSet)
 
 urlpatterns = [
     path("gstr1/", Gstr1View.as_view()),

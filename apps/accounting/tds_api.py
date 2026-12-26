@@ -88,7 +88,10 @@ class TcsRateViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         rate = self.get_object()
         # The figures it confirms are the keys it takes (O579): any other is refused, not dropped.
         takes_only(request.data, *(self.READ_AS.get(name, name) for name in rate.FIGURES))
-        seen = {name: request.data.get(self.READ_AS.get(name, name)) for name in rate.FIGURES}
+        # A figure dated onto the row after its callers were written (L14, the TDS thresholds) is vouched for where
+        # the request names it, as the screen does; left out by an older caller, it is not read as "none".
+        seen = {name: request.data.get(self.READ_AS.get(name, name)) for name in rate.FIGURES
+                if name not in rate.OPTIONAL_FIGURES or self.READ_AS.get(name, name) in request.data}
         try:
             rate.confirm(request.user, seen=seen)
         except DjangoValidationError as exc:
@@ -102,7 +105,7 @@ class TdsRateSerializer(KeptBecauseMixin, ModelSerializer):
     class Meta:
         model = TdsRate
         fields = ["id", "section", "section_code", "applies_from", "rate_percent", "no_pan_rate_percent",
-                  "authority", "confirmed_by", "confirmed_on", "kept_because"]
+                  "single_threshold", "annual_threshold", "authority", "confirmed_by", "confirmed_on", "kept_because"]
         read_only_fields = ["confirmed_by", "confirmed_on"]
 
 

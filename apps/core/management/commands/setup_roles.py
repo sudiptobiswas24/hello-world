@@ -173,6 +173,9 @@ ROLES = {
         *crud("accounting", "tcssection"),
         *crud("accounting", "tcsrate"),
         "accounting.confirm_tcsrate",
+        # The GST figures and rates the law sets from a day (L14), kept and confirmed as TDS rates are.
+        *crud("gst", "gstfigure"), "gst.confirm_gstfigure",
+        *crud("gst", "gstrate"), "gst.confirm_gstrate",
         *crud("accounting", "tcsdeclaration", actions=("add", "change", "view")),
         # A buyer's lower-collection certificate, kept as its declarations are (O619).
         *crud("accounting", "tcscertificate", actions=("add", "change", "view")),
@@ -773,6 +776,8 @@ ROLES = {
         *crud("gst", "selfinvoice", actions=("add", "change", "view")),
         *view("gst", "paymentvoucher", "gstcashpayment"),
         *full("gst", "unitquantitycode"),
+        # The figures and rates the officer works the returns and e-invoices at; the Controller confirms them (L14).
+        *view("gst", "gstfigure", "gstrate"),
         # A party's GST registration is master data, not a booking: the
         # officer who files GSTR-1 by GSTIN is the one who finds it wrong.
         *crud("accounting", "partytaxprofile", actions=("add", "change", "view")),

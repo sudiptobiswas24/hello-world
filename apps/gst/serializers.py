@@ -12,40 +12,81 @@ from .reversals import BlockedCredit, CreditReversal
 from .setoff import GstSetOff
 
 
-class EInvoiceSerializer(ModelSerializer):
+class PortalWayMixin(serializers.Serializer):
+    """How a document went to the portal, the GSP set up, and every request and answer (gst.portal)."""
+
+    way = serializers.SerializerMethodField()
+    gsp = serializers.SerializerMethodField()
+    exchanges = serializers.SerializerMethodField()
+
+    def get_way(self, record) -> str:
+        from .portal import way
+
+        return way(record)
+
+    def get_gsp(self, record) -> str:
+        from .gsp import provider_name
+
+        return provider_name()
+
+    def get_exchanges(self, record) -> list:
+        return [exchange.as_row() for exchange in record.exchanges.order_by("sent_at", "pk")]
+
+
+class EInvoiceSerializer(PortalWayMixin, ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
     warnings = serializers.SerializerMethodField()
 
     class Meta:
         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
-        read_back_lists = ["warnings"]
+        read_back_lists = ["warnings", "exchanges"]
         model = EInvoice
         fields = ["id", "invoice", "invoice_number", "payload", "irn", "ack_number",
                   "ack_date", "signed_qr", "cancel_reason", "cancel_remarks", "cancel_payload",
-                  "cancelled_at", "cancellation_note", "warnings", "created_at", "updated_at"]
+                  "cancelled_at", "cancellation_note", "warnings", "way", "gsp", "exchanges", "created_at",
+                  "updated_at"]
         read_only_fields = fields
 
     def get_warnings(self, obj):
         return obj.warnings()
 
 
-class EwayBillSerializer(ModelSerializer):
+class EwayBillSerializer(PortalWayMixin, ModelSerializer):
     carried_on_number = serializers.CharField(source="carried_on.number", read_only=True, default="")
     document_number = serializers.SerializerMethodField()
+    vehicle_now = serializers.SerializerMethodField()
+    valid_until_now = serializers.SerializerMethodField()
+    updates = serializers.SerializerMethodField()
 
     def get_document_number(self, bill):
         """The paper it moves on: a lot's delivery challan, else the document's own number."""
         return (bill.payload or {}).get("docNo") or bill.document().number
 
+    def get_vehicle_now(self, bill) -> str:
+        return bill.vehicle_now()
+
+    def get_valid_until_now(self, bill):
+        return bill.valid_until_now()
+
+    def get_updates(self, bill) -> list:
+        return [{"id": update.pk, "kind": update.kind, "kind_label": update.get_kind_display(),
+                 "vehicle_number": update.vehicle_number, "from_place": update.from_place,
+                 "from_state": update.from_state, "from_pin": update.from_pin, "reason": update.reason,
+                 "reason_label": update.reason_label(), "remarks": update.remarks,
+                 "remaining_km": update.remaining_km, "valid_until": update.valid_until, "at": update.at,
+                 "through_gsp": update.exchange_id is not None}
+                for update in bill.updates.order_by("at", "pk")]
+
     class Meta:
         model = EwayBill
+        read_back_lists = ["exchanges", "updates"]
         fields = ["id", "invoice", "challan", "delivery", "carried_on", "carried_on_number", "document_number",
                   "mode", "distance_km", "transporter_id",
                   "transporter_name", "vehicle_number", "vehicle_type",
                   "transport_doc_number", "transport_doc_date", "payload", "required",
                   "required_because", "number", "generated_at", "valid_until",
-                  "cancelled_at", "cancel_reason", "cancel_remarks", "created_at",
-                  "updated_at"]
+                  "cancelled_at", "cancel_reason", "cancel_remarks", "vehicle_now", "valid_until_now", "updates",
+                  "way", "gsp", "exchanges", "created_at", "updated_at"]
         read_only_fields = fields
 
 

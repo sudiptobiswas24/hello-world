@@ -2,11 +2,15 @@
 E-invoices: the payload an invoice is registered with, and the IRN the
 portal answers with.
 
-Nothing is sent from here. Registering needs credentials with the
-invoice registration portal, through a GST Suvidha Provider, which this
-system does not hold. So it builds the payload in the portal's schema
-(version 1.1), and records what the portal returned: the IRN, the
-acknowledgement and the signed QR code the printed invoice must carry.
+Two ways to the portal. Through the plant's GST Suvidha Provider, where
+the settings name one (gsp.py, portal.py): the payload is sent, and every
+request and answer is kept on the e-invoice. By hand, where none is set up
+or the GSP is down: the payload is built in the portal's schema (version
+1.1), uploaded on the portal, and what it returned is recorded here: the
+IRN, the acknowledgement and the signed QR code the printed invoice must
+carry. One document goes one way: one sent through the GSP is not
+recorded by hand, nor the reverse (portal.refuse_by_hand). Credentials are
+never kept here: settings or the environment hold them (gsp.configuration).
 
 **The same figures as the return.** The portal copies each registered
 invoice into GSTR-1, so an e-invoice that disagreed with the return
@@ -43,9 +47,10 @@ it is no longer a valid tax invoice. Nothing undoes a cancellation; the
 supply, if there was one, is invoiced again under a new number.
 
 Not built, and said here rather than left looking done:
-- The 30-day window. A company with turnover of 10 crore or more cannot
-  register an invoice more than 30 days old. Whether this one has that
-  turnover is not known here, so the age is returned as a warning.
+- The 30-day window. A company at or above the turnover the advisory
+  names cannot register an invoice older than its days (both dated
+  figures, gst.figures, L14). Whether this one has that turnover is not
+  known here, so the age is returned as a warning.
 - Reverse charge, e-commerce operators, and the e-way bill inside the
   IRN request (see ewaybill.py, which builds it separately).
 """
@@ -63,12 +68,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounting.models import round_money
-from apps.core.models import numbering_first, AuditModel, lock_rows, moment_that_has_come, serialised, to_date
+from apps.core.models import (
+    PORTAL_CLOCK_AHEAD, AuditModel, lock_rows, moment_that_has_come, numbering_first, serialised, to_date)
 
 from . import particulars as p
 
 ZERO = Decimal("0")
-LATE_AFTER_DAYS = 30
 _NUMBER = re.compile(r"^[A-Z1-9][A-Z0-9/-]{0,15}$")
 _IRN = re.compile(r"^[0-9a-f]{64}$")
 _ACK = re.compile(r"^[0-9]{1,20}$")
@@ -133,23 +138,41 @@ class EInvoice(AuditModel):
     def delete(self, *args, **kwargs):
         if self.irn:
             raise ValidationError(f"{self.invoice.number} is registered; it cannot be deleted.")
+        if self.pk and self.exchanges.exists():
+            raise ValidationError(f"{self.invoice.number}'s payload went to the portal through the GSP; it is kept "
+                                  "with what the portal answered.")
         return super().delete(*args, **kwargs)
 
     def warnings(self):
-        age = (timezone.localdate() - self.invoice.invoice_date).days
-        if not self.irn and age > LATE_AFTER_DAYS:
-            return [
-                f"{self.invoice.number} is {age} days old. A company with turnover of 10 "
-                f"crore or more cannot register an invoice older than {LATE_AFTER_DAYS} days."
-            ]
-        return []
+        """
+        The reporting window the portal enforces on the day it is asked (gst.figures, L14): the days and the
+        turnover it applies from are dated rows, so the next advisory is a row, not a release.
+        """
+        from .figures import FigureKind, crore, figure_or_none
+
+        today = timezone.localdate()
+        age = (today - to_date(self.invoice.invoice_date)).days
+        days = figure_or_none(FigureKind.EINVOICE_DAYS, today)
+        turnover = figure_or_none(FigureKind.EINVOICE_TURNOVER, today)
+        if self.irn or days is None or age <= days:
+            return []
+        who = f"A company with turnover of {crore(turnover)} or more" if turnover is not None else "A company"
+        return [f"{self.invoice.number} is {age} days old. {who} cannot register an invoice older than "
+                f"{days.normalize():f} days."]
 
     @transaction.atomic
     @serialised("irn")
-    def record(self, irn, ack_number, ack_date, signed_qr):
-        """Keep what the portal answered, once it is shown to be this invoice's."""
+    def record(self, irn, ack_number, ack_date, signed_qr, channel="hand"):
+        """
+        Keep what the portal answered, once it is shown to be this invoice's: typed in by hand, or as the GSP
+        answered (`channel` "portal", portal.register_einvoice).
+        """
+        from .portal import refuse_by_hand
+
         if self.irn:
             raise ValidationError(f"{self.invoice.number} is already registered as {self.irn}.")
+        if channel == "hand":
+            refuse_by_hand(self, "recorded")
         irn = (irn or "").strip().lower()
         if not _IRN.match(irn):
             raise ValidationError("An IRN is 64 hexadecimal characters.")
@@ -225,8 +248,12 @@ class EInvoice(AuditModel):
 
     @transaction.atomic
     @serialised("irn", "cancelled_at", "cancel_payload")
-    def cancellation(self, reason, remarks="", now=None):
+    def cancellation(self, reason, remarks="", now=None, channel="hand"):
         """The request that cancels the IRN, within 24 hours of it. Kept until the portal has answered."""
+        from .portal import refuse_by_hand
+
+        if channel == "hand":
+            refuse_by_hand(self, "cancelled")
         lock_rows(self.invoice)
         self._refuse_cancelling(now or timezone.now())
         if reason not in IrnCancelReason.values:
@@ -247,16 +274,24 @@ class EInvoice(AuditModel):
     @transaction.atomic
     @serialised("irn", "cancelled_at", "cancel_payload")
     @takes_back
-    def record_cancellation(self, cancelled_at):
+    def record_cancellation(self, cancelled_at, channel="hand"):
         """
         Keep the portal's answer that the IRN is cancelled, and reverse the
-        invoice in the books by a full credit note on its own date.
+        invoice in the books by a full credit note on its own date. Typed in
+        by hand, or as the GSP answered (`channel` "portal").
         """
+        from .portal import refuse_by_hand
+
+        if channel == "hand":
+            refuse_by_hand(self, "recorded as cancelled")
         if not self.cancel_payload:
             raise ValidationError(f"No cancellation of {self.invoice.number} has been built; build one first.")
         if cancelled_at is None:
             raise ValidationError("Say when the portal cancelled it.")
-        if self.cancel_requested_at and cancelled_at < self.cancel_requested_at:
+        # The portal stamps to the second by its own clock: an answer a moment before the request was built here
+        # is the two clocks, not an answer before the question (PORTAL_CLOCK_AHEAD, either way).
+        allowed = PORTAL_CLOCK_AHEAD if channel == "portal" else datetime.timedelta(0)
+        if self.cancel_requested_at and cancelled_at < self.cancel_requested_at - allowed:
             raise ValidationError(
                 f"The request was built at {timezone.localtime(self.cancel_requested_at):%d %b %Y %H:%M}; the portal "
                 "cannot have cancelled the IRN before it was asked to. Give the CancelDate it returned.")
@@ -413,6 +448,13 @@ def build(invoice):
     registration = p.settings()
     document = _document(invoice, invoice.invoice_date, registration.state,
                          invoice.is_credit_note() or invoice.is_debit_note())
+    # The portal is never sent a rate the law did not set on the invoice's day (gst.rates, L14).
+    from .rates import refuse_rates_not_in_force
+
+    refuse_rates_not_in_force([(f"Line {number}", line.hsn, line.rate)
+                               for number, line in enumerate(document.lines, start=1)
+                               if line.nature in ("taxed", "zero_rated")],
+                              invoice.invoice_date, invoice.number)
     rate = invoice.exchange_rate or Decimal("1")
     seller = p.seller()
     overseas = document.registration == "overseas"
@@ -515,6 +557,12 @@ def prepare(invoice):
         return EInvoice.objects.create(invoice=invoice, payload=payload)
     if existing.irn:
         raise ValidationError(f"{invoice.number} is already registered as {existing.irn}.")
+    from .portal import Operation, unanswered
+
+    if unanswered(existing, (Operation.GENERATE_IRN, Operation.IRN_BY_DOCUMENT)):
+        # The portal may hold what was sent: built again, what it holds could no longer be checked against it.
+        raise ValidationError(f"{invoice.number} went to the portal through the GSP and no answer came. Its payload "
+                              "is not built again until the portal is asked what it holds: register again.")
     existing.payload = payload
     existing.save(update_fields=["payload", "updated_at"])
     return existing

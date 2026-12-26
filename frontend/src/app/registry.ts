@@ -2055,6 +2055,37 @@ export const MODULES: Module[] = [
         },
       },
       {
+        // L14: the GST law's own figures as dated rows, so a notification is a data entry.
+        path: "gst-figures", label: "GST figures", permission: "gst.view_gstfigure",
+        keep: "gst.change_gstfigure",
+        create: "gst.add_gstfigure",
+        keywords: "gst interest 18% late fee ceiling notification 19/2021 e-invoice 30 days dated", load: () => import("../modules/gst/GstFigures"),
+        detail: () => import("../modules/gst/GstFigureForm"),
+        help: {
+          what: "The figures the GST law sets from a day: interest on tax paid late, the late fee and its ceilings, the e-invoice window.",
+          steps: [
+            "New: the figure, the day it applies from, its value and the notification.",
+            "The accountant confirms it; until then nothing is worked at it.",
+            "A period is worked at the figure standing on each of its days.",
+          ],
+        },
+      },
+      {
+        path: "gst-rates", label: "GST rates", permission: "gst.view_gstrate",
+        keep: "gst.change_gstrate",
+        create: "gst.add_gstrate",
+        keywords: "gst rate hsn notification 1/2017 dated change", load: () => import("../modules/gst/GstRates"),
+        detail: () => import("../modules/gst/GstRateForm"),
+        help: {
+          what: "The rate the law sets for an HSN from a day. An invoice taxed at another rate is not registered on the portal.",
+          steps: [
+            "New: the HSN (two to eight digits), the day and the rate.",
+            "The accountant confirms it; a rate dated after an invoice never applies to it.",
+            "A rate change is a new row from its day, not an edit of the old one.",
+          ],
+        },
+      },
+      {
         // The LUT exports are posted under, kept from the office (O239).
         path: "luts", label: "Letters of undertaking", permission: "accounting.view_letterofundertaking",
         keep: "accounting.change_letterofundertaking",

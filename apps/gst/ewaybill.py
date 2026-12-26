@@ -2,8 +2,11 @@
 E-way bills: the payload a consignment moves on, and the number the
 portal answers with.
 
-As with e-invoices, nothing is sent from here: the payload is built in
-the portal's API shape and what it answered is recorded.
+As with e-invoices, two ways to the portal: through the plant's GSP where
+the settings name one (portal.py: generate, cancel, extend, change the
+vehicle, each request and answer kept on the bill), or by hand: the
+payload is built in the portal's API shape, uploaded, and what it answered
+is recorded. A bill goes one way only (portal.refuse_by_hand).
 
 Two documents move goods out of this plant:
 - an invoice, for goods sold (sub-type Supply, or Export);
@@ -38,11 +41,16 @@ transporter is named and will add it (Part B). By rail, air or ship, the
 transport document. The vehicle number is checked for the shapes a
 registration takes: state series, Bharat series, temporary.
 
-Not built: updating the vehicle en route (Part B changes), extending a
-bill's validity, consolidated e-way bills, goods coming back (a
-customer's return or a job worker's; the one sending them generates
-it), and dispatch from an address other than the company's. A warehouse
-holds its address as free text, which has no PIN to give.
+**On the road.** The vehicle changes (Part B: a breakdown, a
+transhipment) and the validity is extended (within 8 hours either side of
+its expiry, as the portal takes it), each kept as an EwayBillUpdate: the
+bill itself stays as it was generated, and the gate reads the vehicle and
+the validity standing now (vehicle_now, valid_until_now).
+
+Not built: consolidated e-way bills, goods coming back (a customer's
+return or a job worker's; the one sending them generates it), and
+dispatch from an address other than the company's. A warehouse holds its
+address as free text, which has no PIN to give.
 """
 
 import datetime
@@ -57,13 +65,16 @@ from django.utils import timezone
 from collections import defaultdict
 
 from apps.accounting.gst import STATES, state_delivered_in
-from apps.core.models import numbering_first, AuditModel, moment_that_has_come, serialised, to_date
+from apps.core.models import numbering_first, AuditModel, lock_rows, moment_that_has_come, serialised, to_date
 
 from . import particulars as p
 
 ZERO = Decimal("0")
 CANCEL_WITHIN = datetime.timedelta(hours=24)
+# The portal extends a bill from 8 hours before its expiry to 8 hours after (its advisory, not the Rule's text).
+EXTEND_WITHIN = datetime.timedelta(hours=8)
 MAX_DISTANCE_KM = 4000
+_PIN = re.compile(r"^[1-9][0-9]{5}$")
 _NUMBER = re.compile(r"^[0-9]{12}$")
 _DOC_NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,16}$")
 _VEHICLE = [
@@ -96,6 +107,21 @@ class CancelReason(models.TextChoices):
     ORDER_CANCELLED = "2", "Order cancelled"
     DATA_ENTRY = "3", "Data entry mistake"
     OTHERS = "4", "Others"
+
+
+class VehicleReason(models.TextChoices):
+    BREAKDOWN = "1", "Breakdown"
+    TRANSHIPMENT = "2", "Transhipment"
+    OTHERS = "3", "Others"
+    FIRST_TIME = "4", "First time"
+
+
+class ExtendReason(models.TextChoices):
+    NATURAL_CALAMITY = "1", "Natural calamity"
+    LAW_AND_ORDER = "2", "Law and order"
+    TRANSHIPMENT = "4", "Transhipment"
+    ACCIDENT = "5", "Accident"
+    OTHERS = "99", "Others"
 
 
 class EwayBill(AuditModel):
@@ -180,13 +206,21 @@ class EwayBill(AuditModel):
     def delete(self, *args, **kwargs):
         if self.number:
             raise ValidationError(f"E-way bill {self.number} is generated; cancel it.")
+        if self.pk and self.exchanges.exists():
+            raise ValidationError("This bill's payload went to the portal through the GSP; it is kept with what the "
+                                  "portal answered.")
         return super().delete(*args, **kwargs)
 
     @transaction.atomic
     @serialised("number")
-    def record(self, number, generated_at, valid_until=None):
+    def record(self, number, generated_at, valid_until=None, channel="hand"):
+        """What the portal answered: typed in by hand, or as the GSP answered (`channel` "portal")."""
+        from .portal import refuse_by_hand
+
         if self.number:
             raise ValidationError(f"This is already e-way bill {self.number}.")
+        if channel == "hand":
+            refuse_by_hand(self, "recorded")
         number = str(number or "").strip()
         if not _NUMBER.match(number):
             raise ValidationError("An e-way bill number is twelve digits.")
@@ -204,11 +238,20 @@ class EwayBill(AuditModel):
     @transaction.atomic
     @serialised("number", "cancelled_at")
     def cancel(self, reason, remarks="", now=None):
+        """Record that it was cancelled on the portal by hand, now."""
+        from .portal import refuse_by_hand
+
+        refuse_by_hand(self, "cancelled")
+        now = now or timezone.now()
+        request = self.cancellation_request(reason, remarks, now)
+        self.keep_cancellation(request["cancelRsnCode"], request["cancelRmrk"], now)
+
+    def cancellation_request(self, reason, remarks, now):
+        """The portal's cancellation request, refused in words where the portal would refuse it. The caller holds the bill."""
         if not self.number:
             raise ValidationError("It was never generated; delete it instead.")
         if self.cancelled_at is not None:
             raise ValidationError(f"E-way bill {self.number} is already cancelled.")
-        now = now or timezone.now()
         if now - self.generated_at > CANCEL_WITHIN:
             raise ValidationError(
                 f"E-way bill {self.number} was generated more than 24 hours ago; the portal "
@@ -220,8 +263,244 @@ class EwayBill(AuditModel):
         remarks = " ".join((remarks or "").split())
         if reason == CancelReason.OTHERS and not remarks:
             raise ValidationError("Say what the other reason is.")
-        self.cancelled_at, self.cancel_reason, self.cancel_remarks = now, reason, remarks[:100]
-        self.write_past_its_guard(["cancelled_at", "cancel_reason", "cancel_remarks"], flag="_cancelling")
+        return {"ewbNo": int(self.number), "cancelRsnCode": reason, "cancelRmrk": remarks[:100]}
+
+    def keep_cancellation(self, reason, remarks, cancelled_at):
+        """Keep the cancellation the portal made, at its time, once the request was asked (cancellation_request)."""
+        with transaction.atomic():
+            lock_rows(self, refresh=False)  # held by the caller already; taken here so no caller can keep it unheld
+            self.cancelled_at, self.cancel_reason, self.cancel_remarks = cancelled_at, str(reason), remarks[:100]
+            self.write_past_its_guard(["cancelled_at", "cancel_reason", "cancel_remarks"], flag="_cancelling")
+
+    # -- On the road: the vehicle changed, the validity extended (EwayBillUpdate) --------------------------------
+
+    def vehicle_now(self):
+        """The vehicle the goods move on now: the last change's, or the one it was generated with."""
+        update = self.updates.exclude(vehicle_number="").order_by("-at", "-pk").first() if self.pk else None
+        return update.vehicle_number if update is not None else self.vehicle_number
+
+    def valid_until_now(self):
+        """When it expires now: the last change that set a validity, or what it was generated with."""
+        update = self.updates.filter(valid_until__isnull=False).order_by("-at", "-pk").first() if self.pk else None
+        return update.valid_until if update is not None else self.valid_until
+
+    def _refuse_changing(self, doing):
+        if not self.number:
+            raise ValidationError("It was never generated; there is nothing on the portal to change.")
+        if self.cancelled_at is not None:
+            raise ValidationError(f"E-way bill {self.number} is cancelled; it is not {doing}.")
+
+    @staticmethod
+    def _where_now(place, state):
+        place = " ".join((place or "").split())[:50]
+        state = str(state or "").strip()
+        state = state.zfill(2) if state.isdigit() else state
+        if not place or not state:
+            raise ValidationError("Say where the goods are now: the place and the state's code, as the portal asks.")
+        if state not in STATES:
+            raise ValidationError(f"{state} is not a state's code.")
+        return place, state
+
+    def _transport_now(self, mode, vehicle_number, transport_doc_number, transport_doc_date, distance_km):
+        mode = str(mode or self.mode)
+        transport = _transport(mode, distance_km, self.transporter_id, self.transporter_name, vehicle_number,
+                               self.vehicle_type, transport_doc_number, transport_doc_date, self.document_date())
+        if mode == TransportMode.ROAD and not transport["vehicle_number"]:
+            raise ValidationError("By road, give the vehicle number the goods now move on.")
+        return transport
+
+    def vehicle_request(self, vehicle_number="", reason="", remarks="", from_place="", from_state="", mode=None,
+                        transport_doc_number="", transport_doc_date=None, now=None):
+        """The portal's Part B request, refused in words where the portal would refuse it. The caller holds the bill."""
+        now = now or timezone.now()
+        self._refuse_changing("given another vehicle")
+        until = self.valid_until_now()
+        if until is not None and until <= now:
+            raise ValidationError(f"E-way bill {self.number} expired at {timezone.localtime(until):%d %b %Y %H:%M}: "
+                                  "the portal changes no vehicle on an expired bill. Extend it first.")
+        transport = self._transport_now(mode, vehicle_number, transport_doc_number, transport_doc_date,
+                                        self.distance_km)
+        now_on = normalise_vehicle(self.vehicle_now())
+        if transport["vehicle_number"] and transport["vehicle_number"] == now_on:
+            raise ValidationError(f"It moves on {now_on} already.")
+        if reason not in VehicleReason.values:
+            raise ValidationError("Say why the vehicle changes: 1 breakdown, 2 transhipment, 3 others, or 4 the "
+                                  "first time a vehicle is given.")
+        if reason == VehicleReason.FIRST_TIME and now_on:
+            raise ValidationError(f"It has a vehicle, {now_on}: say why it changes (breakdown, transhipment, others).")
+        remarks = " ".join((remarks or "").split())[:50]
+        if reason == VehicleReason.OTHERS and not remarks:
+            raise ValidationError("Say what the other reason is.")
+        place, state = self._where_now(from_place, from_state)
+        return {"ewbNo": int(self.number), "vehicleNo": transport["vehicle_number"], "fromPlace": place,
+                "fromState": int(state), "reasonCode": reason, "reasonRem": remarks,
+                "transDocNo": transport["transport_doc_number"],
+                "transDocDate": (p.portal_date(transport["transport_doc_date"])
+                                 if transport["transport_doc_date"] else ""),
+                "transMode": transport["mode"], "vehicleType": self.vehicle_type,
+                "_transport_doc_date": transport["transport_doc_date"]}
+
+    def keep_vehicle(self, request, at, valid_until=None, exchange=None):
+        """Keep a change of vehicle the portal made, at its time, once the request was asked (vehicle_request)."""
+        with transaction.atomic():
+            lock_rows(self, refresh=False)
+            return self._keep_vehicle(request, at, valid_until, exchange)
+
+    def _keep_vehicle(self, request, at, valid_until, exchange):
+        return EwayBillUpdate.objects.create(
+            bill=self, kind=UpdateKind.VEHICLE, vehicle_number=request["vehicleNo"], mode=request["transMode"],
+            transport_doc_number=request["transDocNo"], transport_doc_date=request.get("_transport_doc_date"),
+            from_place=request["fromPlace"], from_state=f"{int(request['fromState']):02d}",
+            reason=request["reasonCode"], remarks=request["reasonRem"],
+            valid_until=valid_until if self.valid_until_now() is None else None, at=at, exchange=exchange)
+
+    @transaction.atomic
+    @serialised("number", "cancelled_at")
+    def record_vehicle(self, at, valid_until=None, **given):
+        """A change of vehicle made on the portal by hand: when it took it, and the validity it gave a bill that had none."""
+        from .portal import refuse_by_hand
+
+        refuse_by_hand(self, "given another vehicle")
+        at = self._moment_of_change(at, "took the new vehicle")
+        request = self.vehicle_request(now=at, **given)
+        if valid_until is not None and valid_until <= at:
+            raise ValidationError("It cannot expire before the vehicle was given.")
+        if valid_until is None and self.valid_until_now() is None:
+            raise ValidationError("A bill with no vehicle until now takes its validity from this: give the "
+                                  "validity the portal shows.")
+        return self.keep_vehicle(request, at, valid_until)
+
+    def _moment_of_change(self, at, what):
+        if at is None:
+            raise ValidationError(f"Say when the portal {what}.")
+        moment_that_has_come(at, f"the portal answers with when it {what}")
+        if self.generated_at is not None and at < self.generated_at:
+            raise ValidationError(f"E-way bill {self.number} was generated at "
+                                  f"{timezone.localtime(self.generated_at):%d %b %Y %H:%M}; nothing changed on it "
+                                  "before that.")
+        return at
+
+    def extension_request(self, reason="", remarks="", remaining_km=0, from_place="", from_state="", from_pin="",
+                          vehicle_number="", mode=None, transport_doc_number="", transport_doc_date=None, now=None):
+        """The portal's extension request, refused in words where the portal would refuse it. The caller holds the bill."""
+        now = now or timezone.now()
+        self._refuse_changing("extended")
+        until = self.valid_until_now()
+        if until is None:
+            raise ValidationError("It has no validity yet: give its vehicle (Part B) first, and its validity runs "
+                                  "from then.")
+        if abs(now - until) > EXTEND_WITHIN:
+            raise ValidationError(
+                f"E-way bill {self.number} expires at {timezone.localtime(until):%d %b %Y %H:%M}; the portal extends "
+                f"it from {timezone.localtime(until - EXTEND_WITHIN):%d %b %H:%M} to "
+                f"{timezone.localtime(until + EXTEND_WITHIN):%d %b %H:%M}, 8 hours either side, and not at "
+                f"{timezone.localtime(now):%d %b %H:%M}.")
+        if str(reason) not in ExtendReason.values:
+            raise ValidationError("Say why: 1 natural calamity, 2 law and order, 4 transhipment, 5 accident, or "
+                                  "99 others.")
+        remarks = " ".join((remarks or "").split())[:50]
+        if not remarks:
+            raise ValidationError("Say what happened: the portal asks for a remark.")
+        try:
+            remaining = int(remaining_km or 0)
+        except (TypeError, ValueError):
+            remaining = 0
+        if not 1 <= remaining <= MAX_DISTANCE_KM:
+            raise ValidationError(f"Give the distance still to go, 1 to {MAX_DISTANCE_KM} km: the new validity is "
+                                  "worked from it.")
+        place, state = self._where_now(from_place, from_state)
+        pin = str(from_pin or "").strip()
+        if not _PIN.match(pin):
+            raise ValidationError("The PIN where the goods are now is six digits.")
+        transport = self._transport_now(mode, vehicle_number or self.vehicle_now(), transport_doc_number,
+                                        transport_doc_date, remaining)
+        return {"ewbNo": int(self.number), "vehicleNo": transport["vehicle_number"], "fromPlace": place,
+                "fromState": int(state), "fromPincode": int(pin), "remainingDistance": remaining,
+                "transDocNo": transport["transport_doc_number"],
+                "transDocDate": (p.portal_date(transport["transport_doc_date"])
+                                 if transport["transport_doc_date"] else ""),
+                "transMode": transport["mode"], "extnRsnCode": int(reason), "extnRemarks": remarks,
+                "consignmentStatus": "M", "transitType": "",
+                "_transport_doc_date": transport["transport_doc_date"], "_valid_until_now": until}
+
+    def keep_extension(self, request, at, valid_until, exchange=None):
+        """Keep an extension the portal made: the new validity, later than the old (extension_request asked first)."""
+        with transaction.atomic():
+            lock_rows(self, refresh=False)
+            return self._keep_extension(request, at, valid_until, exchange)
+
+    def _keep_extension(self, request, at, valid_until, exchange):
+        before = self.valid_until_now()
+        if valid_until is None or (before is not None and valid_until <= before):
+            raise ValidationError("The portal's answer gives no later validity than "
+                                  f"{timezone.localtime(before):%d %b %Y %H:%M}." if before else
+                                  "The portal's answer gives no validity.")
+        return EwayBillUpdate.objects.create(
+            bill=self, kind=UpdateKind.EXTENSION, vehicle_number=request["vehicleNo"], mode=request["transMode"],
+            transport_doc_number=request["transDocNo"], transport_doc_date=request.get("_transport_doc_date"),
+            from_place=request["fromPlace"], from_state=f"{int(request['fromState']):02d}",
+            from_pin=str(request["fromPincode"]), reason=str(request["extnRsnCode"]), remarks=request["extnRemarks"],
+            remaining_km=request["remainingDistance"], valid_until=valid_until, at=at, exchange=exchange)
+
+    @transaction.atomic
+    @serialised("number", "cancelled_at")
+    def record_extension(self, at, valid_until, **given):
+        """An extension made on the portal by hand: when, and the validity it gave."""
+        from .portal import refuse_by_hand
+
+        refuse_by_hand(self, "extended")
+        at = self._moment_of_change(at, "extended it")
+        request = self.extension_request(now=at, **given)
+        if valid_until is not None and valid_until <= at:
+            raise ValidationError("It cannot expire before it was extended.")
+        return self.keep_extension(request, at, valid_until)
+
+
+class UpdateKind(models.TextChoices):
+    VEHICLE = "vehicle", "Vehicle changed (Part B)"
+    EXTENSION = "extension", "Validity extended"
+
+
+class EwayBillUpdate(AuditModel):
+    """A change the portal made to a generated bill on the road: its vehicle, or its validity. Kept as it was made."""
+
+    bill = models.ForeignKey(EwayBill, on_delete=models.PROTECT, related_name="updates", editable=False)
+    kind = models.CharField(max_length=10, choices=UpdateKind.choices, editable=False)
+    vehicle_number = models.CharField(max_length=15, blank=True, editable=False)
+    mode = models.CharField(max_length=1, choices=TransportMode.choices, default=TransportMode.ROAD, editable=False)
+    transport_doc_number = models.CharField(max_length=15, blank=True, editable=False)
+    transport_doc_date = models.DateField(null=True, blank=True, editable=False)
+    from_place = models.CharField(max_length=50, editable=False, help_text="Where the goods were when it changed.")
+    from_state = models.CharField(max_length=2, editable=False)
+    from_pin = models.CharField(max_length=6, blank=True, editable=False)
+    reason = models.CharField(max_length=2, editable=False)
+    remarks = models.CharField(max_length=50, blank=True, editable=False)
+    remaining_km = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    valid_until = models.DateTimeField(null=True, blank=True, editable=False,
+                                       help_text="The validity it gave; empty where it left the validity as it was.")
+    at = models.DateTimeField(editable=False, help_text="When the portal made it, as it answered.")
+    exchange = models.ForeignKey("gst.PortalExchange", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="+", editable=False,
+                                 help_text="The GSP's answer it was kept from; empty for one recorded by hand.")
+
+    class Meta:
+        ordering = ["bill", "at", "pk"]
+        verbose_name = "e-way bill update"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} on {self.bill.number}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("A change the portal made is kept as it was made.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A change the portal made is kept as it was made.")
+
+    def reason_label(self):
+        choices = VehicleReason if self.kind == UpdateKind.VEHICLE else ExtendReason
+        return choices(self.reason).label if self.reason in choices.values else self.reason
 
 
 def _document_date(document):
@@ -803,6 +1082,13 @@ def prepare(document, mode=TransportMode.ROAD, distance_km=0, transporter_id="",
             f"{document.number} already moves on e-way bill {existing.number}. Cancel it "
             "first."
         )
+    if existing is not None:
+        from .portal import Operation, unanswered
+
+        if unanswered(existing, (Operation.GENERATE_EWB, Operation.EWB_BY_DOCUMENT)):
+            raise ValidationError(f"{document.number}'s e-way bill went to the portal through the GSP and no answer "
+                                  "came. It is not built again until the portal is asked what it holds: generate "
+                                  "again.")
     bill = existing or EwayBill(**key)
     for name, value in transport.items():
         setattr(bill, name, value)
@@ -819,10 +1105,11 @@ def _bill_gap(bill, visit, now, label):
     """What keeps a standing e-way bill from covering this truck now, in words; "" when it does."""
     if not bill.number:
         return f"{label}'s e-way bill is prepared and not generated on the portal"
-    if bill.valid_until is not None and bill.valid_until <= now:
-        return f"{label}'s e-way bill {bill.number} expired at {timezone.localtime(bill.valid_until):%d %b %H:%M}"
-    if bill.vehicle_number and _alnum(bill.vehicle_number) != _alnum(visit.vehicle_number):
-        return (f"{label}'s e-way bill {bill.number} names vehicle {bill.vehicle_number}, not {visit.vehicle_number}: "
+    until, vehicle = bill.valid_until_now(), bill.vehicle_now()
+    if until is not None and until <= now:
+        return f"{label}'s e-way bill {bill.number} expired at {timezone.localtime(until):%d %b %H:%M}"
+    if vehicle and _alnum(vehicle) != _alnum(visit.vehicle_number):
+        return (f"{label}'s e-way bill {bill.number} names vehicle {vehicle}, not {visit.vehicle_number}: "
                 "update its vehicle on the portal (Part B)")
     return ""
 
