@@ -6,10 +6,17 @@ at /portal/ as sanjay@narmada.example with the demo's password, sets up his phon
 Narmada's orders, deliveries, invoices, statement and what Narmada owes, as the steps before left them: none of it
 is made here. The demo plant mails nobody, so no invitation is sent; the password is the demo's, set as the demo
 sets every login's.
+
+WhatsApp (part 2): the four templates the plant would have approved (invoice sent, order confirmed, payment
+reminder, dispatched with its e-way bill), a rule for each that sends it, and Sanjay's opt-in on his mobile, given on
+a signed form. The rules are switched off: the demo has no WhatsApp provider (WHATSAPP_PROVIDER and its keys are not
+in its settings), so a message would only be kept as failed, saying so. With a provider set up, switch each rule on
+(Settings > Rules) and post one of Narmada's invoices.
 """
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 
 def load(password):
@@ -20,4 +27,43 @@ def load(password):
                                  invite=False)
     account.user.set_password(password)
     account.user.save()
+    whatsapp(narmada, admin)
     return account
+
+
+TEMPLATES = [
+    # (name, purpose, body, the kind a rule watches, its event, field and value, whose people, what fills the places)
+    ("invoice_sent", "Invoice sent",
+     "Dear customer, our invoice {{1}} for Rs {{2}} is on your account, due on {{3}}. Thank you for your business.",
+     "sales.invoice", "posted", "", "", "customer", ["number", "total", "due_date"]),
+    ("order_confirmed", "Order confirmed",
+     "Your order {{1}} for Rs {{2}} is confirmed. We will write again when it is dispatched.",
+     "sales.salesorder", "changed", "status", "confirmed", "customer", ["number", "total"]),
+    ("payment_reminder", "Payment reminder",
+     "Reminder: invoice {{1}} has Rs {{2}} overdue for {{3}} days. Please arrange payment.",
+     "sales.dunningnotice", "created", "", "", "invoice__customer", ["invoice__number", "amount_due", "days_overdue"]),
+    ("dispatched", "Dispatched",
+     "Your goods on invoice {{1}} have left under e-way bill {{2}}, vehicle {{3}}.",
+     "gst.ewaybill", "changed", "number", "", "invoice__customer", ["invoice__number", "number", "vehicle_number"]),
+]
+
+
+def whatsapp(narmada, admin):
+    from django.contrib.contenttypes.models import ContentType
+
+    Contact = apps.get_model("core.Contact")
+    Template = apps.get_model("core.WhatsAppTemplate")
+    Rule = apps.get_model("core.Rule")
+    OptIn = apps.get_model("core.WhatsAppOptIn")
+    for name, purpose, body, kind, event, field, to_value, to, fills in TEMPLATES:
+        template = Template.objects.create(name=name, language="en", purpose=purpose, body=body, created_by=admin,
+                                           updated_by=admin)
+        Rule.objects.create(
+            name=f"{purpose} on WhatsApp", active=False, model=ContentType.objects.get_for_model(apps.get_model(kind)),
+            event=event, field=field, to_value=to_value, action="whatsapp", whatsapp_template=template,
+            whatsapp_to=to, whatsapp_params=fills, created_by=admin, updated_by=admin)
+    sanjay = Contact.objects.create(party=narmada, first_name="Sanjay", last_name="Patil", job_title="Purchase officer",
+                                    email="sanjay@narmada.example", mobile="98250 41122", is_primary=True,
+                                    created_by=admin, updated_by=admin)
+    OptIn.objects.create(contact=sanjay, mobile=sanjay.mobile, given_on=timezone.localdate(), how="form",
+                         evidence="Signed form in Narmada's customer file", created_by=admin, updated_by=admin)

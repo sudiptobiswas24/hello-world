@@ -692,6 +692,21 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
                              .values_list("number", flat=True)))
         self.assertEqual(self.as_("sanjay@narmada.example").get("/api/sales/invoices/").status_code, 403)
 
+    def test_narmadas_buyer_agreed_to_whatsapp_and_a_rule_for_each_template_waits_for_a_provider(self):
+        """w3-portal part 2 (demo_w3portal): Sanjay's opt-in on a signed form; the four rules are off, the demo having
+        no WhatsApp provider, so nothing is sent until one is set up and they are switched on."""
+        from apps.core.rules import Rule
+
+        self.assertEqual([(row["contact_name"], row["party_name"], row["mobile"], row["how"], row["standing"])
+                          for row in self.read("/api/core/whatsapp-opt-ins/")],
+                         [("Sanjay Patil", "Narmada Sugar Mills", "919825041122", "form", True)])
+        self.assertEqual(sorted(Rule.objects.filter(action="whatsapp").values_list(
+            "name", "whatsapp_template__name", "active")), [
+            ("Dispatched on WhatsApp", "dispatched", False), ("Invoice sent on WhatsApp", "invoice_sent", False),
+            ("Order confirmed on WhatsApp", "order_confirmed", False),
+            ("Payment reminder on WhatsApp", "payment_reminder", False)])
+        self.assertEqual(self.read("/api/core/whatsapp-messages/"), [])
+
     def test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them(self):
         """
         Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in

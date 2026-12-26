@@ -14,3 +14,7 @@ class PortalConfig(AppConfig):
         from .models import PortalKind
 
         register_outside(PortalKind())
+        # What a customer may be told by WhatsApp that is worked out, not stored (apps/core/whatsapp.py).
+        from .told import register
+
+        register()

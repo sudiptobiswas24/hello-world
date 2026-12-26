@@ -7,6 +7,7 @@ import { useAccess } from "../auth/me";
 import { dateTime } from "../lib/format";
 import { FollowUpsPanel, NotesPanel } from "./Chatter";
 import { HistoryPanel } from "./HistoryPanel";
+import { WhatsAppPanel } from "./WhatsAppPanel";
 
 export interface AttachmentRow {
   id: number; name: string; size: number; by: string; at: string; mine: boolean;
@@ -110,7 +111,8 @@ export function AttachmentsPanel({ model, id }: { model: string; id: number }) {
 
 /**
  * What a record carries with it and what happened to it: what is planned
- * on it, what people said, its files and its history.
+ * on it, what people said, its files, the WhatsApp messages sent about it
+ * and its history.
  */
 export function Trail({ model, id }: { model: string; id: number }) {
   return (
@@ -118,6 +120,7 @@ export function Trail({ model, id }: { model: string; id: number }) {
       <FollowUpsPanel model={model} id={id} />
       <NotesPanel model={model} id={id} />
       <AttachmentsPanel model={model} id={id} />
+      <WhatsAppPanel model={model} id={id} />
       <HistoryPanel model={model} id={id} />
     </>
   );

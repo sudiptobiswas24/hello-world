@@ -2399,3 +2399,4 @@ from .preferences import Preference  # noqa: E402,F401
 from .company_logo import CompanyLogo  # noqa: E402,F401
 from .rules import Rule, RuleRun  # noqa: E402,F401
 from .approval_stages import ApprovalStage, StageApproval  # noqa: E402,F401
+from .whatsapp import WhatsAppMessage, WhatsAppOptIn, WhatsAppReceipt, WhatsAppTemplate  # noqa: E402,F401
