@@ -169,14 +169,34 @@ class TheBellIsToldTests(ChecksTestCase):
         call_command("morning_checks", stdout=StringIO())
         self.assertEqual(self.told(controller), told)
         self.assertEqual(Notification.objects.filter(user=controller).count(), len(told))
-        # The licence renewed overnight: its unread notification goes; a read one would have stayed.
-        Notification.objects.filter(user=controller, key="check:invoices_overdue").update(read_at=timezone.now())
+        # The licence renewed overnight: its unread notification goes; a read one would have stayed. The overdue
+        # invoice's was told and read yesterday, so this morning's is new.
+        yesterday = timezone.now() - datetime.timedelta(days=1)
+        Notification.objects.filter(user=controller, key="check:invoices_overdue").update(
+            created_at=yesterday, read_at=yesterday)
         Licence.objects.update(valid_to=self.today + datetime.timedelta(days=400))
         call_command("morning_checks", stdout=StringIO())
         after = self.told(controller)
         self.assertNotIn("check:licences_due", after)
         self.assertEqual(after["check:invoices_overdue"], "Invoices past due: 1")
         self.assertEqual(Notification.objects.filter(user=controller, key="check:invoices_overdue").count(), 2)
+
+    def test_a_check_read_this_morning_is_not_told_again_by_a_second_run(self):
+        """O867: morning_checks run twice in a day gave back, unread, what a person had already read."""
+        from io import StringIO
+
+        from apps.core.notifications import Notification
+
+        controller = self.person("Controller")
+        call_command("morning_checks", stdout=StringIO())
+        overdue = Notification.objects.get(user=controller, key="check:invoices_overdue")
+        Notification.objects.filter(pk=overdue.pk).update(read_at=timezone.now())
+        call_command("morning_checks", stdout=StringIO())  # a retry, or by hand
+        self.assertEqual(list(Notification.objects.filter(user=controller, key="check:invoices_overdue")
+                              .values_list("pk", "text")), [(overdue.pk, "Invoices past due: 1")])
+        self.assertIsNotNone(Notification.objects.get(pk=overdue.pk).read_at)
+        # Still unread checks are brought up to date as before; the licence is one.
+        self.assertEqual(Notification.objects.filter(user=controller, key="check:licences_due").count(), 1)
 
 
 class IncompleteTests(ChecksTestCase):

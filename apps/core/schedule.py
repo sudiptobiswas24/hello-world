@@ -48,6 +48,7 @@ JOBS = (
         "drafts a purchase requisition for each item fallen to its reorder point, net of what is on order and asked "
         "for; proposed for somebody to submit, never ordered"),
     Job("prune_api_key_uses", datetime.time(3, 15), "keeps 18 months of what each API key did"),
+    Job("prune_notifications", datetime.time(3, 20), "keeps read notifications 90 days after they were read"),
     Job("generate_recurring", datetime.time(5, 50),
         "issues the recurring invoices and journal entries that fall due, takes back the accruals whose day "
         "has come and releases the prepaid and deferred months that have ended, before the morning mail counts them"),

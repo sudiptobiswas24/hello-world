@@ -10,6 +10,15 @@ The morning checks (apps/web/checks.py) tell each person what fell due through h
 check, under a `key`: while yesterday's "Invoices overdue" is still unread, today's count replaces it rather than
 standing beside it, so the bell counts things to look at, not mornings. Read, the next morning's is new.
 
+One person has at most one unread notification under a key, and the database holds it so
+(one_unread_notification_a_key): two notify() calls at once each read "none unread" and each made one, and the older
+then kept a stale count beside the newer for good (O856). The loser of that race finds the winner's and brings it up
+to date. Marking an old one unread again beside a newer unread one under its key is refused in words: the newer is
+what it says now (O857).
+
+Read ones are kept KEPT_READ_DAYS after they were read, then removed by the nightly prune_notifications (O858):
+every morning's check left one more row a person, for good.
+
 Nothing is sent by mail or anywhere else from here; it is the application's own inbox. A notification's link is
 a place in the application, checked as a follow-up's is (site_paths.same_site_path): never another site.
 
@@ -21,7 +30,8 @@ whoever may send it again (whatsapp.tell_of_a_failure).
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -31,6 +41,8 @@ from rest_framework.response import Response
 from .api import ModelSerializer, flag
 
 MOST_TEXT = 500
+# How long a read notification is kept after it was read (apps/core/management/commands/prune_notifications.py).
+KEPT_READ_DAYS = 90
 
 
 class Notification(models.Model):
@@ -50,6 +62,8 @@ class Notification(models.Model):
         ordering = ["-created_at", "-id"]
         default_permissions = ()  # one's own, read through the API alone; nobody keeps another's
         indexes = [models.Index(fields=["user", "read_at"], name="notification_unread")]
+        constraints = [models.UniqueConstraint(fields=["user", "key"], condition=Q(read_at__isnull=True) & ~Q(key=""),
+                                               name="one_unread_notification_a_key")]
 
     def __str__(self):
         return f"{self.user} {self.text[:40]}"
@@ -95,15 +109,75 @@ def notify(who, text, link="", key=""):
     """
     told = []
     with transaction.atomic():
-        for person in _people(who):
-            waiting = Notification.objects.filter(user=person, key=key, read_at__isnull=True).first() if key else None
-            if waiting is not None:
-                waiting.text, waiting.link, waiting.created_at = text, link, timezone.now()
-                waiting.save(update_fields=["text", "link", "created_at"])
-                told.append(waiting)
-            else:
-                told.append(Notification.objects.create(user=person, text=text, link=link, key=key))
+        people = _people(who)
+        waiting = {}
+        if key and people:
+            # Held from here to the end, in key order: a second notify() for the same people waits, then reads ours.
+            waiting = {row.user_id: row for row in Notification.objects.select_for_update(no_key=True).filter(
+                user__in=[person.pk for person in people], key=key, read_at__isnull=True).order_by("pk")}
+        for person in people:
+            told.append(_tell_one(person, text, link, key, waiting.get(person.pk)))
     return told
+
+
+def _brought_up_to_date(waiting, text, link):
+    waiting.text, waiting.link, waiting.created_at = text, link, timezone.now()
+    waiting.save(update_fields=["text", "link", "created_at"])
+    return waiting
+
+
+def _tell_one(person, text, link, key, waiting):
+    if waiting is not None:
+        return _brought_up_to_date(waiting, text, link)
+    try:
+        with transaction.atomic():
+            return Notification.objects.create(user=person, text=text, link=link, key=key)
+    except IntegrityError:
+        if not key:
+            raise
+    # Another notify() made it between our read and our insert, and has committed: bring that one up to date.
+    made = Notification.objects.select_for_update(no_key=True).get(user=person, key=key, read_at__isnull=True)
+    return _brought_up_to_date(made, text, link)
+
+
+def newer_unread(notification):
+    """The unread notification under `notification`'s key that stands for it now, if another does: None otherwise."""
+    if not notification.key:
+        return None
+    return Notification.objects.filter(user_id=notification.user_id, key=notification.key,
+                                       read_at__isnull=True).exclude(pk=notification.pk).first()
+
+
+def mark_unread(notification):
+    """
+    `notification` marked unread again (the reverse of reading it). Refused where another under its key is unread:
+    that one says what it says now, and two unread under one key would leave this one's count stale (O857).
+    """
+    def refused(newer):
+        return ValidationError({"read_at": [f"\"{newer.text}\" is unread and says what this one said, as it "
+                                            "stands now: read that one."]})
+
+    with transaction.atomic():
+        newer = newer_unread(notification)
+        if newer is not None:
+            raise refused(newer)
+        try:
+            with transaction.atomic():
+                Notification.objects.filter(pk=notification.pk).update(read_at=None)
+        except IntegrityError:
+            raise refused(newer_unread(notification)) from None
+    notification.refresh_from_db()
+    return notification
+
+
+def prune(today=None):
+    """Read notifications read more than KEPT_READ_DAYS ago, removed; unread ones stay however old. The count."""
+    import datetime
+
+    today = today or timezone.localdate()  # the plant's day
+    cut = timezone.make_aware(datetime.datetime.combine(today - datetime.timedelta(days=KEPT_READ_DAYS),
+                                                        datetime.time.min))
+    return Notification.objects.filter(read_at__lt=cut).delete()[0]
 
 
 def withdraw(user, keys):
@@ -157,10 +231,7 @@ class NotificationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
 
     @read.mapping.delete
     def unread_one(self, request, pk=None):
-        notification = self.get_object()
-        Notification.objects.filter(pk=notification.pk).update(read_at=None)
-        notification.refresh_from_db()
-        return Response(self.get_serializer(notification).data)
+        return Response(self.get_serializer(mark_unread(self.get_object())).data)
 
     @action(detail=False, methods=["post"], url_path="read-all")
     def read_all(self, request):

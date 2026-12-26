@@ -76,6 +76,36 @@ class NotificationsInTheBrowserTests(BrowserTestCase):
         self.assertEqual(self.problems, [])
 
 
+class OlderNotificationsTests(BrowserTestCase):
+    def test_older_notifications_are_a_page_further_on(self):
+        """O859: the list read the newest 200 alone; past them, older notifications could not be reached."""
+        import datetime
+
+        from django.utils import timezone
+
+        from apps.core.notifications import Notification, notify
+
+        asha = self.person("AR Manager")
+        start = timezone.now() - datetime.timedelta(days=60)
+        for n in range(1, 61):
+            made = notify(asha, f"Morning {n:02d}")[0]
+            Notification.objects.filter(pk=made.pk).update(created_at=start + datetime.timedelta(days=n),
+                                                           read_at=start + datetime.timedelta(days=n, hours=1))
+        page = self.sign_in(asha, "/app/notifications")
+        expect(page.get_by_text("1–50 of 60")).to_be_visible()
+        expect(page.get_by_role("listitem", name="Read: Morning 60")).to_be_visible()
+        expect(page.get_by_role("listitem", name="Read: Morning 10")).to_have_count(0)
+        page.get_by_role("button", name="Older").click()
+        expect(page.get_by_text("51–60 of 60")).to_be_visible()
+        expect(page.get_by_role("listitem", name="Read: Morning 01")).to_be_visible()
+        expect(page.locator("ul.notices > li")).to_have_count(10)
+        expect(page.get_by_role("button", name="Older")).to_be_disabled()
+        page.get_by_role("button", name="Newer").click()
+        expect(page.get_by_text("1–50 of 60")).to_be_visible()
+        expect(page.get_by_role("listitem", name="Read: Morning 60")).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+
 class SignInsInTheBrowserTests(BrowserTestCase):
     def test_each_reads_their_own_and_the_login_keeper_everyones(self):
         from apps.core.sign_ins import SignInEvent
