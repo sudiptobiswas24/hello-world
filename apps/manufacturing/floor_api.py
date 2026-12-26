@@ -201,8 +201,9 @@ class PhotoCheckSerializer(ModelSerializer):
 class PhotoCheckViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
     """
     The photos taken at the stations (photo_checks.py), read in the office, each one's image, and the checks a run
-    asks with what is taken; voided by whoever may correct one, saying why, while the run is open. Taken only at a
-    station, by PIN.
+    asks with what is taken; voided by whoever may correct one, saying why, while the run is open. Taken at a
+    station, by PIN; or in the office (take), by whoever may add one, naming who took it, for a run its station
+    cannot serve (O818, O819).
     """
 
     queryset = PhotoCheck.objects.select_related(
@@ -212,7 +213,31 @@ class PhotoCheckViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
     search_fields = ["check_name", "operation__work_order__number", "taken_by__employee_number"]
     date_field = "taken_at"
     ordering_fields = ["taken_at"]
-    action_permission_map = {"void": "manufacturing.change_photocheck"}
+    action_permission_map = {"void": "manufacturing.change_photocheck", "take": "manufacturing.add_photocheck"}
+
+    @action(detail=False, methods=["post"])
+    def take(self, request):
+        """
+        One check's photo taken in the office, sent as a form: the step, which check, who took it, the photo, and the
+        machine it shows where one is named (O818, O819). The station is where a check is meant to be taken, but a
+        run whose station cannot serve it (two runs on one bank with no loom named, so no station can tell which
+        run a photo is for; a machine moved or taken off its station after release) would otherwise owe a photo
+        nobody could take, and could never be closed. Asked the same as a station's: the run released, the check one
+        the step asks and not already standing, the person employed that day, the file a photograph.
+        """
+        from apps.hr.models import Employee
+
+        from .machines import Machine
+        from .orders import WorkOrderOperation
+        from .photo_checks import take_photo
+
+        takes_only(request.data, "operation", "check", "taken_by", "photo", "machine")
+        operation = record_or_404(WorkOrderOperation, request.data.get("operation"), "operation")
+        taken_by = record_or_404(Employee, request.data.get("taken_by"), "taken_by")
+        machine = record_or_404(Machine, request.data.get("machine"), "machine", optional=True)
+        photo = _run(take_photo, operation, request.data.get("check", ""), request.FILES.get("photo"), taken_by,
+                     machine=machine, by=request.user)
+        return Response(self.get_serializer(photo).data, status=201)
 
     @action(detail=True, methods=["get"])
     def photo(self, request, pk=None):

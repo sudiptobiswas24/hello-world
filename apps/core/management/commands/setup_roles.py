@@ -597,8 +597,9 @@ ROLES = {
         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
         # A fault an operator reports at the station, raised here on their behalf or withdrawn when wrong (L11).
         *crud("manufacturing", "maintenancerequest", actions=("add", "change", "view")),
-        # A photo check taken badly at the station is voided, saying why, and taken again (L11).
-        *crud("manufacturing", "photocheck", actions=("change", "view")),
+        # A photo check taken badly at the station is voided, saying why, and taken again (L11); one its station
+        # cannot serve is taken in the office (O818).
+        *crud("manufacturing", "photocheck", actions=("add", "change", "view")),
         # Readings are the scale's to post (the "Scale bridge" role), never a person's (O271):
         # a reading posted by hand is a typed weight without the PIN and the reason.
         *view("manufacturing", "scalereading"),
@@ -1164,7 +1165,9 @@ for _role, _extra in (
         ("Sales Manager", [*full("sales", "artwork", "artworkversion"), "sales.decide_artworkversion"]),
         ("Production Planner", [*view("sales", "artwork", "artworkversion")]),
         ("Production Supervisor", [*view("sales", "artwork", "artworkversion")]),
-        ("Quality Manager", [*view("sales", "artwork", "artworkversion")])):
+        ("Quality Manager", [*view("sales", "artwork", "artworkversion")]),
+        # O822: the engineer names the customer's artwork on a print design, whose approval is read off it.
+        ("Process Engineer", [*view("sales", "artwork", "artworkversion")])):
     ROLES[_role] = [*ROLES[_role], *_extra]
 
 # L13: templates and activity plans are the sales manager's to keep and every rep's to use; a rep writes a draft

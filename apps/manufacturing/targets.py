@@ -13,8 +13,9 @@ shift, with who ran it:
   machine, should make in one shift, or in one named shift. The most
   particular row in force on the day answers (the machine and the shift,
   then the machine, then the section and the shift, then the section). It
-  is superseded from a date, never edited (quoting.DatedRate), so last
-  month's report still reads against last month's target.
+  is superseded from a date, never edited (quoting.DatedRate), and never
+  entered from a day gone by (O817), so last month's report still reads
+  against last month's target.
 - **The norm** is the specification the run's bill was computed from
   (traveller.specification_of), as the run was released against it (kept on
   the run, WorkOrder.norms: a specification is edited in place, and an edit
@@ -43,6 +44,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.core.models import lock_rows
 
@@ -111,6 +113,15 @@ class ProductionTarget(DatedRate):
             if twin is not None:
                 raise ValidationError(f"{twin} already stands; a second from the same day would leave the "
                                       "report to pick one.")
+            # O817: from a day gone by, it would re-read every day since against itself, which is what the refused
+            # edit would have done. A target is what each day was read against: it starts today or later. Not
+            # correction_date(), which refuses a day still to come, and a target from next month is one.
+            today = timezone.localdate()
+            if self.valid_from < today:
+                raise ValidationError({"valid_from": [
+                    f"From {self.valid_from:%d %b %Y} it would re-read every day since against itself; the days "
+                    f"already read stay read against what stood then. Enter it from today ({today:%d %b %Y}) or a "
+                    "day to come."]})
             super().save(*args, **kwargs)
 
     @staticmethod
@@ -295,13 +306,27 @@ def _in_target_unit(target, made, kg, unit):
     return None
 
 
+class _ShiftsTogether:
+    """The targets of the shifts a machine's unplaced output could have been made on, added: one unit, or none."""
+
+    def __init__(self, quantity, uom):
+        self.quantity, self.uom = quantity, uom
+
+
+def _together(targets):
+    if not targets or len({target.uom_id for target in targets}) != 1:
+        return None
+    return _ShiftsTogether(sum((target.quantity for target in targets), ZERO), targets[0].uom)
+
+
 def daily_against_target(day):
     """
     A row a machine and shift: what it made on `day` and who ran it, its waste against the specification's
     norm, and what it made against its target. Every active machine with a target in force has a row for
     every active shift, made or not. What was entered against a section without naming a machine is a row of
     the section's, with no machine and no target, rather than left out: a day's output the report cannot place
-    is still output.
+    is still output. What a machine booked naming no shift is its own row too, read against the targets of the
+    shifts that booked nothing of their own, added (O816): those shifts are not listed apart at 0%.
     """
     from .machines import Machine
     from .shifts import Shift
@@ -348,6 +373,13 @@ def daily_against_target(day):
 
     shifts = list(Shift.objects.filter(is_active=True).order_by("starts_at", "code"))
     targeted = {t.work_centre_id for t in targets}
+    # O816: what a machine booked naming no shift, and that nothing placed on one, was made on one of the shifts
+    # that booked nothing of their own. It is read against their targets together; listed apart as well, each
+    # read 0% beside a row holding the output with no target at all.
+    unplaced = defaultdict(list)
+    for cell in cells.values():
+        if cell["machine"] is not None and cell["shift"] is None:
+            unplaced[cell["machine"].pk].append(cell)
     for machine in Machine.objects.filter(is_active=True, work_centre_id__in=targeted).select_related(
             "work_centre"):
         for shift in shifts:
@@ -355,6 +387,10 @@ def daily_against_target(day):
             if target is None:
                 continue
             if not any(key[0] == machine.pk and key[1] == shift.pk for key in cells):
+                if unplaced.get(machine.pk):
+                    for cell in unplaced[machine.pk]:
+                        cell.setdefault("shift_targets", []).append(target)
+                    continue
                 cells[(machine.pk, shift.pk, target.uom.code)] = {
                     "machine": machine, "centre": machine.work_centre, "shift": shift, "unit": target.uom.code,
                     "made": ZERO, "scrapped": ZERO,
@@ -371,7 +407,7 @@ def daily_against_target(day):
             if cell["normed_kg"] and cell["normed_kg"] == through_kg else None
         # A target is a machine's: a section's output with no machine on it has none to be read against.
         target = ProductionTarget.answering(machine, shift, day, targets) \
-            if shift is not None and machine is not None else None
+            if shift is not None and machine is not None else _together(cell.get("shift_targets", []))
         against = _in_target_unit(target, cell["made"], cell["kg"] if cell["weighed"] else None, cell["unit"]) \
             if target is not None else None
         blend = {}

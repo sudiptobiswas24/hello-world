@@ -1150,7 +1150,7 @@ class MaintenanceJobViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 class PrintDesignViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = PrintDesign.objects.select_related(
-        "customer", "approved_by"
+        "customer", "artwork"
     ).prefetch_related("tools")
     serializer_class = PrintDesignSerializer
     filter_fields = ["is_active", "customer"]

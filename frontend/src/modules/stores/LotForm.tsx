@@ -1,4 +1,4 @@
-import { quantity } from "../../lib/format";
+import { dateTime, quantity } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 import { ITEM } from "./refs";
 
@@ -19,6 +19,13 @@ function heldBy(data: unknown): Row[] {
   return report.customers.map((row, index) => ({
     id: index, name: `${row.customer} · ${row.name}`, lot_code: row.lot.code, quantity: row.quantity,
     deliveries: row.deliveries.join(", "),
+  }));
+}
+
+/** The tape doffs on a fabric roll's loom while it was woven, each side: for a complaint about the fabric (O812). */
+function tapeOnItsLoom(data: unknown): Row[] {
+  return (data as { doffs: { doff: string; side: string; kg: string; loaded_at: string }[] }).doffs.map((row, index) => ({
+    id: index, ...row,
   }));
 }
 
@@ -54,6 +61,16 @@ export default function LotForm() {
           { key: "from_code", label: "From batch" },
           { key: "from_item", label: "Of", width: "10rem" },
           { key: "quantity", label: "Quantity", kind: "quantity", width: "9rem" },
+        ],
+      }, {
+        // A fabric roll's tape: the doffs loaded on its loom while it was woven (O812). Empty for anything else.
+        title: "Tape on its loom while it was woven", permission: "inventory.view_lot", endpoint: "", query: () => ({}),
+        read: { path: (record) => `/api/manufacturing/lot-trace/${String(record.id)}/doffs/`, rows: tapeOnItsLoom },
+        columns: [
+          { key: "doff", label: "Doff" },
+          { key: "side", label: "Side", width: "8rem" },
+          { key: "kg", label: "Kg", kind: "quantity", width: "9rem" },
+          { key: "loaded_at", label: "Loaded at", width: "12rem", render: (row) => dateTime(row.loaded_at as string) },
         ],
       }, {
         title: "Who holds it", permission: "inventory.view_lot", endpoint: "", query: () => ({}),

@@ -4,7 +4,10 @@ Photo checks (L11): the photographs a routing step asks for, taken on the statio
 A step names its checks one a line (`RoutingOperation.photo_checks`), and release copies them to the run with the
 step's instructions, so a run reads what it was started on. At the station the operator, signed in by PIN, takes each
 on the tablet's camera; the photo is kept on this row, not as a loose attachment, so nobody removes it through the
-attachments list. A photo is never edited or deleted: one taken badly is voided, saying why, and taken again. A run
+attachments list. Where the station cannot serve the run (two released runs on one bank and no loom named, so
+station.run_on cannot say whose a photo is; a machine moved to another section or taken off its station after the
+run was released), whoever may add a photo check takes it in the office, naming who took it (O818, O819): asked
+the same questions, with no station on it. Without that way a run owed photos nobody could take, and never closed. A photo is never edited or deleted: one taken badly is voided, saying why, and taken again. A run
 is not closed while a check of a step that ran has no standing photo, and a photo is not voided on a closed run
 (reopen it first), so a closed run always holds every photo its work asked for.
 
@@ -125,8 +128,9 @@ class PhotoCheck(AuditModel):
 
 def take_photo(operation, check, uploaded, taken_by, station=None, machine=None, by=None):
     """
-    One check's photo, from the tablet's camera. The file is read as well as named: a photograph is what a dispute
-    about a run is argued from, and a file named .jpg that is something else is not one.
+    One check's photo, from the tablet's camera, or sent from the office with no station (O818). The file is read as
+    well as named: a photograph is what a dispute about a run is argued from, and a file named .jpg that is
+    something else is not one.
     """
     if uploaded is None:
         raise ValidationError({"photo": ["Take the photo first."]})

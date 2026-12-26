@@ -394,7 +394,7 @@ class BomSubstituteAdmin(AuditableAdminMixin, admin.ModelAdmin):
 
 @admin.register(PrintDesign)
 class PrintDesignAdmin(AuditableAdminMixin, admin.ModelAdmin):
-    list_display = ("code", "name", "customer", "colours", "approved_on",
+    list_display = ("code", "name", "customer", "colours", "artwork",
                     "shown_set", "is_active")
     list_filter = ("customer", "is_active")
     search_fields = ("code", "name", "customer__name")

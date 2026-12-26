@@ -285,3 +285,93 @@ class ASectionNoStationServesTests(PhotoTestCase):
         with self.assertRaisesMessage(ValidationError, "No station serves WEAVE, so nobody can take a photo at "
                                                        "10 Weave."):
             self.released_run()
+
+
+class WhereNoStationCanTakeItTests(PhotoTestCase):
+    """
+    O818, O819: a run is not closed until each step that ran has its photos, and a photo could be taken only at a
+    station, for the run station.run_on picks. Two released runs on one weaving bank, neither naming a loom: run_on
+    refuses, neither run's photo can be taken, and neither closes until a loom is assigned. A loom moved off its
+    station after release: the run owes photos nobody can take. The supervisor takes them in the office, naming who
+    took each; asked the same questions as a station's photo.
+    """
+
+    URL = "/api/manufacturing/photo-checks/take/"
+
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+
+    def as_(self, role):
+        user = User.objects.create_user(role.replace(" ", "_"))
+        user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client, user
+
+    def form(self, check=FIRST, **extra):
+        return {"operation": self.operation.pk, "check": check, "taken_by": self.operator.pk,
+                "photo": extra.pop("photo", None) or png(), **extra}
+
+    def test_two_runs_on_one_bank_have_their_photos_taken_in_the_office(self):
+        from .station import run_on
+
+        other = self.released_run()
+        with self.assertRaisesMessage(ValidationError, "L-17 is on 2 released runs"):
+            run_on(self.l17)
+        floor, supervisor = self.as_("Production Supervisor")
+        first = floor.post(self.URL, self.form(), format="multipart")
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual((first.data["run"], first.data["check_name"], first.data["taken_by"], first.data["station"],
+                          first.data["machine"]), (self.run.number, FIRST, self.operator.pk, None, None))
+        second = floor.post(self.URL, self.form(SELVEDGE, machine=self.l20.pk), format="multipart")
+        self.assertEqual((second.status_code, second.data["machine_code"]), (201, "L-20"))
+        self.assertEqual(PhotoCheck.objects.get(pk=second.data["id"]).created_by, supervisor)
+        self.assertEqual((checks_owed(self.run), checks_untaken(self.run)), ([], []))
+        self.assertEqual([check for _, check in checks_untaken(other)], [FIRST, SELVEDGE])
+
+    def test_a_loom_taken_off_its_station_after_release_is_photographed_in_the_office(self):
+        self.station.machines.clear()
+        floor, _supervisor = self.as_("Production Supervisor")
+        for check in (FIRST, SELVEDGE):
+            self.assertEqual(floor.post(self.URL, self.form(check), format="multipart").status_code, 201)
+        self.assertEqual(checks_untaken(self.run), [])
+
+    def test_what_the_office_may_not_send(self):
+        floor, _supervisor = self.as_("Production Supervisor")
+        engineer, _ = self.as_("Process Engineer")
+        self.assertEqual(engineer.post(self.URL, self.form(), format="multipart").status_code, 403)
+        for body, words in (
+                (self.form("Bale strap"), "asks no check 'Bale strap'"),
+                (self.form(photo=SimpleUploadedFile("first.pdf", b"%PDF-1.4")), "is kept as"),
+                (self.form(machine=Machine.objects.create(work_centre=self.station_less_centre(), code="PR-1").pk),
+                 "PR-1 is not in"),
+                ({**self.form(), "station": self.station.pk}, "station")):
+            refused = floor.post(self.URL, body, format="multipart")
+            self.assertEqual(refused.status_code, 400, (words, refused.content))
+            self.assertIn(words, refused.content.decode())
+        gone = self.employee("EMP-0999", "Left in May", termination_date=datetime.date(2026, 5, 15),
+                             employment_status="terminated")
+        refused = floor.post(self.URL, self.form(taken_by=gone.pk), format="multipart")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("is not employed on 01 Jun 2026", refused.content.decode())
+        self.assertEqual(PhotoCheck.objects.count(), 0)
+
+    def test_taken_again_after_a_void_and_never_twice(self):
+        floor, supervisor = self.as_("Production Supervisor")
+        made = floor.post(self.URL, self.form(), format="multipart")
+        twice = floor.post(self.URL, self.form(), format="multipart")
+        self.assertEqual(twice.status_code, 400)
+        self.assertIn("is already taken; void that photo", twice.content.decode())
+        self.assertEqual(floor.post(f"/api/manufacturing/photo-checks/{made.data['id']}/void/",
+                                    {"reason": "The wrong roll"}, format="json").status_code, 200)
+        self.assertEqual(floor.post(self.URL, self.form(), format="multipart").status_code, 201)
+        self.run.cancel()
+        refused = floor.post(self.URL, self.form(SELVEDGE), format="multipart")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("a photo check is taken while the run is released", refused.content.decode())
+
+    def station_less_centre(self):
+        from .orders import WorkCentre
+
+        return WorkCentre.objects.create(code="PRINT", name="Printing")

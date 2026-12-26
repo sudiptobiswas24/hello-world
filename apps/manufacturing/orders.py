@@ -1130,6 +1130,13 @@ class WorkOrder(AuditModel):
                 f"for {self.sales_order_line.item}. A run covers the line it "
                 "is for, or it covers nothing."
             )
+        # O821: a printed bag is made only to artwork its customer approved, the latest version they were sent
+        # (sales.artwork, the one gate). Asked here, before a press is set up; a stock run names no customer and
+        # asks every artwork standing for the bag.
+        from apps.sales.artwork import refuse_unapproved_artwork
+
+        refuse_unapproved_artwork(
+            self.item, self.sales_order_line.order.customer if self.sales_order_line_id is not None else None)
         if not self.bom.is_active:
             raise ValidationError(f"{self.bom} is not active.")
         if self.bom.is_phantom:
