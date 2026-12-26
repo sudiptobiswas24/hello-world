@@ -85,7 +85,9 @@ class RefusedWholeTests(BulkTestCase):
         client = self.login("AR Manager")
         for ids, words in (([], "Choose the rows: a list of their ids."),
                            (["7"], "Choose the rows: a list of their ids."),
-                           (list(range(1, 202)), "201 rows is more than one change takes (200); narrow the list first.")):
+                           # O865: a request takes 25 rows; the screen sends a longer choice in turns.
+                           (list(range(1, 27)), "26 rows in one request is more than one takes (25); send them 25 at a "
+                                                "time, so each answer says which were changed.")):
             with self.subTest(ids=ids[:2]):
                 answer = client.post(BULK, {"endpoint": INVOICES, "ids": ids, "field": "reference", "value": "X"},
                                      format="json")
