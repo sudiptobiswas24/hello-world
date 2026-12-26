@@ -659,12 +659,30 @@ class PrintDesignSerializer(ModelSerializer):
     is_approved = serializers.BooleanField(read_only=True)
     customer_name = serializers.CharField(source="customer.name", read_only=True, default="")
     cylinders_short_by = serializers.SerializerMethodField()
+    # O822: the approval is the artwork's in sales, read here, never kept on the design.
+    artwork_title = serializers.CharField(source="artwork.title", read_only=True, default="")
+    approved_version = serializers.SerializerMethodField()
+    approved_on = serializers.SerializerMethodField()
+    approved_by = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintDesign
         fields = ["id", "code", "name", "customer", "colours",
-                  "artwork_reference", "approved_on", "approved_by", "engraving_lead_days",
-                  "is_active", "notes", "is_approved", "cylinders_short_by", "ready_on", "customer_name"]
+                  "artwork_reference", "artwork", "engraving_lead_days",
+                  "is_active", "notes", "is_approved", "cylinders_short_by", "ready_on", "customer_name",
+                  "artwork_title", "approved_version", "approved_on", "approved_by"]
+
+    def get_approved_version(self, obj):
+        version = obj.approval()
+        return version.number if version is not None else None
+
+    def get_approved_on(self, obj):
+        version = obj.approval()
+        return version.decided_on if version is not None else None
+
+    def get_approved_by(self, obj):
+        version = obj.approval()
+        return version.decided_by if version is not None else ""
 
     ready_on = serializers.SerializerMethodField()
 

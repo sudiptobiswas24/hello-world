@@ -1164,7 +1164,9 @@ for _role, _extra in (
         ("Sales Manager", [*full("sales", "artwork", "artworkversion"), "sales.decide_artworkversion"]),
         ("Production Planner", [*view("sales", "artwork", "artworkversion")]),
         ("Production Supervisor", [*view("sales", "artwork", "artworkversion")]),
-        ("Quality Manager", [*view("sales", "artwork", "artworkversion")])):
+        ("Quality Manager", [*view("sales", "artwork", "artworkversion")]),
+        # O822: the engineer names the customer's artwork on a print design, whose approval is read off it.
+        ("Process Engineer", [*view("sales", "artwork", "artworkversion")])):
     ROLES[_role] = [*ROLES[_role], *_extra]
 
 # L13: templates and activity plans are the sales manager's to keep and every rep's to use; a rep writes a draft

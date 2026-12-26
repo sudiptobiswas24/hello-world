@@ -880,7 +880,9 @@ class TheBooksAndTheFloorsMastersShowTheDemoTests(SignsInAsTheDemo, TestCase):
         self.assertEqual(len(read("crew-assignments")), 3)
         self.assertEqual([row["rate"] for row in self.read("/api/manufacturing/energy-tariffs/", "vikas")],
                          ["8.6500"])
-        self.assertEqual([row["code"] for row in read("print-designs")], ["D-ATTA25"])
+        # O822: approved by the customer's artwork in sales, v1, not by a date typed on the design.
+        self.assertEqual([(row["code"], row["is_approved"], row["approved_version"], row["approved_by"])
+                          for row in read("print-designs")], [("D-ATTA25", True, 1, "V. Joshi, purchase head")])
         self.assertEqual(len(read("tape-run-settings")), 1)
         from apps.manufacturing.tooling import Tool, ToolUsage
 
