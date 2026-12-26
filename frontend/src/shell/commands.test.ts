@@ -32,7 +32,10 @@ describe("the palette's New entry", () => {
     expect(missed).toEqual([]);
     expect(first("new budgets accounts")).toBe("/accounts/budgets/new");
     expect(first("new budgets purchasing")).toBe("/purchasing/budgets/new");
-  });
+    // Every list a record is made on, each ranked against every command: about 2 s alone, and past vitest's 5 s
+    // default with the whole run beside it on a loaded machine (w3-portal: timed out twice there, passed alone). The
+    // machine's speed decided it; the work is real, so it has the time it takes.
+  }, 60_000);
 
   it("is a list's own before one whose name only shares a word of it", () => {
     expect(first("new bills")).toBe("/purchasing/bills/new");

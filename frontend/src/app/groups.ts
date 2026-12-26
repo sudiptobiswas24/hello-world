@@ -11,7 +11,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
   sales: [
     ["Orders", ["tenders", "quotations", "orders", "artworks", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
     ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts"]],
-    ["Customers", ["customers", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
+    ["Customers", ["customers", "portal-accounts", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses", "item-terms"]],
     ["Team", ["reps", "teams", "targets", "commission-plans", "commission"]],
     ["Brokers", ["broker-schemes", "broker-commission", "broker-bills"]],

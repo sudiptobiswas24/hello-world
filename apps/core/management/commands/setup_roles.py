@@ -314,10 +314,15 @@ ROLES = {
         *full("sales", "lead", "opportunity", "activity", "campaign"),
         *full("sales", "calloff", "pricevariationclause", "supplieditem"),
         *view("sales", "priceindex", "priceindexvalue"),
+        # Customers' people on the portal: given an account, invited, closed and reopened (w3-portal).
+        *crud("portal", "portalaccount", actions=("add", "change", "view")),
+        "portal.close_portalaccount",
         # deliberately NOT sales.post_invoice, accounting.post_payment or sales.release_credit
     ],
     "AR Manager": [
         *REFERENCE,
+        # Who at each customer reads their statement on the portal (w3-portal); the Sales Manager keeps them.
+        *view("portal", "portalaccount"),
         *full("sales", "lead", "opportunity", "activity", "campaign"),
         *crud("sales", "salesorder"),
         *crud("sales", "salesorderline"),

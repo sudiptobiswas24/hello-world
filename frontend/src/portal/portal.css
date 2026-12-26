@@ -1,0 +1,21 @@
+/* The customer portal: the office's look (styles/app.css), in one column with a bar of its own pages. */
+.portal { min-height: 100vh; background: var(--canvas, #f6f7f9); }
+.portal-head {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.portal-head .who { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 14px; }
+.portal-head h1 { font-size: 17px; margin: 0; }
+.portal-head h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.portal-nav { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.portal-nav a { padding: 6px 12px; border-radius: 6px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
+.portal-nav a.active { background: var(--sunk); color: var(--ink); font-weight: 500; }
+.portal-main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 16px; }
+.portal-main h2 { font-size: 18px; margin: 0; }
+.portal-main table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.portal-main th, .portal-main td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.portal-main td.num, .portal-main th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.portal-main .papers { display: flex; gap: 8px; flex-wrap: wrap; }
+.portal-main .answer { display: grid; gap: 8px; max-width: 560px; }
+.portal-main .answer textarea, .portal-main .answer input, .portal-main .answer select { width: 100%; }
+.portal-main .version { display: grid; gap: 6px; }

@@ -675,6 +675,23 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
         self.assertEqual(answer.status_code, 200, (path, answer.content[:300]))
         return json.loads(answer.content)
 
+    def test_narmadas_buyer_reads_what_narmada_owes_on_the_portal_and_nothing_of_the_office(self):
+        """w3-portal (demo_w3portal): Sanjay signs in with the demo's password; what he is shown owing is the books'."""
+        from apps.core.models import Party
+        from apps.sales.models import Invoice, outstanding_balance
+
+        self.assertEqual([(row["email"], row["party_name"], row["status"]) for row in self.read("/api/portal/accounts/")],
+                         [("sanjay@narmada.example", "Narmada Sugar Mills", "open")])
+        summary = self.read("/api/portal/summary/", "sanjay@narmada.example")
+        self.assertEqual((summary["party"], summary["amount_due"]),
+                         ("Narmada Sugar Mills", str(outstanding_balance(Party.objects.get(code="C-NARM")))))
+        invoices = self.read("/api/portal/invoices/", "sanjay@narmada.example")
+        self.assertTrue(invoices)
+        self.assertEqual({row["number"] for row in invoices},
+                         set(Invoice.objects.filter(customer__code="C-NARM", posted=True)
+                             .values_list("number", flat=True)))
+        self.assertEqual(self.as_("sanjay@narmada.example").get("/api/sales/invoices/").status_code, 403)
+
     def test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them(self):
         """
         Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in
