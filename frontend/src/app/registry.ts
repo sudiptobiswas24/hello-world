@@ -2100,6 +2100,22 @@ export const MODULES: Module[] = [
           ],
         },
       },
+      {
+        path: "rules", label: "Rules", permission: "core.view_rule",
+        keep: "core.change_rule",
+        create: "core.add_rule",
+        keywords: "rule automation workflow when then notify set field follow-up trigger", load: () => import("../views/Rules"),
+        detail: () => import("../views/RuleForm"),
+        help: {
+          what: "Rules the plant sets itself: when something happens to a kind of record and a condition holds, tell someone, set a field or plan a follow-up.",
+          steps: [
+            "New: choose the kind of record and what happens to it (made, posted, or a field changes).",
+            "Add conditions it must meet, and what to do: tell a role, set a field (from those a list may set in bulk) or plan a follow-up for a person.",
+            "Switch a rule off to stop it; each time it ran is kept on its page.",
+            "A change a rule makes does not set off rules, so rules never chase each other.",
+          ],
+        },
+      },
     ],
   },
 ];

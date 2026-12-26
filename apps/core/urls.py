@@ -16,6 +16,7 @@ from .notifications import NotificationViewSet
 from .sign_ins import MySignInViewSet, SignInLogViewSet
 from .api_keys_api import ApiKeyViewSet, IntegrationViewSet
 from .users_api import UserViewSet
+from .rules_api import RuleRunViewSet, RuleViewSet
 from .views import (
     AddressViewSet,
     CompanyViewSet,
@@ -64,6 +65,8 @@ router.register("saved-filters", SavedFilterViewSet, basename="saved-filter")
 router.register("notifications", NotificationViewSet, basename="notification")
 router.register("sign-ins", MySignInViewSet, basename="sign-in")
 router.register("sign-in-log", SignInLogViewSet, basename="sign-in-log")
+router.register("rules", RuleViewSet)
+router.register("rule-runs", RuleRunViewSet)
 
 urlpatterns = [path("me/", MeView.as_view(), name="me"), path("history/", HistoryView.as_view({"get": "list"}), name="history"),
                path("endpoints/", EndpointsView.as_view(), name="endpoints"),

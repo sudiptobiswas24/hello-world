@@ -224,3 +224,99 @@ class BulkInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_label("Choose every row on this page")).to_have_count(0)
         expect(page.get_by_role("region", name="Set a field on the chosen rows")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+
+class RulesInTheBrowserTests(BrowserTestCase):
+    """
+    Scenario R17 in calc_w2-plat/part2/scenarios.py: the Controller sets up a rule on screen (an invoice posted at
+    250.00 or more tells the AR Managers); an AR Manager posts invoices of 100.00 and 300.00 from their screens and is
+    told of the second alone; the Controller switches the rule off and a third, of 400.00, tells nobody. The rule's
+    page lists what it did. An AR Manager is offered no rules screen.
+    """
+
+    def setUp(self):
+        super().setUp()
+        import datetime
+
+        day = datetime.date(2026, 3, 2)
+        self.small, self.big, self.later = (self.invoice(self.customer, day, price, post=False)
+                                            for price in ("100.00", "300.00", "400.00"))
+
+    def tearDown(self):
+        super().tearDown()
+        from apps.core import rules
+
+        # The rules made here go with the test's tables: none is watched now (rules.SEEN_FOR).
+        rules.forget_watched(known=set())
+
+    def post_from_its_screen(self, page, invoice):
+        page.goto(f"{self.live_server_url}/app/sales/invoices/{invoice.pk}")
+        page.get_by_role("button", name="Post").click()
+        self.toast(page, "posted")  # the number is given as it posts: read once the screen says so
+        invoice.refresh_from_db()
+        self.toast(page, f"{invoice.number} posted")
+
+    def test_the_controller_sets_a_rule_up_it_tells_the_ar_manager_once_and_switched_off_tells_nobody(self):
+        from apps.core.notifications import Notification
+        from apps.core.rules import Rule, RuleRun
+
+        controller = self.person("Controller")
+        page = self.sign_in(controller, "/app/settings/rules")
+        page.get_by_role("link", name="New").click()
+        page.get_by_label("Name", exact=True).fill("Big invoices to the AR Managers")
+        page.get_by_label("Watches").select_option(label="Invoice (sales)")
+        page.get_by_label("When it").select_option(label="Is posted")
+        page.get_by_label("Then").select_option(label="Tell a role")
+        page.get_by_label("Tell the role").select_option(label="AR Manager")
+        page.get_by_label("Saying").fill("An invoice of 250.00 or more is posted")
+        page.get_by_label("On", exact=True).check()
+        page.get_by_role("button", name="Create").click()
+        expect(page.get_by_role("heading", name="Big invoices to the AR Managers")).to_be_visible()
+        conditions = page.get_by_role("region", name="Conditions")
+        conditions.get_by_label("Condition field").select_option(label="Posted total")
+        conditions.get_by_label("Compared").select_option(label="is at least")
+        conditions.get_by_label("Condition value").fill("250.00")
+        conditions.get_by_role("button", name="Add the condition").click()
+        self.toast(page, "Condition added")
+        expect(conditions).to_contain_text("Posted total is at least 250.00")
+        rule = Rule.objects.get()
+        self.assertEqual((rule.active, rule.conditions), (True, [{"field": "posted_total", "op": "at_least",
+                                                                    "value": "250.00"}]))
+
+        manager = self.person("AR Manager")
+        theirs = self.new_page()
+        self.sign_in(manager, "/app/sales/invoices", page=theirs)
+        self.post_from_its_screen(theirs, self.small)
+        self.post_from_its_screen(theirs, self.big)
+        self.big.refresh_from_db()
+        told = Notification.objects.filter(user=manager)
+        self.assertEqual([row.text for row in told], [f"An invoice of 250.00 or more is posted: {self.big}"])
+        theirs.reload()
+        theirs.get_by_role("button", name="Notifications, 1 unread").click()
+        expect(theirs.get_by_role("dialog", name="Notifications")).to_contain_text(
+            "An invoice of 250.00 or more is posted")
+
+        # What it did, on its own page.
+        page.reload()
+        done = page.locator("section.related").filter(has=page.get_by_role("heading", name="What it did", exact=True))
+        expect(done.get_by_role("row")).to_have_count(2)  # its heading and the one run
+        expect(done).to_contain_text("Told 1 in AR Manager")
+
+        # The reverse: switched off, a third posting tells nobody.
+        page.get_by_label("On", exact=True).uncheck()
+        page.get_by_role("button", name="Save").click()
+        self.toast(page, "Saved")
+        self.post_from_its_screen(theirs, self.later)
+        self.assertEqual(Notification.objects.filter(user=manager).count(), 1)
+        self.assertEqual(RuleRun.objects.filter(rule=rule).count(), 1)
+        self.assertEqual(self.problems, [])
+
+    def test_an_ar_manager_is_offered_no_rules(self):
+        manager = self.person("AR Manager")
+        page = self.sign_in(manager, "/app/sales/invoices")
+        expect(page.get_by_role("row", name=re.compile(r"100\.00"))).to_be_visible()
+        expect(self.links(page, "Rules")).to_have_count(0)
+        # Typed into the address bar anyway: the server refuses it.
+        page.goto(f"{self.live_server_url}/app/settings/rules")
+        expect(page.get_by_role("heading", name="Not allowed")).to_be_visible()
+        self.problems.clear()  # the refusal is the point here

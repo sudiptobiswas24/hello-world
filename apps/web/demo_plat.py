@@ -8,6 +8,8 @@ Called from load_demo's last step, after everything the morning checks count exi
   (apps.web.checks.tell): the bell shows a count on the first sign-in.
 - Sign-ins of the last two days, at the plant's desks: Anita's, a wrong password of Rohit's, Kiran's with the code.
 - The plant's logo, uploaded by Anita (Settings, Logo and letterhead): every PDF the demo prints carries it.
+- A rule Anita set up (Settings, Rules): a lead from an exhibition gets a call planned for whoever entered it, two
+  days on.
 """
 
 import datetime
@@ -56,6 +58,7 @@ def load():
         for user, kind, detail, address, at in rows])
 
     logo(anita)
+    rules(anita)
 
 
 def logo(by):
@@ -79,3 +82,16 @@ def logo(by):
     buffer = BytesIO()
     picture.save(buffer, format="PNG")
     company_logo.upload(company, buffer.getvalue(), by, "plant-logo.png")
+
+
+def rules(by):
+    """A lead met at an exhibition is rung within two days by whoever entered it."""
+    from django.contrib.contenttypes.models import ContentType
+
+    from apps.core.rules import Rule
+    from apps.sales.crm import Lead
+
+    Rule.objects.create(name="Exhibition leads rung in two days", model=ContentType.objects.get_for_model(Lead),
+                        event="created", conditions=[{"field": "source", "op": "is", "value": "exhibition"}],
+                        action="follow_up", message="Ring them about the stand", follow_up_to="created_by",
+                        follow_up_days=2, follow_up_kind="call", created_by=by, updated_by=by)
