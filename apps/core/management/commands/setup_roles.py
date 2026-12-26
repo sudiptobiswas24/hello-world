@@ -1104,3 +1104,12 @@ for _role, _extra in (
         ("AP Manager", [*view("sales", "brokercommission"),
                         *crud("sales", "brokerbill", actions=("add", "change", "view"))])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# Tenders: prepared, ranked and decided by the sales side; the deposit is moved by accounts (sales.move_emd).
+for _role, _extra in (
+        ("Sales Rep", [*crud("sales", "tender", actions=("add", "change", "view")), *full("sales", "tenderline"),
+                       *full("sales", "tenderbid"), *view("sales", "emdmovement")]),
+        ("Sales Manager", [*full("sales", "tender", "tenderline", "tenderbid"), *view("sales", "emdmovement")]),
+        ("AR Manager", [*view("sales", "tender", "tenderline", "tenderbid", "emdmovement"), "sales.move_emd"]),
+        ("Controller", [*view("sales", "tender", "tenderline", "tenderbid", "emdmovement"), "sales.move_emd"])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

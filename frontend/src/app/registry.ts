@@ -270,6 +270,11 @@ export const MODULES: Module[] = [
         keywords: "broker bill brokerage tds 194h commission",
         load: () => import("../modules/sales/BrokerBills"), detail: () => import("../modules/sales/BrokerBillForm"),
       },
+      {
+        path: "tenders", label: "Tenders", permission: "sales.view_tender", create: "sales.add_tender",
+        keywords: "tender bid emd earnest money l1 ranking government board",
+        load: () => import("../modules/sales/Tenders"), detail: () => import("../modules/sales/TenderForm"),
+      },
     ],
   },
   {
