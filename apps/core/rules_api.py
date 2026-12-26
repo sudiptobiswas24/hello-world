@@ -17,7 +17,7 @@ from .api import ModelSerializer
 from .approval_stages import ApprovalStage, approvable_models, approve_right
 from .audit import AuditableViewSetMixin
 from .chatter import FollowUpKind
-from .endpoints import model_named, served
+from .endpoints import may_read_kind, model_named, served
 from .rules import OPS, Do, Event, Rule, RuleRun, askable, people, posted_by, watched_kind
 from .settable import settable_on
 
@@ -115,6 +115,16 @@ class RuleRunViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["record", "words"]
     date_field = "at"
     ordering_fields = ["at"]
+
+    def get_queryset(self):
+        """The runs on records of the kinds the reader may read: each names its record (review of w2-plat, F4)."""
+        runs = super().get_queryset()
+        user = self.request.user
+        if user.is_superuser:
+            return runs
+        kinds = ContentType.objects.filter(pk__in=RuleRun.objects.values("content_type").distinct())
+        return runs.filter(content_type__in=[kind.pk for kind in kinds
+                                             if kind.model_class() is not None and may_read_kind(user, kind.model_class())])
 
 
 class ApprovalStageSerializer(ModelSerializer):

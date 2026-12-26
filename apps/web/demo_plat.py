@@ -8,8 +8,8 @@ Called from load_demo's last step, after everything the morning checks count exi
   (apps.web.checks.tell): the bell shows a count on the first sign-in.
 - Sign-ins of the last two days, at the plant's desks: Anita's, a wrong password of Rohit's, Kiran's with the code.
 - The plant's logo, uploaded by Anita (Settings, Logo and letterhead): every PDF the demo prints carries it.
-- A rule Anita set up (Settings, Rules): a lead from an exhibition gets a call planned for whoever entered it, two
-  days on.
+- A rule the plant's administrator set up (Settings, Rules): a lead from an exhibition gets a call planned for
+  whoever entered it, two days on. Whoever sets up a rule reads what it watches, and the Controller reads no leads.
 - Approval stages for sales orders (Settings, Approval stages): a Sales Manager for every order that needs approval,
   then from 5,00,000.00 an AR Manager as well. Set up switched off, so the demo's orders are approved as their policy says until someone switches
   them on.
@@ -61,7 +61,7 @@ def load():
         for user, kind, detail, address, at in rows])
 
     logo(anita)
-    rules(anita)
+    rules(User.objects.filter(is_superuser=True).order_by("pk").first())
     stages(anita)
 
 
