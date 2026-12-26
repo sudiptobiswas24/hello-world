@@ -316,7 +316,33 @@ class ChangesWithinItsApproval:
     and `policy_breaches()`, each figure past the policy as it stands now:
     (path into the figures, value, whether lower is worse, words). It has
     an `approved_figures` JSONField.
+
+    The approval stages are asked as the policy is (review of w2-plat, F2): policy_figures() carries, under
+    STAGES, the stages that apply to the document as it stands, so `before` says which applied before the change;
+    a stage that applies after it, applied to neither the document before the change nor was given in its approval,
+    is refused like a breach. An order approved at 3,00,000.00 by stage 1 alone was raised, confirmed, to
+    6,00,000.00 and shipped without the AR Manager's stage from 5,00,000.00 that the same order typed as a draft asks.
     """
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        own = cls.__dict__.get("policy_figures")
+        if own is None or getattr(own, "with_stages", False):
+            return
+
+        def policy_figures(self, _own=own):
+            from .approval_stages import stages_for
+
+            figures = _own(self)
+            applying = stages_for(self)
+            # Only where a stage applies: figures kept before stages, and every document of a kind with none, read
+            # as they did.
+            return {**figures, STAGES: {stage.pk: 1 for stage in applying}} if applying else figures
+
+        policy_figures.with_stages = True
+        policy_figures.__doc__ = own.__doc__
+        policy_figures.__wrapped__ = own
+        cls.policy_figures = policy_figures
 
     @serialised("approved_at")
     def approve(self, by=None, note=""):
@@ -344,12 +370,29 @@ class ChangesWithinItsApproval:
             allowed = (min if low else max)(standing) if standing else None
             if allowed is None or (value < allowed if low else value > allowed):
                 reasons.append(words)
+        reasons += self.stages_come_under(before)
         if reasons:
             raise PolicyRefusal(
                 f"{self} is confirmed, and this change needs approval beyond what it has: ",
                 *joined(reasons),
                 " A confirmed order is not changed past the policy; take it as a new order, which "
                 "asks for approval.")
+
+
+    def stages_come_under(self, before):
+        """The stages this change brings it under, in words: applying now, and neither before it nor given."""
+        from .approval_stages import given_stages, stage_title, stages_for
+
+        applying = stages_for(self)
+        if not applying:
+            return []
+        standing = set(_figure(before, (STAGES,)) or {}) | given_stages(self)
+        return [f"{stage_title(stage)} is asked of it now, and has not approved it."
+                for stage in applying if stage.pk not in standing]
+
+
+# Where policy_figures() names the approval stages that apply (ChangesWithinItsApproval.__init_subclass__).
+STAGES = "stages"
 
 
 def joined(reasons, between=" "):
