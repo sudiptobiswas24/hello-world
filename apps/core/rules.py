@@ -1,0 +1,556 @@
+"""
+Rules the plant sets itself (L10), on screens (Settings, Rules), not in code: when something happens to a kind of
+record — it is made, it is posted, or a field of it changes (to a value, or at all) — and every condition holds,
+then tell a role, set a field, or plan a follow-up.
+
+What happened is read off the edit log as it is written (apps.core.history): every change to every edit-logged
+record leaves its line, whatever made it — a screen, an import, a command, a QuerySet.update() — so a rule sees each
+event once, however it came about. "Posted" is a line that shows the record becoming posted: its status turning to
+"posted", its `posted` turning true, or its `posted_at` being set.
+
+When it runs is decided by what it does:
+- Setting a field and planning a follow-up are part of the event: inside its transaction, each in a savepoint of its
+  own. Rolled back with it, they never happened; refused (a posted record does not change), the refusal is kept on
+  the rule's runs and the event stands.
+- Telling a role waits for the event to be kept: after commit. A change rolled back tells nobody.
+
+A change a rule makes does not set off rules (one rule's set, another rule's follow-up), so no two rules can chase
+each other and no rule can feed itself: each event runs each rule that matches it once.
+
+A rule sets only a field some list lets a person set on many rows at once (apps/core/settable.py), through the
+record's own save(), so what refuses a person's edit refuses the rule's. A rule that has run keeps what it is about
+(the kind of record, the event, the action): its runs say what it did, so another rule is made instead; it is
+switched off rather than deleted.
+"""
+
+import contextvars
+import datetime
+import sys
+import time
+from decimal import InvalidOperation
+
+from django.conf import settings
+from django.contrib.auth.models import Group
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import FieldDoesNotExist, ValidationError
+from django.db import IntegrityError, models, transaction
+from django.utils import timezone
+
+from .models import AuditModel
+
+# Set while a rule does its work: what it changes sets off no rule.
+_RULING = contextvars.ContextVar("rule_running", default=False)
+
+# The kinds of record some active rule watches, kept by each process so that a save of a kind nobody watches asks
+# nothing more of the database. A rule saved here clears it at once; another process (gunicorn's other workers)
+# reads it again within SEEN_FOR seconds. Under `manage.py test` it never lapses on the clock, or a test counting
+# queries could find the read in whichever save happened to come after the lapse (a test the machine's speed decides):
+# there every rule is saved in the same process, which clears it.
+TESTING = sys.argv[1:2] == ["test"]
+SEEN_FOR = None if TESTING else 15.0
+# A test database starts with no rule: nothing is watched until a test saves one (which clears this), so the first
+# save of the run asks nothing more than it did before rules existed, whichever test it falls in.
+_WATCHED = {"kinds": set() if TESTING else None, "read": 0.0}
+
+
+class Event(models.TextChoices):
+    CREATED = "created", "Is made"
+    POSTED = "posted", "Is posted"
+    CHANGED = "changed", "Has a field changed"
+
+
+class Do(models.TextChoices):
+    NOTIFY = "notify", "Tell a role"
+    SET = "set", "Set a field"
+    FOLLOW_UP = "follow_up", "Plan a follow-up"
+
+
+OPS = {
+    "is": "is",
+    "is_not": "is not",
+    "at_least": "is at least",
+    "at_most": "is at most",
+    "more_than": "is more than",
+    "less_than": "is less than",
+    "contains": "contains",
+    "empty": "is empty",
+    "set": "is set",
+}
+# What a condition may be asked of: a record's own values, not what it points at.
+ASKED_OF = (models.CharField, models.TextField, models.DecimalField, models.IntegerField, models.DateField,
+            models.BooleanField, models.FloatField)
+POSTING_FIELDS = ("status", "posted", "posted_at")
+# What every record has and no rule asks of or sets.
+STAMPS = {"id", "created_at", "updated_at", "created_by", "updated_by"}
+
+
+class Rule(AuditModel):
+    name = models.CharField(max_length=120)
+    active = models.BooleanField(default=True, help_text="Switched off, it does nothing; its runs are kept.")
+    model = models.ForeignKey(ContentType, on_delete=models.PROTECT, related_name="+",
+                              help_text="The kind of record it watches.")
+    event = models.CharField(max_length=16, choices=Event.choices)
+    field = models.CharField(max_length=100, blank=True, help_text="For 'Has a field changed': which field.")
+    to_value = models.CharField(max_length=255, blank=True,
+                                help_text="For 'Has a field changed': only when it changes to this. Empty: any change.")
+    conditions = models.JSONField(default=list, blank=True,
+                                  help_text='Each must hold: [{"field": "total", "op": "at_least", "value": "100000"}].')
+    action = models.CharField(max_length=16, choices=Do.choices)
+    notify_role = models.ForeignKey(Group, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                    help_text="For 'Tell a role': each of its people is told.")
+    message = models.CharField(max_length=255, blank=True,
+                               help_text="What the notification or the follow-up says; the record is named after it.")
+    set_field = models.CharField(max_length=100, blank=True)
+    set_value = models.CharField(max_length=255, blank=True, help_text="Empty sets nothing (where the field may be empty).")
+    follow_up_to = models.CharField(max_length=100, blank=True,
+                                    help_text="For a follow-up: the record's own field naming its person (created_by).")
+    follow_up_login = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                        related_name="+", help_text="Or this login, where the record names nobody.")
+    follow_up_days = models.PositiveSmallIntegerField(default=0, help_text="Due this many days after the event.")
+    follow_up_kind = models.CharField(max_length=16, default="todo")
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    # What a rule that has run keeps: what its runs were runs of.
+    KEPT_ONCE_RUN = ("model_id", "event", "field", "to_value", "action", "set_field")
+
+    def save(self, *args, **kwargs):
+        self.name = " ".join(self.name.split())
+        if not self.name:
+            raise ValidationError({"name": ["Name the rule."]})
+        if self.pk and RuleRun.objects.filter(rule_id=self.pk).exists():
+            kept = Rule.objects.filter(pk=self.pk).values(*self.KEPT_ONCE_RUN).first()
+            moved = [name for name in self.KEPT_ONCE_RUN if kept and kept[name] != getattr(self, name)]
+            if moved:
+                raise ValidationError(f"{self} has run, and its runs are runs of what it was: switch it off and make "
+                                      "another rather than change what it watches or does.")
+        check(self)
+        super().save(*args, **kwargs)
+        forget_watched()
+
+    def delete(self, *args, **kwargs):
+        if RuleRun.objects.filter(rule_id=self.pk).exists():
+            raise ValidationError(f"{self} has run; switch it off rather than delete it, so what it did stays explained.")
+        forget_watched()
+        return super().delete(*args, **kwargs)
+
+
+class RuleRun(models.Model):
+    """What a rule did to a record, once: kept as made, the rule's own log."""
+
+    WRITTEN_AFTER = ()
+    not_edit_logged = "a rule's own log of what it did"
+    numbering_exempt = "written from inside whatever event set the rule off"
+
+    rule = models.ForeignKey(Rule, on_delete=models.PROTECT, related_name="runs", editable=False)
+    content_type = models.ForeignKey(ContentType, on_delete=models.PROTECT, related_name="+", editable=False)
+    object_id = models.PositiveBigIntegerField(editable=False)
+    record = models.CharField(editable=False, max_length=255, help_text="The record as it was named then.")
+    at = models.DateTimeField(editable=False, default=timezone.now)
+    done = models.BooleanField(editable=False, default=True)
+    words = models.CharField(editable=False, max_length=500, help_text="What it did, or why it was refused.")
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+        indexes = [models.Index(fields=["rule", "-at"], name="rule_run_by_rule")]
+
+    def __str__(self):
+        return f"{self.rule}: {self.words[:60]}"
+
+
+# -- what a rule may name ---------------------------------------------------------------------------------------
+
+def _field(model, name):
+    try:
+        return model._meta.get_field(name)
+    except FieldDoesNotExist:
+        return None
+
+
+def posted_by(model):
+    """Which field says `model`'s records are posted, or None: a record that is never posted has no 'posted' event."""
+    status = _field(model, "status")
+    if status is not None and any(str(key) == "posted" for key, _ in (status.choices or [])):
+        return "status"
+    for name in ("posted", "posted_at"):
+        if _field(model, name) is not None:
+            return name
+    return None
+
+
+def askable(model):
+    """
+    The fields a condition may ask of: `model`'s own values, and which record it points at (by id: is, is not,
+    empty, set), not that record's values; never its stamps.
+    """
+    return [field for field in model._meta.concrete_fields
+            if (isinstance(field, ASKED_OF) or field.many_to_one) and field.name not in STAMPS
+            and not field.primary_key]
+
+
+# What a condition asks of a field that points at a record: which one, or whether there is one.
+ASKED_OF_A_POINTER = ("is", "is_not", "empty", "set")
+
+
+def people(model):
+    """The fields of `model` naming a login: whom a follow-up may be for."""
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    return [field for field in model._meta.concrete_fields
+            if field.is_relation and field.related_model is User and field.name != "updated_by"]
+
+
+def _typed(field, value):
+    """`value` (text) as `field` holds it, or a refusal naming the field."""
+    if value in (None, ""):
+        return None
+    if isinstance(field, models.BooleanField) and isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"  # as the screens send it and the edit log keeps it
+    if field.is_relation:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            raise ValidationError(f"{field.name}: the id of a record, not {value!r}.") from None
+    try:
+        return field.to_python(value)
+    except ValidationError as exc:
+        raise ValidationError(f"{field.name}: {' '.join(exc.messages)}") from None
+
+
+def watched_kind(model):
+    """Whether a rule may watch `model`: a kind a list serves and the edit log keeps, other than the rules' own."""
+    from .endpoints import served
+    from .history import edit_logged
+
+    return (model._meta.label_lower in served()[1] and edit_logged(model)
+            and model._meta.app_label + "." + model._meta.model_name not in ("core.rule", "core.approvalstage"))
+
+
+def refused_conditions(model, conditions):
+    """What is wrong with `conditions` as conditions on `model`'s records, in words: [] where nothing is."""
+    asked = {field.name: field for field in askable(model)}
+    if not isinstance(conditions, list):
+        return ["A list of conditions."]
+    said = []
+    for condition in conditions:
+        if not isinstance(condition, dict) or condition.get("field") not in asked or condition.get("op") not in OPS:
+            said.append(f"{condition!r} is not a condition on a field of {_a(model)}: "
+                        f"a field ({', '.join(sorted(asked))}), how it compares and a value.")
+            continue
+        if asked[condition["field"]].is_relation and condition["op"] not in ASKED_OF_A_POINTER:
+            said.append(f"{condition['field']}: a record is asked which it is (is, is not) or whether there is one "
+                        "(empty, set), not compared as a number.")
+            continue
+        if condition["op"] not in ("empty", "set"):
+            try:
+                if _typed(asked[condition["field"]], condition.get("value")) is None:
+                    said.append(f"{condition['field']}: say what it is compared with.")
+            except ValidationError as exc:
+                said += exc.messages
+    return said
+
+
+def _a(model):
+    """'a lead', 'an invoice': a kind of record named in a sentence."""
+    noun = str(model._meta.verbose_name)
+    return f"{'an' if noun[:1].lower() in 'aeiou' else 'a'} {noun}"
+
+
+def check(rule):
+    """Refuse, in words beside the box, a rule that could not do what it says."""
+    from .settable import settable_on
+
+    model = rule.model.model_class() if rule.model_id else None
+    if model is None or not watched_kind(model):
+        raise ValidationError({"model": ["Choose the kind of record the rule watches: one a list shows and the "
+                                         "edit log keeps."]})
+    errors = {}
+    if rule.event == Event.POSTED and posted_by(model) is None:
+        named = _a(model)
+        errors["event"] = [f"{named[:1].upper()}{named[1:]} is never posted; choose another event."]
+    if rule.event == Event.CHANGED:
+        watched = _field(model, rule.field) if rule.field else None
+        if watched is None or not getattr(watched, "concrete", False) or watched.name in STAMPS:
+            errors["field"] = ["Say which field's change sets the rule off."]
+        elif rule.to_value:
+            try:
+                _typed(watched, rule.to_value)
+            except ValidationError as exc:
+                errors["to_value"] = exc.messages
+    elif rule.field or rule.to_value:
+        errors["field"] = ["Only 'Has a field changed' watches a field."]
+    said = refused_conditions(model, rule.conditions)
+    if said:
+        errors["conditions"] = said
+    if rule.action == Do.NOTIFY:
+        if rule.notify_role_id is None:
+            errors["notify_role"] = ["Choose the role to tell."]
+    elif rule.action == Do.SET:
+        offered = settable_on(model)
+        if rule.set_field not in offered:
+            errors["set_field"] = [f"A rule sets only what a list sets on many rows at once: "
+                                   f"{', '.join(offered) or 'nothing'} on {_a(model)}."]
+        else:
+            target = model._meta.get_field(rule.set_field)
+            try:
+                value = _typed(target, rule.set_value)
+            except ValidationError as exc:
+                errors["set_value"] = exc.messages
+            else:
+                # A record that is not there would be refused only when the change commits, taking the person's
+                # own change with it: asked here instead.
+                if target.is_relation and value is not None and not target.related_model._base_manager.filter(
+                        pk=value).exists():
+                    errors["set_value"] = [f"No {target.related_model._meta.verbose_name} has the id {value}."]
+    elif rule.action == Do.FOLLOW_UP:
+        from .chatter import FollowUpKind
+
+        if rule.follow_up_to and rule.follow_up_to not in {field.name for field in people(model)}:
+            errors["follow_up_to"] = [f"{rule.follow_up_to} does not name a login on {_a(model)}."]
+        if not rule.follow_up_to and rule.follow_up_login_id is None:
+            errors["follow_up_to"] = ["Say whom the follow-up is for: the record's own person or a login."]
+        if rule.follow_up_kind not in FollowUpKind.values:
+            errors["follow_up_kind"] = ["Choose the kind of follow-up."]
+        if not rule.message.strip():
+            errors["message"] = ["Say what is to be done."]
+    else:
+        errors["action"] = ["Choose what the rule does."]
+    if errors:
+        raise ValidationError(errors)
+
+
+# -- when -------------------------------------------------------------------------------------------------------
+
+def _changed_to_posted(changes):
+    status = changes.get("status")
+    if isinstance(status, dict) and status.get("to") == "posted" and status.get("from") != "posted":
+        return True
+    posted = changes.get("posted")
+    if isinstance(posted, dict) and posted.get("to") is True and posted.get("from") is not True:
+        return True
+    moment = changes.get("posted_at")
+    return isinstance(moment, dict) and moment.get("from") in (None, "") and moment.get("to") not in (None, "")
+
+
+def _as_text(value):
+    if isinstance(value, dict):
+        return str(value.get("id", ""))
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "" if value is None else str(value)
+
+
+def matches(rule, event):
+    """Whether a line of the edit log is the event `rule` watches."""
+    from .history import EventKind
+
+    changes = event.changes or {}
+    if rule.event == Event.CREATED:
+        return event.kind == EventKind.CREATED
+    if rule.event == Event.POSTED:
+        return event.kind in (EventKind.CREATED, EventKind.UPDATED) and _changed_to_posted(changes)
+    if rule.event == Event.CHANGED and event.kind == EventKind.UPDATED and rule.field in changes:
+        if not rule.to_value:
+            return True
+        to = _as_text(changes[rule.field].get("to") if isinstance(changes[rule.field], dict) else None)
+        if to.lower() in ("true", "false"):
+            return to == rule.to_value.strip().lower()
+        field = rule.model.model_class()._meta.get_field(rule.field)
+        try:
+            return _typed(field, to) == _typed(field, rule.to_value)
+        except ValidationError:
+            return to == rule.to_value
+    return False
+
+
+def holds(rule, record):
+    """Whether every condition of `rule` holds of `record` as it stands."""
+    return conditions_hold(rule.conditions, record)
+
+
+def conditions_hold(conditions, record):
+    """Whether every one of `conditions` holds of `record` as it stands: a rule's, or an approval stage's."""
+    model = type(record)
+    for condition in conditions or []:
+        field = model._meta.get_field(condition["field"])
+        value, op = getattr(record, field.attname), condition["op"]
+        if op == "empty":
+            if value not in (None, ""):
+                return False
+            continue
+        if op == "set":
+            if value in (None, ""):
+                return False
+            continue
+        wanted = _typed(field, condition.get("value"))
+        if value is None:
+            return op == "is_not" and wanted is not None
+        try:
+            if op == "contains":
+                ok = str(wanted).lower() in str(value).lower()
+            else:
+                ok = {"is": value == wanted, "is_not": value != wanted, "at_least": value >= wanted,
+                      "at_most": value <= wanted, "more_than": value > wanted, "less_than": value < wanted}[op]
+        except (TypeError, InvalidOperation):
+            ok = False
+        if not ok:
+            return False
+    return True
+
+
+# -- doing ------------------------------------------------------------------------------------------------------
+
+def _record_link(record):
+    """Where the record opens in the office application, when its list is a screen: best effort, never another site."""
+    from .settable import endpoints_of
+
+    for endpoint in endpoints_of(type(record)):
+        parts = endpoint.strip("/").split("/")  # api, module, list
+        if len(parts) == 3:
+            return f"/{parts[1]}/{parts[2]}/{record.pk}"
+    return ""
+
+
+def _kept(rule, record, done, words):
+    RuleRun.objects.create(rule=rule, content_type=ContentType.objects.get_for_model(type(record)),
+                           object_id=record.pk, record=str(record)[:255], done=done, words=words[:500])
+
+
+def _set(rule, record, instance):
+    field = type(record)._meta.get_field(rule.set_field)
+    value = _typed(field, rule.set_value)
+    target = instance if instance is not None and instance.pk == record.pk else record
+    was = getattr(target, field.attname)
+    if was == value:
+        return None  # already so: nothing to do, nothing kept
+    setattr(target, field.attname, value)
+    fields = [field.name] + (["updated_at"] if _field(type(target), "updated_at") else [])
+    try:
+        target.save(update_fields=fields)
+    except Exception:
+        # Refused: the record in the caller's hands goes on as it was, or its next save would carry the value.
+        setattr(target, field.attname, was)
+        raise
+    return f"Set {field.verbose_name} to {rule.set_value or 'nothing'}."
+
+
+def _follow_up(rule, record):
+    from .chatter import FollowUp
+
+    person = getattr(record, rule.follow_up_to, None) if rule.follow_up_to else None
+    person = person or rule.follow_up_login
+    if person is None:
+        raise ValidationError(f"{record} names nobody in {rule.follow_up_to}, and the rule names no login.")
+    due = timezone.localdate() + datetime.timedelta(days=rule.follow_up_days)
+    made = FollowUp.objects.create(
+        content_type=ContentType.objects.get_for_model(type(record)), object_id=record.pk, kind=rule.follow_up_kind,
+        summary=f"{rule.message} ({record})"[:255], due_on=due, assigned_to=person, link=_record_link(record),
+        raised_by_a_rule=True, created_by=rule.updated_by or rule.created_by, updated_by=rule.updated_by or rule.created_by)
+    return f"Planned '{made.summary}' for {person.get_username()}, due {due:%d %b %Y}."
+
+
+def _notify_later(rule, record):
+    from .notifications import notify
+
+    text = f"{rule.message or rule.name}: {record}"
+    link = _record_link(record)
+    role_id, rule_id, kind, pk, named = rule.notify_role_id, rule.pk, type(record), record.pk, str(record)
+
+    def tell():
+        token = _RULING.set(True)
+        try:
+            role = Group.objects.filter(pk=role_id).first()
+            told = notify(role, text, link) if role else []
+            RuleRun.objects.create(rule_id=rule_id, content_type=ContentType.objects.get_for_model(kind),
+                                   object_id=pk, record=named[:255], done=True,
+                                   words=f"Told {len(told)} in {role.name if role else 'a role no longer there'}: {text}"[:500])
+        finally:
+            _RULING.reset(token)
+
+    transaction.on_commit(tell)
+
+
+def carry_out(rule, record, instance=None):
+    """Do what `rule` says to `record`: in a savepoint of its own; a refusal is kept and the event stands."""
+    if rule.action == Do.NOTIFY:
+        _notify_later(rule, record)
+        return
+    from .history import acting_as
+
+    token = _RULING.set(True)
+    try:
+        try:
+            # The rule's change is the rule's, not the person's whose save set it off: its line names the rule, and
+            # nobody is its author (approvals.authors), so it makes nobody a raiser of what they then approve.
+            with transaction.atomic(), acting_as(through=f"rule: {rule.name}"[:64]):
+                words = _set(rule, record, instance) if rule.action == Do.SET else _follow_up(rule, record)
+        except ValidationError as exc:
+            _kept(rule, record, False, "Refused: " + " ".join(exc.messages))
+            return
+        except IntegrityError as exc:
+            # Its savepoint is rolled back; the event that set it off stands, as for any refusal.
+            _kept(rule, record, False, f"Refused by the database: {exc}"[:500])
+            return
+        if words:
+            _kept(rule, record, True, words)
+    finally:
+        _RULING.reset(token)
+
+
+def forget_watched(known=None):
+    """
+    Read again, at the next save, which kinds of record are watched: a rule was saved or deleted. Or, with `known`,
+    take that as the answer without asking (a test whose rules were rolled back knows none are left).
+    """
+    _WATCHED.update(kinds=None if known is None else set(known), read=time.monotonic())
+
+
+def _watched():
+    kinds, read = _WATCHED["kinds"], _WATCHED["read"]
+    if kinds is not None and (SEEN_FOR is None or time.monotonic() - read < SEEN_FOR):
+        return kinds
+    from django.db import connection
+
+    if Rule._meta.db_table not in connection.introspection.table_names():
+        return set()  # the database is still being built: no rule yet
+    _WATCHED.update(kinds=set(Rule.objects.filter(active=True).values_list("model_id", flat=True)),
+                    read=time.monotonic())
+    return _WATCHED["kinds"]
+
+
+def heard(events, instance=None):
+    """
+    The edit log's new lines (history._write): each rule that watches one of them, and whose conditions hold of the
+    record as it stands, runs once. Nothing while a rule is at work.
+    """
+    if _RULING.get() or not events:
+        return
+    watched = _watched()
+    kinds = {event.content_type_id for event in events} & watched
+    if not kinds:
+        return
+    rules = list(Rule.objects.filter(active=True, model_id__in=kinds).select_related("model"))
+    if not rules:
+        # Watched no longer: a rule switched off elsewhere, or made in a transaction since rolled back.
+        watched -= kinds
+        return
+    for event in events:
+        for rule in rules:
+            if rule.model_id != event.content_type_id or not matches(rule, event):
+                continue
+            model = rule.model.model_class()
+            record = model._base_manager.filter(pk=event.object_id).first() if model else None
+            if record is None or not holds(rule, record):
+                continue
+            carry_out(rule, record, instance)
+
+
+def ruling():
+    """Whether a rule is at work now: what it changes is written through 'rule'."""
+    return _RULING.get()
+
