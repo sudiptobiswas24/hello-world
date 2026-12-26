@@ -128,9 +128,33 @@ class ApprovableMixin(models.Model):
         cls.approval_reasons = approval_reasons
 
     def approval_amount(self):
-        """What an approval stage's amount is weighed against: the document's total in the base currency."""
-        weigh = getattr(self, "total_in_base", None)
-        return weigh() if callable(weigh) else None
+        """
+        What an approval stage's amount is weighed against, in the base currency: an order's total (total_in_base),
+        or what posting stock moved would book at cost (worth_now, the figure the company's limit weighs). None for
+        a document with neither: a stage from an amount is asked of it, as of an order with no rate that day.
+        A stock adjustment has no total: a stage "from 5,00,000.00" weighed nothing and was asked of every write-off,
+        a 200.00 one at the limit included (review of w2-plat, F1).
+        """
+        for name in ("total_in_base", "worth_now"):
+            weigh = getattr(self, name, None)
+            if callable(weigh):
+                return weigh()
+        return None
+
+    def follows_its_source(self):
+        """
+        Hook: raised by a document whose own rules decide (a count's sheet, a job's issue, a standard's change), so
+        neither its own limit nor an approval stage is asked of it.
+        """
+        return False
+
+    def asks_its_stages(self):
+        """
+        Whether the approval stages are asked of it at all: not once posted, when approval is past, and not where it
+        follows its source. A document's own approval_reasons() answers nothing then, and the stages added to them
+        asked regardless: a count's adjustment was refused inside count.post(), taking the count with it (F1).
+        """
+        return not getattr(self, "posted", False) and not self.follows_its_source()
 
     def raised_by(self):
         """The logins that made or changed this document or its parts: never its approver."""

@@ -8,7 +8,7 @@ calc_w2-plat/part2/scenarios.py: order A 25,000 x 12.00 = 3,00,000.00, order B 5
 import datetime
 from decimal import Decimal
 
-from django.contrib.auth.models import Group, User
+from django.contrib.auth.models import Group, Permission, User
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -16,6 +16,9 @@ from rest_framework.test import APIClient
 
 from apps.core import approval_stages
 from apps.core.approval_stages import ApprovalStage, StageApproval, progress
+from apps.inventory.adjustments import StockAdjustment, StockCount
+from apps.inventory.models import Item, set_standard_cost
+from apps.inventory.tests_adjustment_approval import ApprovalTestCase
 from apps.sales.models import SalesOrder, SalesOrderLine
 from apps.sales.tests_base import SalesTestCase
 
@@ -199,3 +202,77 @@ class ApprovingInStagesTests(StagesTestCase):
         self.assertEqual((shown["status"], shown["reasons"]), ("pending", [
             "Stage 1, Sales head (Sales Manager): approved by sm.",
             "Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval."]))
+
+
+class StagesOnStockAdjustments(ApprovalTestCase):
+    """
+    Review F1: a stock adjustment's stage weighs what posting would move at cost (worth_now), as the company's limit
+    does, and is asked of nothing its own source decides or that is posted. 100 W at 5.00, the limit 200.00
+    (ApprovalTestCase); calc_w2-plat/review/scenarios.py.
+    """
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        approval_stages.forget_staged(known=set())
+
+    def setUp(self):
+        super().setUp()
+        self.role = Group.objects.create(name="Stage approvers")
+        self.role.permissions.add(Permission.objects.get(codename="approve_stockadjustment"))
+
+    def stage(self, amount):
+        return ApprovalStage.objects.create(document=ContentType.objects.get_for_model(StockAdjustment), sequence=1,
+                                            name="Big write-offs", role=self.role, from_amount=Decimal(amount))
+
+    def test_p2_a_write_off_under_the_stages_amount_is_not_asked_it(self):
+        self.stage("500000.00")
+        adjustment = self.draft(("-40", None, None))
+        self.assertEqual(adjustment.worth_now(), Decimal("200.00"))
+        self.assertEqual(adjustment.approval_reasons(), [])
+        adjustment.post()
+        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("60"))
+
+    def test_a_write_off_reaching_the_stages_amount_awaits_it(self):
+        self.stage("300.00")
+        adjustment = self.draft(("-80", None, None))
+        self.assertEqual(adjustment.worth_now(), Decimal("400.00"))
+        self.assertEqual(adjustment.approval_reasons()[1:],
+                         [f"Stage 1, Big write-offs (Stage approvers) (from 300.00 {self.base_code()}): awaits approval."])
+        self.refused(adjustment)
+
+    def test_a_write_off_under_the_stage_but_past_the_limit_is_its_own_policys(self):
+        self.stage("300.00")
+        adjustment = self.draft(("-50", None, None))
+        self.assertEqual(adjustment.worth_now(), Decimal("250.00"))
+        self.assertEqual(len(adjustment.approval_reasons()), 1)  # the limit's, and no stage
+
+    def test_p3_a_count_posts_its_adjustment_whatever_the_stages(self):
+        self.stage("100.00")
+        count = StockCount.objects.create(count_date=datetime.date(2026, 3, 1), warehouse=self.warehouse,
+                                          reason=self.recount, created_by=self.clerk)
+        count.add(self.item, "70")
+        count = StockCount.objects.get(pk=count.pk)
+        self.assertEqual(count.worth_now(), Decimal("150.00"))
+        count.post()
+        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("70"))
+
+    def test_p7_a_change_of_standard_revalues_whatever_the_stages(self):
+        self.stage("100.00")
+        standard = Item.objects.create(sku="S", name="Standard sack", uom=self.each, costing_method="standard",
+                                       standard_cost=Decimal("5"))
+        self.stock("100", "5", item=standard)
+        raised = set_standard_cost(standard, Decimal("9"), reason=self.recount, on_date=datetime.date(2026, 3, 1))
+        self.assertEqual([adjustment.posted for adjustment in raised], [True])
+        self.assertEqual(raised[0].total_value(), Decimal("400.00"))
+
+    def test_a_posted_adjustment_awaits_no_stage(self):
+        adjustment = self.draft(("-40", None, None))
+        adjustment.post()
+        self.stage("100.00")
+        self.assertEqual(StockAdjustment.objects.get(pk=adjustment.pk).approval_reasons(), [])
+
+    def base_code(self):
+        from apps.core.models import Currency
+
+        return Currency.objects.get(is_base=True).code
