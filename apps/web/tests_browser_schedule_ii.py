@@ -81,6 +81,9 @@ class ScheduleIIInTheBrowserTests(BrowserMixin, ScheduleIIFixture, StaticLiveSer
         part = FixedAsset.objects.get(name="Screw and barrel")
         self.assertEqual((part.parent, part.cost, part.salvage_value), (line, Decimal("20000.00"), Decimal("1000.00")))
         expect(page.get_by_label("Residual value", exact=True)).to_have_value(re.compile(r"^1,?000(\.00)?$"))
+        # It stands on its machine's capitalisation, so its machine is shown, not offered for change (the review's
+        # p3: cleared here, its own undo reversed the machine's whole entry).
+        expect(page.get_by_label("Component of", exact=True)).to_have_js_property("tagName", "OUTPUT")
 
         # Rejoined from its machine's page, where the part is listed: the part is gone, its cost back on the machine.
         page.goto(f"{self.live_server_url}/app/accounts/assets/{line.pk}")

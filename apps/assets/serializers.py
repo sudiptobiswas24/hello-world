@@ -35,6 +35,7 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
     replaced_part_number = serializers.CharField(source="replaced_part.number", read_only=True, default="")
     retired_by_number = serializers.CharField(source="retired_by.number", read_only=True, default="")
     life_class_name = serializers.SerializerMethodField()
+    split_off = serializers.SerializerMethodField()
 
     class Meta:
         model = FixedAsset
@@ -46,7 +47,7 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
                   "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
                   "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
-                  "life_class", "life_class_name"]
+                  "life_class", "life_class_name", "split_off"]
         read_only_fields = ["number", "bill_line", "status", "disposed_on",
                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
@@ -58,6 +59,10 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
 
         life_class = life_class_of(obj)
         return str(life_class) if life_class else ""
+
+    def get_split_off(self, obj):
+        """Split off its machine's capitalisation: a part of that machine until rejoined, its machine fixed."""
+        return obj.stands_on_its_machine()
 
     def get_sale_invoices(self, obj):
         """The invoices (and credit notes) that billed its sale, read from the ledger (O729)."""

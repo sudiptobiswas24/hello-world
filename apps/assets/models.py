@@ -431,6 +431,13 @@ class FixedAsset(Extensible, AuditModel):
                     raise ValidationError(
                         f"{self} has been charged or disposed of, which read what the old system had "
                         "depreciated; those figures can no longer change.")
+            # Split off a capitalised draft, it stands on its machine's entry and line only as that machine's part:
+            # moved off it, its own undo reversed the machine's whole capitalisation and left the machine a draft
+            # at cost on an emptied account. Its reverse is rejoin().
+            if previous is not None and previous.parent_id != self.parent_id and previous.stands_on_its_machine():
+                raise ValidationError({"parent": [
+                    f"{self} was split off {previous.parent} and stands on its capitalisation: it stays a part of "
+                    f"{previous.parent}. Rejoin it to undo the split."]})
             if previous is not None and previous.tax_block_id != self.tax_block_id and previous.in_service_date:
                 from .tax import TaxDepreciationYear, year_end
 
@@ -493,6 +500,11 @@ class FixedAsset(Extensible, AuditModel):
             day = to_date(self.in_service_date) or to_date(self.acquisition_date) or timezone.localdate()
             self.life_months = (category.life_on(day) if category.is_schedule_ii() else None) \
                 or category.default_life_months
+
+    def stands_on_its_machine(self):
+        """Split off its machine's capitalisation (split_off): the two share one entry and one bill line."""
+        return bool(self.parent_id and self.capitalisation_entry_id
+                    and self.parent.capitalisation_entry_id == self.capitalisation_entry_id)
 
     def _refuse_a_wrong_component(self):
         """A draft named a component of a machine, or a replacement for one of its parts, is asked here."""
@@ -1070,10 +1082,20 @@ class FixedAsset(Extensible, AuditModel):
                 "to undo — delete the draft instead."
             )
         # A part split off a machine stands on the machine's capitalisation: undone with it, never alone.
-        if self.parent_id and self.parent.capitalisation_entry_id == self.capitalisation_entry_id:
+        if self.stands_on_its_machine():
             raise ValidationError(
                 f"{self} was split off {self.parent} and stands on its capitalisation: rejoin it, or undo the "
                 f"capitalisation of {self.parent}, which takes its parts with it.")
+        # The entry is reversed whole, so whatever else stands on it goes with it or the undo is refused: asked of
+        # the entry, not of the link to the machine, which a row written around save() could lose.
+        sharing = (FixedAsset.objects.filter(capitalisation_entry_id=self.capitalisation_entry_id)
+                   .exclude(pk=self.pk).exclude(status=AssetStatus.CANCELLED)
+                   .exclude(parent_id=self.pk, status=AssetStatus.DRAFT).order_by("pk").first())
+        if sharing is not None:
+            raise ValidationError(
+                f"{self} stands on the capitalisation of {sharing} as well: undone alone, it would take {sharing} "
+                "off the books with it. Rejoin a part split off its machine, or undo the machine's capitalisation, "
+                "which takes its parts with it.")
         on_date = correction_date(on_date, self.capitalisation_entry.date, f"{self} is not un-capitalised on",
                                   "it was capitalised")
         self.capitalisation_entry.create_reversal(

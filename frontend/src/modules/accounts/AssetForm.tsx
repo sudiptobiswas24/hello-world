@@ -57,7 +57,10 @@ export default function AssetForm() {
         { key: "life_months", label: "Life (months)", kind: "integer",
           hint: "The category's, if left empty; under Schedule II a machine follows its category's dated life, a component keeps its own" },
         { key: "parent", label: "Component of", kind: "pick", pick: MACHINE, show: (row) => String(row.parent_number || "—"),
-          hint: "A significant part with a life of its own, depreciated separately (Schedule II)" },
+          // Split off a capitalised machine, it stands on that machine's capitalisation: the server refuses a move,
+          // and Rejoin (on the machine's Components) is its way back.
+          createOnly: (row) => Boolean(row.split_off),
+          hint: "A significant part with a life of its own, depreciated separately (Schedule II); a part split off its machine stays on it until rejoined" },
         { key: "replaced_part", label: "Replaces", kind: "pick", pick: MACHINE, show: (row) => String(row.replaced_part_number || "—"),
           hint: "The part of the same machine it takes the place of: that one goes off at its book value as this goes into service" },
         { key: "life_class_name", label: "Part C class", readOnly: true },
