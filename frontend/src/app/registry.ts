@@ -388,6 +388,11 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/production/WorkOrderForm"),
       },
       {
+        path: "open-jobs", label: "Open orders in production", permission: "manufacturing.view_workorder",
+        keywords: "wip job sales order progress stage expected completion late customer",
+        load: () => import("../modules/production/OpenJobs"),
+      },
+      {
         path: "photo-checks", label: "Photo checks", permission: "manufacturing.view_photocheck",
         singular: "photo check", keywords: "photo picture camera tablet station check step evidence",
         load: () => import("../modules/production/PhotoChecks"), detail: () => import("../modules/production/PhotoCheckForm"),

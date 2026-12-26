@@ -26,7 +26,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Configuration", ["reorder-rules", "budgets", "approval-policies", "customs-valuation"]],
   ],
   production: [
-    ["Shop floor", ["work-orders", "photo-checks", "board", "schedule", "gantt", "issues", "output", "time", "bales", "rolls", "fabric-metres", "rebatches"]],
+    ["Shop floor", ["work-orders", "open-jobs", "photo-checks", "board", "schedule", "gantt", "issues", "output", "time", "bales", "rolls", "fabric-metres", "rebatches"]],
     ["Planning", ["plan", "planned", "plan-actions", "planned-for", "promise", "master-schedule", "forecasts",
       "forecast-from-history", "shipment-history", "levels", "uncovered", "forecast-coverage"]],
     ["Reporting", ["station-report", "operator-yield", "scrap", "step-counts", "profitability", "still-out"]],
