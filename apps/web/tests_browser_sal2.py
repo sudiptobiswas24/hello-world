@@ -174,7 +174,9 @@ class BrokersInTheBrowserTests(BrowserTestCase):
         rep.get_by_label("Scheme").select_option(label="P2 · Two percent")
         rep.get_by_role("button", name="Save", exact=True).click()
         self.toast(rep, "Saved")
-        expect(rep.get_by_label("Commission rate")).to_have_value("2.0000")
+        # The scheme's rate, read: a rep picks the manager's scheme and types no rate of their own.
+        expect(rep.get_by_label("Commission rate")).to_have_text("2")
+        expect(rep.get_by_role("textbox", name="Commission rate")).to_have_count(0)
         order.refresh_from_db()
         self.assertEqual((order.broker, order.broker_basis, order.broker_rate),
                          (self.broker, "percent", Decimal("2.0000")))

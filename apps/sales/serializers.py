@@ -98,6 +98,16 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
     shipping_address_label = serializers.SerializerMethodField()
     not_cancellable = serializers.SerializerMethodField()
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # A broker's scheme is the sales manager's: a rep picks one, and types no rate of their own (brokers.py).
+        request = self.context.get("request")
+        if request is not None:
+            from .brokers import refuse_typing_broker_terms
+
+            refuse_typing_broker_terms(self.instance, attrs, request.user)
+        return attrs
+
     def get_not_cancellable(self, order):
         """Why the screen offers no Cancel (SalesOrder.refused_cancelling, O681); on the record only, not in a list."""
         if self.parent is not None:

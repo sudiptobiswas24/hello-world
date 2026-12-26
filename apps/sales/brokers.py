@@ -9,9 +9,11 @@ moves nothing already agreed. Freight and other charges billed beside the goods 
   Kept as a BrokerCommission with the value and units it was worked on and the accounts it posted to.
 - Taken back as a credit note on that invoice posts, in proportion to the goods' value it gives back. Worked on
   the running total, so the parts add to the whole: 1.5% of 3,333.33 is 50.00, and three thirds taken back are
-  16.67, 16.66 and 16.67. A note after the broker has billed leaves the accrual owed back by the broker, and the
-  broker's next bill nets it.
-- Billed by the broker (BrokerBill): every accrual and take-back not yet billed, up to the bill's day, in one bill.
+  16.67, 16.66 and 16.67. A note after the broker has billed leaves the accrual owed back by the broker: the
+  broker's next bill nets it, and where more is taken back than accrued since, the bill is a recovery (less than
+  nothing: Dr broker payable / Cr brokerage accrued), so the accrual clears and the payable carries what is owed.
+- Billed by the broker (BrokerBill): every accrual and take-back not yet billed, up to the bill's day, in one bill,
+  dated no earlier than the broker's latest standing bill of the year (its deduction counted the year to then).
   Tax is deducted under section 194H at the rate the statutory data dates for the day (accounting.tds, confirmed
   by the accountant; 2% with a PAN, 20% without) once the year's commission to the broker passes 20,000, and the
   year's earlier untaxed bills are caught up with the bill that passes it (TdsSection.owed, the arithmetic shared
@@ -82,20 +84,100 @@ def settle_the_orders_broker(order, before):
             raise ValidationError({"broker_rate": ["Give the broker's commission: a scheme, or a basis and a rate."]})
     if before is not None and (before["broker_id"], before["broker_basis"], before["broker_rate"]) != (
             order.broker_id, order.broker_basis, order.broker_rate):
-        from .models import Invoice
+        from .models import Invoice, OrderStatus
 
-        if Invoice.objects.filter(sales_order=order, posted=True, credits__isnull=True, debits__isnull=True,
-                                  is_down_payment=False).exists():
+        # Part of what was confirmed (and approved, where it needed approval): a broker added or a rate raised on a
+        # confirmed order is commission nobody confirmed. A rep put a 25% broker on a confirmed 10,000.00 order and
+        # its invoice accrued 2,500.00 (review of w2-sal, probe test_F; "approve, then add a line", mistake 5).
+        if before["status"] != OrderStatus.DRAFT:
+            raise ValidationError({"broker": [f"{order} has been confirmed with its broker's terms as they stood; "
+                                              "they cannot change now. Cancel it and take a new order, which is "
+                                              "confirmed (and approved) again."]})
+        if Invoice.objects.filter(posted=True, credits__isnull=True, debits__isnull=True, is_down_payment=False
+                                  ).filter(Q(sales_order=order) | Q(lines__order_line__order=order)).exists():
             raise ValidationError({"broker": [f"{order} has been invoiced, and commission accrued on the broker's "
                                               "terms as they stood; they cannot change now."]})
 
 
-def _goods(invoice):
-    """(value in rupees, units) of the goods lines a commission is worked on: charges earn none."""
-    lines = [line for line in invoice.lines.all() if not line.is_charge()]
+def refuse_typing_broker_terms(order, attrs, user):
+    """
+    The order's API asks it of what is sent: a broker's scheme is the sales manager's (BrokerScheme), and a rep
+    picks one; typing a basis or a rate that is not the picked scheme's is setting a scheme, asked as such
+    (sales.change_brokerscheme). A scheme picked writes its own terms (settle_the_orders_broker), so they are
+    not typed.
+    """
+    if "broker_basis" not in attrs and "broker_rate" not in attrs:
+        return
+    stored_scheme = order.broker_scheme if order is not None else None
+    scheme = attrs.get("broker_scheme", stored_scheme)
+    stored = (order.broker_basis, order.broker_rate) if order is not None else ("", None)
+    basis, rate = attrs.get("broker_basis", stored[0]), attrs.get("broker_rate", stored[1])
+    if scheme is not None and (scheme != stored_scheme or rate is None):
+        return  # the scheme just picked writes its terms over what was sent
+    if (basis, rate) == stored or not rate:
+        return
+    if scheme is not None and (basis, rate) == (scheme.basis, scheme.rate):
+        return
+    if not user.has_perm("sales.change_brokerscheme"):
+        from rest_framework.exceptions import PermissionDenied
+
+        raise PermissionDenied("A broker's commission is a scheme the sales manager keeps: pick one. You may not "
+                               "type a basis or a rate of your own.")
+
+
+def _order_id_of(line):
+    """The order whose goods an invoice line bills: its order line's, else its invoice's; a note's line, its invoice
+    line's (a note names no order)."""
+    source = line.credits_line if line.credits_line_id else line
+    if source.order_line_id:
+        return source.order_line.order_id
+    return source.invoice.sales_order_id
+
+
+def brokered_order(invoice):
+    """
+    The brokered order whose goods `invoice` bills, or None: the order it names, or an order one of its lines
+    names. An invoice naming no order whose line billed a brokered order's goods accrued nothing (review of w2-sal,
+    probe test_T). One invoice billing two brokered orders' goods is refused: one commission an invoice.
+    """
+    from .models import SalesOrder
+
+    ids = {_order_id_of(line) for line in invoice.lines.all() if not line.is_charge()} - {None}
+    brokered = list(SalesOrder.objects.filter(pk__in=ids, broker__isnull=False).select_related("broker")
+                    .order_by("pk"))
+    if len(brokered) > 1:
+        raise ValidationError(f"{invoice.number or 'This invoice'} bills the goods of {brokered[0]} and "
+                              f"{brokered[1]}, each with its own broker: invoice each order apart.")
+    return brokered[0] if brokered else None
+
+
+def _units(line):
+    """A goods line's quantity in its item's stocking unit (a sack), and that unit: 10 dozen is 120 each."""
+    source = line.credits_line if line.credits_line_id else line
+    uom = source.order_line.uom if source.order_line_id else None
+    if line.item_id is None:
+        return line.quantity, None
+    return line.item.to_stock_quantity(line.quantity, uom), line.item.uom
+
+
+def _goods(invoice, order, basis):
+    """
+    (value in rupees, units) of `invoice`'s goods lines of `order` a commission is worked on: charges earn none.
+    Units are counted in the items' stocking unit: summed as each line was written, 10 dozen and 30 each were 40
+    and paid 0.15 a sack as 6.00 where 150 sacks earn 22.50 (review of w2-sal, probe test_B). A per-unit commission
+    on goods counted in two kinds of unit has no one count, and is refused.
+    """
+    lines = [line for line in invoice.lines.all() if not line.is_charge() and _order_id_of(line) == order.pk]
     value = sum((line.net_amount() for line in lines), ZERO)
+    counted = [_units(line) for line in lines]
+    units = sum((quantity for quantity, _uom in counted), ZERO)
+    kinds = {uom.pk: uom for _quantity, uom in counted if uom is not None}
+    if basis == BrokerBasis.PER_UNIT and len(kinds) > 1:
+        named = " and ".join(sorted(str(uom) for uom in kinds.values()))
+        raise ValidationError(f"{order.broker} is paid for each unit of goods, and {invoice.number or 'this invoice'} "
+                              f"bills goods counted in {named}: there is no one count. Invoice them apart.")
     rate = invoice.exchange_rate or Decimal("1")
-    return round_money(value * rate), sum((line.quantity for line in lines), ZERO)
+    return round_money(value * rate), units
 
 
 class BrokerCommission(AuditModel):
@@ -155,10 +237,10 @@ def accrue(invoice):
         return None
     if invoice.credits_id:
         return _take_back(invoice)
-    order = invoice.sales_order
-    if order is None or order.broker_id is None:
+    order = brokered_order(invoice)
+    if order is None:
         return None
-    value, units = _goods(invoice)
+    value, units = _goods(invoice, order, order.broker_basis)
     amount = round_money(value * order.broker_rate / 100 if order.broker_basis == BrokerBasis.PERCENT
                          else units * order.broker_rate)
     if amount <= 0:
@@ -178,7 +260,10 @@ def _take_back(note):
     if original is None:
         return None
     lock_rows(original)
-    value, units = _goods(note)
+    order = brokered_order(original.invoice)
+    if order is None:
+        return None
+    value, units = _goods(note, order, original.basis)
     if value <= 0:
         return None
     earlier = original.taken_back.aggregate(value=Sum("value"), amount=Sum("amount"))
@@ -211,7 +296,9 @@ class BrokerBill(AuditModel):
     broker = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="broker_bills")
     bill_date = models.DateField()
     reference = models.CharField(max_length=64, blank=True, help_text="The broker's own bill number.")
-    amount = models.DecimalField(max_digits=18, decimal_places=2, editable=False)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, editable=False,
+                                 help_text="Billed (more than nothing), or taken back from the broker (less): a "
+                                           "recovery of commission given back after they billed it.")
     section = models.ForeignKey("accounting.TdsSection", on_delete=models.PROTECT, related_name="+", editable=False)
     tds_rate = models.DecimalField(max_digits=7, decimal_places=4, editable=False)
     rate_row = models.ForeignKey("accounting.TdsRate", null=True, blank=True, on_delete=models.PROTECT,
@@ -246,7 +333,9 @@ class BrokerBill(AuditModel):
         ordering = ["-bill_date", "-pk"]
         constraints = [
             models.UniqueConstraint(fields=["number"], condition=~Q(number=""), name="unique_broker_bill_number"),
-            models.CheckConstraint(check=Q(amount__gt=0) & Q(tds_amount__gte=0), name="broker_bill_positive"),
+            # Billed (more than nothing, tax deducted or not) or recovered (less, nothing deducted on it).
+            models.CheckConstraint(check=~Q(amount=0) & Q(tds_amount__gte=0) & (Q(amount__gt=0) | Q(tds_amount=0)),
+                                   name="broker_bill_moves_money"),
         ]
 
     def __str__(self):
@@ -276,20 +365,39 @@ class BrokerBill(AuditModel):
             rows = list(BrokerCommission.objects.select_for_update(no_key=True).filter(
                 broker=broker, broker_bill__isnull=True, date__lte=bill_date).order_by("pk"))
             amount = sum((row.amount for row in rows), ZERO)
-            if amount <= 0:
-                owed = "nothing" if not rows else f"{amount} (more taken back than accrued)"
+            if amount == 0:
+                owed = "nothing" if not rows else "nothing: what was taken back meets what was accrued"
                 raise ValidationError(f"{broker} is owed {owed} in commission up to {bill_date:%d %b %Y}.")
+            start, end = financial_year(bill_date)
+            # The year's deduction is worked on the bills dated up to this one. A bill dated before one already
+            # standing would leave that bill's deduction counted without it, and the year past 20,000 with nothing
+            # deducted (review of w2-sal, probe test_G): 12,000 and 7,000 billed on 10 and 20 June, then 5,000 on
+            # 15 June, and the 480.00 owed on 24,000 was never deducted. The void asks the same of later bills.
+            later = _standing_bills(broker, start, end).filter(bill_date__gt=bill_date).order_by("-bill_date",
+                                                                                                "-pk").first()
+            if later is not None:
+                raise ValidationError({"bill_date": [
+                    f"{later} is dated {later.bill_date:%d %b %Y}, and its deduction counted the year to then: date "
+                    f"this bill on or after it, or void {later} first."]})
             profile = getattr(broker, "tax_profile", None)
             section = (profile.tds_section if profile is not None and profile.tds_section_id else None) or \
                 TdsSection.objects.filter(code="194H").first()
             if section is None:
                 raise ValidationError("No section 194H is set up: load the statutory data (setup_statutory).")
-            section, rate, pan, rate_row = deduction_terms(broker, section, bill_date)
-            start, _ = financial_year(bill_date)
             year = _standing_bills(broker, start, bill_date)
-            year_before = year.aggregate(total=Sum("amount"))["total"] or ZERO
             untaxed = list(year.filter(tds_base=0, caught_up_by__isnull=True))
-            base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO))
+            if amount > 0:
+                section, rate, pan, rate_row = deduction_terms(broker, section, bill_date)
+                year_before = year.aggregate(total=Sum("amount"))["total"] or ZERO
+                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO))
+            else:
+                # More taken back than accrued, after the broker billed it: a recovery (a debit note to the broker).
+                # Left on brokerage accrued, the debit could be cleared only by a later bill large enough to net it,
+                # and with no more business it stayed there for good (review of w2-sal, probe test_J). Moved to
+                # the broker's payable, where their next payment nets it or they pay it back. Nothing is deducted
+                # on it; it lowers the year's commission the next bill's deduction counts.
+                rate, pan, rate_row = ZERO, (profile.pan if profile is not None else ""), None
+                base, tax, caught_up = ZERO, ZERO, False
             if tax and section.payable_account_id is None:
                 raise ValidationError(f"{section} has no TDS payable account: name one on the section first.")
             accrued = {row.accrued_account_id for row in rows}
@@ -297,13 +405,19 @@ class BrokerBill(AuditModel):
                 raise ValidationError("These accruals sit on more than one account; bill each account's apart.")
             payable = SalesSettings.account("broker_payable", f"{broker}'s bill for {amount} is owed somewhere")
             number = DocumentSequence.next_for("sales.broker_bill", bill_date, name="Broker Bills", prefix="BB-")
-            memo = f"Brokerage billed by {broker.name}" + (f", their bill {reference}" if reference else "")
+            memo = (f"Brokerage billed by {broker.name}" if amount > 0 else
+                    f"Brokerage taken back from {broker.name}") + (f", their bill {reference}" if reference else "")
             entry = JournalEntry.objects.create(date=bill_date, reference=number, memo=memo)
             accrued_account = rows[0].accrued_account
-            JournalLine.objects.create(entry=entry, account=accrued_account, party=broker, debit=amount,
-                                       description=memo)
-            JournalLine.objects.create(entry=entry, account=payable, party=broker, credit=amount - tax,
-                                       description=memo)
+            if amount > 0:
+                JournalLine.objects.create(entry=entry, account=accrued_account, party=broker, debit=amount,
+                                           description=memo)
+                JournalLine.objects.create(entry=entry, account=payable, party=broker, credit=amount - tax,
+                                           description=memo)
+            else:
+                JournalLine.objects.create(entry=entry, account=payable, party=broker, debit=-amount, description=memo)
+                JournalLine.objects.create(entry=entry, account=accrued_account, party=broker, credit=-amount,
+                                           description=memo)
             if tax:
                 JournalLine.objects.create(entry=entry, account=section.payable_account, party=broker, credit=tax,
                                            description=f"TDS {section.code} on {number}")
