@@ -10,9 +10,7 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -393,55 +391,6 @@ class InventoryImportsNothingFromManufacturingTests(TestCase):
             "apps/inventory/planted_too.py:1 imports apps.purchasing.models: inventory may not depend on it.",
             "apps/inventory/planted_too.py:2 imports apps.sales: inventory may not depend on it.",
         ]))
-
-
-def _migrated_to_the_leaves():
-    executor = MigrationExecutor(connection)
-    executor.migrate(executor.loader.graph.leaf_nodes())
-
-
-@tag("migration")
-class ThePointerCarriedToTheReadingMigrationTests(TransactionTestCase):
-    """manufacturing 0088 over a database that ran the first draft of inventory 0042 (the weighing pointing at its readings)."""
-
-    BEFORE = [("manufacturing", "0087_fabric_roll_lot_protected"),
-              ("inventory", "0042_item_weight_tolerance_percent_gatepass_gatepassline_and_more")]
-    AFTER = [("manufacturing", "0088_scale_reading_names_its_weighing")]
-
-    def test_each_reading_is_given_the_weighing_that_named_it_and_the_stray_columns_go(self):
-        # Registered before anything moves: a failure anywhere below still leaves the database at the leaves,
-        # where the next migration test in this worker expects it (a mixed plan otherwise).
-        self.addCleanup(_migrated_to_the_leaves)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.BEFORE)
-        old = executor.loader.project_state(self.BEFORE).apps
-        with connection.cursor() as cursor:
-            for side in ("gross", "tare"):
-                cursor.execute(f"ALTER TABLE inventory_weighing ADD COLUMN {side}_reading_id integer NULL")
-        Reading = old.get_model("manufacturing", "ScaleReading")
-        moment = timezone.now()
-        gross, tare, untouched = (Reading.objects.create(scale_code="WB-1", gross_kg=kg, stable=True, read_at=moment)
-                                  for kg in (D("25860"), D("15920"), D("100")))
-        Visit = old.get_model("inventory", "GateVisit")
-        visit = Visit.objects.create(number="GATE-1", vehicle_number="MH12AB1234", driver_name="R",
-                                     purpose="inward_order", in_at=moment)
-        weighing = old.get_model("inventory", "Weighing").objects.create(number="WB-1", visit=visit)
-        with connection.cursor() as cursor:
-            cursor.execute("UPDATE inventory_weighing SET gross_reading_id = %s, tare_reading_id = %s WHERE id = %s",
-                           [gross.pk, tare.pk, weighing.pk])
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.AFTER)
-        new = executor.loader.project_state(self.AFTER).apps.get_model("manufacturing", "ScaleReading")
-        self.assertEqual(sorted(new.objects.values_list("pk", "weighing_id", "weighed_side")),
-                         sorted([(gross.pk, weighing.pk, "gross"), (tare.pk, weighing.pk, "tare"),
-                                 (untouched.pk, None, "")]))
-        with connection.cursor() as cursor:
-            columns = {c.name for c in connection.introspection.get_table_description(cursor, "inventory_weighing")}
-        self.assertFalse({"gross_reading_id", "tare_reading_id"} & columns)
-        # And back: the pointer goes with its field; the readings stay.
-        executor = MigrationExecutor(connection)
-        executor.migrate([("manufacturing", "0087_fabric_roll_lot_protected")])
-        self.assertEqual(old.get_model("manufacturing", "ScaleReading").objects.count(), 3)
 
 
 class ReviewFixesTests(GateTestCase):

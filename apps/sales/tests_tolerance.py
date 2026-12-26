@@ -13,7 +13,6 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TransactionTestCase, tag
 
 from apps.planning.mrp import sales_demand
 
@@ -239,44 +238,3 @@ class CloseShortApiTests(ToleranceTestCase):
         response = client.post(base + "reopen/", {}, format="json")
         self.assertEqual((response.status_code, response.json()["quantity_open"]),
                          (200, "10.0000"))
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class LinesAlreadyTakenMigrate(TransactionTestCase):
-    """Lines on the books before tolerances existed were taken exact."""
-
-    before = [("sales", "0036_price_variation")]
-    after = [("sales", "0037_order_line_tolerance")]
-
-    def test_item_lines_are_written_exact_and_charges_left_alone(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        # Only sales is taken back. What its lines point at is made as it stands now and pointed
-        # at by id: a party made by core's old model missed the columns core has gained since.
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        uom = now.get_model("core", "UnitOfMeasure").objects.create(code="each", name="Each")
-        party = now.get_model("core", "Party").objects.create(code="C", name="C")
-        account = now.get_model("accounting", "Account").objects.create(
-            code="4000", name="Revenue", account_type="income")
-        item = now.get_model("inventory", "Item").objects.create(sku="W", name="W", uom=uom)
-        charge = now.get_model("accounting", "ChargeType").objects.create(
-            code="FRT", name="Freight", revenue_account=account)
-        order = apps.get_model("sales", "SalesOrder").objects.create(customer_id=party.pk,
-                                                                     order_date=DAY)
-        line = apps.get_model("sales", "SalesOrderLine")
-        line.objects.create(order=order, item_id=item.pk, uom_id=uom.pk, quantity=10, unit_price=1)
-        line.objects.create(order=order, charge_id=charge.pk, quantity=1, unit_price=5)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        line = executor.loader.project_state(self.after).apps.get_model(
-            "sales", "SalesOrderLine")
-        self.assertEqual(sorted((row.item_id is not None, row.over_delivery_percent,
-                                 row.under_delivery_percent) for row in line.objects.all()),
-                         [(False, None, None), (True, Decimal("0"), Decimal("0"))])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

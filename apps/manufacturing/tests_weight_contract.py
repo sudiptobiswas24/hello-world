@@ -25,9 +25,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase, tag
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -251,35 +249,3 @@ class SolveApiTests(ContractTestCase):
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()["shrink_percent"], "4.00")
         self.assertTrue(close(str(response.json()["gsm"]), "91.134"))
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class ExistingFabricsKeepTheirWeight(TransactionTestCase):
-    """The migration must not reweigh a fabric whose sacks were costed on it."""
-
-    before = [("manufacturing", "0030_bag_constructions")]
-    after = [("manufacturing", "0031_weight_contract_and_shrink")]
-
-    def test_existing_rows_arrive_at_no_shrink(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        uom = apps.get_model("core", "UnitOfMeasure").objects.create(
-            code="kg", name="kg", category="weight")
-        item = apps.get_model("inventory", "Item")
-        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
-            code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
-            denier=1000, tape_width_mm=2.5,
-            virgin_granule=item.objects.create(sku="PP", name="PP", uom=uom))
-        apps.get_model("manufacturing", "FabricSpecification").objects.create(
-            code="F", fabric_item=item.objects.create(sku="F", name="F", uom=uom),
-            warp_tape=tape, ends_per_inch=10, picks_per_inch=10,
-            lay_flat_width_cm=60, target_gsm=87.5)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.get(code="F")
-        self.assertEqual(fabric.shrink_percent, Decimal("0"))
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

@@ -18,7 +18,7 @@ import re
 import pyotp
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
-from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -104,40 +104,31 @@ def _kept(model):
                   for row in model.objects.select_related("permission__content_type"))
 
 
+@tag("migration")
 class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(TransactionTestCase):
-    """Review F3, F10: core 0038 puts the guarded rights of its day on file, permissions made if missing; reversed,
-    they go. Migrated to the end, every right the setup guards is on file before setup_roles has run (0055)."""
-
-    tags = {"migration"}
+    """Review F3, F10, g124: core's last migration of the squash puts every right the setup guards on file,
+    permissions made if missing, before setup_roles has run; reversed, they go."""
 
     def test_seeded_forward_and_taken_back(self):
         from django.db import connection
         from django.db.migrations.executor import MigrationExecutor
 
-        def to_the_end():
-            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
-
-        # A failure part-way leaves the database at 0037, and the flush after the test then fails on every
-        # column added since: put it back first, so the failure is the only thing reported.
-        self.addCleanup(to_the_end)
-        before, after = [("core", "0037_apikey_apikeyuse_integration_apikey_integration")], [("core", "0038_guarded_rights_seeded")]
-        executor = MigrationExecutor(connection)
-        executor.migrate(before)
-        state = executor.loader.project_state(before[0]).apps
-        self.assertEqual(state.get_model("core", "GuardedRight").objects.count(), 0)
-        executor = MigrationExecutor(connection)
-        executor.migrate(after)
-        state = executor.loader.project_state(after[0]).apps
-        # 0038 seeds the list as it stood when written, not today's: SECOND_FACTOR has grown since (0055).
-        self.assertEqual(_kept(state.get_model("core", "GuardedRight")),
-                         _seeded_by_migrations()["0038_guarded_rights_seeded"])
-        executor = MigrationExecutor(connection)
-        executor.migrate(before)
-        self.assertEqual(executor.loader.project_state(before[0]).apps.get_model("core", "GuardedRight").objects.count(), 0)
-        to_the_end()
         from .management.commands.setup_roles import SECOND_FACTOR
         from .second_factor import GuardedRight
 
+        def to_the_end():
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+        # A failure part-way leaves core before its seed, and the flush after the test then fails on whatever
+        # depends on it: put it back first, so the failure is the only thing reported.
+        self.addCleanup(to_the_end)
+        before, seeding = ("core", "0001_squashed_2026"), "0002_squashed_2026_special"
+        executor = MigrationExecutor(connection)
+        executor.migrate([before])
+        then = executor.loader.project_state(before).apps
+        self.assertEqual(then.get_model("core", "GuardedRight").objects.count(), 0)
+        to_the_end()
+        self.assertEqual(_kept(GuardedRight), _seeded_by_migrations()[seeding])
         self.assertEqual(_kept(GuardedRight), sorted(SECOND_FACTOR))
 
 
@@ -478,52 +469,3 @@ class TheSecretIsSealedAtRestTests(SecondFactorCase):
             with self.assertRaisesMessage(CommandError, "no key opens"):
                 call_command("rotate_field_keys", stdout=StringIO())
         self.assertEqual(SecondFactor.objects.values_list("sealed_secret", flat=True).get(pk=factor.pk), stored)
-
-
-class TheSecretIsSealedByTheMigrationTests(TransactionTestCase):
-    """O255: core 0041 seals every secret on file; backwards it opens them, and one no key opens is no sign-in."""
-
-    tags = {"migration"}
-
-    def test_sealed_forward_and_opened_backward(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        from .sealed import seal, unseal
-
-        before, after = [("core", "0040_apikeyuse_prefix_apikeyuse_refused_and_more")], [
-            ("core", "0041_secondfactor_sealed_secret")]
-        executor = MigrationExecutor(connection)
-        executor.migrate(before)
-        state = executor.loader.project_state(before[0]).apps
-        user = state.get_model("auth", "User").objects.create(username="ctl")
-        clear = pyotp.random_base32()
-        state.get_model("core", "SecondFactor").objects.create(user_id=user.pk, secret=clear)
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(after)
-        state = executor.loader.project_state(after[0]).apps
-        row = state.get_model("core", "SecondFactor").objects.get(user_id=user.pk)
-        self.assertNotIn(clear, row.sealed_secret)
-        self.assertEqual(unseal(row.sealed_secret), clear)
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(before)
-        state = executor.loader.project_state(before[0]).apps
-        self.assertEqual(state.get_model("core", "SecondFactor").objects.get(user_id=user.pk).secret, clear)
-
-        # Backwards, a secret no key opens becomes one no phone holds: no server error, no sign-in.
-        executor = MigrationExecutor(connection)
-        executor.migrate(after)
-        state = executor.loader.project_state(after[0]).apps
-        with self.settings(FIELD_KEYS=[OLD_KEY]):
-            state.get_model("core", "SecondFactor").objects.filter(user_id=user.pk).update(sealed_secret=seal(clear))
-        executor = MigrationExecutor(connection)
-        executor.migrate(before)
-        state = executor.loader.project_state(before[0]).apps
-        reopened = state.get_model("core", "SecondFactor").objects.get(user_id=user.pk).secret
-        self.assertNotEqual(reopened, clear)
-        self.assertRegex(reopened, r"^[A-Z2-7]{32}$")
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

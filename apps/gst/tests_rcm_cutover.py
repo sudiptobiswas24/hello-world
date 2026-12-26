@@ -1,21 +1,16 @@
 """
-F2 cutover: a reverse-charge tax with no account its credit waits in. A fresh installation, an existing one
-migrated, the go-live check, and the bill it would refuse.
+F2 cutover: a reverse-charge tax with no account its credit waits in. A fresh installation, the go-live check, and
+the bill it would refuse. (The migration that set it on an existing installation went with the squash of 2026.)
 """
 
-import importlib
-from decimal import Decimal as D
 
-from django.apps import apps as live_apps
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 
-from apps.accounting.models import Account, Tax
+from apps.accounting.models import Tax
 from apps.imports.management.commands.go_live_check import checks
 
 from .tests_rcm_cash import ReverseChargeCashTestCase
-
-cutover = importlib.import_module("apps.accounting.migrations.0033_reverse_charge_waiting_account_cutover")
 
 
 class WaitingAccountCutoverTests(ReverseChargeCashTestCase):
@@ -36,17 +31,6 @@ class WaitingAccountCutoverTests(ReverseChargeCashTestCase):
         [(level, _, detail)] = [row for row in checks() if row[1] == "Reverse charge: credit waiting account"]
         self.assertEqual(level, "FAIL")
         self.assertIn("CGST25RC, IGST5RC", detail)
-
-    def test_the_migration_sets_it_where_the_account_exists_and_names_the_rest(self):
-        self.without(self.igst5)
-        said = []
-        self.assertEqual(cutover.set_waiting_account(live_apps, None, out=said.append), ([], ["IGST5RC"]))
-        self.assertIn("IGST5RC", said[0])
-        waiting = Account.objects.create(code="1319", name="Reverse-charge credit awaiting payment",
-                                         account_type="asset")
-        self.assertEqual(cutover.set_waiting_account(live_apps, None, out=said.append), (["IGST5RC"], []))
-        self.assertEqual(Tax.objects.get(pk=self.igst5.pk).reverse_charge_waiting_account, waiting)
-        self.assertEqual(self.freight_bill().total(), D("10000.00"))
 
     def test_setup_indian_books_makes_the_account_and_sets_it(self):
         self.without(self.igst5)

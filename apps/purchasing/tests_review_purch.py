@@ -4,7 +4,6 @@ fact about money or a document that is true, named by what it protects.
 """
 
 import datetime
-import importlib
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -338,14 +337,6 @@ class OneVendorInvoiceNumberTests(ProbeCase):
         for placeholder in ("-", "/", ".", " - "):
             with self.assertRaisesMessage(ValidationError, "has no letter or digit"):
                 self.draft(placeholder)
-
-    def test_08_the_migrations_frozen_key_is_the_models(self):
-        migration = importlib.import_module("apps.purchasing.migrations.0079_document_numbers_keyed_by_one_rule")
-        samples = ["INV-77", "inv 77", "X/1/12", "", None, " a.b-c/d ", "ß-1", "INV 77", "ﬃ"]
-        days = [D(2026, 3, 31), D(2026, 4, 1), D(2027, 1, 1), None]
-        differing = [(s, d) for s in samples for d in days
-                     if migration.vendor_invoice_key(s, d) != vendor_invoice_key(s, d)]
-        self.assertEqual(differing, [])
 
     def test_10_a_long_reference_of_ligatures_is_refused_in_words_not_by_the_column(self):
         """On PostgreSQL the 95-character key overflows varchar(80): a DataError, a 500, not a ValidationError."""

@@ -18,9 +18,7 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import connection
 from django.db.models import Sum
-from django.test import TransactionTestCase, tag
 
 from apps.accounting.models import (
     Account, AccountType, JournalLine, PartyTaxProfile, Tax, TaxGroup, TaxScope, TdsSection,
@@ -1382,96 +1380,6 @@ class TheChallanPaysFromTheAccountTheDeductionWentToTests(TdsTestCase):
         self.assertEqual((balance(before), balance(self.contract.payable_account)), (Decimal("0"), Decimal("0")))
 
 
-def _migrated_to_the_leaves():
-    from django.db.migrations.executor import MigrationExecutor
-
-    executor = MigrationExecutor(connection)
-    executor.migrate(executor.loader.graph.leaf_nodes())
-
-
-# Slow: it unwinds purchasing's latest migration and replays it.
-@tag("migration")
-class DeductionsAlreadyPostedMigrationTests(TransactionTestCase):
-    """
-    purchasing 0074: a deduction posted before it kept posted_account keeps the account its own entry
-    credited, never the one its section names at the upgrade. Every deduction has an entry (the column
-    is not nullable) and an amount over nothing, so there is no unposted or entry-less row to build.
-    From calc_fix_mig/scenarios.py:
-
-      D1  1,000.00 on B-1, Dr 2100 / Cr 2250, while 194C read 2250          -> 2250
-      D2    500.00 on B-2, Dr 2100 / Cr 2250, reversed Dr 2250 / Cr 2100    -> 2250, not the reversal's 2100
-      --  194C moved to 2251: D1 and D2 are the rows whose section moved after they posted
-      D3    700.00 on B-3, Dr 2100 / Cr 2251                                -> 2251
-      D4    300.00 on B-4 under 194J, wired to the bill's own 2100: Dr 2100 / Cr 2100 -> 2100
-          (the old read took a credit to anything but 2100, found none, and the constraint refused
-          the upgrade)
-      D5    250.00 on B-5, an entry no deduct() made: Cr 2250 200.00 and Cr 2251 50.00
-          -> the upgrade stops and names it (the old read took 2250, a guess); taken off, it runs.
-      Back: the column goes, and the four rows and their amounts stay.
-    """
-
-    before = [("purchasing", "0073_landing_keeps_where_it_went")]
-    after = [("purchasing", "0074_posted_account")]
-
-    def test_each_keeps_the_account_its_own_entry_credited(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        self.addCleanup(_migrated_to_the_leaves)
-        apps = executor.loader.project_state(self.before).apps
-        # Only purchasing is taken back; the accounts, sections and entries are made as they stand now.
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        account = now.get_model("accounting", "Account")
-        payable, owed, moved = (account.objects.create(code=code, name=code, account_type="liability")
-                                for code in ("2100", "2250", "2251"))
-        vendor = now.get_model("core", "Party").objects.create(code="V-C", name="Loom Fitters")
-        section = now.get_model("accounting", "TdsSection")
-        contract = section.objects.create(code="194C", name="Contractors", payable_account_id=owed.pk)
-        fees = section.objects.create(code="194J", name="Fees", payable_account_id=payable.pk)
-        entry_model, line = now.get_model("accounting", "JournalEntry"), now.get_model("accounting", "JournalLine")
-        bill_model, deduction = apps.get_model("purchasing", "Bill"), apps.get_model("purchasing", "TdsDeduction")
-
-        def entry(memo, *lines):
-            made = entry_model.objects.create(date=DAY, memo=memo, posted=True)
-            for onto, debit, credit in lines:
-                line.objects.create(entry=made, account=onto, debit=Decimal(debit), credit=Decimal(credit))
-            return made
-
-        def deducted(number, under, amount, *lines):
-            bill = bill_model.objects.create(vendor_id=vendor.pk, bill_date=DAY, payable_account_id=payable.pk,
-                                             number=number, posted=True)
-            return deduction.objects.create(
-                bill=bill, section_id=under.pk, base=Decimal(amount) * 100, rate_percent=Decimal("1"),
-                amount=Decimal(amount), date=DAY, journal_entry_id=entry(f"TDS on {number}", *lines).pk)
-
-        deducted("B-1", contract, "1000", (payable, "1000", "0"), (owed, "0", "1000"))
-        d2 = deducted("B-2", contract, "500", (payable, "500", "0"), (owed, "0", "500"))
-        d2.reversed_entry_id = entry("Reversed", (owed, "500", "0"), (payable, "0", "500")).pk
-        d2.save()
-        section.objects.filter(pk=contract.pk).update(payable_account_id=moved.pk)
-        deducted("B-3", contract, "700", (payable, "700", "0"), (moved, "0", "700"))
-        deducted("B-4", fees, "300", (payable, "300", "0"), (payable, "0", "300"))
-        d5 = deducted("B-5", contract, "250", (payable, "250", "0"), (owed, "0", "200"), (moved, "0", "50"))
-
-        with self.assertRaisesMessage(RuntimeError, f"TDS deduction {d5.pk} of 250.00 on bill {d5.bill_id} "
-                                                    f"(2026-06-10): its entry {d5.journal_entry_id} credits 2 lines"):
-            MigrationExecutor(connection).migrate(self.after)
-        deduction.objects.filter(pk=d5.pk).delete()
-        MigrationExecutor(connection).migrate(self.after)
-        kept = executor.loader.project_state(self.after).apps.get_model("purchasing", "TdsDeduction")
-        self.assertEqual(sorted(kept.objects.values_list("amount", "posted_account_id")),
-                         [(Decimal("300.00"), payable.pk), (Decimal("500.00"), owed.pk),
-                          (Decimal("700.00"), moved.pk), (Decimal("1000.00"), owed.pk)])
-
-        MigrationExecutor(connection).migrate(self.before)
-        back = MigrationExecutor(connection).loader.project_state(self.before).apps.get_model(
-            "purchasing", "TdsDeduction")
-        self.assertNotIn("posted_account", {field.name for field in back._meta.get_fields()})
-        self.assertEqual(sorted(back.objects.values_list("amount", flat=True)),
-                         [Decimal("300.00"), Decimal("500.00"), Decimal("700.00"), Decimal("1000.00")])
-
-
 class DatedRateTests(TdsTestCase):
     """
     O233. 194C at 2% from 1 April 2000; the law makes it 1.5% from 1 February
@@ -1607,107 +1515,6 @@ class TheRateListAsksWhetherEachWasTakenOnceTests(TdsTestCase):
         self.assertEqual(client.get(f"/api/accounting/tds-rates/{self.contract_rate.pk}/").json()["kept_because"], stays)
         with self.assertRaisesMessage(ValidationError, stays):
             TdsRate.objects.get(pk=self.contract_rate.pk).delete()
-
-
-
-@tag("migration")
-class TdsRatesByDateMigrationTests(TransactionTestCase):
-    """accounting 0030 makes each section's rate a dated row, from 1 April 2000, not confirmed (O233)."""
-
-    BEFORE = [("accounting", "0029_tcs_section_by_date")]
-    AFTER = [("accounting", "0030_tds_rates_by_date")]
-
-    def migrate(self, target):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(target)
-        return executor
-
-    def test_each_sections_rate_is_kept_as_a_row_to_confirm(self):
-        self.addCleanup(lambda: self.migrate(self.migrate([]).loader.graph.leaf_nodes()))
-        executor = self.migrate(self.BEFORE)
-        old = executor.loader.project_state(self.BEFORE).apps.get_model("accounting", "TdsSection")
-        contract = old.objects.create(code="194C", name="Contractors", rate_percent=Decimal("2"),
-                                      no_pan_rate_percent=Decimal("20"))
-        goods = old.objects.create(code="194Q", name="Goods", rate_percent=Decimal("0.1"),
-                                   no_pan_rate_percent=Decimal("5"), mode="excess", annual_threshold=Decimal("5000000"))
-        executor = self.migrate(self.AFTER)
-        Rate = executor.loader.project_state(self.AFTER).apps.get_model("accounting", "TdsRate")
-        self.assertEqual(
-            sorted((row.section_id, str(row.applies_from), row.rate_percent, row.no_pan_rate_percent, row.confirmed_on)
-                   for row in Rate.objects.all()),
-            [(contract.pk, "2000-04-01", Decimal("2.0000"), Decimal("20.0000"), None),
-             (goods.pk, "2000-04-01", Decimal("0.1000"), Decimal("5.0000"), None)])
-
-
-# Slow: it unwinds purchasing's latest migration and replays it.
-@tag("migration")
-class ReversedOnMigrationTests(TransactionTestCase):
-    """
-    purchasing 0098 (O618): every reversal keeps its day, so a row at a nil rate, which has no entry to reverse, can
-    be taken back too. Each deduction reversed before it takes its reversal entry's day:
-      D1  700.00 on B-1, 10 June, standing                  -> reversed_on empty
-      D2  500.00 on B-2, 10 June, reversed by an entry of 5 July -> reversed_on 5 July
-    Back: refused while a row at nil (no entry) exists, naming it; with it gone, the column goes and both rows stay.
-    """
-
-    before = [("purchasing", "0097_deduction_split_at_a_certificate")]
-    after = [("purchasing", "0098_deduction_at_a_nil_rate")]
-
-    def test_each_reversal_keeps_its_entrys_day_and_a_row_at_nil_holds_the_way_back(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        self.addCleanup(_migrated_to_the_leaves)
-        apps = executor.loader.project_state(self.before).apps
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        account = now.get_model("accounting", "Account")
-        payable, owed = (account.objects.create(code=code, name=code, account_type="liability")
-                         for code in ("2100", "2250"))
-        vendor = now.get_model("core", "Party").objects.create(code="V-N", name="Bag Stitchers")
-        contract = now.get_model("accounting", "TdsSection").objects.create(code="194C", name="Contractors",
-                                                                            payable_account_id=owed.pk)
-        entry_model = now.get_model("accounting", "JournalEntry")
-        bill_model, deduction = apps.get_model("purchasing", "Bill"), apps.get_model("purchasing", "TdsDeduction")
-
-        def bill(number):
-            return bill_model.objects.create(vendor_id=vendor.pk, bill_date=DAY, payable_account_id=payable.pk,
-                                             number=number, posted=True)
-
-        def deducted(number, amount):
-            return deduction.objects.create(
-                bill=bill(number), section_id=contract.pk, base=Decimal(amount) * 50, rate_percent=Decimal("2"),
-                amount=Decimal(amount), date=DAY, posted_account_id=owed.pk,
-                journal_entry_id=entry_model.objects.create(date=DAY, memo=f"TDS on {number}", posted=True).pk)
-
-        d1 = deducted("B-1", "700")
-        d2 = deducted("B-2", "500")
-        d2.reversed_entry_id = entry_model.objects.create(date=datetime.date(2026, 7, 5), memo="Reversed",
-                                                          posted=True).pk
-        d2.save()
-
-        MigrationExecutor(connection).migrate(self.after)
-        kept = MigrationExecutor(connection).loader.project_state(self.after).apps.get_model(
-            "purchasing", "TdsDeduction")
-        self.assertEqual(sorted(kept.objects.values_list("pk", "reversed_on")),
-                         [(d1.pk, None), (d2.pk, datetime.date(2026, 7, 5))])
-        at_nil = kept.objects.create(
-            bill_id=bill("B-3").pk, section_id=contract.pk, base=Decimal("40000"), rate_percent=Decimal("0"),
-            amount=Decimal("0"), date=DAY, posted_account_id=owed.pk, certificate="197/2026/21")
-
-        with self.assertRaisesMessage(RuntimeError, f"1 TDS deduction(s) at a certificate's nil rate have no entry, "
-                                                    f"which purchasing 0097 requires: {at_nil.pk} on bill "
-                                                    f"{at_nil.bill_id} under 197/2026/21"):
-            MigrationExecutor(connection).migrate(self.before)
-        kept.objects.filter(pk=at_nil.pk).delete()
-        MigrationExecutor(connection).migrate(self.before)
-        back = MigrationExecutor(connection).loader.project_state(self.before).apps.get_model(
-            "purchasing", "TdsDeduction")
-        self.assertNotIn("reversed_on", {field.name for field in back._meta.get_fields()})
-        self.assertEqual(sorted(back.objects.values_list("amount", "reversed_entry_id")),
-                         [(Decimal("500.00"), d2.reversed_entry_id), (Decimal("700.00"), None)])
 
 
 class TcsTheSupplierCollectedTests(TdsTestCase):

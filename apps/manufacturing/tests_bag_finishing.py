@@ -21,9 +21,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase, tag
+from django.db import IntegrityError, transaction
 from rest_framework.test import APIClient
 
 from apps.inventory.models import Item
@@ -200,45 +198,3 @@ class FoldApiTests(FinishingTestCase):
         self.assertEqual(len(warnings), 3)
         self.assertIn("15 GSM", warnings[0])
         self.assertIn("warp tape at 164 denier", warnings[1])
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class PrintedFacesMigrate(TransactionTestCase):
-    """Colours on two faces become the same colours on the back; ink is unchanged."""
-
-    before = [("manufacturing", "0031_weight_contract_and_shrink")]
-    after = [("manufacturing", "0032_fold_thread_colours_solvents")]
-
-    def test_faces_become_back_colours(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        uom = apps.get_model("core", "UnitOfMeasure").objects.create(
-            code="kg", name="kg", category="weight")
-        pcs = apps.get_model("core", "UnitOfMeasure").objects.create(
-            code="pcs", name="pcs", category="count")
-        item = apps.get_model("inventory", "Item")
-        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
-            code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
-            denier=1000, tape_width_mm=2.5,
-            virgin_granule=item.objects.create(sku="PP", name="PP", uom=uom))
-        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.create(
-            code="F", fabric_item=item.objects.create(sku="F", name="F", uom=uom),
-            warp_tape=tape, ends_per_inch=10, picks_per_inch=10,
-            lay_flat_width_cm=60, target_gsm=87.5)
-        bag = apps.get_model("manufacturing", "BagSpecification")
-        for code, faces in (("TWO", 2), ("ONE", 1), ("NONE", 0)):
-            bag.objects.create(code=code, fabric=fabric, bag_width_cm=60, bag_length_cm=100,
-                               bag_item=item.objects.create(sku=code, name=code, uom=pcs),
-                               print_colours=4, printed_faces=faces)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        bag = executor.loader.project_state(self.after).apps.get_model(
-            "manufacturing", "BagSpecification")
-        self.assertEqual(
-            {row.code: (row.print_colours, row.print_colours_back) for row in bag.objects.all()},
-            {"TWO": (4, 4), "ONE": (4, 0), "NONE": (0, 0)},
-        )
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

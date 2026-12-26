@@ -14,7 +14,6 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.test import TransactionTestCase, tag
 
 from apps.accounting.models import Account, AccountType, PartyTaxProfile, Payment, PaymentDirection
 from apps.core.models import Party, PartyRole, PartyRoleAssignment, PaymentTerms
@@ -181,37 +180,6 @@ class KeptOnTheBillTests(MsmeTestCase):
                                  if path.name == "msme.py" else text for path, text in sources["purchasing"].items()}
         (finding,) = Command().kept_settings_read_live(["purchasing"], sources)
         self.assertIn("purchasing.Bill keeps its own msme_category", finding[1])
-
-
-@tag("migration")
-class CategoryKeptMigrationTests(TransactionTestCase):
-    """Bills posted before the bill kept a category read their vendor's; that is what they keep."""
-
-    before = [("purchasing", "0060_allocation_dated_on_its_own_day")]
-    after = [("purchasing", "0061_bill_keeps_its_msme_category")]
-
-    def test_posted_bills_take_their_vendors_category(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        model = executor.loader.project_state(self.before).apps.get_model
-        micro = model("core", "Party").objects.create(code="M", name="Micro")
-        plain = model("core", "Party").objects.create(code="P", name="Plain")
-        model("accounting", "PartyTaxProfile").objects.create(party=micro, msme_category="micro",
-                                                              udyam_number="UDYAM-MH-26-0012345")
-        payable = model("accounting", "Account").objects.create(code="2000", name="AP", account_type="liability")
-        for party, posted in ((micro, True), (micro, False), (plain, True)):
-            model("purchasing", "Bill").objects.create(vendor=party, bill_date=JUNE, payable_account=payable,
-                                                      posted=posted)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        Bill = executor.loader.project_state(self.after).apps.get_model("purchasing", "Bill")
-        self.assertEqual(sorted(Bill.objects.values_list("vendor__code", "posted", "msme_category")),
-                         [("M", False, ""), ("M", True, "micro"), ("P", True, "")])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class TheBillSaysTheActsDayTests(MsmeTestCase):
@@ -811,50 +779,3 @@ class ActsDayListedTests(MsmeTestCase):
         with self.assertNumQueries(len(two.captured_queries)):
             self.assertEqual(self.listed(), dict(zip([bill.pk for bill in bills],
                                                      ["2026-07-16", "2026-07-16", "2026-08-04", "2026-08-04"])))
-
-
-@tag("migration")
-class TermsDayKeptMigrationTests(TransactionTestCase):
-    """
-    O498: bills posted before 0090 kept the terms' day as due_date. Each keeps it as its terms' day; a micro
-    vendor's posted bill of 1 June on net 60 is then due on 16 July (after migrate), a medium vendor's stays
-    on 31 July, and a draft has neither.
-    """
-
-    before = [("purchasing", "0089_taxes_taken_under")]
-    after = [("purchasing", "0090_bill_keeps_its_terms_due_date")]
-
-    def test_posted_bills_keep_the_terms_day_and_fall_due_by_the_act(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        from .msme import keep_unkept_due_dates
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        model = executor.loader.project_state(self.before).apps.get_model
-        micro = model("core", "Party").objects.create(code="M", name="Micro")
-        medium = model("core", "Party").objects.create(code="D", name="Medium")
-        payable = model("accounting", "Account").objects.create(code="2000", name="AP", account_type="liability")
-        expense = model("accounting", "Account").objects.create(code="5000", name="Cones", account_type="expense")
-        net60 = model("core", "PaymentTerms").objects.create(code="N60", name="Net 60", net_days=60)
-        july = datetime.date(2026, 7, 31)
-        for party, category, posted in ((micro, "micro", True), (medium, "medium", True), (micro, "", False)):
-            bill = model("purchasing", "Bill").objects.create(
-                vendor=party, bill_date=JUNE, payable_account=payable, payment_terms=net60, posted=posted,
-                msme_category=category, due_date=july if posted else None)
-            model("purchasing", "BillLine").objects.create(
-                bill=bill, description="Cones", quantity=Decimal("1"), unit_price=Decimal("1000"),
-                expense_account=expense)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        Bill = executor.loader.project_state(self.after).apps.get_model("purchasing", "Bill")
-        days = lambda: sorted(Bill.objects.values_list("vendor__code", "posted", "terms_due_date", "due_date"))  # noqa: E731
-        # The migration copies the terms' day; a micro vendor's posted bill waits for the code that reads the Act.
-        self.assertEqual(days(), [("D", True, july, july), ("M", False, None, None), ("M", True, None, july)])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
-        keep_unkept_due_dates()
-        self.assertEqual(days(), [("D", True, july, july), ("M", False, None, None),
-                                  ("M", True, july, datetime.date(2026, 7, 16))])
-        keep_unkept_due_dates()  # nothing left to do

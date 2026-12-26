@@ -22,9 +22,6 @@ from decimal import Decimal as D
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
-from django.test import tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -364,35 +361,6 @@ class WhatWasIssuedIsWhatReprints(IssuedThenMoved):
         self.assertTrue(all("prints `GstSettings.active()` as it stands" in text for text in planted), planted)
         signed = findings('signatory=document.letterhead.get("name", "")', "signatory=Company.get().name")
         self.assertEqual(len(signed), 2, signed)
-
-
-@tag("migration")
-class KeptAsIssuedMigrationTests(IssuedThenMoved):
-    """gst 0012 run as it runs: a row issued before it keeps the settings as they stand on the day it runs."""
-
-    @classmethod
-    def _databases_support_transactions(cls):
-        return False  # a TransactionTestCase: the executor changes the schema
-
-    def migrate(self, target):
-        executor = MigrationExecutor(connection)
-        executor.migrate(target)
-
-    def test_rows_issued_before_are_filled_from_the_settings_on_the_day_it_runs(self):
-        made, voucher = self.issued()
-        self.migrate([("gst", "0011_where_goods_went")])
-        new = self.moved()
-        self.migrate([("gst", "0012_kept_as_issued")])
-        for model, pk in ((SelfInvoice, made.pk), (PaymentVoucher, voucher.pk)):
-            row = model.objects.get(pk=pk)
-            self.assertEqual(row.recipient_gstin, new)
-            self.assertEqual(row.letterhead, {"name": "Deccan Packaging", "legal_name": "Deccan Packaging Limited",
-                                              "address": ["Gut 210, Waluj", "Aurangabad"], "tax_id": new})
-
-    def tearDown(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
-        super().tearDown()
 
 
 class ReverseChargeApiTests(ReverseChargeCashTestCase):
