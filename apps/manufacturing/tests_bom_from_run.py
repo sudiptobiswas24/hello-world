@@ -78,6 +78,25 @@ class ARecipeFromWhatTheRunUsedTests(ProposedFromARunTestCase):
         self.assertEqual(self.bom.components.get(item=self.virgin).quantity, Decimal("75.000000"))
         self.assertEqual(propose_from_run(run, FROM).status, "draft")
 
+    def test_a_run_exactly_to_plan_on_a_reject_allowance_proposes_its_recipe_back(self):
+        # Review of L27 (calc_w2-mfg/review/l27_reject.py): a recipe's lines are per batch of what comes off the
+        # machine, good and rejected, as release scales them on bom.start_for(). A 3% reject allowance starts
+        # 1,030.9278 kg for 1,000; the run draws exactly that, makes 1,000 good and scraps 30.9278. Divided by the
+        # good alone, every line read 1/0.97 heavier (77.319592 virgin) for a run that matched its recipe. The draw
+        # is the requirement at the issue line's four places (797.1092 virgin), hence the last place off 75.
+        self.bom.expected_reject_percent = Decimal("3")
+        self.bom.save()
+        order = self.order("1000")
+        order.release(TODAY)
+        self.full_issue(order).post()
+        self.produce(order, "1000", scrapped="30.9278").post()
+        order.close(TODAY)
+        change = propose_from_run(order, FROM)
+        self.assertEqual({line.item.sku: line.quantity for line in change.draft.components.all()},
+                         {self.virgin.sku: Decimal("75.000007"), self.regrind.sku: Decimal("14.999998"),
+                          self.filler.sku: Decimal("8.000003"), self.colour.sku: Decimal("1.999996")})
+        self.assertEqual(change.draft.expected_reject_percent, Decimal("3"))
+
     def test_a_line_the_run_drew_none_of_is_left_and_named(self):
         order = self.order("1000")
         order.release(TODAY)
