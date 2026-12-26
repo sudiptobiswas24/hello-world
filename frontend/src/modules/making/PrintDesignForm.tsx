@@ -1,11 +1,15 @@
-import { quantity } from "../../lib/format";
+import { date, quantity } from "../../lib/format";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
 
 type Row = Record<string, unknown>;
 
 const PARTY: FieldDef["pick"] = { endpoint: "/api/core/parties/", permission: "core.view_party", label: (row: Row) => `${String(row.code)} · ${String(row.name)}` };
 
-/** A customer's artwork: its colours, when it was approved and by whom, and how long its cylinders take to engrave. */
+/**
+ * A customer's artwork as the press prints it: its colours, the customer's artwork in sales it is approved by, and
+ * how long its cylinders take to engrave. Whether it is approved, when and by whom are read off the latest version
+ * of that artwork sent to the customer (O822), the same answer the release gate reads; never typed here.
+ */
 export default function PrintDesignForm() {
   return (
     <RecordScreen
@@ -16,18 +20,23 @@ export default function PrintDesignForm() {
       heading={(row) => String(row.code ?? "") + " · " + String(row.name ?? "")}
       state={(row) => (row.is_active === false ? { label: "Inactive", tone: "draft" } : null)}
       permissions={{ add: "manufacturing.add_printdesign", change: "manufacturing.change_printdesign", delete: "manufacturing.delete_printdesign" }}
-      fields={[
+      fields={(value) => [
         { key: "code", label: "Code" },
         { key: "name", label: "Name" },
         { key: "customer", label: "Customer", kind: "pick", pick: PARTY, hint: "Whose artwork it is" },
         { key: "colours", label: "Colours", kind: "integer", initial: 1, hint: "How many colours it prints in" },
+        { key: "artwork", label: "Customer's artwork", kind: "pick", hint: "Its approval is read off the version the customer was last sent",
+          show: (row) => String(row.artwork_title || "—"),
+          pick: { endpoint: "/api/sales/artworks/", permission: "sales.view_artwork",
+            query: value.customer ? { customer: String(value.customer), is_active: "true" } : { is_active: "true" },
+            label: (row: Row) => String(row.title) } },
         { key: "artwork_reference", label: "Artwork reference", hint: "Where the approved file lives" },
-        { key: "approved_on", label: "Approved on", kind: "date" },
-        { key: "approved_by", label: "Approved by", kind: "pick", pick: PARTY, hint: "Who at the customer signed it off" },
         { key: "engraving_lead_days", label: "Engraving lead days", kind: "integer", hint: "Days from ordering a cylinder to having it at the press" },
         { key: "is_active", label: "Active", kind: "bool", initial: true },
         { key: "notes", label: "Notes", kind: "textarea" },
-        { key: "is_approved", label: "Approved", readOnly: true },
+        { key: "is_approved", label: "Approved", readOnly: true, show: (row) => (row.is_approved ? `Yes, v${String(row.approved_version)}` : "No") },
+        { key: "approved_on", label: "Approved on", readOnly: true, show: (row) => (row.approved_on ? date(row.approved_on as string) : "—") },
+        { key: "approved_by", label: "Approved by", readOnly: true, show: (row) => String(row.approved_by || "—") },
         { key: "cylinders_short_by", label: "Cylinders short by", readOnly: true },
         { key: "ready_on", label: "Ready on", readOnly: true },
       ]}

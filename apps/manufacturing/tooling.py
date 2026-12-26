@@ -38,11 +38,13 @@ ONE_HUNDRED = Decimal("100")
 
 class PrintDesign(AuditModel):
     """
-    One customer's artwork, as approved.
+    One customer's artwork, as the press prints it: its colours and its cylinders.
 
-    Approval is a date and a person rather than a flag, because "who
-    signed off the artwork" is the first question asked when fifty
-    thousand sacks come back with the wrong shade of blue on them.
+    Whether the customer approved it is read off the artwork in sales (O822): the latest version they were sent,
+    with who approved it and when, because "who signed off the artwork" is the first question asked when fifty
+    thousand sacks come back with the wrong shade of blue on them. Kept once, there, the release gate
+    (sales.artwork.refuse_unapproved_artwork) and the planner's readiness read the same answer: a design approved
+    here while the customer's v2 still waited in sales read as ready to print.
     """
 
     code = models.CharField(max_length=32, unique=True)
@@ -66,12 +68,10 @@ class PrintDesign(AuditModel):
         null=True, blank=True,
         help_text="Days from ordering a cylinder to having it at the press. What a "
                   "run waits for when its set is short and nothing is on order.")
-    approved_on = models.DateField(null=True, blank=True)
-    approved_by = models.ForeignKey(
-        "core.Party", null=True, blank=True, on_delete=models.PROTECT,
-        related_name="+",
-        help_text="Who at the customer signed it off.",
-    )
+    artwork = models.ForeignKey(
+        "sales.Artwork", null=True, blank=True, on_delete=models.PROTECT, related_name="print_designs",
+        help_text="The customer's artwork in sales: its latest version sent to them, approved, is what lets this "
+                  "design be printed.")
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 
@@ -81,8 +81,24 @@ class PrintDesign(AuditModel):
     def __str__(self):
         return f"{self.code} - {self.name}"
 
+    def save(self, *args, **kwargs):
+        if self.artwork_id is not None and self.artwork.customer_id != self.customer_id:
+            raise ValidationError({"artwork": [
+                f"{self.artwork.title} is {self.artwork.customer.name}'s artwork, and this design is "
+                f"{self.customer.name}'s."]})
+        super().save(*args, **kwargs)
+
+    def approval(self):
+        """The version of its artwork the customer approved, as the release gate reads it, or None."""
+        from apps.sales.artwork import VersionStatus
+
+        if self.artwork_id is None or not self.artwork.is_active:
+            return None
+        shown = self.artwork.latest_shown()
+        return shown if shown is not None and shown.status == VersionStatus.APPROVED else None
+
     def is_approved(self):
-        return self.approved_on is not None
+        return self.approval() is not None
 
     def cylinder_set(self):
         """
@@ -114,6 +130,8 @@ class PrintDesign(AuditModel):
         """
         import datetime
 
+        if self.artwork_id is None:
+            return None, f"{self.code} names no artwork of the customer's in sales, so nothing says it is approved"
         if not self.is_approved():
             return None, f"{self.code}'s artwork is not approved"
         short = self.colours - len(tools_for(self))
