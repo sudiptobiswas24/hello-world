@@ -204,6 +204,8 @@ def stages_for(document):
         # Staged no longer: switched off in another process, or made in a transaction since rolled back.
         staged.discard(kind.pk)
         return []
+    if not document.asks_its_stages():
+        return []  # posted, or its own source decides (ApprovableMixin.asks_its_stages)
     amount = document.approval_amount()
     return [stage for stage in stages if stage.applies_to(document, amount)]
 
