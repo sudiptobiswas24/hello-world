@@ -2281,6 +2281,10 @@ class Company(AuditModel):
         help_text="Asset account holding what a transporter owes for goods short on the weighbridge, until "
                   "they pay or it is set off against their freight.",
     )
+    # Uploaded and taken off through the company's own logo/ action (apps/core/company_logo.py), never by a PATCH:
+    # a logo is kept as uploaded, and every page printed from then on carries the one named here.
+    logo = models.ForeignKey("core.CompanyLogo", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                             editable=False, help_text="The logo every printed page carries.")
 
     class Meta:
         verbose_name_plural = "company"
@@ -2392,3 +2396,4 @@ from . import session_limits  # noqa: E402,F401  (its sign-in receiver)
 from .notifications import Notification  # noqa: E402,F401
 from .sign_ins import SignInEvent  # noqa: E402,F401  (and its sign-in and sign-out receivers)
 from .preferences import Preference  # noqa: E402,F401
+from .company_logo import CompanyLogo  # noqa: E402,F401
