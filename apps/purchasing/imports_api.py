@@ -22,9 +22,10 @@ class BillOfEntryLineSerializer(ModelSerializer):
     class Meta:
         model = BillOfEntryLine
         fields = ["id", "entry", "receipt_line", "receipt_number", "bill_line", "bill_number", "item_name",
-                  "quantity", "fob", "assessable_value", "bcd_rate", "bcd", "sws_rate", "sws", "igst_rate", "igst"]
+                  "quantity", "fob", "assessable_value", "bcd_rate", "bcd", "sws_rate", "sws", "igst_rate", "igst",
+                  "bcd_foregone", "sws_foregone", "igst_foregone"]
         read_only_fields = ["entry", "receipt_line", "bill_line", "quantity", "fob", "assessable_value", "bcd",
-                            "sws", "igst"]
+                            "sws", "igst", "bcd_foregone", "sws_foregone", "igst_foregone"]
 
 
 class BillOfEntrySerializer(ModelSerializer):
@@ -32,11 +33,13 @@ class BillOfEntrySerializer(ModelSerializer):
     currency_code = serializers.CharField(source="currency.code", read_only=True)
     duty_bill_number = serializers.CharField(source="duty_bill.number", read_only=True, default="")
     void_note_number = serializers.CharField(source="void_note.number", read_only=True, default="")
-    payable_account_name = serializers.CharField(source="payable_account.__str__", read_only=True)
-    duty_account_name = serializers.CharField(source="duty_account.__str__", read_only=True)
-    igst_account_name = serializers.CharField(source="igst_account.__str__", read_only=True)
+    payable_account_name = serializers.StringRelatedField(source="payable_account")
+    duty_account_name = serializers.StringRelatedField(source="duty_account")
+    igst_account_name = serializers.StringRelatedField(source="igst_account")
     supersedes_number = serializers.CharField(source="supersedes.number", read_only=True, default="")
     superseded_by = serializers.SerializerMethodField()
+    licence_number = serializers.StringRelatedField(source="licence")
+    foregone_total = serializers.SerializerMethodField()
     fob_total = serializers.SerializerMethodField()
     assessable_total = serializers.SerializerMethodField()
     bcd_total = serializers.SerializerMethodField()
@@ -52,7 +55,8 @@ class BillOfEntrySerializer(ModelSerializer):
                   "igst_account", "payable_account_name", "duty_account_name", "igst_account_name",
                   "supersedes_number", "basis", "status", "duty_bill", "duty_bill_number", "void_note",
                   "void_note_number", "voided_on", "void_reason", "supersedes", "superseded_by", "fob_total",
-                  "assessable_total", "bcd_total", "sws_total", "duty_total", "igst_total"]
+                  "assessable_total", "bcd_total", "sws_total", "duty_total", "igst_total", "licence",
+                  "licence_number", "foregone_total"]
         read_only_fields = ["number", "freight_taken", "insurance_taken", "valuation_rule", "status", "duty_bill",
                             "void_note", "voided_on", "void_reason"]
 
@@ -64,6 +68,10 @@ class BillOfEntrySerializer(ModelSerializer):
         if not hasattr(entry, "_totals"):
             entry._totals = entry.totals()
         return entry._totals[key]
+
+    def get_foregone_total(self, entry):
+        """What the licence let the goods clear without: duty, surcharge and IGST foregone (L37)."""
+        return sum((self._total(entry, key) for key in ("bcd_foregone", "sws_foregone", "igst_foregone")), 0)
 
     def get_fob_total(self, entry):
         return self._total(entry, "fob")
@@ -88,8 +96,8 @@ class BillOfEntryViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
     """Goods imported, cleared through customs: assessed, posted, voided or re-assessed (L21)."""
 
     serializer_class = BillOfEntrySerializer
-    queryset = BillOfEntry.objects.select_related("customs_party", "currency", "duty_bill", "void_note")
-    filter_fields = ["status", "port_code", "customs_party"]
+    queryset = BillOfEntry.objects.select_related("customs_party", "currency", "duty_bill", "void_note", "licence")
+    filter_fields = ["status", "port_code", "customs_party", "licence"]
     search_fields = ["number", "be_number", "port_code"]
     date_field = "be_date"
     ordering_fields = ["be_date", "number", "be_number"]
@@ -223,8 +231,8 @@ class RateDifferenceLineSerializer(ModelSerializer):
 class RateDifferenceNoteSerializer(ModelSerializer):
     contract_number = serializers.CharField(source="contract.number", read_only=True)
     vendor_name = serializers.CharField(source="contract.vendor.name", read_only=True)
-    bill_number = serializers.CharField(source="bill.__str__", read_only=True, default="")
-    debit_note_number = serializers.CharField(source="debit_note.__str__", read_only=True, default="")
+    bill_number = serializers.StringRelatedField(source="bill")
+    debit_note_number = serializers.StringRelatedField(source="debit_note")
     total = serializers.SerializerMethodField()
 
     class Meta:

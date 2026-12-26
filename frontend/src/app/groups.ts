@@ -10,21 +10,21 @@
 export const GROUPS: Record<string, [string, string[]][]> = {
   sales: [
     ["Orders", ["tenders", "quotations", "orders", "artworks", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
-    ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts", "exports", "igst-refunds"]],
+    ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts", "exports", "igst-refunds", "export-incentives", "rodtep-scrips"]],
     ["Customers", ["customers", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses", "item-terms"]],
     ["Team", ["reps", "teams", "targets", "commission-plans", "commission"]],
     ["Brokers", ["broker-schemes", "broker-commission", "broker-bills"]],
     ["Reporting", ["aging", "revenue", "margins", "targets-report", "export-proceeds"]],
-    ["Configuration", ["reminder-levels", "sales-settings", "quotation-templates", "realisation-periods"]],
+    ["Configuration", ["reminder-levels", "sales-settings", "quotation-templates", "realisation-periods", "incentive-rates"]],
   ],
   purchasing: [
     ["Orders", ["requisitions", "to-quote", "rfqs", "orders", "blanket-orders", "reorder", "rate-contracts", "rate-differences"]],
     ["Receiving", ["goods-in", "receive-by-scan", "weight-claims", "unbilled-freight", "draw-consignment"]],
-    ["Bills", ["bills", "payments", "payment-run", "bills-of-entry"]],
+    ["Bills", ["bills", "payments", "payment-run", "bills-of-entry", "licences"]],
     ["Vendors", ["vendors", "vendor-prices", "receiving-tolerances"]],
-    ["Reporting", ["pending-lines", "aging", "billed-not-held", "vendor-scorecard"]],
-    ["Configuration", ["reorder-rules", "budgets", "approval-policies", "customs-valuation"]],
+    ["Reporting", ["pending-lines", "aging", "billed-not-held", "vendor-scorecard", "export-obligations"]],
+    ["Configuration", ["reorder-rules", "budgets", "approval-policies", "customs-valuation", "obligation-rules"]],
   ],
   production: [
     ["Shop floor", ["work-orders", "open-jobs", "photo-checks", "board", "schedule", "gantt", "issues", "output", "time", "bales", "rolls", "fabric-metres", "rebatches"]],

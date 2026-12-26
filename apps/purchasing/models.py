@@ -4425,6 +4425,11 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             rows.append((row.date, row.amount, [row.journal_entry], "TDS deducted"))
             if row.reversed_entry_id:
                 rows.append((row.reversed_entry.date, -row.amount, [row.reversed_entry], "TDS reversed"))
+        for row in self.scrip_payments.all():
+            use = row.use
+            rows.append((row.date, row.amount, [use.journal_entry], "duty paid by scrip"))
+            if use.reversed_entry_id:
+                rows.append((use.reversed_entry.date, -row.amount, [use.reversed_entry], "scrip's payment reversed"))
         rows += discount_history(self)
         return rows
 
@@ -4523,7 +4528,13 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             + (self.settlement_discount_amount or Decimal("0")) - self.settlement_discount_withdrawn
             + self.amount_prepaid()
             + self.amount_tds()
+            + self.amount_paid_by_scrip()
         )
+
+    def amount_paid_by_scrip(self):
+        """Basic customs duty on a bill of entry's duty bill paid from a RoDTEP scrip, its use not reversed (L37)."""
+        return sum((row.amount for row in self.scrip_payments.all() if row.use.reversed_entry_id is None),
+                   Decimal("0"))
 
     def amount_tds(self):
         """Tax deducted from this bill and not taken back."""
@@ -4540,7 +4551,7 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             return SettlementStatus.DRAFT
         if self.amount_due() <= 0:
             return SettlementStatus.PAID
-        if self.amount_paid() or self.amount_debited() or self.amount_tds():
+        if self.amount_paid() or self.amount_debited() or self.amount_tds() or self.amount_paid_by_scrip():
             return SettlementStatus.PARTIAL
         return SettlementStatus.UNPAID
 
@@ -5783,6 +5794,7 @@ BILL_FIGURES = (
     "debit_notes__lines__recorded_taxes__tax",
     "prepayment_applications",
     "tds_deductions",
+    "scrip_payments__use",
     "payment_terms__lines",
 )
 
@@ -6918,7 +6930,8 @@ def bills_still_owed(bills):
         not_paid_in_full(bills.filter(posted=True, debits__isnull=True)),
         notes=(Bill.objects.filter(posted=True), "debits", "reversed_discount"),
         drawdowns=[(PrepaymentApplication.objects.all(), "bill"),
-                   (TdsDeduction.objects.filter(reversed_entry__isnull=True), "bill")],
+                   (TdsDeduction.objects.filter(reversed_entry__isnull=True), "bill"),
+                   (BillScripPayment.objects.filter(use__reversed_entry__isnull=True), "bill")],
         reductions=("settlement_discount_amount", "-settlement_discount_withdrawn"),
     )
     unrecorded = bills.filter(posted=True, debits__isnull=True, posted_total__isnull=True)
@@ -10603,6 +10616,7 @@ from .weight_claims import WeightClaim  # noqa: E402,F401
 # A tax added to or taken off a confirmed order's line asks the policy again (review F3).
 asks_its_policy_when_taxes_change(PurchaseOrderLine)
 from .imports import BillOfEntry, BillOfEntryLine, CustomsValuationDefault  # noqa: E402,F401
+from .licences import BillScripPayment, Licence, LicenceExport, ObligationRule  # noqa: E402,F401
 from .rate_contracts import (  # noqa: E402,F401
     PurchaseRateContract, RateContractLine, RateDifferenceLine, RateDifferenceNote,
 )

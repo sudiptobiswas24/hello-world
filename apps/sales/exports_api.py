@@ -185,7 +185,7 @@ class ExportProceedsViewSet(viewsets.ViewSet):
 class ExportIgstSerializer(ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
     note_number = serializers.CharField(source="note.number", read_only=True, default="")
-    account_name = serializers.CharField(source="account.__str__", read_only=True)
+    account_name = serializers.StringRelatedField(source="account")
 
     class Meta:
         model = ExportIgst
@@ -228,11 +228,17 @@ class ShippingBillSerializer(ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
     invoice_date = serializers.DateField(source="invoice.invoice_date", read_only=True)
     customer_name = serializers.CharField(source="invoice.customer.name", read_only=True)
+    currency_code = serializers.CharField(source="invoice.currency.code", read_only=True, default="")
+    fob_inr = serializers.SerializerMethodField()
 
     class Meta:
         model = ShippingBill
         fields = ["id", "invoice", "invoice_number", "invoice_date", "customer_name", "sb_number", "sb_date",
-                  "port_code"]
+                  "port_code", "fob", "customs_rate", "currency_code", "fob_inr", "filed_under"]
+
+    def get_fob_inr(self, bill):
+        """The FOB in rupees at the customs rate: what incentives and licences count (L37)."""
+        return bill.fob_inr()
 
 
 class ShippingBillViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
@@ -240,8 +246,8 @@ class ShippingBillViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.M
 
     customer_path = "invoice__customer"
     serializer_class = ShippingBillSerializer
-    queryset = ShippingBill.objects.select_related("invoice__customer")
-    filter_fields = ["invoice", "port_code"]
+    queryset = ShippingBill.objects.select_related("invoice__customer", "invoice__currency")
+    filter_fields = ["invoice", "port_code", "filed_under"]
     search_fields = ["sb_number", "port_code", "invoice__number", "invoice__customer__name"]
     date_field = "sb_date"
     ordering_fields = ["sb_date", "sb_number"]
@@ -344,7 +350,7 @@ class RealisationPeriodViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 
 class IgstRefundClaimSerializer(ModelSerializer):
-    account_name = serializers.CharField(source="account.__str__", read_only=True, default="")
+    account_name = serializers.StringRelatedField(source="account")
     total = serializers.SerializerMethodField()
     received = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
@@ -437,7 +443,7 @@ class IgstRefundReceiptSerializer(ModelSerializer):
     claim = serializers.IntegerField(source="line.claim_id", read_only=True)
     claim_number = serializers.CharField(source="line.claim.number", read_only=True)
     sb_number = serializers.CharField(source="line.shipping_bill.sb_number", read_only=True)
-    bank_account_name = serializers.CharField(source="bank_account.__str__", read_only=True)
+    bank_account_name = serializers.StringRelatedField(source="bank_account")
     reversed = serializers.SerializerMethodField()
 
     class Meta:

@@ -106,6 +106,9 @@ class RealisationPeriod(AuditModel):
 # -- The shipping bill --------------------------------------------------------------------------------------------
 
 
+FILED_UNDER = [("", "No licence"), ("advance", "Advance Authorisation"), ("epcg", "EPCG")]
+
+
 class ShippingBill(AuditModel):
     invoice = models.OneToOneField("sales.Invoice", on_delete=models.PROTECT, related_name="shipping_bill",
                                    help_text="The posted export invoice it covers.")
@@ -113,12 +116,30 @@ class ShippingBill(AuditModel):
                                                          "digits (GSTR-1 table 6A's sbnum).")
     sb_date = models.DateField(help_text="Its date: the FEMA period runs from it.")
     port_code = models.CharField(max_length=6, help_text="The customs port code, six characters (INNSA1).")
+    # What the export incentives and the licences' export obligations are reckoned on (L37), as customs assessed it.
+    fob = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True,
+                              help_text="The free-on-board value, in the invoice's currency, as the bill states it.")
+    customs_rate = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True,
+                                       help_text="CBIC's exchange rate for exports on the day, as the bill states it.")
+    filed_under = models.CharField(max_length=8, blank=True, choices=FILED_UNDER,
+                                   help_text="The licence the bill was filed under, if any.")
 
     class Meta:
         ordering = ["-sb_date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(fob__isnull=True) | Q(fob__gt=0), name="shipping_bill_fob_positive"),
+            models.CheckConstraint(condition=Q(customs_rate__isnull=True) | Q(customs_rate__gt=0),
+                                   name="shipping_bill_rate_positive"),
+        ]
 
     def __str__(self):
         return f"SB {self.sb_number} of {self.sb_date:%d.%m.%Y} at {self.port_code}"
+
+    def fob_inr(self):
+        """The FOB in rupees at the customs rate, to the paisa: what incentives and obligations count; None untyped."""
+        if self.fob is None or self.customs_rate is None:
+            return None
+        return round_money(self.fob * self.customs_rate)
 
     def save(self, *args, **kwargs):
         from .models import Invoice
@@ -135,7 +156,9 @@ class ShippingBill(AuditModel):
             lock_rows(invoice)
             name = invoice.number or "This invoice"
             if not self._state.adding:
+                # Held before it is asked: an incentive booked or an export recorded meanwhile holds it too (L37).
                 stored = ShippingBill.objects.get(pk=self.pk)
+                lock_rows(stored)
                 if stored.invoice_id != self.invoice_id:
                     raise ValidationError({"invoice": "A shipping bill stays on its invoice; delete it and record "
                                                       "the right one there."})
@@ -151,6 +174,12 @@ class ShippingBill(AuditModel):
                                                   "shipping bill is not dated before it."})
             if self.sb_date > timezone.localdate():
                 raise ValidationError({"sb_date": "That day has not come."})
+            if (self.fob is None) != (self.customs_rate is None):
+                raise ValidationError({"fob" if self.fob is None else "customs_rate": "Type the FOB value and the "
+                                       "customs exchange rate together, as the bill states them."})
+            billed = invoice.total() - igst_booked(invoice)[0]
+            if self.fob is not None and self.fob > billed:
+                raise ValidationError({"fob": f"{name} billed {billed} in its currency; the FOB is not more."})
             twin = ShippingBill.objects.filter(port_code=self.port_code, sb_number=self.sb_number).exclude(
                 sb_date=self.sb_date).exclude(pk=self.pk).first()
             if twin is not None:
@@ -177,6 +206,14 @@ class ShippingBill(AuditModel):
         if standing is not None:
             raise ValidationError(f"{self} is on refund claim {standing.claim}: it is not {doing} while the claim "
                                   "stands.")
+        # An incentive booked on it, a licence's export obligation discharged by it (L37): each kept what it read
+        # of the bill. Asked of whatever points here and says what of it stands, so sales names no module that
+        # depends on it (purchasing's licences).
+        for relation in type(self)._meta.related_objects:
+            asks = getattr(relation.related_model, "stands_on_the_shipping_bill", None)
+            row = asks(self) if asks else None
+            if row is not None:
+                raise ValidationError(f"{row} stands on {self}: it is not {doing}. Void or remove that first.")
 
 
 # -- IGST paid on an export and claimed back ----------------------------------------------------------------------
@@ -752,6 +789,16 @@ class IgstRefundReceipt(AuditModel):
                                                                  memo=f"Reversed: {self.journal_entry.memo}"[:255])
         super().save(update_fields=["reversed_entry", "updated_at"])
         return self
+
+
+def igst_refunds_banked():
+    """
+    What IGST refunds received moved into a bank, and the reversals that took them back
+    (accounting.register_bank_movements): a bank statement line is matched to these, never posted again.
+    """
+    return JournalEntry.objects.filter(
+        Q(pk__in=IgstRefundReceipt.objects.values("journal_entry"))
+        | Q(pk__in=IgstRefundReceipt.objects.filter(reversed_entry__isnull=False).values("reversed_entry")))
 
 
 @transaction.atomic

@@ -24,6 +24,11 @@ export default function SalesSettingsForm() {
         { key: "emd_forfeit_account", label: "EMD forfeited", kind: "ref", ref: ACCOUNT, hint: "An expense: a deposit the customer kept" },
         { key: "samples_account", label: "Samples", kind: "ref", ref: ACCOUNT, hint: "An expense: what samples sent cost, moved off cost of sales" },
         { key: "export_igst_refund_account", label: "IGST refund receivable", kind: "ref", ref: ACCOUNT, hint: "An asset: IGST paid on exports, claimed back from customs, until refunded" },
+        { key: "rodtep_receivable_account", label: "RoDTEP receivable", kind: "ref", ref: ACCOUNT, hint: "An asset: RoDTEP booked on each shipping bill until a scrip credits it" },
+        { key: "drawback_receivable_account", label: "Drawback receivable", kind: "ref", ref: ACCOUNT, hint: "An asset: duty drawback booked on each shipping bill until customs pay it" },
+        { key: "export_incentive_income_account", label: "Export incentive income", kind: "ref", ref: ACCOUNT, hint: "Income: RoDTEP and drawback as booked; a shortfall written off comes back off it" },
+        { key: "rodtep_scrip_account", label: "RoDTEP scrips held", kind: "ref", ref: ACCOUNT, hint: "An asset: the e-scrips' balance until sold, spent on duty or lapsed" },
+        { key: "scrip_loss_account", label: "Loss on scrips", kind: "ref", ref: ACCOUNT, hint: "A scrip sold below its face (a premium is credited here), or lapsed" },
       ]}
     />
   );

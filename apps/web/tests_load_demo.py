@@ -47,6 +47,7 @@ class LoadDemoTests(TestCase):
         self.assertEqual([finding["label"] for finding in integrity(fresh=True)["findings"] if finding["ok"] is False], [])
         self.assert_the_agings_foot_with_a_foreign_document_open()
         self.assert_every_export_went_under_the_undertaking_for_its_year()
+        self.assert_the_export_incentives_and_the_licence()
 
         # A freight charge to put on a document from its add row (O495), taxed and booked on both sides.
         from apps.accounting.models import ChargeType
@@ -121,6 +122,28 @@ class LoadDemoTests(TestCase):
             under = LetterOfUndertaking.in_force(export.invoice_date)
             self.assertEqual(financial_year(export.invoice_date), (under.valid_from, under.valid_to))
             self.assertEqual(export.issued_as["lut"]["arn"], under.arn)
+
+    def assert_the_export_incentives_and_the_licence(self):
+        """
+        L37 (calc_w3-trade/l37_scenarios.py G8): RoDTEP 19,978 and 1,343 on the two shipping bills, drawback 17,124
+        received on the first; the scrip of 19,978.00 half sold, 9,989.00 left; the Advance Authorisation 14,04,103.20
+        and 94,000 sacks short, listed about two months from its end.
+        """
+        from django.utils import timezone
+
+        from apps.purchasing.licences import Licence, obligations
+        from apps.sales.incentives import ExportIncentive, IncentiveScrip
+
+        booked = ExportIncentive.objects.order_by("shipping_bill__sb_date", "scheme")
+        self.assertEqual([(row.scheme, row.fob_inr, row.amount, row.outstanding()) for row in booked],
+                         [("drawback", Decimal("1426995.00"), Decimal("17124.00"), Decimal("0.00")),
+                          ("rodtep", Decimal("1426995.00"), Decimal("19978.00"), Decimal("0.00")),
+                          ("rodtep", Decimal("95896.80"), Decimal("1343.00"), Decimal("1343.00"))])
+        scrip = IncentiveScrip.objects.get()
+        self.assertEqual((scrip.face(), scrip.balance()), (Decimal("19978.00"), Decimal("9989.00")))
+        position = Licence.objects.get().position()
+        self.assertEqual((position["value_left"], position["quantity_left"]), (Decimal("1404103.20"), Decimal("94000")))
+        self.assertEqual([row["number"] for row in obligations(as_of=timezone.localdate())], ["0310987654"])
 
     def test_a_database_with_anything_in_it_is_refused(self):
         customer = Party.objects.create(code="C-1", name="A real customer")

@@ -133,6 +133,10 @@ class BillOfEntry(AuditModel):
     supersedes = models.OneToOneField("self", null=True, blank=True, on_delete=models.PROTECT,
                                       related_name="superseded_by",
                                       help_text="The BE this re-assessment replaces.")
+    licence = models.ForeignKey("purchasing.Licence", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="entries",
+                                help_text="The Advance Authorisation or EPCG licence the goods clear under, duty "
+                                          "foregone (L37).")
 
     class Meta:
         ordering = ["-be_date", "-id"]
@@ -157,7 +161,8 @@ class BillOfEntry(AuditModel):
     def totals(self):
         lines = list(self.lines.all())
         return {key: sum((getattr(line, key) for line in lines), ZERO)
-                for key in ("fob", "assessable_value", "bcd", "sws", "igst")}
+                for key in ("fob", "assessable_value", "bcd", "sws", "igst", "bcd_foregone", "sws_foregone",
+                            "igst_foregone")}
 
     def duty(self):
         totals = self.totals()
@@ -194,14 +199,27 @@ class BillOfEntry(AuditModel):
         self.valuation_rule = rule[:255] if rules else ""
         whole = round_money((fob + self.freight_taken + self.insurance_taken) * self.customs_rate)
         left = whole
+        licence = self.licence if self.licence_id else None
         for index, line in enumerate(lines):
             last = index == len(lines) - 1
             line.assessable_value = left if last else round_money(whole * line.fob / fob) if fob else ZERO
             left -= line.assessable_value
-            line.bcd = to_the_rupee(line.assessable_value * line.bcd_rate / HUNDRED)
-            line.sws = to_the_rupee(line.bcd * line.sws_rate / HUNDRED)
-            line.igst = to_the_rupee((line.assessable_value + line.bcd + line.sws) * line.igst_rate / HUNDRED)
-            super(BillOfEntryLine, line).save(update_fields=["assessable_value", "bcd", "sws", "igst", "updated_at"])
+            bcd = to_the_rupee(line.assessable_value * line.bcd_rate / HUNDRED)
+            sws = to_the_rupee(bcd * line.sws_rate / HUNDRED)
+            igst = to_the_rupee((line.assessable_value + bcd + sws) * line.igst_rate / HUNDRED)
+            if licence is None:
+                line.bcd, line.sws, line.igst = bcd, sws, igst
+                line.bcd_foregone = line.sws_foregone = line.igst_foregone = ZERO
+            else:
+                # Under a licence (L37) the duty and its surcharge are foregone; IGST too where the licence's
+                # exemption covers it, else charged on the value alone (no duty is added to it).
+                line.bcd = line.sws = ZERO
+                line.igst = ZERO if licence.exempts_igst else to_the_rupee(
+                    line.assessable_value * line.igst_rate / HUNDRED)
+                line.bcd_foregone, line.sws_foregone, line.igst_foregone = bcd, sws, igst - line.igst
+            super(BillOfEntryLine, line).save(update_fields=[
+                "assessable_value", "bcd", "sws", "igst", "bcd_foregone", "sws_foregone", "igst_foregone",
+                "updated_at"])
         if self.pk:
             super().save(update_fields=["freight_taken", "insurance_taken", "valuation_rule", "updated_at"])
 
@@ -227,6 +245,17 @@ class BillOfEntry(AuditModel):
         from apps.core.models import PartyRole, require_role
 
         require_role(self.customs_party, PartyRole.VENDOR)
+        if self.licence_id:
+            from .licences import refuse_unless_open
+
+            licence = self.licence
+            refuse_unless_open(licence, "no goods clear under it")
+            if to_date(self.be_date) < licence.issued_on:
+                raise ValidationError({"licence": f"{licence} was issued on {licence.issued_on:%d %b %Y}, after the "
+                                                  "bill of entry."})
+            if licence.imports_until and to_date(self.be_date) > licence.imports_until:
+                raise ValidationError({"licence": f"Imports under {licence} ended on "
+                                                  f"{licence.imports_until:%d %b %Y}."})
         # One standing BE a number, port and day; a re-assessment carries its own number on.
         twin = BillOfEntry.objects.filter(port_code=self.port_code, be_number=self.be_number,
                                           be_date=to_date(self.be_date), status__in=STANDING).exclude(pk=self.pk)
@@ -307,12 +336,23 @@ class BillOfEntry(AuditModel):
             entry__in=[self.pk, self.supersedes_id]).first()
         if taken is not None:
             raise ValidationError(f"{taken.receipt_line.receipt} is cleared on {taken.entry} already.")
+        if self.licence_id:
+            self._within_the_licence(lines)
         self.compute()
         totals = self.totals()
-        if totals["bcd"] + totals["sws"] + totals["igst"] <= 0:
+        owed = totals["bcd"] + totals["sws"] + totals["igst"]
+        if owed <= 0 and not self.licence_id:
             raise ValidationError("This bill of entry assesses no duty and no IGST.")
         self.number = DocumentSequence.next_for("purchasing.bill_of_entry", self.be_date,
                                                 name="Bills of entry", prefix="BOE-")
+        if owed <= 0:
+            # Everything foregone under its licence: nothing owed to customs, nothing to land on the goods.
+            self.status = EntryStatus.POSTED
+            super().save(update_fields=["number", "status", "updated_at"])
+            if self.supersedes_id:
+                self.supersedes.void(on_date=self.be_date, reason=f"Re-assessed on BE {self.be_number}",
+                                     superseded=True)
+            return self
         bill = Bill.objects.create(
             created_by=by, updated_by=by, vendor=self.customs_party, bill_date=self.be_date,
             reference=self._bill_reference(), payable_account=self.payable_account)
@@ -345,6 +385,34 @@ class BillOfEntry(AuditModel):
                              reference=self.number, account=self.duty_account, source={"bill_of_entry": self})
         return self
 
+    def _within_the_licence(self, lines):
+        """
+        An Advance Authorisation's inputs are capped by CIF value and quantity: this bill of entry's, with what the
+        licence has cleared already, held within both, the licence held while it is asked.
+        """
+        from .licences import Licence, refuse_unless_open
+
+        licence = Licence.objects.get(pk=self.licence_id)
+        lock_rows(licence)
+        refuse_unless_open(licence, "no goods clear under it")
+        if licence.import_quantity is not None:
+            for line in lines:
+                if line.receipt_line.order_line.uom_id != licence.import_unit_id:
+                    raise ValidationError(f"{line} is in {line.receipt_line.order_line.uom.code}; {licence} counts "
+                                          f"its inputs in {licence.import_unit.code}.")
+        before = licence.imported()
+        self.compute()
+        cif = sum((line.assessable_value for line in self.lines.all()), ZERO)
+        if licence.import_cif is not None and before["cif"] + cif > licence.import_cif:
+            raise ValidationError(f"{licence} allows inputs of {licence.import_cif} CIF; {before['cif']} is cleared "
+                                  f"under it, and this bill of entry's {cif} would take it past.")
+        quantity = sum((line.quantity for line in lines), ZERO)
+        if licence.import_quantity is not None and before["quantity"] + quantity > licence.import_quantity:
+            raise ValidationError(f"{licence} allows {licence.import_quantity.normalize():f} "
+                                  f"{licence.import_unit.code} of inputs; {before['quantity'].normalize():f} is "
+                                  f"cleared under it, and this bill of entry's {quantity.normalize():f} would take "
+                                  "it past.")
+
     def _bill_reference(self):
         """The duty bill's reference: the BE's number, and which re-assessment of it (one invoice number a year)."""
         depth, earlier = 0, self.supersedes
@@ -364,6 +432,20 @@ class BillOfEntry(AuditModel):
         if not (reason or "").strip():
             raise ValidationError({"reason": "Say why the bill of entry is voided."})
         day = correction_date(on_date, self.be_date, f"{self} is not voided on", "it was assessed")
+        if self.licence_id:
+            from .licences import refuse_unless_open
+
+            refuse_unless_open(self.licence, "what was imported under it stands")
+        if self.duty_bill_id is None:
+            # Everything foregone under its licence: nothing was owed or landed, so nothing is taken back.
+            self.status = EntryStatus.SUPERSEDED if superseded else EntryStatus.VOID
+            self.voided_on, self.void_reason = day, reason.strip()[:255]
+            super().save(update_fields=["status", "voided_on", "void_reason", "updated_at"])
+            return self
+        paid = self.duty_bill.scrip_payments.select_related("use__scrip").filter(use__reversed_entry__isnull=True)
+        if paid.exists():
+            raise ValidationError(f"Scrip {paid.first().use.scrip.scrip_number} paid duty on {self}: reverse the "
+                                  "scrip's use first.")
         # Refused only where a filed GSTR-3B claimed its IGST, in whichever month that was (O534: once GSTR-2B
         # showed it). Asked by its own month's filing as well, it was refused for an IGST no return claimed, the
         # entry never in a 2B, and said "its credit is in" a return that held none of it (O739). Its void note is
@@ -401,6 +483,10 @@ class BillOfEntryLine(AuditModel):
     sws = models.DecimalField(max_digits=18, decimal_places=2, default=ZERO, editable=False)
     igst_rate = models.DecimalField(max_digits=6, decimal_places=3)
     igst = models.DecimalField(max_digits=18, decimal_places=2, default=ZERO, editable=False)
+    # Under a licence (L37): what the tariff would have charged and the licence let the goods clear without.
+    bcd_foregone = models.DecimalField(max_digits=18, decimal_places=2, default=ZERO, editable=False)
+    sws_foregone = models.DecimalField(max_digits=18, decimal_places=2, default=ZERO, editable=False)
+    igst_foregone = models.DecimalField(max_digits=18, decimal_places=2, default=ZERO, editable=False)
 
     class Meta:
         ordering = ["entry", "id"]
