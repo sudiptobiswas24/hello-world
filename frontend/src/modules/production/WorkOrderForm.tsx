@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import { useAct, useRecord } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
@@ -67,6 +67,8 @@ export default function WorkOrderForm() {
   const { can } = useAccess();
   const record = useRecord<WorkOrder>(ENDPOINT, id);
   const act = useAct<WorkOrder>();
+  const propose = useAct<{ change_order: number }>();
+  const navigate = useNavigate();
   const { ask, dialog } = useAsk();
 
   if (record.isError) return <ErrorPanel error={record.error} retry={() => void record.refetch()} />;
@@ -93,6 +95,18 @@ export default function WorkOrderForm() {
             const said = await ask({ title: "Reopen the work order", submit: "Reopen", fields: [{ key: "memo", label: "Why reopen it" }] });
             if (said !== null) void run("reopen", "Reopened", said);
           }}>Reopen</ActionButton>
+        )}
+        {order.status === "closed" && can("manufacturing.add_bomchangeorder") && (
+          // L27: a change order on its recipe, drafted from what this run used, opened for the engineer to read.
+          <ActionButton pending={propose.pending} onClick={async () => {
+            const said = await ask({ title: "Propose a recipe from this run", submit: "Propose", fields: [
+              { key: "effective_from", label: "First day made to it", kind: "date" },
+              { key: "reason", label: "Why", hint: "Left blank, it says which run it came from" },
+            ] });
+            if (said === null) return;
+            const outcome = await propose.run("POST", `${ENDPOINT}${order.id}/propose-bom/`, said, { done: "A change order is drafted" });
+            if (outcome.ok) navigate(`/making/change-orders/${outcome.data.change_order}`);
+          }}>Propose a recipe</ActionButton>
         )}
         {order.status !== "draft" && (
           <a className="btn" href={`${ENDPOINT}${order.id}/traveller/`} target="_blank" rel="noopener">Job card</a>

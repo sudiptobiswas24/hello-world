@@ -651,6 +651,8 @@ ROLES = {
         *view("manufacturing", "counterreading"),
         # The photos the floor takes for the checks the engineer's steps ask (L11).
         *view("manufacturing", "photocheck"),
+        # The runs, to propose a recipe from what a closed one used (L27).
+        *view("manufacturing", "workorder", "workordercomponent", "workorderoperation"),
         "manufacturing.apply_bomchangeorder",
         # What the customer's sack is made of and printed with: the
         # specifications write the recipes, so they are the engineer's.
