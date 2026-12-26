@@ -519,17 +519,33 @@ def inbox(user, day=None, counted=None, everything=False):
 CHECK_KEY = "check:"
 
 
-def tell(user, rows):
+def tell(user, rows, day=None):
     """
     `rows` (inbox()) as `user`'s notifications in the application (apps.core.notifications), one for each check,
     under its key: an unread one from an earlier morning is brought up to date, not repeated, and one whose check
     has nothing to say this morning is taken back unread. Read ones stay as they were read.
+
+    Told once a plant's day (O867): a check whose notification this person already read today is not told again
+    today, whatever its count, so a second run of the morning (a retry, or by hand) gives nobody back what they
+    have read. The home page's inbox counts it live in the meantime; tomorrow's morning tells it afresh. As a quality
+    decision is escalated once (Inspection.escalated_on).
     """
+    import datetime
+
     from apps.core.notifications import Notification, notify, withdraw
 
+    day = day or timezone.localdate()
+    morning = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
     keys = {f"{CHECK_KEY}{row['key']}" for row in rows}
+    read_today = set(Notification.objects.filter(user=user, key__in=keys, read_at__isnull=False,
+                                                 created_at__gte=morning).values_list("key", flat=True))
+    unread = set(Notification.objects.filter(user=user, key__in=keys, read_at__isnull=True)
+                 .values_list("key", flat=True))
     for row in rows:
-        notify(user, f"{row['label']}: {row['count']}", row["href"], key=f"{CHECK_KEY}{row['key']}")
+        key = f"{CHECK_KEY}{row['key']}"
+        if key in read_today and key not in unread:
+            continue
+        notify(user, f"{row['label']}: {row['count']}", row["href"], key=key)
     stale = set(Notification.objects.filter(user=user, key__startswith=CHECK_KEY, read_at__isnull=True)
                 .values_list("key", flat=True)) - keys
     withdraw(user, stale)

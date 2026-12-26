@@ -43,10 +43,11 @@ class AJobRunsOnceADayAtItsTimeTests(TestCase):
         self.assertEqual([r.job for r in run_due(at(DAY, 1, 59), call=calls)], ["plan_nightly"])
         self.assertEqual([r.job for r in run_due(at(DAY, 3, 14), call=calls)], ["reorder_nightly"])
         self.assertEqual([r.job for r in run_due(at(DAY, 3, 15), call=calls)], ["prune_api_key_uses"])
+        self.assertEqual([r.job for r in run_due(at(DAY, 3, 20), call=calls)], ["prune_notifications"])
         self.assertEqual([r.job for r in run_due(at(DAY, 5, 55), call=calls)], ["generate_recurring"])
         self.assertEqual([r.job for r in run_due(at(DAY, 6, 0), call=calls)], ["morning_checks"])
         self.assertEqual(run_due(at(DAY, 6, 1), call=calls), [])  # once a day
-        self.assertEqual(calls.made, ["plan_nightly", "reorder_nightly", "prune_api_key_uses",
+        self.assertEqual(calls.made, ["plan_nightly", "reorder_nightly", "prune_api_key_uses", "prune_notifications",
                                       "generate_recurring", "morning_checks"])
         run = ScheduledRun.objects.get(job="morning_checks")
         self.assertEqual((run.due_on, run.succeeded, run.said), (DAY, True, "morning_checks said this\n"))
@@ -55,18 +56,18 @@ class AJobRunsOnceADayAtItsTimeTests(TestCase):
     def test_back_after_its_time_it_runs_them_in_order_the_same_day(self):
         calls = Calls()
         self.assertEqual([r.job for r in run_due(at(DAY, 9, 30), call=calls)],
-                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses",
+                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses", "prune_notifications",
                           "generate_recurring", "morning_checks"])
         # The next day starts afresh; the day before is not made up.
         self.assertEqual([r.job for r in run_due(at(DAY + datetime.timedelta(days=1), 4, 0), call=calls)],
-                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses"])
-        self.assertEqual(ScheduledRun.objects.filter(due_on=DAY).count(), 5)
+                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses", "prune_notifications"])
+        self.assertEqual(ScheduledRun.objects.filter(due_on=DAY).count(), 6)
 
     def test_a_day_already_taken_by_another_scheduler_is_left(self):
         ScheduledRun.objects.create(job="morning_checks", due_on=DAY, started_at=at(DAY, 6, 0))
         calls = Calls()
         self.assertEqual([r.job for r in run_due(at(DAY, 6, 5), call=calls)],
-                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses",
+                         ["plan_nightly", "reorder_nightly", "prune_api_key_uses", "prune_notifications",
                           "generate_recurring"])
         self.assertNotIn("morning_checks", calls.made)
 
@@ -78,7 +79,7 @@ class AJobRunsOnceADayAtItsTimeTests(TestCase):
                 runs = run_due(at(DAY, 6, 5), call=calls)
                 self.assertEqual([(r.job, r.succeeded) for r in runs],
                                  [("plan_nightly", True), ("reorder_nightly", True), ("prune_api_key_uses", True),
-                                  ("generate_recurring", False),
+                                  ("prune_notifications", True), ("generate_recurring", False),
                                   ("morning_checks", True)])
                 failed = ScheduledRun.objects.get(job="generate_recurring")
                 self.assertIn("generate_recurring said this", failed.said)
@@ -105,6 +106,13 @@ class TheNightsJobsTests(TestCase):
         self.assertEqual(get_commands()["reorder_nightly"], "apps.purchasing")
         self.assertEqual(next(job for job in JOBS if job.command == "reorder_nightly").at, datetime.time(2, 0))
 
+    def test_read_notifications_are_pruned_each_night(self):
+        """O858: each morning's read check left its row for good."""
+        from django.core.management import get_commands
+
+        self.assertEqual(get_commands()["prune_notifications"], "apps.core")
+        self.assertIn("prune_notifications", [job.command for job in JOBS])
+
 
 class HowEachLastWentTests(TestCase):
     def standing(self, when):
@@ -121,7 +129,7 @@ class HowEachLastWentTests(TestCase):
         run_due(at(DAY, 7, 0), call=Calls())
         # The day's jobs ran; the reminders are due at 10:15, so yesterday's, which nothing ran, is said.
         self.assertEqual({row["job"]: row["problem"] for row in standing(at(DAY, 7, 0))}, {
-            "plan_nightly": None, "reorder_nightly": None, "prune_api_key_uses": None,
+            "plan_nightly": None, "reorder_nightly": None, "prune_api_key_uses": None, "prune_notifications": None,
             "generate_recurring": None, "morning_checks": None,
             "send_payment_reminders": "send_payment_reminders did not run on 14 Dec",
             "send_customer_statements": "send_customer_statements did not run on 01 Dec"})
@@ -155,8 +163,8 @@ class TheServerAsksAfterItTests(TestCase):
         run_due(at(DAY, 7, 0), call=Calls(failing={"morning_checks": CommandError("no")}))
         state = self.server(at(DAY, 7, 0))
         self.assertNotIn("morning_checks failed on 15 Dec", state["problems"])
-        self.assertEqual([job["problem"] for job in state["schedule"]["jobs"]][:5],
-                         [None, None, None, None, "morning_checks failed on 15 Dec"])
+        self.assertEqual([job["problem"] for job in state["schedule"]["jobs"]][:6],
+                         [None, None, None, None, None, "morning_checks failed on 15 Dec"])
 
     @override_settings(SCHEDULER_RUNS=False)
     def test_not_asked_where_no_scheduler_runs(self):
@@ -188,7 +196,7 @@ class TheCommandTests(TestCase):
                 mock.patch("apps.core.management.commands.run_schedule.schema_current", return_value=True):
             call_command("run_schedule", "--once", stdout=out)
         self.assertEqual(sorted(ScheduledRun.objects.values_list("job", flat=True)),
-                         ["generate_recurring", "plan_nightly", "prune_api_key_uses",
+                         ["generate_recurring", "plan_nightly", "prune_api_key_uses", "prune_notifications",
                           "reorder_nightly"])
         self.assertIn("prune_api_key_uses: done", out.getvalue())
 
@@ -205,7 +213,7 @@ class TheCommandTests(TestCase):
         runs = run_due(at(DAY, 10, 20))
         self.assertEqual([(run.job, run.succeeded) for run in runs],
                          [("plan_nightly", True), ("reorder_nightly", True), ("prune_api_key_uses", True),
-                          ("generate_recurring", True), ("morning_checks", True),
+                          ("prune_notifications", True), ("generate_recurring", True), ("morning_checks", True),
                           ("send_payment_reminders", True)],
                          [run.said for run in runs])
         first = run_due(at(datetime.date(2027, 1, 1), 10, 40))
