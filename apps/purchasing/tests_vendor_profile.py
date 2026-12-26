@@ -150,6 +150,18 @@ class WhoMaySetWhatTests(VendorTestCase):
         self.assertEqual(manager.patch(at, {"standing": "blocked", "standing_reason": "Late twice"},
                                        format="json").status_code, 200)
 
+    def test_one_list_of_freight_terms_on_both_sides(self):
+        """O853: a vendor who pays the transporter and bills the freight is 'paid', the term a sale already had."""
+        from apps.sales.models import CustomerProfile, Invoice, SalesOrder
+
+        buyer = self.as_role("Purchasing Clerk")
+        made = buyer.patch(f"{PROFILES}{self.profile.pk}/", {"freight_terms": "paid"}, format="json")
+        self.assertEqual(made.status_code, 200, made.content)
+        self.assertEqual(self.make_order().freight_terms, "paid")
+        lists = {model.__name__: model._meta.get_field("freight_terms").choices
+                 for model in (VendorProfile, PurchaseOrder, CustomerProfile, SalesOrder, Invoice)}
+        self.assertEqual(len({tuple(choices) for choices in lists.values()}), 1, lists)
+
     def test_a_new_vendor_in_one_go_and_its_controls_asked_there_too(self):
         buyer = self.as_role("Purchasing Clerk")
         body = {"party": {"code": "V-BOPP", "name": "Gujarat BOPP Films"},
