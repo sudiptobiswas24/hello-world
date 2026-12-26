@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { list, request } from "../api/client";
 import { useAct } from "../api/hooks";
 import { count, dateTime } from "../lib/format";
+import { t } from "../lib/i18n";
 
 export interface Notice { id: number; text: string; link: string; created_at: string; read: boolean }
 
@@ -42,23 +43,23 @@ export function Bell() {
   return (
     <div className="bell">
       <button type="button" className="bell-button" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={waiting ? `Notifications, ${count(waiting)} unread` : "Notifications"} onClick={() => setOpen((was) => !was)}>
+        aria-label={waiting ? t("Notifications, {n} unread", { n: count(waiting) }) : t("Notifications")} onClick={() => setOpen((was) => !was)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a5 5 0 0 0-5 5v3l-2 3h14l-2-3V7a5 5 0 0 0-5-5Zm-2 13a2 2 0 0 0 4 0" /></svg>
         {waiting > 0 && <span className="badge" aria-hidden="true">{waiting > 99 ? "99+" : count(waiting)}</span>}
       </button>
       {open && (
-        <div className="bell-panel" role="dialog" aria-label="Notifications">
+        <div className="bell-panel" role="dialog" aria-label={t("Notifications")}>
           <header>
-            <strong>Notifications</strong>
+            <strong>{t("Notifications")}</strong>
             {waiting > 0 && (
               <button type="button" className="link" disabled={act.pending}
-                onClick={() => void act.run("POST", `${NOTICES}read-all/`, undefined, { done: "Every notification marked read" })}>
-                Mark all read
+                onClick={() => void act.run("POST", `${NOTICES}read-all/`, undefined, { done: t("Every notification marked read") })}>
+                {t("Mark all read")}
               </button>
             )}
           </header>
           {latest.isPending ? <p className="muted">…</p>
-            : (latest.data ?? []).length === 0 ? <p className="muted">Nothing new.</p>
+            : (latest.data ?? []).length === 0 ? <p className="muted">{t("Nothing new.")}</p>
             : (
               <ul>
                 {(latest.data ?? []).map((notice) => (
@@ -69,7 +70,7 @@ export function Bell() {
                 ))}
               </ul>
             )}
-          <footer><Link to="/notifications">Every notification</Link></footer>
+          <footer><Link to="/notifications">{t("Every notification")}</Link></footer>
         </div>
       )}
     </div>

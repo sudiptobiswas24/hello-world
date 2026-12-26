@@ -1,4 +1,5 @@
 import { ApiError } from "../api/client";
+import { t } from "../lib/i18n";
 
 const TITLES: Record<string, string> = {
   offline: "Cannot reach the server",
@@ -23,16 +24,16 @@ export function mayTryAgain(error: unknown): boolean {
 /** What went wrong, in the server's own words where it gave them, and a way on. */
 export function ErrorPanel({ error, retry }: { error: unknown; retry?: () => void }) {
   const api = error instanceof ApiError ? error : null;
-  const title = api ? TITLES[api.kind] ?? "Something went wrong" : "Something went wrong";
+  const title = t(api ? TITLES[api.kind] ?? "Something went wrong" : "Something went wrong");
   const messages = api
     ? api.messages
-    : ["The screen ran into a problem it did not expect. Reload the page; if it happens again, tell the administrator."];
+    : [t("The screen ran into a problem it did not expect. Reload the page; if it happens again, tell the administrator.")];
   return (
     <div className="error-panel" role="alert">
       <h2>{title}</h2>
       {messages.map((message) => <p key={message}>{message}</p>)}
       {retry && mayTryAgain(error) && (
-        <button type="button" onClick={retry}>Try again</button>
+        <button type="button" onClick={retry}>{t("Try again")}</button>
       )}
     </div>
   );

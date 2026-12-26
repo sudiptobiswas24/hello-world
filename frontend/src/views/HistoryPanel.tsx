@@ -1,5 +1,6 @@
 import { useGet } from "../api/hooks";
 import { dateTime } from "../lib/format";
+import { t } from "../lib/i18n";
 
 export interface Change { field: string; label: string; from: unknown; to: unknown; secret?: boolean }
 interface HistoryRow { id: number; at: string; who: string; through: string; kind: string; label: string; summary: string; changes?: Change[] }
@@ -47,8 +48,8 @@ export function HistoryPanel({ model, id }: { model: string; id: number }) {
   const rows = useGet<HistoryRow[]>("/api/core/history/", { model, id: String(id) });
   if (!rows.data?.length) return null;
   return (
-    <section className="related-list chatter" aria-label="History">
-      <h2>History</h2>
+    <section className="related-list chatter" aria-label={t("History")}>
+      <h2>{t("History")}</h2>
       <table className="data">
         <tbody>
           {rows.data.map((row) => (

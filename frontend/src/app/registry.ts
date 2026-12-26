@@ -41,6 +41,17 @@ export interface Screen {
    * from where it is used.
    */
   keep?: string;
+  /**
+   * What the Help button in the top bar says on this screen (shell/Help.tsx): what it is, in a sentence, and the
+   * steps of its work in order. Kept here, with the screen, so a screen and its help are added together; a screen
+   * with none yet shows what every list does.
+   */
+  help?: ScreenHelp;
+}
+
+export interface ScreenHelp {
+  what: string;
+  steps: string[];
 }
 
 /** Whether to offer a screen: what it reads first, and everything else it needs. */
@@ -1602,20 +1613,52 @@ export const MODULES: Module[] = [
         also: ["auth.view_group"],
         keywords: "users logins roles password access sign in deactivate leaver", load: () => import("../modules/settings/Logins"),
         detail: () => import("../modules/settings/LoginForm"),
+        help: {
+          what: "Who may sign in, and in which roles: each person's login, their roles and whether it still works.",
+          steps: [
+            "New makes a login: a name, the person's name and a first password they change at their first sign-in.",
+            "Give roles on the login's page; a role that pays money or keeps logins is confirmed by a second person under Roles to confirm.",
+            "Switch a leaver's login off rather than deleting it: what they did keeps naming them.",
+          ],
+        },
       },
       {
         path: "sign-ins", label: "Sign-ins", singular: "sign-in", permission: "core.view_signinevent",
         keywords: "sign in login failed password address device history security log out",
         load: () => import("../views/SignIns"),
+        help: {
+          what: "Every sign-in, failed sign-in and sign-out, with the time, the address and the device, for whoever keeps the logins.",
+          steps: [
+            "Narrow to Failed to see wrong passwords and codes; several from one address in a short time is someone guessing.",
+            "Search by login to read one person's sign-ins.",
+            "Nothing here can be changed or removed.",
+          ],
+        },
       },
       {
         path: "role-proposals", label: "Roles to confirm", permission: "core.view_roleproposal",
         keywords: "roles proposed confirm grant access second person", load: () => import("../modules/settings/RoleProposals"),
         detail: () => import("../modules/settings/RoleProposalForm"),
+        help: {
+          what: "Roles given to a login that wait for a second person to confirm them, because they pay money or keep logins.",
+          steps: [
+            "Open a proposal to read who proposed which role for whom.",
+            "Confirm it if it is right; nobody confirms a role they proposed.",
+            "Refuse it, saying why, if it is not.",
+          ],
+        },
       },
       {
         path: "import", label: "Bring old records in", permission: "core.import_records",
         keywords: "import csv go-live cutover opening balances old system migrate upload", load: () => import("../modules/settings/ImportRecords"),
+        help: {
+          what: "Bringing the old system's records in at go-live: parties, items, opening balances and open documents, from CSV files.",
+          steps: [
+            "Download the template for the kind of record and fill it in.",
+            "Upload it: every row is checked and refused rows are listed with why, before anything is kept.",
+            "Bring the rows in once nothing is refused.",
+          ],
+        },
       },
       {
         path: "custom-fields", label: "Custom fields", permission: "core.view_customfield",
@@ -1623,26 +1666,66 @@ export const MODULES: Module[] = [
         create: "core.add_customfield",
         keywords: "custom field column extra attribute add a field user defined", load: () => import("../modules/settings/CustomFields"),
         detail: () => import("../modules/settings/CustomFieldForm"),
+        help: {
+          what: "Extra fields the plant keeps on a kind of record (a customer's distributor code), shown on its form and list.",
+          steps: [
+            "New: choose the kind of record, name the field and say what it holds (text, a number, a day, yes or no, a choice).",
+            "The field appears on that kind of record's form at once.",
+            "Switch a field off rather than removing it once records hold values in it.",
+          ],
+        },
       },
       {
         path: "health", label: "Health", permission: "core.check_health",
         keywords: "health checks books agree trial balance backup disk server integrity sweep", load: () => import("../modules/settings/Health"),
+        help: {
+          what: "Whether the books agree with themselves and the server is well: trial balance, stock against the ledger, backups, disk.",
+          steps: [
+            "Read each check: green agrees, red names what disagrees.",
+            "Open a red check's records to see where the difference is.",
+            "Run the checks again after a correction.",
+          ],
+        },
       },
       {
         path: "edit-log", label: "Edit log", permission: "core.view_recordevent",
         keywords: "edit log audit trail changes old new values who changed history companies accounts rules",
         load: () => import("../modules/settings/EditLog"),
+        help: {
+          what: "Every change to every record: who changed what, from which value to which, and when (Companies (Accounts) Rules 2014, rule 3(1)).",
+          steps: [
+            "Narrow by the kind of record, by person or by day.",
+            "Open a line to read each field's old and new value.",
+            "The log is kept as written: nothing in it can be changed or removed.",
+          ],
+        },
       },
       {
         path: "problems", label: "Problems people hit", permission: "core.view_servererror",
         keywords: "errors problems server error reference traceback failed went wrong", load: () => import("../modules/settings/Problems"),
         detail: () => import("../modules/settings/ProblemForm"),
+        help: {
+          what: "What went wrong on the server when someone was working: each with its reference, the screen and the person.",
+          steps: [
+            "A person told “something went wrong” is given a reference; search for it here.",
+            "Open it to read what the server was doing.",
+            "Mark it dealt with once the cause is fixed.",
+          ],
+        },
       },
       {
         path: "company", label: "Company", permission: "core.view_company", create: "core.add_company",
         keep: "core.change_company",
         keywords: "base currency default accounts fiscal year gstin", load: () => import("../modules/settings/CompanyList"),
         detail: () => import("../modules/settings/CompanyForm"),
+        help: {
+          what: "Who the company is, the currency its books are kept in, and the accounts documents post to by default.",
+          steps: [
+            "Open the company to change its name, address, contacts or bank details: they print on every document.",
+            "The logo every document prints is kept under Logo and letterhead.",
+            "Default accounts are where a document posts when it names none of its own.",
+          ],
+        },
       },
       {
         path: "currencies", label: "Currencies", permission: "core.view_currency",
@@ -1650,6 +1733,14 @@ export const MODULES: Module[] = [
         create: "core.add_currency",
         keywords: "currency base inr usd", load: () => import("../modules/settings/Currencies"),
         detail: () => import("../modules/settings/CurrencyForm"),
+        help: {
+          what: "The currencies documents may be in, and which one the books are kept in (the base).",
+          steps: [
+            "New adds a currency: its code, symbol and places.",
+            "Exchange rates are kept by day under Exchange rates.",
+            "The base currency is not changed once anything is booked.",
+          ],
+        },
       },
       {
         path: "exchange-rates", label: "Exchange rates", permission: "core.view_exchangerate",
@@ -1657,6 +1748,14 @@ export const MODULES: Module[] = [
         create: "core.add_exchangerate",
         keywords: "fx rate forex", load: () => import("../modules/settings/ExchangeRates"),
         detail: () => import("../modules/settings/ExchangeRateForm"),
+        help: {
+          what: "The rate of each foreign currency against the base, by day: what a foreign document is booked at.",
+          steps: [
+            "New: the currency, the day and the rate in rupees for one unit.",
+            "A document takes the rate standing on its own date; with none standing it says so and is not confirmed.",
+            "Correct a wrong rate before documents are posted at it; a posted document keeps the rate it was posted at.",
+          ],
+        },
       },
       {
         path: "countries", label: "Countries", permission: "core.view_country",
@@ -1664,6 +1763,13 @@ export const MODULES: Module[] = [
         create: "core.add_country",
         keywords: "country", load: () => import("../modules/settings/Countries"),
         detail: () => import("../modules/settings/CountryForm"),
+        help: {
+          what: "The countries addresses and parties are in.",
+          steps: [
+            "New adds a country with its code.",
+            "A country in use is kept; correct its name rather than removing it.",
+          ],
+        },
       },
       {
         path: "units", label: "Units of measure", permission: "core.view_unitofmeasure",
@@ -1671,6 +1777,14 @@ export const MODULES: Module[] = [
         create: "core.add_unitofmeasure",
         keywords: "uom unit kg pcs conversion", load: () => import("../modules/settings/Units"),
         detail: () => import("../modules/settings/UnitForm"),
+        help: {
+          what: "Units of measure (kg, pieces, metres) and how one converts to another.",
+          steps: [
+            "New adds a unit and, where it converts, how many of the stock unit it is.",
+            "An item names its stock unit; a document line may be in another unit that converts.",
+            "A unit in use is not removed.",
+          ],
+        },
       },
       {
         path: "charge-types", label: "Charge types", permission: "accounting.view_chargetype",
@@ -1678,6 +1792,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_chargetype",
         keywords: "freight loading surcharge sac", load: () => import("../modules/settings/ChargeTypes"),
         detail: () => import("../modules/settings/ChargeTypeForm"),
+        help: {
+          what: "Charges a document adds beside its goods (freight, loading), each with its SAC code and accounts.",
+          steps: [
+            "New: name the charge, its SAC code and the accounts it books to.",
+            "Choose it as a line on an order, invoice or bill.",
+            "Switch off a charge no longer used rather than removing it.",
+          ],
+        },
       },
       {
         path: "licences", label: "Licences", permission: "core.view_licence", keep: "core.change_licence",
@@ -1685,6 +1807,14 @@ export const MODULES: Module[] = [
         keywords: "licence factory consent pollution fire noc stamping metrology boiler renewal calendar lapse",
         load: () => import("../modules/settings/Licences"),
         detail: () => import("../modules/settings/LicenceForm"),
+        help: {
+          what: "The plant's licences and consents (factory, pollution, fire, stamping) with their renewal days.",
+          steps: [
+            "New: the licence, its number, who issued it and when it lapses.",
+            "The morning checks tell whoever keeps it as the day nears.",
+            "Record the renewal as a new period when it is renewed.",
+          ],
+        },
       },
       {
         path: "tds-sections", label: "TDS sections", permission: "accounting.view_tdssection",
@@ -1692,6 +1822,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_tdssection",
         keywords: "tds 194q 194c 194j rate threshold", load: () => import("../modules/settings/TdsSections"),
         detail: () => import("../modules/settings/TdsSectionForm"),
+        help: {
+          what: "The Income Tax sections tax is deducted at source under (194C, 194J, 194Q) with their thresholds.",
+          steps: [
+            "New: the section, what it covers and the threshold above which tax is deducted.",
+            "A vendor's tax profile names the section its bills deduct under.",
+            "Rates are kept by period under TDS rates.",
+          ],
+        },
       },
       {
         path: "tds-rates", label: "TDS rates", permission: "accounting.view_tdsrate",
@@ -1699,6 +1837,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_tdsrate",
         keywords: "tds rate confirm 194q 194c 194j", load: () => import("../modules/settings/TdsRates"),
         detail: () => import("../modules/settings/TdsRateForm"),
+        help: {
+          what: "The rate each TDS section deducts at, by period and kind of deductee.",
+          steps: [
+            "New: the section, from which day, and the rate.",
+            "A bill deducts at the rate standing on its own date.",
+            "A new budget's rate is a new row from its day, not an edit of the old one.",
+          ],
+        },
       },
       {
         // The LUT exports are posted under, kept from the office (O239).
@@ -1707,6 +1853,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_letterofundertaking",
         keywords: "lut letter of undertaking export igst arn rule 96a", load: () => import("../modules/settings/Luts"),
         detail: () => import("../modules/settings/LutForm"),
+        help: {
+          what: "The letters of undertaking exports are made under without paying IGST (rule 96A), each for its financial year.",
+          steps: [
+            "New: the ARN, the day it was filed and the financial year it covers.",
+            "An export invoice made under a LUT names it on the invoice.",
+            "Without one standing for the year, an export pays IGST.",
+          ],
+        },
       },
       {
         // A GST return as filed on the portal: what it claimed is not taken back (L21).
@@ -1714,6 +1868,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_gstreturnfiled",
         keywords: "gstr-3b gstr-1 filed arn return", load: () => import("../modules/settings/GstReturnsFiled"),
         detail: () => import("../modules/settings/GstReturnFiledForm"),
+        help: {
+          what: "The GST returns filed on the portal, each with its ARN: what a return claimed is not taken back.",
+          steps: [
+            "New: the return, its month and its ARN once it is filed.",
+            "A month with a filed return is closed to late documents; they fall into the current month.",
+            "A correction goes in the next return, not into the filed one.",
+          ],
+        },
       },
       {
         // What setup_indian_books seeded, for the accountant to review (O239).
@@ -1721,6 +1883,14 @@ export const MODULES: Module[] = [
         keep: "accounting.change_seededdefault",
         keywords: "seeded defaults setup review indian books", load: () => import("../modules/settings/SeededDefaults"),
         detail: () => import("../modules/settings/SeededDefaultForm"),
+        help: {
+          what: "What setting up the Indian books put in place (accounts, taxes, sections), for the accountant to review.",
+          steps: [
+            "Read each seeded row and whether it has been reviewed.",
+            "Change what does not fit the plant on its own screen.",
+            "Mark each one reviewed.",
+          ],
+        },
       },
       {
         path: "tcs-sections", label: "TCS sections", permission: "accounting.view_tcssection",
@@ -1728,6 +1898,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_tcssection",
         keywords: "tcs 206c 394 scrap section", load: () => import("../modules/settings/TcsSections"),
         detail: () => import("../modules/settings/TcsSectionForm"),
+        help: {
+          what: "The sections tax is collected at source under (206C, scrap and goods), with their thresholds.",
+          steps: [
+            "New: the section, what it covers and its threshold.",
+            "A customer's tax profile says whether invoices to them collect it.",
+            "Rates are kept by period under TCS rates.",
+          ],
+        },
       },
       {
         // The Reserve Bank's bank rate: three times it is MSME interest (MSMED Act s.16).
@@ -1736,6 +1914,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_bankrate",
         keywords: "bank rate rbi msme interest late payment section 16", load: () => import("../modules/settings/BankRates"),
         detail: () => import("../modules/settings/BankRateForm"),
+        help: {
+          what: "The Reserve Bank's bank rate by day: three times it is the interest owed on a late payment to an MSME vendor.",
+          steps: [
+            "New: the day and the rate.",
+            "The MSME interest report reads the rate standing on each day.",
+            "A new rate is a new row from its day.",
+          ],
+        },
       },
       {
         path: "tcs-rates", label: "TCS rates", permission: "accounting.view_tcsrate",
@@ -1743,6 +1929,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_tcsrate",
         keywords: "tcs rate confirm scrap", load: () => import("../modules/settings/TcsRates"),
         detail: () => import("../modules/settings/TcsRateForm"),
+        help: {
+          what: "The rate each TCS section collects at, by period.",
+          steps: [
+            "New: the section, from which day, and the rate.",
+            "An invoice collects at the rate standing on its own date.",
+            "A new rate is a new row from its day.",
+          ],
+        },
       },
       {
         path: "numbering", label: "Document numbering", singular: "numbering sequence", permission: "core.view_documentsequence",
@@ -1750,12 +1944,28 @@ export const MODULES: Module[] = [
         create: "core.add_documentsequence",
         keywords: "sequence prefix invoice number series", load: () => import("../modules/settings/DocumentSequences"),
         detail: () => import("../modules/settings/DocumentSequenceForm"),
+        help: {
+          what: "How each kind of document is numbered (INV-2026-00001), by financial year.",
+          steps: [
+            "Open a sequence to read its prefix and the next number.",
+            "Change the prefix before the year's first document; numbers already given are kept.",
+            "Numbers are never reused, even for a cancelled document.",
+          ],
+        },
       },
       {
         path: "downtime-books", label: "Downtime books", permission: "core.view_downtimebook",
         create: "core.issue_downtimebook",
         keywords: "server down outage paper book manual invoice numbers", load: () => import("../modules/settings/DowntimeBooks"),
         detail: () => import("../modules/settings/DowntimeBookForm"),
+        help: {
+          what: "Books of numbers set aside for when the server is down, so paper documents carry numbers the system knows.",
+          steps: [
+            "Issue a book to the person who will write paper documents.",
+            "When the server is back, each leaf used is entered as its document; a spoiled leaf is recorded as spoiled.",
+            "A book is closed once every leaf is accounted for.",
+          ],
+        },
       },
       {
         path: "payment-terms", label: "Payment terms", permission: "core.view_paymentterms",
@@ -1763,6 +1973,14 @@ export const MODULES: Module[] = [
         create: "core.add_paymentterms",
         keywords: "credit days net discount terms", load: () => import("../modules/settings/PaymentTermsList"),
         detail: () => import("../modules/settings/PaymentTermsForm"),
+        help: {
+          what: "When a document falls due: in full after so many days, or in instalments.",
+          steps: [
+            "New: name the terms and add a line for each instalment (its share and its days).",
+            "A customer or vendor names their usual terms; a document may name others.",
+            "The shares of a term's lines add to 100%.",
+          ],
+        },
       },
       {
         path: "party-tags", label: "Party tags", permission: "core.view_partytag",
@@ -1770,6 +1988,14 @@ export const MODULES: Module[] = [
         create: "core.add_partytag",
         keywords: "tag group segment", load: () => import("../modules/settings/PartyTags"),
         detail: () => import("../modules/settings/PartyTagForm"),
+        help: {
+          what: "Tags to group customers and vendors (distributor, export, cement) for narrowing lists.",
+          steps: [
+            "New: name the tag.",
+            "Put tags on a party on its own page.",
+            "Narrow any party list by a tag.",
+          ],
+        },
       },
       {
         path: "taxes", label: "Taxes", permission: "accounting.view_tax",
@@ -1777,6 +2003,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_tax",
         keywords: "gst cgst sgst igst cess rate", load: () => import("../modules/settings/Taxes"),
         detail: () => import("../modules/settings/TaxForm"),
+        help: {
+          what: "The taxes a document line may carry (CGST, SGST, IGST at each rate), each with the accounts it books to.",
+          steps: [
+            "New: the tax, its rate and its accounts.",
+            "Taxes are grouped under Tax groups for a line to take at once.",
+            "A tax in use on posted documents is not changed: make a new one.",
+          ],
+        },
       },
       {
         path: "tax-groups", label: "Tax groups", permission: "accounting.view_taxgroup",
@@ -1784,6 +2018,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_taxgroup",
         keywords: "tax group", load: () => import("../modules/settings/TaxGroups"),
         detail: () => import("../modules/settings/TaxGroupForm"),
+        help: {
+          what: "Taxes taken together by a line (GST 5% = CGST 2.5% + SGST 2.5%).",
+          steps: [
+            "New: name the group and choose its taxes.",
+            "An item names its usual group; a fiscal position maps it for another state or an export.",
+            "Change a group before documents use it.",
+          ],
+        },
       },
       {
         path: "fiscal-positions", label: "Fiscal positions", permission: "accounting.view_fiscalposition",
@@ -1791,6 +2033,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_fiscalposition",
         keywords: "export sez tax mapping", load: () => import("../modules/settings/FiscalPositions"),
         detail: () => import("../modules/settings/FiscalPositionForm"),
+        help: {
+          what: "How taxes map for a kind of customer or vendor: another state (IGST instead of CGST and SGST), an export, an SEZ.",
+          steps: [
+            "New: name the position and map each tax to the one it becomes.",
+            "A party's tax profile names its position; documents to them map their taxes by it.",
+            "Read a document's taxes after choosing the party to see the mapping.",
+          ],
+        },
       },
       {
         // The day the books opened (O251): an asset typed in and the opening-balance import refuse until it is set.
@@ -1798,6 +2048,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_booksopening", keep: "accounting.change_booksopening",
         keywords: "opening day go-live cutover opening balances equity books opened", load: () => import("../modules/settings/BooksOpenings"),
         detail: () => import("../modules/settings/BooksOpeningForm"),
+        help: {
+          what: "The day the plant's books opened in this system: opening balances and assets are dated on it.",
+          steps: [
+            "New: the day the books open.",
+            "Bring the opening balances in under Bring old records in.",
+            "Set it once, before the first opening balance.",
+          ],
+        },
       },
       {
         // The plant's own registration (it had no door but code; seen on a first installation).
@@ -1805,6 +2063,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_gstsettings", keep: "accounting.change_gstsettings",
         keywords: "gstin own registration state b2cl e-invoice irn eway sac", load: () => import("../modules/settings/PlantGstRegistrations"),
         detail: () => import("../modules/settings/PlantGstRegistrationForm"),
+        help: {
+          what: "The plant's own GST registration: its GSTIN, state, and its e-invoice and e-way bill settings.",
+          steps: [
+            "New: the GSTIN, the legal name as registered and the state.",
+            "Every tax invoice, return and e-invoice names this GSTIN.",
+            "A new registration from a day is a new row; documents keep the one they were issued under.",
+          ],
+        },
       },
       {
         path: "gst-registrations", label: "GST registrations", permission: "accounting.view_partytaxprofile",
@@ -1812,6 +2078,14 @@ export const MODULES: Module[] = [
         create: "accounting.add_partytaxprofile",
         keywords: "gstin registered composition sez unregistered exempt", load: () => import("../modules/settings/GstRegistrations"),
         detail: () => import("../modules/settings/GstRegistrationForm"),
+        help: {
+          what: "Each customer's and vendor's GST registration: GSTIN, whether registered, composition or SEZ, and their state.",
+          steps: [
+            "New: the party, their GSTIN and what kind of registration it is.",
+            "Their documents take CGST and SGST or IGST from their state against the plant's.",
+            "Correct a wrong GSTIN before invoicing them.",
+          ],
+        },
       },
     ],
   },

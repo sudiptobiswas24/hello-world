@@ -11,6 +11,7 @@ import { today } from "../forms/fields";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { DataTable, type Column } from "./DataTable";
 import { useExcel } from "./useExcel";
+import { t } from "../lib/i18n";
 
 type Row = Record<string, unknown>;
 
@@ -49,7 +50,7 @@ function startingAt(initial: string | undefined): string {
  */
 export function choiceOptions(param: ParamDef): [string, string][] {
   const own = param.choices ?? [];
-  return !param.required && !own.some(([key]) => key === "") ? [["", "All"], ...own] : own;
+  return !param.required && !own.some(([key]) => key === "") ? [["", t("All")], ...own] : own;
 }
 
 function RefChoice({ param, value, set }: { param: ParamDef; value: string; set: (v: string) => void }) {
@@ -58,7 +59,7 @@ function RefChoice({ param, value, set }: { param: ParamDef; value: string; set:
   return (
     <label className="inline">{param.label}{" "}
       <select value={value} onChange={(e) => set(e.target.value)}>
-        <option value="">{param.required ? "Choose…" : "All"}</option>
+        <option value="">{param.required ? t("Choose…") : t("All")}</option>
         {(rows.data ?? []).map((row) => <option key={row.id} value={param.ref!.value(row)}>{param.ref!.label(row)}</option>)}
       </select>
     </label>
@@ -123,10 +124,10 @@ export function ReportView<D, T extends Row>(props: {
       <header className="list-head">
         <h1>{title}</h1>
         {found.length > 0 && (
-          <button type="button" className="btn" onClick={() => downloadCsv(title, csvText(columns, found as unknown as Record<string, unknown>[]))}>CSV</button>
+          <button type="button" className="btn" onClick={() => downloadCsv(title, csvText(columns, found as unknown as Record<string, unknown>[]))}>{t("CSV")}</button>
         )}
         {found.length > 0 && endpoint && (
-          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>Excel</button>
+          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>{t("Excel")}</button>
         )}
         {params.map((param) => param.kind === "date" ? (
           <label key={param.key} className="inline">{param.label}{" "}
@@ -142,7 +143,7 @@ export function ReportView<D, T extends Row>(props: {
           <RefChoice key={param.key} param={param} value={values[param.key] ?? ""} set={(v) => set(param.key, v)} />
         ))}
       </header>
-      {!ready ? <div className="empty"><p>{waiting ?? "Choose what to report on."}</p></div>
+      {!ready ? <div className="empty"><p>{waiting ?? t("Choose what to report on.")}</p></div>
         : report.isError ? <ErrorPanel error={report.error} retry={() => void report.refetch()} />
         : (
           <>

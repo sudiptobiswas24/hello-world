@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import { get } from "../api/client";
 import { setPlantTimeZone } from "../lib/format";
+import { setLanguage } from "../lib/i18n";
 
 export interface Me {
   id: number;
@@ -21,6 +22,8 @@ export interface Me {
   second_factor?: { enrolled: boolean; required: boolean };
   /** When the session ends (apps/core/session_limits.py). */
   session?: { idle_seconds: number; ends_in_seconds: number };
+  /** The language the shell speaks to this person in, chosen by them and kept on the server (lib/i18n.ts). */
+  language?: string;
 }
 
 interface Access {
@@ -49,10 +52,12 @@ export function AccessProvider({ children, fallback }: { children: ReactNode; fa
   if (error) throw error;
   if (!data) return <>{fallback}</>;
   setPlantTimeZone(data.time_zone);
+  setLanguage(data.language);
   const held = new Set(data.permissions);
   const can = (permission: string) => data.is_superuser || held.has(permission);
   const value: Access = { me: data, can, canAny: (list) => list.some(can) };
-  return <AccessContext.Provider value={value}>{children}</AccessContext.Provider>;
+  // Keyed by the language: a new choice draws the whole application again in it, every t() asked afresh.
+  return <AccessContext.Provider key={data.language ?? "en"} value={value}>{children}</AccessContext.Provider>;
 }
 
 export function useAccess(): Access {

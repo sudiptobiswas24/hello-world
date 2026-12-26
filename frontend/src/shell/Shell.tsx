@@ -9,6 +9,9 @@ import { paletteCommands } from "./commands";
 import { Icon } from "./Icon";
 import { ModuleTabs } from "./ModuleTabs";
 import { forgetEveryKeptDraft } from "../forms/useDraft";
+import { t } from "../lib/i18n";
+import { HelpButton, screenAt } from "./Help";
+import { LanguageChoice } from "./LanguageChoice";
 import { keepCellsLabelled } from "../lib/cellLabels";
 import { Bell } from "./Bell";
 import { DraftOffer, SessionClock } from "./SessionClock";
@@ -53,6 +56,8 @@ export function Shell() {
   );
   const commands: Command[] = useMemo(() => paletteCommands(modules, can), [modules, can]);
   const current = modules.find((module) => location.pathname.startsWith(`/${module.key}/`));
+  // The screen on show, whose help the top bar opens (its registry entry's, apps/app/registry.ts `help`).
+  const screen = current ? screenAt(current, location.pathname) : undefined;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -74,13 +79,13 @@ export function Shell() {
 
   return (
     <div className="shell">
-      <nav className="rail" aria-label="Modules">
-        <NavLink to="/" end className="brand" aria-label="Home">
+      <nav className="rail" aria-label={t("Modules")}>
+        <NavLink to="/" end className="brand" aria-label={t("Home")}>
           <span>{initials(me.company ?? "")}</span>
         </NavLink>
         <NavLink to="/" end className="rail-item">
           <Icon name="home" />
-          <span>Home</span>
+          <span>{t("Home")}</span>
         </NavLink>
         {modules.map((module) => (
           <NavLink
@@ -89,7 +94,7 @@ export function Shell() {
             className={() => (current?.key === module.key ? "rail-item active" : "rail-item")}
           >
             <Icon name={module.icon} />
-            <span>{module.label}</span>
+            <span>{t(module.label)}</span>
           </NavLink>
         ))}
         <div className="rail-foot">
@@ -99,17 +104,18 @@ export function Shell() {
           {menu && (
             <div className="user-menu" role="menu">
               <strong>{me.name}</strong>
-              <small>{me.roles.join(", ") || (me.is_superuser ? "Administrator" : "No role yet")}</small>
+              <small>{me.roles.join(", ") || (me.is_superuser ? t("Administrator") : t("No role yet"))}</small>
               {me.second_factor && !me.second_factor.enrolled && (
                 // Optional for this login; once set up, every sign-in asks the code (L12).
-                <a role="menuitem" href="/accounts/second-factor/?next=/app/">Set up two-factor sign-in</a>
+                <a role="menuitem" href="/accounts/second-factor/?next=/app/">{t("Set up two-factor sign-in")}</a>
               )}
-              <Link role="menuitem" to="/sign-ins">My sign-ins</Link>
+              <Link role="menuitem" to="/sign-ins">{t("My sign-ins")}</Link>
+              <LanguageChoice />
               {/* Signing out leaves nothing typed in this browser for the next person (review F4). */}
               <form method="post" action="/accounts/logout/" onSubmit={() => forgetEveryKeptDraft()}>
                 <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} />
                 <input type="hidden" name="next" value="/accounts/login/?next=/app/" />
-                <button type="submit" role="menuitem">Sign out</button>
+                <button type="submit" role="menuitem">{t("Sign out")}</button>
               </form>
             </div>
           )}
@@ -120,20 +126,21 @@ export function Shell() {
           <div className="crumbs">
             <span className="company">{me.company}</span>
             {current && <span className="sep">/</span>}
-            {current && <span>{current.label}</span>}
+            {current && <span>{t(current.label)}</span>}
           </div>
           {current && (
             <ModuleTabs module={current} />
           )}
           <button type="button" className="goto" onClick={() => setPalette(true)}>
-            <span>Go to…</span>
+            <span>{t("Go to…")}</span>
             <kbd>Ctrl K</kbd>
           </button>
+          {current && screen && <HelpButton module={current} screen={screen} />}
           <Bell />
         </header>
         {!online && (
           <div className="offline" role="status">
-            No network. What is on screen may be out of date; nothing can be saved until it is back.
+            {t("No network. What is on screen may be out of date; nothing can be saved until it is back.")}
           </div>
         )}
         <main className="content" ref={pane}>

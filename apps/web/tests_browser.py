@@ -350,7 +350,8 @@ class BrowserMixin:
             # with no navigation at all: a test that counts a link absent
             # straight after signing in passed there, whatever the rail then
             # offered (a rep saw the Accounts tab for a week, unseen).
-            expect(page.get_by_role("navigation", name="Modules")).to_be_visible()
+            # By its place, not its name: a person who chose Hindi reads the rail as "मॉड्यूल" (lib/i18n.ts).
+            expect(page.locator("nav.rail")).to_be_visible()
         return page
 
     def links(self, page, name):

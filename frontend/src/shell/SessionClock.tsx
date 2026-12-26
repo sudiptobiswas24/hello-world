@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 
 import { lastActive, request } from "../api/client";
 import { forgetKeptDraft, keptDraft, RESTORE, setDraftOwner } from "../forms/useDraft";
+import { t } from "../lib/i18n";
 
 export interface SessionTimes {
   /** Signed out after this long with nothing done (apps/core/session_limits.py). */
@@ -18,8 +19,8 @@ function warnBefore(idle: number): number {
 }
 
 function inWords(seconds: number): string {
-  if (seconds >= 90) return `${Math.round(seconds / 60)} minutes`;
-  return `${Math.max(0, Math.round(seconds))} seconds`;
+  if (seconds >= 90) return t("{n} minutes", { n: Math.round(seconds / 60) });
+  return t("{n} seconds", { n: Math.max(0, Math.round(seconds)) });
 }
 
 /**
@@ -57,7 +58,7 @@ export function SessionClock({ times }: { times?: SessionTimes }) {
   if (endLeft <= warn && endLeft < idleLeft) {
     return (
       <div className="session-warning" role="alert">
-        Your session reaches its twelve-hour limit in {inWords(endLeft)}. Sign in again then: what you are typing is kept.
+        {t("Your session reaches its twelve-hour limit in {left}. Sign in again then: what you are typing is kept.", { left: inWords(endLeft) })}
       </div>
     );
   }
@@ -65,11 +66,11 @@ export function SessionClock({ times }: { times?: SessionTimes }) {
   return (
     <div className="session-warning" role="alert">
       {idleLeft > 0
-        ? `You will be signed out in ${inWords(idleLeft)} for want of use.`
-        : "You were signed out for want of use. Your next step takes you to sign in; what you typed is kept."}
+        ? t("You will be signed out in {left} for want of use.", { left: inWords(idleLeft) })
+        : t("You were signed out for want of use. Your next step takes you to sign in; what you typed is kept.")}
       {idleLeft > 0 && (
         <button type="button" onClick={() => { void request("/api/core/me/").catch(() => undefined); setNow(Date.now()); }}>
-          Stay signed in
+          {t("Stay signed in")}
         </button>
       )}
     </div>
@@ -88,9 +89,9 @@ export function DraftOffer({ login }: { login: number }) {
   const at = new Date(kept.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="session-warning" role="status">
-      You were typing here when your session ended, at {at}.
-      <button type="button" onClick={() => { window.dispatchEvent(new Event(RESTORE)); setKept(null); }}>Put it back</button>
-      <button type="button" className="quiet" onClick={() => { forgetKeptDraft(window.location.pathname, login); setKept(null); }}>Discard</button>
+      {t("You were typing here when your session ended, at {at}.", { at })}
+      <button type="button" onClick={() => { window.dispatchEvent(new Event(RESTORE)); setKept(null); }}>{t("Put it back")}</button>
+      <button type="button" className="quiet" onClick={() => { forgetKeptDraft(window.location.pathname, login); setKept(null); }}>{t("Discard")}</button>
     </div>
   );
 }

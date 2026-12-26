@@ -6,6 +6,7 @@ import { useAct } from "../api/hooks";
 import { dateTime } from "../lib/format";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { NOTICES, type Notice } from "../shell/Bell";
+import { t } from "../lib/i18n";
 
 /**
  * Everything the system has told this person, newest first: open one (it is marked read), mark it read or unread
@@ -22,7 +23,7 @@ export default function Notifications() {
   return (
     <section className="list notifications">
       <header className="list-head">
-        <h1>Notifications</h1>
+        <h1>{t("Notifications")}</h1>
         {unread > 0 && (
           <button type="button" className="btn" disabled={act.pending}
             onClick={() => void act.run("POST", `${NOTICES}read-all/`, undefined, { done: "Every notification marked read" })}>

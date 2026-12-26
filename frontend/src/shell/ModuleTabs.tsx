@@ -3,6 +3,7 @@ import { NavLink, useLocation } from "react-router";
 
 import { GROUPS } from "../app/groups";
 import { screenUrl, type Module, type Screen } from "../app/registry";
+import { t } from "../lib/i18n";
 
 interface Entry {
   label: string;
@@ -117,7 +118,7 @@ export function ModuleTabs({ module }: { module: Module }) {
       <div className="tabs-menu" role="menu" hidden={open !== key}>
         {items.map((entry) => (
           <div key={entry.label} role="group">
-            {items.length > 1 && <div className="tabs-menu-head">{entry.label}</div>}
+            {items.length > 1 && <div className="tabs-menu-head">{t(entry.label)}</div>}
             {entry.screens.map((screen) => (
               <NavLink key={screen.path} to={screenUrl(module, screen)} role="menuitem">{screen.label}</NavLink>
             ))}
@@ -128,17 +129,17 @@ export function ModuleTabs({ module }: { module: Module }) {
   );
 
   return (
-    <nav className="tabs" aria-label={`${module.label} screens`} ref={bar}>
+    <nav className="tabs" aria-label={t("{module} screens", { module: t(module.label) })} ref={bar}>
       {shown.map((entry) => {
         const only = entry.screens.length === 1 ? entry.screens[0] : undefined;
         if (only) {
           return <NavLink key={entry.label} className="tab-entry" to={screenUrl(module, only)}>{only.label}</NavLink>;
         }
-        return menu(entry.label, entry.screens.some(isHere), entry.label, [entry]);
+        return menu(entry.label, entry.screens.some(isHere), t(entry.label), [entry]);
       })}
       {folded.length > 0
         && menu("(more)", folded.some((entry) => entry.screens.some(isHere)),
-          shown.length === 0 ? "Screens" : "More", folded)}
+          shown.length === 0 ? t("Screens") : t("More"), folded)}
     </nav>
   );
 }
