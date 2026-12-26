@@ -303,6 +303,12 @@ class DeliverySerializer(ModelSerializer):
 
         return BORNE_BY.get(delivery.sales_order.freight_terms, BORNE_BY[""])
 
+    credited = serializers.SerializerMethodField()
+
+    def get_credited(self, delivery):
+        """Whether a customer return is credited, read from the credit notes raised for it (Delivery.is_credited)."""
+        return delivery.is_credited() if delivery.reverses_id else False
+
     def get_replacement(self, delivery):
         if not delivery.reverses_id:
             return None
