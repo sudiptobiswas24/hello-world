@@ -42,6 +42,22 @@ class SalesSettings(AuditModel):
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="An asset: IGST paid on exports, claimed back from customs (CGST rule 96) until refunded. "
                   "Named, an export invoice on payment of IGST moves its IGST here off the buyer as it posts.")
+    # Export incentives (incentives.py, L37): each booked on its shipping bill, kept on the incentive as booked.
+    rodtep_receivable_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An asset: RoDTEP earned on shipping bills until customs credit it on a scrip.")
+    drawback_receivable_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An asset: duty drawback earned on shipping bills until customs pay it into the bank.")
+    export_incentive_income_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Income: export incentives earned (other operating revenue).")
+    rodtep_scrip_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An asset: RoDTEP duty credit scrips held, until sold, spent on duty or lapsed.")
+    scrip_loss_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An expense: what a scrip sold for below its face, or what lapsed unused (a premium credited).")
 
     class Meta:
         verbose_name = "sales settings"
@@ -61,7 +77,10 @@ class SalesSettings(AuditModel):
 
     NAMES = {"brokerage_expense": "brokerage expense", "brokerage_accrued": "brokerage accrued",
              "broker_payable": "broker payable", "emd_deposit": "EMD deposits", "emd_forfeit": "EMD forfeited",
-             "samples": "Samples", "export_igst_refund": "IGST refund receivable"}
+             "samples": "Samples", "export_igst_refund": "IGST refund receivable",
+             "rodtep_receivable": "RoDTEP receivable", "drawback_receivable": "duty drawback receivable",
+             "export_incentive_income": "export incentive income", "rodtep_scrip": "RoDTEP scrips held",
+             "scrip_loss": "loss on scrips"}
 
     @classmethod
     def account(cls, name, why):

@@ -1,7 +1,11 @@
 import { aboveZero } from "../../lib/decimal";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+import { INCENTIVE_STATUS, SCHEME, SCHEMES } from "./incentiveRefs";
 
 type Row = Record<string, unknown>;
+
+const FILED_UNDER_CHOICES: [string, string][] = [["", "No licence"], ["advance", "Advance Authorisation"], ["epcg", "EPCG"]];
+const FILED_UNDER: Record<string, string> = { advance: "Advance Authorisation", epcg: "EPCG" };
 
 const ENDPOINT = "/api/sales/export-invoices/";
 
@@ -83,7 +87,9 @@ export default function ExportForm() {
           query: (row) => ({ invoice: String(row.id) }),
           columns: [
             { key: "sb_number", label: "Number" }, { key: "sb_date", label: "Date", kind: "date" },
-            { key: "port_code", label: "Port" },
+            { key: "port_code", label: "Port" }, { key: "fob", label: "FOB", kind: "money" },
+            { key: "fob_inr", label: "FOB in rupees", kind: "money" },
+            { key: "filed_under", label: "Filed under", render: (bill) => FILED_UNDER[String(bill.filed_under)] ?? "" },
           ],
           adder: { label: "Record the shipping bill", permission: "sales.add_shippingbill",
             url: () => "/api/sales/shipping-bills/", when: (row) => !row.shipping_bill && Boolean(row.moves_goods),
@@ -91,9 +97,32 @@ export default function ExportForm() {
               { key: "sb_number", label: "Shipping bill number", hint: "Its 3 to 7 digits" },
               { key: "sb_date", label: "Date", kind: "date" },
               { key: "port_code", label: "Port code", hint: "Six letters and digits, INNSA1" },
+              { key: "fob", label: "FOB", kind: "money", hint: "In the invoice's currency, as customs assessed it" },
+              { key: "customs_rate", label: "Customs exchange rate", kind: "decimal", places: 4 },
+              { key: "filed_under", label: "Filed under", kind: "choice", choices: FILED_UNDER_CHOICES, initial: "" },
             ],
             body: (values, row) => ({ ...values, invoice: row.id }) },
           remover: { permission: "sales.delete_shippingbill", url: (bill) => `/api/sales/shipping-bills/${String(bill.id)}/` },
+        },
+        {
+          title: "Export incentives", permission: "sales.view_exportincentive", endpoint: "/api/sales/export-incentives/",
+          query: (row) => ({ shipping_bill__invoice: String(row.id) }), href: (row) => `/sales/export-incentives/${String(row.id)}`,
+          columns: [
+            { key: "scheme", label: "Scheme", render: (row) => SCHEME[String(row.scheme)] ?? String(row.scheme) },
+            { key: "tariff_code", label: "Tariff line" }, { key: "booked_on", label: "Booked", kind: "date" },
+            { key: "amount", label: "Booked", kind: "money" }, { key: "outstanding", label: "Outstanding", kind: "money" },
+            { key: "status", label: "", render: (row) => INCENTIVE_STATUS[String(row.status)] ?? "" },
+          ],
+          adder: { label: "Book an incentive", permission: "sales.add_exportincentive",
+            url: () => "/api/sales/export-incentives/", when: (row) => Boolean(row.shipping_bill),
+            fields: [
+              { key: "scheme", label: "Scheme", kind: "choice", choices: SCHEMES, initial: "rodtep" },
+              { key: "quantity", label: "Quantity shipped", kind: "decimal", places: 3, hint: "Where the rate is capped a unit" },
+              { key: "tariff_code", label: "Tariff line", hint: "Blank: the goods' HSN code" },
+              { key: "fob_inr", label: "FOB claimed on", kind: "money", hint: "Blank: all of the bill's not yet claimed" },
+              { key: "booked_on", label: "Booked on", kind: "date", hint: "The day it is booked in the accounts" },
+            ],
+            body: (values, row) => ({ ...values, shipping_bill: row.shipping_bill }) },
         },
         {
           title: "Realised", permission: "sales.view_exportrealisation", endpoint: "/api/sales/export-realisations/",

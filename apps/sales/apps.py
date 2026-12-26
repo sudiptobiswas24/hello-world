@@ -44,6 +44,12 @@ class SalesConfig(AppConfig):
 
         # A tender's deposit paid from a bank and refunded into one, without a Payment (w2-sal, tenders).
         register_bank_movements(emd_banked)
+        from .exports import igst_refunds_banked
+        from .incentives import incentives_banked
+
+        # An IGST refund, drawback and a scrip's price received into a bank without a Payment (L20, L37).
+        register_bank_movements(igst_refunds_banked)
+        register_bank_movements(incentives_banked)
         from apps.accounting.challans import register_challan_model
 
         from .tcs import TcsChallan
