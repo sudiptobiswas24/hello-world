@@ -2126,6 +2126,7 @@ export const MODULES: Module[] = [
           what: "Approval in stages for a kind of document: each stage a role, asked from an amount or on a condition, in order.",
           steps: [
             "New: choose the kind of document, the stage's order, its role and from what amount it is asked.",
+            "A stage with no amount is asked only of a document that needs approval anyway (its policy, or a stage from an amount); from 0.00 it is asked of every one.",
             "A document that reaches a stage waits for someone in its role; nobody approves what they raised or changed, nor two stages of one document.",
             "A change to the document after a stage is approved asks every stage again.",
             "Switch a stage off rather than changing it once documents have been approved under it.",

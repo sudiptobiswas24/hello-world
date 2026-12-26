@@ -325,9 +325,11 @@ class RulesInTheBrowserTests(BrowserTestCase):
 class ApprovalStagesInTheBrowserTests(BrowserTestCase):
     """
     Scenarios S7 to S11 in calc_w2-plat/part2/scenarios.py, on screen: the Controller sets up two stages for sales
-    orders (a Sales Manager for every order, then an AR Manager from 5,00,000.00); order B, 50,000 at 12.00 =
-    6,00,000.00, is approved by a Sales Manager and then by an AR Manager, each from the order's own screen. Switched
-    off, stage 2 is asked of no new order. A Sales Manager is offered no stages screen.
+    orders (a Sales Manager for every order that needs approval, then an AR Manager from 5,00,000.00); order B, 50,000
+    at 12.00 = 6,00,000.00, is approved by a Sales Manager and then by an AR Manager, each from the order's own
+    screen. Switched off, stage 2 is asked of no new order, and stage 1, which has no amount, brings nothing into
+    approval by itself: a new order of 6,00,000.00 that breaches nothing is confirmed from its screen at once (review
+    F3). A Sales Manager is offered no stages screen.
     """
 
     def tearDown(self):
@@ -360,6 +362,8 @@ class ApprovalStagesInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_role("heading", name=f"Sales order · stage {sequence}")).to_be_visible()
 
     def test_two_stages_set_up_on_screen_each_approved_by_its_role_and_one_switched_off(self):
+        from decimal import Decimal
+
         from apps.sales.models import SalesOrder
 
         order = self.draft("50000")
@@ -390,7 +394,8 @@ class ApprovalStagesInTheBrowserTests(BrowserTestCase):
         approved = SalesOrder.objects.get(pk=order.pk)
         self.assertEqual(approved.approved_by, credit)
 
-        # The reverse: stage 2 switched off, a new order of the same value asks stage 1 alone.
+        # The reverse: stage 2 switched off, a new order of the same value, which breaches nothing, needs no approval:
+        # stage 1 has no amount, and is asked only of an order that needs approval otherwise.
         page.goto(f"{self.live_server_url}/app/settings/approval-stages")
         page.get_by_role("row", name=re.compile("Credit")).click()
         page.get_by_label("On", exact=True).uncheck()
@@ -398,9 +403,11 @@ class ApprovalStagesInTheBrowserTests(BrowserTestCase):
         self.toast(page, "Saved")
         second = self.draft("50000")
         theirs.goto(f"{self.live_server_url}/app/sales/orders/{second.pk}")
-        note = theirs.get_by_text(reasons).locator("..")
-        expect(note).to_contain_text("Stage 1, Sales head (Sales Manager): awaits approval.")
-        expect(note).not_to_contain_text("Stage 2")
+        theirs.get_by_role("button", name="Confirm").click()
+        self.toast(theirs, "confirmed")
+        confirmed = SalesOrder.objects.get(pk=second.pk)
+        self.assertEqual((confirmed.status, confirmed.approved_at, confirmed.total_in_base()),
+                         ("confirmed", None, Decimal("600000.00")))
         self.assertEqual(self.problems, [])
 
     def test_a_sales_manager_approves_orders_and_keeps_no_stages(self):

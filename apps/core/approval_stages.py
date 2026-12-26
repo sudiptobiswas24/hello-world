@@ -1,7 +1,9 @@
 """
 Approval in stages (L10): a kind of document the plant approves in turn, each stage by a role, each asked from an
 amount or on a condition: a Sales Manager for every order of 1,00,000.00 or more, a Director as well from
-5,00,000.00. Set up on screen (Settings, Approval stages) by whoever keeps the plant's settings.
+5,00,000.00. Set up on screen (Settings, Approval stages) by whoever keeps the plant's settings. A stage with no
+amount brings nothing into approval by itself: it is asked of a document that needs approval otherwise (its policy,
+or a stage from an amount); a stage from 0.00 is asked of every document.
 
 The stages add to a document's own policy (approval_reasons(): a discount past the limit, a vendor on trial) and do
 not replace it: a document that needs approval because of its policy, or that a stage applies to, is approved stage
@@ -193,8 +195,15 @@ def forget_staged(known=None):
     _STAGED.update(kinds=None if known is None else set(known), read=time.monotonic())
 
 
-def stages_for(document):
-    """The active stages that apply to `document` as it stands, in turn."""
+def stages_for(document, own=None):
+    """
+    The active stages that apply to `document` as it stands, in turn. A stage from an amount brings a document of
+    that much or more into approval; one with no amount is asked of a document that needs approval otherwise, by its
+    own policy (`own`, its own_approval_reasons(), asked here when not given) or by a stage from an amount, as its
+    help text says ("Empty: of every one that needs approval"); a stage from 0.00 is asked of every one. Asked of every
+    order, a Sales Manager's stage with no amount refused every quotation a Sales Rep accepted, none of them
+    breaching anything (review of w2-plat, F3).
+    """
     kind = ContentType.objects.get_for_model(type(document))
     staged = staged_kinds()
     if kind.pk not in staged:
@@ -207,7 +216,11 @@ def stages_for(document):
     if not document.asks_its_stages():
         return []  # posted, or its own source decides (ApprovableMixin.asks_its_stages)
     amount = document.approval_amount()
-    return [stage for stage in stages if stage.applies_to(document, amount)]
+    applying = [stage for stage in stages if stage.applies_to(document, amount)]
+    if applying and all(stage.from_amount is None for stage in applying):
+        if not (own if own is not None else document.own_approval_reasons()):
+            return []
+    return applying
 
 
 def standing(document):
@@ -230,9 +243,9 @@ def awaiting(document):
     return [stage for stage in stages if stage.pk not in done]
 
 
-def progress(document):
+def progress(document, own=None):
     """Each stage that applies, with who approved it and when, or that it awaits: what the screen shows."""
-    stages = stages_for(document)
+    stages = stages_for(document, own)
     if not stages:
         return []
     given = {row.stage_id: row for row in standing(document)}
@@ -278,9 +291,9 @@ def withdraw_stages(document):
         withdrawn_at=timezone.now())
 
 
-def stage_reasons(document):
+def stage_reasons(document, own=None):
     """Why `document` needs the stages that apply to it, one line each, naming what each awaits or who gave it."""
-    rows = progress(document)
+    rows = progress(document, own)
     if not rows:
         return []
     from .documents import grouped

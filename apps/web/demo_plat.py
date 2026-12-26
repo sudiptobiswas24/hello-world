@@ -10,8 +10,8 @@ Called from load_demo's last step, after everything the morning checks count exi
 - The plant's logo, uploaded by Anita (Settings, Logo and letterhead): every PDF the demo prints carries it.
 - A rule Anita set up (Settings, Rules): a lead from an exhibition gets a call planned for whoever entered it, two
   days on.
-- Approval stages for sales orders (Settings, Approval stages): a Sales Manager, then from 5,00,000.00 an AR Manager
-  as well. Set up switched off, so the demo's orders are approved as their policy says until someone switches
+- Approval stages for sales orders (Settings, Approval stages): a Sales Manager for every order that needs approval,
+  then from 5,00,000.00 an AR Manager as well. Set up switched off, so the demo's orders are approved as their policy says until someone switches
   them on.
 """
 
