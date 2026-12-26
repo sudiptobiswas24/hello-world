@@ -118,9 +118,11 @@ class ApprovableMixin(models.Model):
         def approval_reasons(self, _own=own):
             from .approval_stages import stage_reasons
 
-            # A subclass whose own reasons call its parent's already has the stages: each line once.
             reasons = list(_own(self))
-            return reasons + [line for line in stage_reasons(self) if line not in reasons]
+            if getattr(self, "_without_stages", False):
+                return reasons  # own_approval_reasons(): the policy alone
+            # A subclass whose own reasons call its parent's already has the stages: each line once.
+            return reasons + [line for line in stage_reasons(self, own=reasons) if line not in reasons]
 
         approval_reasons.with_stages = True
         approval_reasons.__doc__ = own.__doc__
@@ -177,6 +179,15 @@ class ApprovableMixin(models.Model):
         each is fixed.
         """
         raise NotImplementedError
+
+    def own_approval_reasons(self):
+        """approval_reasons() without the approval stages: what the document's own policy finds."""
+        was = getattr(self, "_without_stages", False)
+        self._without_stages = True
+        try:
+            return list(self.approval_reasons())
+        finally:
+            self._without_stages = was
 
     def requires_approval(self):
         return bool(self.approval_reasons())
