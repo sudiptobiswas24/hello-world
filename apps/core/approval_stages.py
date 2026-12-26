@@ -224,14 +224,29 @@ def stages_for(document, own=None):
 
 
 def standing(document):
-    """The stage approvals that still count: not withdrawn, and given to the document as it stands now."""
+    """
+    The stage approvals that still count: not withdrawn, and given to the document as it stands now. Once it is
+    approved, every one not withdrawn: withdrawing the approval withdraws them (withdraw_stages), and confirming
+    changes its number and status, which a fingerprint reads; a confirmed order read "Stage 1 ... awaits approval".
+    """
     if document.pk is None:
         return []
     kind = ContentType.objects.get_for_model(type(document))
+    given = StageApproval.objects.filter(content_type=kind, object_id=document.pk,
+                                         withdrawn_at__isnull=True).select_related("stage", "by")
+    if getattr(document, "approved_at", None):
+        return list(given)
     now = fingerprint(document)
-    return [given for given in StageApproval.objects.filter(content_type=kind, object_id=document.pk,
-                                                            withdrawn_at__isnull=True).select_related("stage", "by")
-            if given.fingerprint == now]
+    return [row for row in given if row.fingerprint == now]
+
+
+def given_stages(document):
+    """The stages given to `document` in an approval not withdrawn, whatever it has become since: what it was approved under."""
+    if document.pk is None:
+        return set()
+    return set(StageApproval.objects.filter(content_type=ContentType.objects.get_for_model(type(document)),
+                                            object_id=document.pk, withdrawn_at__isnull=True)
+               .values_list("stage_id", flat=True))
 
 
 def awaiting(document):
@@ -294,14 +309,19 @@ def withdraw_stages(document):
 def stage_reasons(document, own=None):
     """Why `document` needs the stages that apply to it, one line each, naming what each awaits or who gave it."""
     rows = progress(document, own)
-    if not rows:
-        return []
+    return [f"{_titled(row['title'], row['from_amount'])}: " + (
+        f"approved by {row['approved_by']}." if row["approved_by"] else "awaits approval.") for row in rows]
+
+
+def stage_title(stage):
+    """A stage as its lines name it: 'Stage 2, Credit (AR Manager) (from 5,00,000.00 INR)'."""
+    return _titled(str(stage), stage.from_amount)
+
+
+def _titled(title, from_amount):
+    if from_amount is None:
+        return title
     from .documents import grouped
 
     base = Currency.objects.filter(is_base=True).values_list("code", flat=True).first() or ""
-    lines = []
-    for row in rows:
-        asked = f" (from {grouped(row['from_amount'])} {base})".replace(" )", ")") if row["from_amount"] is not None else ""
-        lines.append(f"{row['title']}{asked}: " + (f"approved by {row['approved_by']}." if row["approved_by"]
-                                                     else "awaits approval."))
-    return lines
+    return f"{title} (from {grouped(from_amount)} {base})".replace(" )", ")")
