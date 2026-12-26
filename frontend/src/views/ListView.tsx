@@ -9,6 +9,7 @@ import { asText, MOST_ROWS, sheetOf } from "../lib/excel";
 import { count, date, money, quantity } from "../lib/format";
 import { useAccess } from "../auth/me";
 import { ErrorPanel } from "../shell/ErrorPanel";
+import { BULK, BulkBar, rowName, type BulkField } from "./BulkBar";
 import { Grouped } from "./Grouped";
 import { useExcel } from "./useExcel";
 import { t } from "../lib/i18n";
@@ -275,6 +276,17 @@ export function ListView<T>(props: ListViewProps<T>) {
     }
   }, [result.error, page, setParams]);
 
+  // The fields this list lets the person set on many rows at once (apps/core/settable.py, apps/web/bulk.py): none for
+  // most lists, and none for whoever may not change one of its records.
+  const bulk = useQuery({
+    queryKey: ["reference", "bulk-fields", endpoint],
+    queryFn: async ({ signal }) => (await get<{ fields: BulkField[] }>(BULK, { endpoint }, signal)).fields,
+    staleTime: Infinity,
+  });
+  const bulkFields = bulk.data ?? [];
+  const [chosen, setChosen] = useState<Map<number, T>>(() => new Map());
+  // Chosen rows are the rows on show: another page, search or narrowing chooses afresh.
+  useEffect(() => setChosen(new Map()), [params.toString()]);
   const total = result.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / size));
   useEffect(() => {
@@ -326,6 +338,15 @@ export function ListView<T>(props: ListViewProps<T>) {
   const first = total === 0 ? 0 : (page - 1) * size + 1;
   const last = Math.min(page * size, total);
   const rows = result.data?.rows ?? [];
+  const choosing = bulkFields.length > 0 && !grouping;
+  const idOf = (row: T) => Number((row as Record<string, unknown>).id);
+  const everyChosen = rows.length > 0 && rows.every((row) => chosen.has(idOf(row)));
+  const choose = (row: T, on: boolean) => setChosen((was) => {
+    const next = new Map(was);
+    if (on) next.set(idOf(row), row);
+    else next.delete(idOf(row));
+    return next;
+  });
   const filtered = Boolean(q) || Object.keys(narrowing).length > 0;
   // A narrowing a facet already shows as on is not said twice.
   const shownByFacets = new Set(facets.filter((facet) => facetOn(facet)).flatMap((facet) => Object.keys(facet.params)));
@@ -443,6 +464,10 @@ export function ListView<T>(props: ListViewProps<T>) {
           narrowedAs={narrowedAs} onChange={set}
           onDrill={(changes) => set({ ...changes, group: null, then: null, show: null, chart: null })} />
       )}
+      {choosing && chosen.size > 0 && (
+        <BulkBar endpoint={endpoint} fields={bulkFields} chosen={[...chosen.values()] as Record<string, unknown>[]}
+          onDone={(changed) => setChosen((was) => new Map([...was].filter(([id]) => !changed.includes(id))))} />
+      )}
       <div className={result.isFetching && !result.isPending ? "progress on" : "progress"} />
       {result.isError ? (
         <ErrorPanel error={result.error} retry={() => void result.refetch()} />
@@ -451,6 +476,12 @@ export function ListView<T>(props: ListViewProps<T>) {
           <table>
             <thead>
               <tr>
+                {choosing && (
+                  <th scope="col" className="k-choose">
+                    <input type="checkbox" aria-label={t("Choose every row on this page")} checked={everyChosen}
+                      onChange={(event) => setChosen(event.target.checked ? new Map(rows.map((row) => [idOf(row), row])) : new Map())} />
+                  </th>
+                )}
                 {columns.map((column) => {
                   const direction = ordering === column.sort ? "ascending" : ordering === `-${column.sort}` ? "descending" : "none";
                   return (
@@ -476,6 +507,7 @@ export function ListView<T>(props: ListViewProps<T>) {
               {result.isPending
                 ? Array.from({ length: 8 }, (_, i) => (
                     <tr key={i} className="skeleton">
+                      {choosing && <td />}
                       {columns.map((column) => <td key={column.key}><span /></td>)}
                     </tr>
                   ))
@@ -486,11 +518,17 @@ export function ListView<T>(props: ListViewProps<T>) {
                         key={rowKey ? rowKey(row) : index}
                         className={href ? "link" : undefined}
                         onClick={(event) => {
-                          if (!href || (event.target as HTMLElement).closest("a,button")) return;
+                          if (!href || (event.target as HTMLElement).closest("a,button,input,label")) return;
                           if (event.metaKey || event.ctrlKey) window.open(`/app${href}`, "_blank", "noopener");
                           else navigate(href);
                         }}
                       >
+                        {choosing && (
+                          <td className="k-choose">
+                            <input type="checkbox" aria-label={t("Choose {name}", { name: rowName(row as Record<string, unknown>) })}
+                              checked={chosen.has(idOf(row))} onChange={(event) => choose(row, event.target.checked)} />
+                          </td>
+                        )}
                         {columns.map((column, i) => (
                           <td key={column.key} className={`k-${column.kind ?? "text"}`}>
                             {i === 0 && href ? <Link to={href}>{cell(column, row)}</Link> : cell(column, row)}

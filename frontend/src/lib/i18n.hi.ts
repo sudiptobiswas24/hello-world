@@ -172,4 +172,16 @@ export const HINDI: Record<string, string> = {
   "Taxes": "कर",
   "Team": "टीम",
   "Vendors": "विक्रेता",
+  // The bulk bar on a list (views/BulkBar.tsx).
+  "Choose every row on this page": "इस पेज की सभी पंक्तियाँ चुनें",
+  "Choose {name}": "{name} चुनें",
+  "Set a field on the chosen rows": "चुनी हुई पंक्तियों पर एक फ़ील्ड सेट करें",
+  "{n} chosen": "{n} चुनी गईं",
+  "Field to set": "सेट करने का फ़ील्ड",
+  "New value": "नया मान",
+  "Nothing": "कुछ नहीं",
+  "Set on {n}": "{n} पर सेट करें",
+  "{changed} changed": "{changed} बदले गए",
+  "{changed} changed, {refused} refused": "{changed} बदले गए, {refused} अस्वीकार",
+  "Refused, and left as they were:": "अस्वीकार, और जैसे थे वैसे ही छोड़े गए:",
 };

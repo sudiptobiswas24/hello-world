@@ -153,3 +153,74 @@ class LogoInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_label("Logo picture")).to_have_count(0)
         expect(page.get_by_role("button", name="Upload")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+
+class BulkInTheBrowserTests(BrowserTestCase):
+    """
+    Scenario B7 to B9 in calc_w2-plat/part2/scenarios.py: three invoices of 2 March 2026, two drafts and one posted;
+    an AR Manager sets the sales rep on all three: two changed, the posted one refused in its own words; the reverse
+    sets nothing on the two. An Auditor, who changes no invoice, is offered no checkboxes.
+    """
+
+    def setUp(self):
+        super().setUp()
+        import datetime
+
+        from apps.core.models import Party, PartyRole, PartyRoleAssignment
+
+        self.imran = Party.objects.create(code="E-2", name="Imran")
+        PartyRoleAssignment.objects.create(party=self.imran, role=PartyRole.EMPLOYEE)
+        day = datetime.date(2026, 3, 2)
+        self.drafts = [self.invoice(self.customer, day, "100.00", post=False),
+                       self.invoice(self.customer, day, "200.00", post=False)]
+        self.posted = self.invoice(self.customer, day, "300.00")
+
+    def test_an_ar_manager_sets_the_rep_on_three_invoices_two_change_the_posted_one_is_refused_and_back(self):
+        from apps.core.history import RecordEvent
+
+        manager = self.person("AR Manager")
+        page = self.sign_in(manager, "/app/sales/invoices")
+        expect(page.get_by_role("row", name=re.compile(self.posted.number))).to_be_visible()
+        page.get_by_label("Choose every row on this page").check()
+        bar = page.get_by_role("region", name="Set a field on the chosen rows")
+        expect(bar).to_contain_text("3 chosen")
+        bar.get_by_label("Field to set").select_option(label="Sales rep")
+        bar.get_by_label("New value").select_option(label="Imran")
+        bar.get_by_role("button", name="Set on 3").click()
+        self.toast(page, "2 changed, 1 refused")
+        refused = bar.get_by_role("status")
+        expect(refused).to_contain_text("Refused, and left as they were:")
+        expect(refused).to_contain_text(
+            f"{self.posted.number}: This invoice is posted and immutable. Issue a credit note instead.")
+        expect(bar).to_contain_text("1 chosen")  # the refused one stays chosen; the changed ones are let go
+        for draft in self.drafts:
+            draft.refresh_from_db()
+            self.assertEqual(draft.sales_rep_id, self.imran.pk)
+            line = RecordEvent.objects.filter(object_id=draft.pk, changes__has_key="sales_rep").get()
+            self.assertEqual((line.who_id, line.through), (manager.pk, "api: bulk"))
+        self.posted.refresh_from_db()
+        self.assertIsNone(self.posted.sales_rep_id)
+
+        # The reverse: the two drafts chosen, set to nothing.
+        page.get_by_label(f"Choose {self.posted.number}").uncheck()
+        expect(bar).to_have_count(0)
+        for draft in self.drafts:
+            page.get_by_label(f"Choose #{draft.pk}").check()
+        expect(bar).to_contain_text("2 chosen")
+        bar.get_by_label("Field to set").select_option(label="Sales rep")
+        bar.get_by_label("New value").select_option(label="Nothing")
+        bar.get_by_role("button", name="Set on 2").click()
+        self.toast(page, "2 changed")
+        expect(bar).to_have_count(0)
+        for draft in self.drafts:
+            draft.refresh_from_db()
+            self.assertIsNone(draft.sales_rep_id)
+        self.assertEqual(self.problems, [])
+
+    def test_an_auditor_who_changes_no_invoice_is_offered_no_checkboxes(self):
+        auditor = self.person("Auditor")
+        page = self.sign_in(auditor, "/app/sales/invoices")
+        expect(page.get_by_role("row", name=re.compile(self.posted.number))).to_be_visible()
+        expect(page.get_by_label("Choose every row on this page")).to_have_count(0)
+        expect(page.get_by_role("region", name="Set a field on the chosen rows")).to_have_count(0)
+        self.assertEqual(self.problems, [])

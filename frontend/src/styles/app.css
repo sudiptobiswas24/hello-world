@@ -810,3 +810,20 @@ form.refuse input { min-width: 260px; }
 .logo-upload { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
 .logo-upload label { display: grid; gap: 4px; }
 .logo-facts { color: var(--ink-2); }
+
+/* Set one field on the chosen rows of a list (views/BulkBar.tsx, apps/web/bulk.py). */
+th.k-choose, td.k-choose { width: 2.2rem; text-align: center; }
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.bulk-bar select, .bulk-bar input { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line-strong); }
+.bulk-refused { flex-basis: 100%; }
+.bulk-refused ul { margin: 4px 0 0; padding-left: 18px; }
