@@ -12,6 +12,10 @@ standing beside it, so the bell counts things to look at, not mornings. Read, th
 
 Nothing is sent by mail or anywhere else from here; it is the application's own inbox. A notification's link is
 a place in the application, checked as a follow-up's is (site_paths.same_site_path): never another site.
+
+The centre's channel to people outside the plant is WhatsApp (apps/core/whatsapp.py): a rule sends a customer's
+contacts who agreed a template message about a record. A message that fails is told here, under one key, to
+whoever may send it again (whatsapp.tell_of_a_failure).
 """
 
 from django.conf import settings

@@ -313,6 +313,34 @@ export const MODULES: Module[] = [
         },
       },
       {
+        // Who agreed to WhatsApp messages (apps/core/whatsapp.py, w3-portal): nothing goes to anyone else.
+        path: "whatsapp-opt-ins", label: "WhatsApp opt-ins", permission: "core.view_whatsappoptin",
+        create: "core.add_whatsappoptin", keywords: "whatsapp opt-in consent agree permission message mobile stop",
+        load: () => import("../views/WhatsAppOptIns"), detail: () => import("../views/WhatsAppOptInForm"),
+        help: {
+          what: "Each customer contact who agreed to WhatsApp messages: the number, the day, how they agreed and where the proof is. Nothing is sent to anyone else.",
+          steps: [
+            "New records an opt-in: the contact, their number with its country's code, the day and how they agreed (a signed form, a call, a mail).",
+            "Withdraw it on the day they ask for no more messages. A contact who writes STOP on WhatsApp is withdrawn by itself.",
+            "An opt-in is never changed or deleted: if they agree again, or on another number, record a new one.",
+          ],
+        },
+      },
+      {
+        // Every WhatsApp message with how far it got; a failed one is sent again once (w3-portal).
+        path: "whatsapp-messages", label: "WhatsApp messages", permission: "core.view_whatsappmessage",
+        keywords: "whatsapp message sent delivered read failed resend notification",
+        load: () => import("../views/WhatsAppMessages"), detail: () => import("../views/WhatsAppMessageForm"),
+        help: {
+          what: "The WhatsApp messages the rules sent to customers' people, each with its record, what it said and whether it was delivered and read.",
+          steps: [
+            "Failed lists those that did not go, with the provider's reason.",
+            "Open one and choose Send again: the same words to the same number, once. It is never sent a third time; look at the reason first.",
+            "Each message is also shown on the record it is about, under WhatsApp messages.",
+          ],
+        },
+      },
+      {
         path: "quotation-templates", label: "Quotation templates", permission: "sales.view_quotationtemplate",
         create: "sales.add_quotationtemplate", keywords: "quotation template offer section note standard",
         load: () => import("../modules/sales/QuotationTemplates"), detail: () => import("../modules/sales/QuotationTemplateForm"),
@@ -2353,6 +2381,21 @@ export const MODULES: Module[] = [
             "A document that reaches a stage waits for someone in its role; nobody approves what they raised or changed, nor two stages of one document.",
             "A change to the document after a stage is approved asks every stage again.",
             "Switch a stage off rather than changing it once documents have been approved under it.",
+          ],
+        },
+      },
+      {
+        // The WhatsApp templates as approved, which rules send (apps/core/whatsapp.py, w3-portal).
+        path: "whatsapp-templates", label: "WhatsApp templates", permission: "core.view_whatsapptemplate",
+        keep: "core.change_whatsapptemplate", create: "core.add_whatsapptemplate",
+        keywords: "whatsapp template message approved meta invoice reminder order dispatched",
+        load: () => import("../views/WhatsAppTemplates"), detail: () => import("../views/WhatsAppTemplateForm"),
+        help: {
+          what: "The message templates WhatsApp approved for the plant: what a rule may send to a customer's people.",
+          steps: [
+            "New: the template's name and language exactly as approved, and its body with its places {{1}}, {{2}} and so on.",
+            "A rule (Settings > Rules, then: Send a WhatsApp message) says when it is sent, to whose people, and what fills each place.",
+            "Once sent, a template keeps its name, language and body: switch it off and make another.",
           ],
         },
       },

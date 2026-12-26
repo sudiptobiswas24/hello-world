@@ -1053,6 +1053,15 @@ ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "class
 # the director read it as they read everything; each person reads their own without a right.
 ROLES["HR Admin"] = [*ROLES["HR Admin"], "core.view_signinevent"]
 
+# WhatsApp (apps/core/whatsapp.py, w3-portal): the Controller keeps the templates as approved and the rules that send
+# them; the Sales Manager and the AR Manager record who agreed and their withdrawal, read the messages and send a
+# failed one again, once. Everyone else reads none of it.
+_WHATSAPP_PEOPLE = [*crud("core", "whatsappoptin", actions=("add", "view")), "core.withdraw_whatsappoptin",
+                    "core.view_whatsappmessage", "core.resend_whatsappmessage", "core.view_whatsapptemplate"]
+ROLES["Controller"] = [*ROLES["Controller"], *full("core", "whatsapptemplate"), "core.view_whatsappmessage"]
+ROLES["Sales Manager"] = [*ROLES["Sales Manager"], *_WHATSAPP_PEOPLE]
+ROLES["AR Manager"] = [*ROLES["AR Manager"], *_WHATSAPP_PEOPLE]
+
 
 # Who signs in with a second factor (apps/core/second_factor.py): whoever
 # holds any of these, by any role or on their own, and every superuser. The

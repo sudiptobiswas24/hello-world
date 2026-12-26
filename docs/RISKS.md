@@ -758,9 +758,9 @@ people. After g21's go-live items, in this order:
   remittance advice), mails from its own screen, and keeps the mail in
   its history. Inbound mail lands on the record it answers (a reply to an
   order on the order; mail to a sales address as a lead).
-- **L7 WhatsApp.** Invoices, reminders and order confirmations sent on
-  WhatsApp through a business provider (the owner chooses which), the
-  message kept on the record.
+- ~~L7 WhatsApp~~ — done: apps/core/whatsapp.py (template messages sent by a rule's action, to contacts who
+  opted in; each kept on its record with its delivery status from the provider's signed webhook; a failed one sent
+  again once, and told to whoever may; Meta's Cloud API shape, a fake for tests, keys from the settings).
 - **L8 Analysis,** what is left: an owner's dashboard of production, sales,
   cash, stock and quality, each figure opening the records behind it. Every
   list grouped, totalled and charted, Excel downloads and shared views were

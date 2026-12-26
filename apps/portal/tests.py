@@ -143,7 +143,10 @@ class AnotherCustomersRecordsAreNotThereTests(PortalTestCase):
             route = str(pattern.pattern)
             if "(?P<pk>" not in route or "format" in route or pattern.name.startswith("portal-account"):
                 continue
-            found.append((pattern.name, route, sorted(pattern.callback.actions.items())))
+            # Not HEAD: DRF's view adds it to the route's own actions the first time the route answers a GET, so after
+            # any earlier test asked one (core's route walkers, in the same run) it was counted here too: 28, not 16.
+            found.append((pattern.name, route, sorted((method, name) for method, name in pattern.callback.actions.items()
+                                                      if method != "head")))
         return found
 
     def test_every_detail_address_of_another_customers_record_is_not_there(self):

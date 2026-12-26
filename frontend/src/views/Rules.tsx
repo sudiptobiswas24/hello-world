@@ -15,6 +15,9 @@ interface Kind {
   changes: Asked[];
   people: { key: string; label: string }[];
   settable: Asked[];
+  /** For a WhatsApp message: whose people are written to, and what may fill a template's places. */
+  parties: { key: string; label: string }[];
+  fills: { key: string; label: string }[];
 }
 interface Kinds { kinds: Kind[]; ops: [string, string][]; actions: [string, string][]; follow_up_kinds: [string, string][] }
 
@@ -22,6 +25,10 @@ const RULES = "/api/core/rules/";
 const KINDS = "/api/core/rules/kinds/";
 const LOGINS = { endpoint: "/api/core/users/", permission: "auth.view_user", label: (row: Row) => String(row.full_name || row.username) };
 const ROLES: FieldDef["ref"] = { endpoint: "/api/core/roles/", permission: "auth.view_group", label: (row: Row) => String(row.name) };
+const TEMPLATES: FieldDef["ref"] = {
+  endpoint: "/api/core/whatsapp-templates/", permission: "core.view_whatsapptemplate", query: { active: "true" },
+  label: (row: Row) => `${String(row.purpose)} (${String(row.name)}, ${String(row.places)} places)`,
+};
 
 const columns: Column<Row>[] = [
   { key: "name", label: "Rule", sort: "name" },
@@ -37,7 +44,7 @@ export default function RuleList() {
   return (
     <ListView<Row> title="Rules" endpoint={RULES} columns={columns} rowHref={(row) => `/settings/rules/${row.id}`}
       create={{ href: "/settings/rules/new", permission: "core.add_rule" }} noun={["rule", "rules"]} searchHint="Name, message"
-      emptyHint="A rule tells a role, sets a field or plans a follow-up when something happens to a record." />
+      emptyHint="A rule tells a role, sets a field, plans a follow-up or sends a WhatsApp message when something happens to a record." />
   );
 }
 
@@ -77,6 +84,15 @@ function fieldsFor(kinds: Kinds | undefined) {
         { key: "follow_up_to", label: "For the record's", kind: "choice", choices: (kind?.people ?? []).map((one) => [one.key, one.label]) },
         { key: "follow_up_login", label: "Or for", kind: "ref", ref: LOGINS },
         { key: "follow_up_days", label: "Due after (days)", kind: "integer", initial: 0 },
+      );
+    } else if (action === "whatsapp") {
+      const fills = (kind?.fills ?? []).map((one) => one.key);
+      fields.push(
+        { key: "whatsapp_template", label: "Template", kind: "ref", ref: TEMPLATES },
+        { key: "whatsapp_to", label: "To the people of", kind: "choice", choices: (kind?.parties ?? []).map((one) => [one.key, one.label]),
+          hint: "Each of its contacts who agreed to WhatsApp messages is written to; nobody else" },
+        { key: "whatsapp_params", label: "Fills its places with", wide: true,
+          hint: `In order, with commas: ${fills.slice(0, 14).join(", ")}${fills.length > 14 ? "…" : ""}. A field of a record it points at as invoice__number.` },
       );
     }
     return fields;
