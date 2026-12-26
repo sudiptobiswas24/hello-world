@@ -200,7 +200,42 @@ class ReplacedTests(ReturnTestCase):
     def test_what_was_credited_is_not_sent_again(self):
         self.bill(self.order)
         returned = self.take_back(credit_invoices=True)
-        self.assertTrue(returned.credited)
+        self.assertTrue(returned.is_credited())  # read from the note it raised, which names it
+        with self.assertRaisesMessage(ValidationError, "was credited; what is credited is not sent again"):
+            returned.draft_replacement()
+
+
+class CreditedReadFromItsNotesTests(ReturnTestCase):
+    """
+    Review of w2-sal (probe test_Z): taken back by someone who may not post invoices, the return's credit note
+    waits as a draft (O292). Deleted (accounts replace the goods instead), nothing credits the return: it is
+    replaced. A stored flag read it credited for good (calc_w2-sal/review_fix.py, Z).
+    """
+
+    def test_its_draft_note_deleted_the_return_is_not_credited_and_is_replaced(self):
+        self.bill(self.order)
+        returned = self.take_back(credit_invoices=True, post_notes=False)
+        [note] = returned.credit_notes_created
+        self.assertFalse(note.posted)
+        note.delete()
+        returned.refresh_from_db()
+        replacement = returned.draft_replacement()
+        self.assertEqual(replacement.lines.get().quantity_shipped, Decimal("20.0000"))
+        self.assertFalse(returned.is_credited())
+
+    def test_while_its_draft_note_stands_the_return_is_being_credited_and_not_replaced(self):
+        self.bill(self.order)
+        returned = self.take_back(credit_invoices=True, post_notes=False)
+        [note] = returned.credit_notes_created
+        self.assertEqual(note.settles_return, returned)
+        with self.assertRaisesMessage(ValidationError, "is being credited: its credit note waits as a draft"):
+            returned.draft_replacement()
+
+    def test_its_note_posted_the_return_is_credited_and_not_sent_again(self):
+        self.bill(self.order)
+        returned = self.take_back(credit_invoices=True, post_notes=False)
+        [note] = returned.credit_notes_created
+        note.post()
         with self.assertRaisesMessage(ValidationError, "was credited; what is credited is not sent again"):
             returned.draft_replacement()
 
