@@ -111,12 +111,16 @@ def job_rows(customer=None, sales_order=None):
                     "uncovered": line["uncovered"], "uom": line["uom"]}
             if not line["runs"]:
                 rows.append({**base, "run": "", "run_id": None, "status": "", "run_ordered": None, "made": None,
-                             "stage": "Nothing on a run", "at_each_stage": "", "expected": None, "late": False})
+                             "stage": "Nothing on a run", "at_each_stage": "", "steps": [], "expected": None,
+                             "late": False})
             for run in line["runs"]:
                 rows.append({**base, "run": run["run"], "run_id": run["id"], "status": run["status"],
                              "run_ordered": run["ordered"], "made": run["made"], "stage": run["stage"],
                              "at_each_stage": " · ".join(
                                  f"{stage['sequence']} {stage['name']} {format(stage['completed'].normalize(), 'f')}"
                                  for stage in run["stages"]),
+                             # The same, for a screen to show each figure as it shows every quantity.
+                             "steps": [{"sequence": stage["sequence"], "name": stage["name"],
+                                        "completed": stage["completed"]} for stage in run["stages"]],
                              "expected": run["expected"], "late": run["late"]})
     return rows
