@@ -259,14 +259,21 @@ def awaiting(document):
 
 
 def progress(document, own=None):
-    """Each stage that applies, with who approved it and when, or that it awaits: what the screen shows."""
+    """
+    Each stage that applies, with who approved it and when, or that it awaits: what the screen shows. Once approval
+    is behind the document (confirmed: approval_decided), only the stages it was given: one set up since awaits
+    nothing from it, and read "awaits approval" on an order confirmed before it existed (O871).
+    """
     stages = stages_for(document, own)
     if not stages:
         return []
     given = {row.stage_id: row for row in standing(document)}
+    decided = document.approval_decided()
     rows = []
     for stage in stages:
         row = given.get(stage.pk)
+        if decided and row is None:
+            continue
         rows.append({"stage": stage.pk, "sequence": stage.sequence, "name": stage.name, "title": str(stage),
                      "role": stage.role.name, "from_amount": stage.from_amount,
                      "approved_by": row.by.get_username() if row else "", "approved_at": row.at if row else None})

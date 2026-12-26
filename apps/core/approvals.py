@@ -27,7 +27,7 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from .models import numbering_first, check_login_acts, serialised
@@ -192,9 +192,20 @@ class ApprovableMixin(models.Model):
     def requires_approval(self):
         return bool(self.approval_reasons())
 
+    def approval_decided(self):
+        """
+        Hook: whether approval is behind the document (a confirmed order): what it needed was asked when it was
+        decided, and a stage set up since is not awaited by it (approval_status, approval_stages.progress).
+        """
+        return False
+
     def approval_status(self):
         if self.approved_at:
             return ApprovalStatus.APPROVED
+        if self.approval_decided():
+            # Confirmed without an approval: it needed none then. A stage from an amount set up since read it as
+            # "Awaiting approval", which nothing could give and nothing waited for (O871).
+            return ApprovalStatus.NOT_REQUIRED
         return ApprovalStatus.PENDING if self.requires_approval() else ApprovalStatus.NOT_REQUIRED
 
     def can_be_approved(self):
@@ -343,6 +354,42 @@ class ChangesWithinItsApproval:
         policy_figures.__doc__ = own.__doc__
         policy_figures.__wrapped__ = own
         cls.policy_figures = policy_figures
+
+    # The fields a save may change without moving anything the policy or a stage weighs: such a save is not asked.
+    MOVES_NO_FIGURE = frozenset({"approved_by", "approved_at", "approval_note", "approved_figures", "updated_at",
+                                 "updated_by", "status"})
+
+    def approval_decided(self):
+        """Confirmed or cancelled: what it needed was asked when it was confirmed (ApprovableMixin.approval_decided)."""
+        return getattr(self, "status", "draft") != "draft"
+
+    def save(self, *args, **kwargs):
+        """
+        A confirmed document's own change asked as its lines' are (O870): a header change that moves what the policy
+        weighs (on a USD order, its date and so its exchange rate, and so its total in the base currency) was asked
+        neither the policy nor the stages, and could take a confirmed order over a stage's amount unapproved. Weighed
+        against the document as it stood before this save, so only what this save moves is asked.
+        """
+        before = self._figures_before_this_save(kwargs.get("update_fields"))
+        if before is None:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            saved = super().save(*args, **kwargs)
+            self.refuse_going_past_the_policy(before)
+        return saved
+
+    def _figures_before_this_save(self, update_fields):
+        """policy_figures() of the document as it stands in the database, where this save changes a confirmed one."""
+        if self.pk is None or self._state.adding or getattr(self, "status", None) != "confirmed":
+            return None
+        if update_fields is not None and set(update_fields) <= self.MOVES_NO_FIGURE:
+            return None
+        stored = type(self)._base_manager.filter(pk=self.pk).first()
+        if stored is None or stored.status != "confirmed":
+            return None
+        moved = [field.attname for field in type(self)._meta.concrete_fields if field.name not in self.MOVES_NO_FIGURE
+                 and getattr(stored, field.attname) != getattr(self, field.attname)]
+        return stored.policy_figures() if moved else None
 
     @serialised("approved_at")
     def approve(self, by=None, note=""):
