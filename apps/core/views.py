@@ -11,8 +11,13 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.exceptions import NotFound
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from django.http import HttpResponse
+from django.utils import timezone
+from reportlab.lib.units import mm  # the sample page's one column
 
-from . import preferences, second_factor, session_limits
+from . import company_logo, preferences, second_factor, session_limits
 from .api import refused_by_database, takes_only
 from .audit import AuditableViewSetMixin, RowHeldViewSetMixin
 from .scoping import created, refuse_change, refuse_create, refuse_write, scoped
@@ -373,8 +378,55 @@ class PaymentTermsViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 
 class CompanyViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = Company.objects.all()
+    queryset = Company.objects.select_related("logo__uploaded_by")
     serializer_class = CompanySerializer
+    # The logo is the company's: read by whoever reads the company, uploaded and taken off by whoever keeps it.
+    action_permission_map = {
+        "logo": {"GET": "core.view_company", "POST": "core.change_company", "DELETE": "core.change_company"},
+        "letterhead_sample": "core.view_company",
+    }
+
+    @action(detail=True, methods=["get", "post", "delete"], parser_classes=[MultiPartParser, FormParser, JSONParser])
+    def logo(self, request, pk=None):
+        """
+        GET: the logo every page prints, as the picture it was uploaded as. POST (multipart, "logo"): a new one,
+        kept as uploaded and made the company's. DELETE: print without one from now on; the logo stays on file.
+        """
+        company = self.get_object()
+        if request.method == "GET":
+            if company.logo_id is None:
+                raise NotFound("The company has no logo.")
+            logo = company.logo
+            answer = HttpResponse(bytes(logo.picture), content_type=logo.kind)
+            answer["Cache-Control"] = "private, max-age=3600"
+            return answer
+        if request.method == "DELETE":
+            takes_only(request.data)
+            company_logo.take_off(company, request.user)
+            return Response(self.get_serializer(Company.objects.get(pk=company.pk)).data)
+        takes_only(request.data, "logo")
+        upload = request.data.get("logo")
+        if upload is None or not hasattr(upload, "read"):
+            raise DRFValidationError({"logo": ["Choose a picture: a PNG or JPEG file."]})
+        if upload.size > company_logo.MOST_BYTES:
+            raise DRFValidationError({"logo": [f"The picture is {upload.size:,} bytes, larger than 1 MB; make it smaller."]})
+        company_logo.upload(company, upload.read(), request.user, upload.name)
+        return Response(self.get_serializer(Company.objects.get(pk=company.pk)).data, status=201)
+
+    @action(detail=True, methods=["get"], url_path="letterhead-sample")
+    def letterhead_sample(self, request, pk=None):
+        """A page with nothing on it but the head every document prints: to see the logo and letterhead together."""
+        from .documents import render_document
+
+        company = self.get_object()
+        pdf = render_document(heading="LETTERHEAD", document=company, party=company, address=company.address,
+                              meta=[["Printed", timezone.localdate().strftime("%d %b %Y")]],
+                              totals=[["Every document", "carries this head"]],
+                              party_label="FROM", table=(["What every page prints"], [["The head above, on every document."]],
+                                                         [174 * mm]), number="SAMPLE")
+        answer = HttpResponse(pdf, content_type="application/pdf")
+        answer["Content-Disposition"] = 'inline; filename="letterhead-sample.pdf"'
+        return answer
 
 
 # What other modules add to /me/: hr says which employee the login is.

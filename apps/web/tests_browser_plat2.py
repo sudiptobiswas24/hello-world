@@ -98,3 +98,58 @@ class HelpInTheBrowserTests(BrowserTestCase):
         expect(read_only).to_contain_text("Open a row to see the record")
         expect(read_only).not_to_contain_text("New makes one.")
         self.assertEqual(self.problems, [])
+
+
+class LogoInTheBrowserTests(BrowserTestCase):
+    def test_the_controller_uploads_the_logo_every_page_prints_it_and_takes_it_off(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        from apps.core.models import Company
+
+        buffer = BytesIO()
+        Image.new("RGB", (300, 120), (200, 30, 30)).save(buffer, format="PNG")
+        company = Company.objects.get()
+        controller = self.person("Controller")
+        page = self.sign_in(controller, "/app/settings/letterhead")
+        expect(page.get_by_role("heading", name="Logo and letterhead")).to_be_visible()
+        expect(page.get_by_text("No logo: documents print the letterhead alone.")).to_be_visible()
+        page.get_by_label("Logo picture").set_input_files(
+            {"name": "mark.png", "mimeType": "image/png", "buffer": buffer.getvalue()})
+        page.get_by_role("button", name="Upload").click()
+        self.toast(page, "Logo kept: every document prints it")
+        expect(page.get_by_role("img", name=f"{company.name}'s logo")).to_be_visible()
+        expect(page.locator(".logo-facts")).to_contain_text("mark.png: 300 × 120 pixels")
+        # The sample page draws one picture: the logo, at the head.
+        sample = page.get_by_role("link", name="Print a sample page").get_attribute("href")
+        answer = page.request.get(f"{self.live_server_url}{sample}")
+        self.assertEqual((answer.status, answer.body().count(b"/Subtype /Image")), (200, 1))
+
+        # A file that is not a picture is refused in words, and the logo stays.
+        page.get_by_label("Logo picture").set_input_files(
+            {"name": "notes.png", "mimeType": "image/png", "buffer": b"not a picture"})
+        page.get_by_role("button", name="Upload").click()
+        self.toast(page, "This is not a PNG or JPEG picture.")
+        expect(page.get_by_role("img", name=f"{company.name}'s logo")).to_be_visible()
+        self.problems.clear()  # the refusal is the point here
+
+        # The reverse: taken off, the sample prints without it.
+        with self.answering(page, ""):
+            page.get_by_role("button", name="Take the logo off").click()
+            self.toast(page, "Logo taken off")
+        expect(page.get_by_text("No logo: documents print the letterhead alone.")).to_be_visible()
+        answer = page.request.get(f"{self.live_server_url}{sample}")
+        self.assertEqual(answer.body().count(b"/Subtype /Image"), 0)
+        company.refresh_from_db()
+        self.assertIsNone(company.logo_id)
+        self.assertEqual(self.problems, [])
+
+    def test_whoever_only_reads_the_company_sees_the_logo_and_cannot_change_it(self):
+        auditor = self.person("Auditor")
+        page = self.sign_in(auditor, "/app/settings/letterhead")
+        expect(page.get_by_role("heading", name="Logo and letterhead")).to_be_visible()
+        expect(page.get_by_text("No logo: documents print the letterhead alone.")).to_be_visible()
+        expect(page.get_by_label("Logo picture")).to_have_count(0)
+        expect(page.get_by_role("button", name="Upload")).to_have_count(0)
+        self.assertEqual(self.problems, [])
