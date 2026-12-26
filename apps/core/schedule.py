@@ -43,6 +43,10 @@ class Job:
 JOBS = (
     Job("plan_nightly", datetime.time(1, 30),
         "runs the material plan for each warehouse; its orders are proposed for the planner to firm, never firmed"),
+    # Once the plan has run (O873). The reorder counts as on order only confirmed purchases, not the plan's proposals.
+    Job("reorder_nightly", datetime.time(2, 0),
+        "drafts a purchase requisition for each item fallen to its reorder point, net of what is on order and asked "
+        "for; proposed for somebody to submit, never ordered"),
     Job("prune_api_key_uses", datetime.time(3, 15), "keeps 18 months of what each API key did"),
     Job("generate_recurring", datetime.time(5, 50),
         "issues the recurring invoices and journal entries that fall due, takes back the accruals whose day "
