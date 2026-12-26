@@ -298,3 +298,80 @@ class OverTheApiTests(NightTestCase):
             "item": sprocket.pk, "warehouse": self.warehouse.pk, "minimum": "20", "target": "40"}, format="json")
         self.assertEqual(made.status_code, 201, made.content)
         self.assertEqual(made.json()["requested_by"], self.employee.pk)
+
+
+class NeverTwiceAcrossAUnitTests(NightTestCase):
+    """
+    Review of w2-pur, finding 3 (calc_w2-pur/review_scenarios.py, F3). Granule counted in kg; minimum 20, target 100;
+    15 kg on the shelf: 85 short. A requisition for 0.085 t asks 85 kg; ordered as 0.085 t and confirmed, on_order()
+    is 85 kg in the stocking unit, projected 100 and nothing is raised. Counted in the line's unit, on_order() read
+    0.085, projected 15.085, and the night asked for 84.915 kg a second time for the one need.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from django.utils import timezone
+
+        from apps.inventory.models import MovementType, StockMovement
+
+        self.kgs = UnitOfMeasure.objects.create(code="kg", name="Kilogramme")
+        self.tonne = UnitOfMeasure.objects.create(code="t", name="Tonne", base_unit=self.kgs,
+                                                  conversion_factor=Decimal("1000"))
+        self.granule = Item.objects.create(sku="PP-GRAN", name="PP granules", uom=self.kgs)
+        StockMovement.objects.create(item=self.granule, warehouse=self.warehouse, movement_type=MovementType.RECEIPT,
+                                     uom=self.kgs, quantity=Decimal("15"), unit_cost=Decimal("90"),
+                                     value=Decimal("1350.00"), booked_on=timezone.localdate(),
+                                     occurred_at=timezone.now())
+        self.the_rule.delete()
+        self.granules = ReorderRule.objects.create(item=self.granule, warehouse=self.warehouse, minimum=Decimal("20"),
+                                                   target=Decimal("100"), requested_by=self.employee)
+        from .models import VendorPrice
+
+        VendorPrice.objects.create(vendor=self.vendor, item=self.granule, currency=self.usd,
+                                   unit_price=Decimal("90"), is_preferred=True)
+
+    def test_a_requisition_in_tonnes_ordered_and_confirmed_is_not_asked_again(self):
+        from django.utils import timezone
+
+        by_hand = PurchaseRequisition.objects.create(requested_by=self.employee, request_date=timezone.localdate())
+        PurchaseRequisitionLine.objects.create(requisition=by_hand, item=self.granule, uom=self.tonne,
+                                               quantity=Decimal("0.085"), warehouse=self.warehouse)
+        self.assertEqual((self.granules.requisitioned(), self.granules.projected()), (Decimal("85"), Decimal("100")))
+        self.night()
+        self.assertEqual(PurchaseRequisition.objects.count(), 1)
+        self.approved(by_hand)
+        order = by_hand.create_order(self.vendor)
+        line = order.lines.get()
+        line.unit_price = Decimal("90000")
+        line.save()
+        self.assertEqual((line.quantity, line.uom), (Decimal("0.0850"), self.tonne))
+        order.confirm()
+        rule = ReorderRule.objects.get(pk=self.granules.pk)
+        self.assertEqual((rule.requisitioned(), rule.on_order(), rule.projected()),
+                         (Decimal("0"), Decimal("85"), Decimal("100")))
+        self.night()
+        self.assertEqual(PurchaseRequisition.objects.exclude(pk=by_hand.pk).count(), 0)
+
+    def test_a_sale_in_tonnes_is_taken_off_in_kilos(self):
+        """Sold 0.05 t still to ship: 50 kg committed. With 85 kg on order, projected 15 + 85 - 50 = 50."""
+        import datetime
+
+        from apps.accounting.models import Account, AccountType
+        from apps.sales.models import SalesOrder, SalesOrderLine
+
+        revenue = Account.objects.create(code="4000", name="Revenue", account_type=AccountType.INCOME)
+        customer = Party.objects.create(code="C-1", name="Acme", default_currency=self.usd)
+        PartyRoleAssignment.objects.create(party=customer, role=PartyRole.CUSTOMER)
+        sale = SalesOrder.objects.create(customer=customer, order_date=datetime.date(2026, 1, 1), currency=self.usd)
+        SalesOrderLine.objects.create(order=sale, item=self.granule, uom=self.tonne, quantity=Decimal("0.05"),
+                                      unit_price=Decimal("100000"), revenue_account=revenue)
+        sale.confirm()
+        from .models import PurchaseOrder, PurchaseOrderLine
+
+        order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=datetime.date(2026, 1, 1))
+        PurchaseOrderLine.objects.create(order=order, item=self.granule, uom=self.tonne, quantity=Decimal("0.085"),
+                                         unit_price=Decimal("90000"))
+        order.confirm()
+        rule = ReorderRule.objects.get(pk=self.granules.pk)
+        self.assertEqual((rule.on_order(), rule.committed(), rule.projected()),
+                         (Decimal("85"), Decimal("50"), Decimal("50")))

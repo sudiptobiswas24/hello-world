@@ -1975,8 +1975,11 @@ class ReorderRule(AuditModel):
             item=self.item, order__status=OrderStatus.CONFIRMED, charge__isnull=True,
             # A drop-ship goes to the customer, never onto this shelf.
             order__drop_ship_for__isnull=True,
-        ).filter(Warehouse.named_or_defaulted(self.warehouse))
-        return sum((line.quantity_open() for line in lines), Decimal("0"))
+        ).filter(Warehouse.named_or_defaulted(self.warehouse)).select_related("uom")
+        # In the stocking unit, as requisitioned() counts: a requisition for 0.085 t ordered as 0.085 t moved 85 kg
+        # out of requisitioned() and 0.085 into this, and the night asked for 84.915 kg a second time.
+        return sum((self.item.to_stock_quantity(line.quantity_open(), line.uom or self.item.uom) for line in lines),
+                   Decimal("0"))
 
     def requisitioned(self):
         """
@@ -2001,10 +2004,12 @@ class ReorderRule(AuditModel):
 
         lines = list(SalesOrderLine.objects.filter(
             item=self.item, order__status=SalesOrderStatus.CONFIRMED, charge__isnull=True
-        ).filter(Warehouse.named_or_defaulted(self.warehouse)))
+        ).filter(Warehouse.named_or_defaulted(self.warehouse)).select_related("uom"))
         awaited = quantities_awaited(lines)
+        # In the stocking unit, as the shelf and on_order() count: a line sold in tonnes is a thousand kilos each.
         return sum(
-            (line.quantity_to_ship(awaited[line.pk]) for line in lines),
+            (self.item.to_stock_quantity(line.quantity_to_ship(awaited[line.pk]), line.uom or self.item.uom)
+             for line in lines),
             Decimal("0"),
         )
 
