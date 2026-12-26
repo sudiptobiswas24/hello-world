@@ -135,7 +135,8 @@ from apps.accounting.settlement import (
 )
 
 from .pricing import resolve_price
-from .freight import SalesFreightTerms, goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402
+from apps.accounting.trade_terms import FreightTerms  # noqa: E402
+from .freight import goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402
 from .samples import (SampleKind, book_to_samples, refuse_billing_a_free_sample,  # noqa: E402
                       refuse_changing_the_kind)
 
@@ -465,7 +466,7 @@ class CustomerProfile(AuditModel):
     industry = models.CharField(max_length=16, choices=Industry.choices, blank=True,
                                 help_text="What they fill the sacks with; the sales report groups by it.")
     # How the goods travel. A new order records them as they are that day, and its papers print them.
-    freight_terms = models.CharField(max_length=16, choices=SalesFreightTerms.choices, blank=True)
+    freight_terms = models.CharField(max_length=16, choices=FreightTerms.choices, blank=True)
     incoterm = models.CharField(max_length=3, choices=Incoterm.choices, blank=True,
                                 help_text="For an export customer.")
     port_of_discharge = models.CharField(max_length=64, blank=True, help_text="For an export customer: Jebel Ali.")
@@ -873,7 +874,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
     )
     # How the goods travel and are packed, as the customer's terms stood when the order was written: a fact
     # of the order, printed on its papers and its runs' cards, never re-read from the customer afterwards.
-    freight_terms = models.CharField(max_length=16, choices=SalesFreightTerms.choices, blank=True)
+    freight_terms = models.CharField(max_length=16, choices=FreightTerms.choices, blank=True)
     incoterm = models.CharField(max_length=3, choices=Incoterm.choices, blank=True)
     port_of_discharge = models.CharField(max_length=64, blank=True)
     sacks_per_bale = models.PositiveIntegerField(null=True, blank=True)
@@ -2475,7 +2476,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
     # Whether freight is billed here, and who bears the transporter's bill (freight.py): its order's terms, else
     # the customer's as the draft is made; a note keeps its invoice's.
     freight_terms = models.CharField(
-        max_length=16, choices=SalesFreightTerms.choices, blank=True,
+        max_length=16, choices=FreightTerms.choices, blank=True,
         help_text="Blank: its order's, else the customer's. Only 'paid' bills freight on the invoice.")
     receivable_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
     currency = models.ForeignKey(

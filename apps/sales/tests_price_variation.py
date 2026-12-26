@@ -434,7 +434,7 @@ class PaidFreightOrderVariedTests(PriceVariationTestCase):
     def test_the_variation_on_a_paid_freight_order_posts_at_277_20(self):
         from apps.accounting.models import Account, AccountType, ChargeType, Tax
 
-        from .freight import SalesFreightTerms
+        from apps.accounting.trade_terms import FreightTerms
         from .models import SalesSettings
 
         output = Account.objects.create(code="2300", name="Output tax", account_type=AccountType.LIABILITY)
@@ -447,7 +447,7 @@ class PaidFreightOrderVariedTests(PriceVariationTestCase):
         settings.freight_charge = freight
         settings.save()
         order = SalesOrder.objects.create(customer=self.customer, order_date=before(30), currency=self.usd,
-                                          freight_terms=SalesFreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
+                                          freight_terms=FreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
         line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("400"),
                                              unit_price=Decimal("12"), revenue_account=self.revenue)
         SalesOrderLine.objects.create(order=order, charge=freight, description="Freight", quantity=Decimal("1"),
