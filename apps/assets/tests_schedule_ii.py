@@ -542,3 +542,57 @@ class ScheduleIIApiTests(ScheduleIIFixture):
         self.assertEqual((row["net_opening"], row["net_closing"]), ("59366.67", "112695.56"))
         self.assertEqual(self.as_role("Controller").get(
             "/api/assets/assets/schedule/?start=2026-04-01").status_code, 400)
+
+
+class AfterReview(ScheduleIIFixture):
+    """What the w3-acct review found (calc_w3-acct/review_fix.py: R1 to R6, F1 to F8), each as the fact it protects."""
+
+    def extrusion_line(self):
+        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
+        screw = line.split_off("Screw and barrel", "20000", 60)
+        line.place_in_service(on_date=D(2026, 4, 1))
+        line.refresh_from_db()
+        screw.refresh_from_db()
+        return line, screw
+
+    def replacement(self, line, old, on=D(2026, 11, 16), price="24000", name="Screw and barrel, new"):
+        spare = self.capitalised(price, on, str(Decimal(price) / 20), name=name, life=60)
+        spare.parent, spare.replaced_part = line, old
+        spare.save()
+        spare.place_in_service(on_date=on)
+        spare.refresh_from_db()
+        return spare
+
+
+class ASplitPartStaysOnItsMachineTests(AfterReview):
+    def test_r1_its_machine_is_not_cleared_nor_changed_and_it_is_not_uncapitalised_alone(self):
+        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
+        other = self.capitalised("30000", D(2026, 4, 1), "1500", name="Other machine")
+        screw = line.split_off("Screw and barrel", "20000", 60)
+        controller = self.as_role("Controller")
+        for parent in (None, other.pk):
+            moved = controller.patch(f"/api/assets/assets/{screw.pk}/", {"parent": parent}, format="json")
+            self.assertEqual(moved.status_code, 400, moved.content)
+            self.assertIn("stays a part of", str(moved.json()))
+        self.assertEqual(FixedAsset.objects.get(pk=screw.pk).parent_id, line.pk)
+        # What else is on it is still corrected on the draft.
+        self.assertEqual(controller.patch(f"/api/assets/assets/{screw.pk}/", {"name": "Screw"},
+                                          format="json").status_code, 200)
+        # Written around save(), the link gone: the entry it shares with the machine is still not undone under it.
+        FixedAsset.objects.filter(pk=screw.pk).update(parent=None)
+        with self.assertRaisesMessage(ValidationError, "stands on the capitalisation of FA-draft"):
+            FixedAsset.objects.get(pk=screw.pk).uncapitalise(on_date=D(2026, 4, 10))
+        self.assertEqual(self.balance(self.plant), Decimal("130000.00"))
+        self.assertTrue(all(row["difference"] == 0 for row in register_against_ledger(D(2026, 4, 30))))
+
+    def test_a_part_bought_on_a_bill_of_its_own_is_still_linked_and_unlinked(self):
+        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
+        spare = self.capitalised("24000", D(2026, 4, 1), "1200", name="Spare screw", life=60)
+        controller = self.as_role("Controller")
+        self.assertEqual(controller.patch(f"/api/assets/assets/{spare.pk}/", {"parent": line.pk},
+                                          format="json").status_code, 200)
+        unlinked = controller.patch(f"/api/assets/assets/{spare.pk}/", {"parent": None}, format="json")
+        self.assertEqual(unlinked.status_code, 200, unlinked.content)
+        self.assertFalse(unlinked.json()["split_off"])
+        FixedAsset.objects.get(pk=spare.pk).uncapitalise(on_date=D(2026, 4, 10))
+        self.assertEqual(self.balance(self.plant), Decimal("100000.00"))
