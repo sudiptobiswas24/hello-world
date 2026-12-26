@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import second_factor, session_limits
+from . import preferences, second_factor, session_limits
 from .api import refused_by_database, takes_only
 from .audit import AuditableViewSetMixin, RowHeldViewSetMixin
 from .scoping import created, refuse_change, refuse_create, refuse_write, scoped
@@ -416,10 +416,28 @@ class MeView(APIView):
                               "required": second_factor.required(user)},
             # When the session ends: after idle_seconds with nothing done, and in any case in ends_in_seconds.
             "session": session_limits.remaining(request),
+            # The language the shell speaks to this person in, kept on the server (apps/core/preferences.py).
+            "language": preferences.language_of(user),
         }
         for provider in ME_EXTRAS:
             answer.update(provider(user))
         return Response(answer)
+
+    def patch(self, request):
+        """
+        What the person chooses for themselves, and only that: {"language": "hi"}. Anything else is refused by name,
+        so a screen that sends a field this does not keep is told rather than dropped without a word.
+        """
+        data = request.data if isinstance(request.data, dict) else {}
+        unknown = sorted(set(data) - {"language"})
+        if unknown or "language" not in data:
+            raise DRFValidationError({name: ["Only your language is set here."] for name in unknown}
+                                     or {"language": [preferences.chosen_from()]})
+        try:
+            language = preferences.choose(request.user, data["language"])
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
+        return Response({"language": language})
 
 
 class RoleSerializer(ModelSerializer):

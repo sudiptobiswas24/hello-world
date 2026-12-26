@@ -11,6 +11,7 @@ import { useAccess } from "../auth/me";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { Grouped } from "./Grouped";
 import { useExcel } from "./useExcel";
+import { t } from "../lib/i18n";
 
 export type Kind = "text" | "money" | "quantity" | "date" | "status";
 
@@ -129,7 +130,7 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
   const views = saved.data ?? [];
   if (!filtered && views.length === 0) return null;
   return (
-    <div className="narrowing" role="group" aria-label="How the list is narrowed">
+    <div className="narrowing" role="group" aria-label={t("How the list is narrowed")}>
       {loose.map(([key, value]) => (
         <span key={key} className="facet on chip">
           {described(key, value, labels, sample)}
@@ -137,7 +138,7 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
         </span>
       ))}
       {filtered && (
-        <button type="button" className="facet clear" onClick={() => setParams(new URLSearchParams())}>Clear</button>
+        <button type="button" className="facet clear" onClick={() => setParams(new URLSearchParams())}>{t("Clear")}</button>
       )}
       {views.map((view) => view.mine ? (
         <span key={view.id} className="facet saved">
@@ -161,7 +162,7 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
         </span>
       ))}
       {keepable && naming === null && (
-        <button type="button" className="facet" onClick={() => setNaming("")}>Keep this view</button>
+        <button type="button" className="facet" onClick={() => setNaming("")}>{t("Keep this view")}</button>
       )}
       {naming !== null && (
         <form className="keep-view" onSubmit={(event) => { event.preventDefault(); void keep(); }}>
@@ -169,12 +170,12 @@ function Narrowing({ endpoint, loose, sample, filtered, keepable, onRemove }: {
             onChange={(event) => setNaming(event.target.value)} />
           {me.roles.length > 0 && (
             <select aria-label="Share with" value={sharing} onChange={(event) => setSharing(event.target.value)}>
-              <option value="">Only me</option>
+              <option value="">{t("Only me")}</option>
               {me.roles.map((role) => <option key={role} value={role}>Everyone in {role}</option>)}
             </select>
           )}
-          <button type="submit" className="btn primary" disabled={act.pending || !naming.trim()}>Keep</button>
-          <button type="button" className="btn" onClick={() => setNaming(null)}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={act.pending || !naming.trim()}>{t("Keep")}</button>
+          <button type="button" className="btn" onClick={() => setNaming(null)}>{t("Cancel")}</button>
         </form>
       )}
     </div>
@@ -372,7 +373,7 @@ export function ListView<T>(props: ListViewProps<T>) {
       <header className="list-head">
         <h1>{title}</h1>
         {create && can(create.permission) && (
-          <Link className="btn primary" to={create.href}>New</Link>
+          <Link className="btn primary" to={create.href}>{t("New")}</Link>
         )}
         {actions.filter((action) => can(action.permission)).map((action) => (
           <button key={action.label} type="button" className="btn" disabled={act.pending} onClick={() => {
@@ -381,14 +382,14 @@ export function ListView<T>(props: ListViewProps<T>) {
           }}>{action.label}</button>
         ))}
         {total > 0 && (
-          <button type="button" className="btn" disabled={exporting} onClick={() => void exportAll()}>CSV</button>
+          <button type="button" className="btn" disabled={exporting} onClick={() => void exportAll()}>{t("CSV")}</button>
         )}
         {total > 0 && (
-          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>Excel</button>
+          <button type="button" className="btn" disabled={excel.busy} onClick={exportExcel}>{t("Excel")}</button>
         )}
         {total > 0 && (
           <button type="button" className="btn" aria-pressed={grouping}
-            onClick={() => set(grouping ? { group: null, then: null, show: null, chart: null } : { group: "*" })}>Group</button>
+            onClick={() => set(grouping ? { group: null, then: null, show: null, chart: null } : { group: "*" })}>{t("Group")}</button>
         )}
         <div className="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
@@ -396,28 +397,28 @@ export function ListView<T>(props: ListViewProps<T>) {
             ref={searchBox}
             type="search"
             value={typed}
-            placeholder={searchHint ?? "Search"}
-            aria-label={`Search ${title.toLowerCase()}`}
+            placeholder={searchHint ?? t("Search")}
+            aria-label={t("Search {list}", { list: title.toLowerCase() })}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape") setTyped("");
             }}
           />
-          <kbd title="Press / to search">/</kbd>
+          <kbd title={t("Press / to search")}>/</kbd>
         </div>
-        <nav className="pager" aria-label="Pages">
+        <nav className="pager" aria-label={t("Pages")}>
           <span className="count">
             {result.isPending ? "…" : total === 0 ? `No ${noun[1]}` : `${count(first)}–${count(last)} of ${count(total)}`}
           </span>
-          <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>‹</button>
-          <button type="button" aria-label="Next page" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>›</button>
-          <select aria-label="Rows a page" value={size} onChange={(event) => set({ size: event.target.value })}>
-            {SIZES.map((option) => <option key={option} value={option}>{option} a page</option>)}
+          <button type="button" aria-label={t("Previous page")} disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>‹</button>
+          <button type="button" aria-label={t("Next page")} disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>›</button>
+          <select aria-label={t("Rows a page")} value={size} onChange={(event) => set({ size: event.target.value })}>
+            {SIZES.map((option) => <option key={option} value={option}>{t("{n} a page", { n: option })}</option>)}
           </select>
         </nav>
       </header>
       {facets.length > 0 && (
-        <div className="facets" role="group" aria-label="Narrow the list">
+        <div className="facets" role="group" aria-label={t("Narrow the list")}>
           {facets.map((facet) => (
             <button
               key={facet.label}
@@ -509,7 +510,7 @@ export function ListView<T>(props: ListViewProps<T>) {
                 </>
               ) : (
                 <>
-                  <p>No {noun[1]} yet.</p>
+                  <p>{t("No {things} yet.", { things: noun[1] })}</p>
                   {emptyHint && <p className="muted">{emptyHint}</p>}
                 </>
               )}

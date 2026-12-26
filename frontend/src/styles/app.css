@@ -212,6 +212,41 @@ kbd {
 .goto:hover { border-color: var(--ink-3); }
 
 /* The bell: what the person has not read (shell/Bell.tsx). */
+/* Help for the screen on show (shell/Help.tsx): the registry entry's what-this-is and its steps. */
+.help { position: relative; margin-left: 10px; }
+.help-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.help-button:hover { border-color: var(--ink-3); }
+.help-panel {
+  position: absolute;
+  right: 0;
+  top: 42px;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  padding: 12px 14px;
+  z-index: 30;
+}
+.help-panel header { display: grid; gap: 2px; margin-bottom: 6px; }
+.help-panel header small { color: var(--ink-3); }
+.help-panel h3 { font-size: 0.85rem; margin: 10px 0 4px; color: var(--ink-2); }
+.help-panel ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.help-panel footer { display: flex; justify-content: flex-end; margin-top: 10px; }
+.user-menu .language { display: grid; gap: 2px; margin-top: 6px; color: var(--ink-2); font-size: 0.85rem; }
+.user-menu .language select { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--sunk); }
 .bell { position: relative; margin-left: 10px; }
 .bell-button {
   position: relative;

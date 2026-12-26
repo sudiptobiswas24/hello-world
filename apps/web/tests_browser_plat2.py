@@ -1,0 +1,100 @@
+"""
+Part 2 of the platform's wave, each driven in the browser by the people who do the work:
+
+- A person chooses Hindi from their own menu: the shell speaks it (the rail, the menu, the list's buttons, the help's
+  frame), it is kept on the server for them alone, so a second browser opens in it, and English is chosen back.
+- Help opens from the top bar on the screen on show: the registry entry's what-this-is and steps where written (every
+  Settings screen), what every list does where not, New offered only to whoever may make one.
+Scenario table: /home/user/work/calc_w2-plat/part2/scenarios.py.
+"""
+
+import re
+
+try:
+    from playwright.sync_api import expect
+except ImportError:  # pragma: no cover - the base class skips, saying why
+    expect = None
+
+from .tests_browser import BrowserTestCase
+
+
+class LanguageInTheBrowserTests(BrowserTestCase):
+    def test_a_person_chooses_hindi_the_shell_speaks_it_everywhere_they_sign_in_and_back(self):
+        from apps.core.preferences import language_of
+
+        controller = self.person("Controller")
+        rep = self.person("Sales Rep")
+        page = self.sign_in(controller, "/app/settings/company")
+        rail = page.locator("nav.rail")
+        expect(rail).to_contain_text("Settings")
+        page.locator("button.avatar").click()
+        page.get_by_role("combobox", name="Language").select_option("hi")
+        # Drawn again in Hindi: the rail, the top bar's help and the list's own buttons.
+        expect(page.get_by_role("navigation", name="मॉड्यूल")).to_contain_text("सेटिंग्स")
+        expect(page.get_by_role("button", name="इस स्क्रीन की सहायता")).to_be_visible()
+        expect(page.get_by_role("button", name="Excel")).to_be_visible()
+        expect(page.get_by_role("button", name="समूह")).to_be_visible()
+        self.assertEqual(language_of(controller), "hi")
+        # The help's frame is Hindi; the screen's own words stay English for now.
+        page.get_by_role("button", name="इस स्क्रीन की सहायता").click()
+        help_panel = page.get_by_role("dialog", name="सहायता: Company")
+        expect(help_panel.get_by_role("heading", name="चरण")).to_be_visible()
+        expect(help_panel).to_contain_text("Who the company is")
+        help_panel.get_by_role("button", name="बंद करें").click()
+        expect(help_panel).to_have_count(0)
+
+        # Kept on the server: another browser opens in Hindi at once.
+        other = self.new_page()
+        self.sign_in(controller, "/app/", page=other)
+        expect(other.get_by_role("navigation", name="मॉड्यूल")).to_contain_text("सेटिंग्स")
+        other.locator("button.avatar").click()
+        expect(other.get_by_role("menuitem", name="साइन आउट")).to_be_visible()
+
+        # A colleague's shell is untouched.
+        theirs = self.new_page()
+        self.sign_in(rep, "/app/", page=theirs)
+        expect(theirs.get_by_role("navigation", name="Modules")).to_contain_text("Sales")
+
+        # The reverse: English chosen back.
+        page.locator("button.avatar").click()
+        page.get_by_role("combobox", name="भाषा").select_option("en")
+        expect(page.get_by_role("navigation", name="Modules")).to_contain_text("Settings")
+        page.locator("button.avatar").click()
+        expect(page.get_by_role("menuitem", name="Sign out")).to_be_visible()
+        self.assertEqual(language_of(controller), "en")
+        self.assertEqual(self.problems, [])
+
+
+class HelpInTheBrowserTests(BrowserTestCase):
+    def test_help_opens_on_the_screen_on_show_written_or_what_every_list_does(self):
+        controller = self.person("Controller")
+        page = self.sign_in(controller, "/app/settings/currencies")
+        page.get_by_role("button", name="Help for this screen").click()
+        panel = page.get_by_role("dialog", name="Help: Currencies")
+        expect(panel).to_contain_text("The currencies documents may be in, and which one the books are kept in")
+        expect(panel.get_by_role("listitem")).to_have_count(3)
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+        # A record's own page is its screen's: the same help.
+        page.goto(f"{self.live_server_url}/app/settings/company")
+        page.get_by_role("button", name="Help for this screen").click()
+        expect(page.get_by_role("dialog", name="Help: Company")).to_contain_text(
+            "The logo every document prints is kept under Logo and letterhead.")
+
+        # A screen with no help written yet says what every list does, New only to whoever may make one.
+        rep = self.person("Sales Rep")
+        theirs = self.new_page()
+        self.sign_in(rep, "/app/sales/orders", page=theirs)
+        theirs.get_by_role("button", name="Help for this screen").click()
+        written = theirs.get_by_role("dialog", name="Help: Orders")
+        expect(written).to_contain_text("No help has been written for this screen yet")
+        expect(written).to_contain_text("New makes one.")
+        # The auditor reads every order and makes none: the same help without New.
+        auditor = self.person("Auditor")
+        third = self.new_page()
+        self.sign_in(auditor, "/app/sales/orders", page=third)
+        third.get_by_role("button", name="Help for this screen").click()
+        read_only = third.get_by_role("dialog", name="Help: Orders")
+        expect(read_only).to_contain_text("Open a row to see the record")
+        expect(read_only).not_to_contain_text("New makes one.")
+        self.assertEqual(self.problems, [])
