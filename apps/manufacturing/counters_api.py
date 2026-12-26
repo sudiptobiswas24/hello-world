@@ -27,9 +27,9 @@ class CounterReadingSerializer(ModelSerializer):
 
     class Meta:
         model = CounterReading
-        fields = ["id", "machine", "kind", "value", "read_at", "key", "is_reset", "reason", "previous", "moved",
-                  "work_order", "picks_per_inch", "grams_per_metre", "metres", "kg", "no_run", "voided_at",
-                  "voided_reason", "machine_code", "kind_label", "work_order_number"]
+        fields = ["id", "machine", "kind", "value", "read_at", "taken_at", "key", "is_reset", "reason", "previous",
+                  "moved", "work_order", "running", "picks_per_inch", "grams_per_metre", "metres", "kg", "no_run",
+                  "voided_at", "voided_reason", "machine_code", "kind_label", "work_order_number"]
         read_only_fields = ["read_at"]
 
 
@@ -43,11 +43,14 @@ class PostedReadingSerializer(Serializer):
     kind = serializers.CharField(default="", allow_blank=True)
     value = serializers.CharField(default="", allow_blank=True)
     key = serializers.CharField(default=None, allow_null=True, allow_blank=True)
+    # When the counter showed it, by the bridge's clock (O813): a reading held through an outage is read for then.
+    taken_at = serializers.CharField(default=None, allow_null=True, allow_blank=True)
 
     def create(self, validated_data):
         # Within the history mixin's transaction, stamped with the bridge's login (perform_create passes it).
         return post_reading(validated_data["machine"], validated_data["kind"], validated_data["value"],
-                            key=validated_data["key"], by=validated_data.get("created_by"))
+                            key=validated_data["key"], by=validated_data.get("created_by"),
+                            taken_at=validated_data["taken_at"])
 
     def to_representation(self, instance):
         return CounterReadingSerializer(instance, context=self.context).data
