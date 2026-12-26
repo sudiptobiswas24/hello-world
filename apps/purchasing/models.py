@@ -4944,9 +4944,10 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             raise ValidationError("This bill is already posted.")
         if self.is_debit_note():
             # Each freight charge it takes back is on the bill it corrects (its edit path).
-            from .freight import refuse_releases_off_their_bill
+            from .freight import refuse_releases_off_their_bill, take_back_the_rest_of_a_bill_debited_whole
 
             refuse_releases_off_their_bill(self)
+            take_back_the_rest_of_a_bill_debited_whole(self)
         # Into a day a standing restatement valued, it would be open there at its own rate (g24 review).
         from apps.accounting.restatement import refuse_behind_a_restatement
 

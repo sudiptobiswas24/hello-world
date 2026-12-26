@@ -142,6 +142,26 @@ def refuse_releases_off_their_bill(debit_note):
                 f"{row.charge.bill.number}, not on the bill it corrects: take it off the note first.")
 
 
+def take_back_the_rest_of_a_bill_debited_whole(debit_note):
+    """
+    Asked as a debit note posts, after its names are checked: a note that leaves its bill at nothing (debited whole,
+    at once or by its last note) takes back every delivery the bill still charges, named or not. A bill that charges
+    nothing charges for no delivery; left charged, each was barred from the bill that owes it for ever (review of
+    O723, the probe's whole-bill note). A charge a draft note named moves to this one: that draft has nothing left
+    to debit. Recorded as the note posts, the fact of what it took back, never worked out again later.
+    """
+    bill = debit_note.debits
+    if bill is None or bill.total() - bill.amount_debited() - debit_note.total() > 0:
+        return
+    for charge in standing(FreightDelivery.objects.filter(bill=bill)).select_related("delivery"):
+        named = FreightRelease.objects.filter(charge=charge).first()
+        if named is None:
+            FreightRelease.objects.create(debit_note=debit_note, charge=charge)
+        elif named.debit_note_id != debit_note.pk:
+            named.debit_note = debit_note
+            named.save(update_fields=["debit_note", "updated_at"])
+
+
 def unbilled_freight(transporter=None, search=""):
     """Posted deliveries out, with a transporter, that no freight bill charges for now."""
     from apps.sales.models import Delivery
