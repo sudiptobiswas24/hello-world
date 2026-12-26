@@ -237,10 +237,11 @@ def due_on(bill, on_date=None):
                            "it falls due on the bill's own day, or on its payment after it, and the bill is dated")
 
 
-def _owed(bill, section, rate):
+def _owed(bill, section, rate, day=None):
     """
     (base, tax, caught up, the earlier bills it takes in, the old books' untaxed part it takes in) on `bill` under
-    `section` at `rate`.
+    `section` at `rate`, at the thresholds the law sets on `day` (the bill's own by default): the rate row standing
+    then (TdsSection.thresholds_on, L14), never one dated after it.
     """
     from .models import Bill
 
@@ -267,8 +268,22 @@ def _owed(bill, section, rate):
     )).exists() else Decimal("0")
     base, amount, caught_up = section.owed(
         rate, taxable_net(bill), sum(nets.values(), Decimal("0")) + credited,
-        sum((nets[other.pk] for other in untaxed), Decimal("0")) + owing)
+        sum((nets[other.pk] for other in untaxed), Decimal("0")) + owing,
+        thresholds=section.thresholds_on(day or to_date(bill.bill_date)))
     return base, amount, caught_up, untaxed, owing if caught_up else Decimal("0")
+
+
+def worked_at_its_thresholds(row):
+    """
+    Whether a standing deduction at a party's own rate (a certificate's, an individual's) fell in `row`'s days:
+    it was worked at the row's thresholds and names no row (TdsDeduction.rate is the section's rate row, empty at
+    a rate of the party's own), so the row's figures are a fact as a deduction at its rate makes them (L14).
+    """
+    later = row.section.rates.filter(applies_from__gt=row.applies_from).order_by("applies_from").first()
+    within = _live(TdsDeduction.objects.filter(section=row.section, rate__isnull=True, date__gte=row.applies_from))
+    if later is not None:
+        within = within.filter(date__lt=later.applies_from)
+    return within.exists()
 
 
 def certificate_left(party, section, day):
@@ -383,7 +398,7 @@ def deduct(bill, section=None, on_date=None):
                 TdsDeduction.objects.filter(section=section, covered_bills=bill)).exists():
             raise ValidationError(f"Tax under {section.code} has already been deducted on {bill}.")
 
-        base, amount, caught_up, untaxed, took_year_to_date = _owed(bill, section, rate)
+        base, amount, caught_up, untaxed, took_year_to_date = _owed(bill, section, rate, day)
         # (base, rate, rate row, certificate) of each row. Past what is left on a certificate's amount, the rest of
         # the base goes at the section's confirmed rate (O598); read under the vendor's lock, so two bills
         # deducted at once cannot both take what is left.
@@ -600,3 +615,10 @@ def tds_deposited(period):
     named = ", ".join(f"{code} {format(total.normalize(), 'f')} due {due:%d %b %Y}"
                       for (code, due), total in sorted(overdue.items()))
     return [f"TDS deducted in it is past its deposit day and not deposited: {named}. Pay it over by challan first."]
+
+
+# A deduction at a party's own rate is worked at its day's thresholds without naming the row (L14): registered with
+# the rate rows so their thresholds stand once something was worked at them.
+from apps.accounting.tds import register_threshold_use  # noqa: E402
+
+register_threshold_use(worked_at_its_thresholds)

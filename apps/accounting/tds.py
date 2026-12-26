@@ -19,7 +19,12 @@ is the taxable value, GST left out, as the CBDT reads it when the bill
 shows GST separately.
 
 The rates and thresholds are the plant's to keep: they change with every
-budget, and a rate written here would be wrong by the next one.
+budget, and a rate written here would be wrong by the next one. Both are
+dated, on the one row the law's figures for a section take from a day
+(TdsRate, L14): a bill is worked at the rate and the thresholds of the row
+standing on its day, and a row dated after it never applies to it, so the
+next budget is a new row, not an edit. The section's own two thresholds are
+what a new row starts from when it states none.
 """
 
 import datetime
@@ -71,12 +76,16 @@ class TdsSection(AuditModel):
                                     help_text="Its section of the Income-tax Act 2025: 393(1).")
     # The rates are dated rows (TdsRate), confirmed by the accountant, as TCS's are (O233).
     mode = models.CharField(max_length=8, choices=ThresholdMode.choices, default=ThresholdMode.WHOLE)
+    # What a new rate row starts from when it states none (L14). A bill is worked at the thresholds of the rate
+    # row standing on its day (thresholds_on), never these: edited later, they change no row and no bill.
     single_threshold = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True,
-        help_text="One bill above this is taxed. Empty for none.")
+        help_text="What a new rate row takes as its one-bill threshold when it states none. A bill is worked at "
+                  "its day's rate row's. Empty for none.")
     annual_threshold = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True,
-        help_text="The year's bills from one party above this are taxed. Empty for none.")
+        help_text="What a new rate row takes as its year's threshold when it states none. A bill is worked at its "
+                  "day's rate row's. Empty for none.")
     payable_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Where tax the company deducts is owed until a challan pays it over.")
@@ -112,23 +121,43 @@ class TdsSection(AuditModel):
 
         return section_on(self, day)
 
-    def owed(self, rate, this, year_before, untaxed_before):
+    def thresholds_on(self, day):
+        """
+        (one bill, the year) the law sets for the section on `day`: the rate row standing that day's (L14), a row
+        dated after the day never; before any row, what the section was set up with. Whether the row is confirmed
+        is asked where something is deducted at it (rate_on), not here: the posting check reads the thresholds of
+        a row the accountant has still to confirm to say a bill is under them.
+        """
+        from .dated_rates import row_on
+
+        row = row_on(self.rates, day)
+        if row is None:
+            return self.single_threshold, self.annual_threshold
+        return row.single_threshold, row.annual_threshold
+
+    def owed(self, rate, this, year_before, untaxed_before, thresholds=None):
         """
         (base, tax, caught up) on a bill of `this`, with `year_before` already
         billed by the party this year and `untaxed_before` of it never taxed.
         `caught up`: the base takes in those earlier bills, which are then
-        covered by this deduction.
+        covered by this deduction. `thresholds`, (one bill, the year), are the
+        bill's day's (thresholds_on); not given, the section's own, which a
+        caller still to pass its day's reads (L14: sales.brokers).
         """
         this, year_before = Decimal(this), Decimal(year_before)
+        single, annual = thresholds if thresholds is not None else (self.single_threshold, self.annual_threshold)
         if self.mode == ThresholdMode.EXCESS:
-            limit = self.annual_threshold
+            if annual is None:
+                raise ValidationError(f"{self.code} taxes what the year passes its threshold by, and its rate row "
+                                      "states no year's threshold. Give it one under Settings > TDS rates.")
+            limit = annual
             base = max(Decimal("0"), year_before + this - limit) - max(Decimal("0"), year_before - limit)
             return base, rupees(base * Decimal(rate) / 100), False
-        no_limit = self.single_threshold is None and self.annual_threshold is None
-        year_crossed = self.annual_threshold is not None and year_before + this > self.annual_threshold
+        no_limit = single is None and annual is None
+        year_crossed = annual is not None and year_before + this > annual
         if no_limit or year_crossed:
             base, caught_up = Decimal(untaxed_before) + this, True
-        elif self.single_threshold is not None and this > self.single_threshold:
+        elif single is not None and this > single:
             # Past the single limit, the bill is taxed alone (s.194C(5)): the
             # year's earlier bills under it are spared until the year passes
             # its own limit.
@@ -138,8 +167,23 @@ class TdsSection(AuditModel):
         return base, rupees(base * Decimal(rate) / 100), caught_up
 
 
+# Readers of whether a rate row's thresholds were worked at by something its `deductions` do not name (L14): a
+# deduction at a party's own rate reads the section's thresholds of its day and points at no row. Registered by the
+# module that keeps such deductions (purchasing.tds), so accounting imports neither trading module.
+THRESHOLD_USES = []
+
+
+def register_threshold_use(reader):
+    """`reader(row)`: whether a record stands that was worked at `row`'s thresholds without naming the row."""
+    if reader not in THRESHOLD_USES:
+        THRESHOLD_USES.append(reader)
+
+
 class TdsRate(DatedRate, AuditModel):
-    """A TDS rate the law sets, from the day it applies; deducted at only once the accountant confirms it."""
+    """
+    What the law sets for a section from a day: the rate with a PAN and without, and the thresholds (L14). Deducted
+    at only once the accountant confirms it; a new budget is a new row from its day.
+    """
 
     section = models.ForeignKey(TdsSection, on_delete=models.PROTECT, related_name="rates")
     applies_from = models.DateField(help_text="The first day the law sets this rate for.")
@@ -148,6 +192,14 @@ class TdsRate(DatedRate, AuditModel):
     no_pan_rate_percent = models.DecimalField(
         max_digits=7, decimal_places=4,
         help_text="Deducted from a party with no PAN on file (section 206AA).")
+    single_threshold = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True,
+        help_text="From this day, one bill above this is taxed. Empty for none. Left out when the row is made, "
+                  "the section's figure.")
+    annual_threshold = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True,
+        help_text="From this day, the year's bills from one party above this are taxed (194Q: what they pass it "
+                  "by). Empty for none. Left out when the row is made, the section's figure.")
     authority = models.CharField(max_length=128, blank=True,
                                  help_text="Where the rate comes from: the section, the notification.")
     confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
@@ -156,7 +208,11 @@ class TdsRate(DatedRate, AuditModel):
                                     help_text="When the accountant confirmed it. Until then nothing is "
                                               "deducted at it.")
 
-    # The dated-rate rules, shared with TCS (accounting.dated_rates).
+    # The dated-rate rules, shared with TCS (accounting.dated_rates). The thresholds are figures a confirmation
+    # vouches for; named by the screen, and not asked of a caller written before they were dated (L14).
+    FIGURES = ("section_id", "applies_from", "rate_percent", "no_pan_rate_percent", "single_threshold",
+               "annual_threshold")
+    OPTIONAL_FIGURES = ("single_threshold", "annual_threshold")
     TAKEN_BY = "deductions"
     TAKEN_WORDS = "Bills were deducted"
 
@@ -172,6 +228,25 @@ class TdsRate(DatedRate, AuditModel):
 
     def __str__(self):
         return f"{self.section.code} {self.rate_percent.normalize():f}% from {self.applies_from}"
+
+    def taken(self):
+        return super().taken() or any(reader(self) for reader in THRESHOLD_USES)
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.single_threshold is None and self.annual_threshold is None \
+                and self.section_id is not None:
+            # Stated nowhere, the row takes the section's figures as they stand now, and keeps them (L14).
+            self.single_threshold, self.annual_threshold = (self.section.single_threshold,
+                                                            self.section.annual_threshold)
+        for name in ("single_threshold", "annual_threshold"):
+            value = getattr(self, name)
+            if value is not None and Decimal(value) < 0:
+                raise ValidationError({name: "A threshold is nothing or more."})
+        if self.section_id is not None and self.section.mode == ThresholdMode.EXCESS and self.annual_threshold is None:
+            raise ValidationError({"annual_threshold": (
+                f"{self.section.code} taxes what the year passes its threshold by: give the year's threshold from "
+                f"{self.applies_from:%d %b %Y}." if self.applies_from else "give the year's threshold.")})
+        return super().save(*args, **kwargs)
 
 
 def deduction_terms(party, section=None, day=None):

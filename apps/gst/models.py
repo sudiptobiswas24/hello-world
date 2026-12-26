@@ -179,3 +179,7 @@ class GstLedgers(AuditModel):
 
 from .reversals import BlockedCredit, CreditReversal  # noqa: E402,F401
 from .setoff import GstSetOff  # noqa: E402,F401
+from .figures import GstFigure  # noqa: E402,F401
+from .rates import GstRate  # noqa: E402,F401
+from .ewaybill import EwayBillUpdate  # noqa: E402,F401
+from .portal import PortalExchange  # noqa: E402,F401
