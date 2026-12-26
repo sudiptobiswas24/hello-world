@@ -367,7 +367,27 @@ def refused_for_its_people(rule, model):
             content_type=ContentType.objects.get_for_model(model), codename=f"view_{name}").exists():
         said["notify_role"] = [f"{rule.notify_role.name} may not read {plural}; each of its people would be told of "
                                "one and sent to it. Choose a role that may."]
+    if rule.action == Do.FOLLOW_UP and rule.follow_up_login_id:
+        # The login a follow-up falls to where the record names nobody: FollowUp.save refuses one who cannot open
+        # the record, so a rule naming such a login was refused on every run, and nobody heard of it (O866).
+        login = rule.follow_up_login
+        if not login.is_active:
+            said["follow_up_login"] = [f"{login.get_username()} no longer signs in; a follow-up for them would sit "
+                                       "where nobody reads it."]
+        elif not login.has_perm(f"{app}.view_{name}"):
+            said["follow_up_login"] = [f"{login.get_username()} may not read {plural}, so cannot open one to follow "
+                                       "it up. Choose a login that may."]
     return said
+
+
+def refused_now(rule, model):
+    """
+    What its people may no longer do, asked as the rule runs, in one sentence; "" where nothing. What was asked when
+    it was saved is asked again each time: a rule that set a lead's owner went on setting it after its maker lost
+    sales.change_lead, a rule doing what nobody who keeps it may (O868).
+    """
+    said = refused_for_its_people(rule, model)
+    return " ".join(line for lines in said.values() for line in lines)
 
 
 # -- when -------------------------------------------------------------------------------------------------------
@@ -543,7 +563,14 @@ def _whatsapp_later(rule, record):
 
 
 def carry_out(rule, record, instance=None):
-    """Do what `rule` says to `record`: in a savepoint of its own; a refusal is kept and the event stands."""
+    """
+    Do what `rule` says to `record`: in a savepoint of its own; a refusal is kept and the event stands. Its people are
+    asked again first (refused_now): what they may no longer do, it does not do for them, and says so in its run.
+    """
+    no_longer = refused_now(rule, type(record))
+    if no_longer:
+        _kept(rule, record, False, "Refused: " + no_longer)
+        return
     if rule.action == Do.NOTIFY:
         _notify_later(rule, record)
         return

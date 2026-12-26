@@ -9,6 +9,7 @@ Rules and approval stages through the API, set up on screens (Settings, Rules; S
 """
 
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Count
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -83,12 +84,18 @@ class FillsField(serializers.Field):
         return ", ".join(value or [])
 
 
+def counted(row, annotation, related):
+    """A row's count of its `related` rows: the list's annotation where the row came from it, else asked once."""
+    found = getattr(row, annotation, None)
+    return found if found is not None else getattr(row, related).count()
+
+
 class RuleSerializer(ModelSerializer):
     model_label = serializers.SerializerMethodField()
     event_label = serializers.CharField(source="get_event_display", read_only=True)
     action_label = serializers.CharField(source="get_action_display", read_only=True)
     notify_role_name = serializers.CharField(source="notify_role.name", read_only=True, default="")
-    runs = serializers.IntegerField(source="runs.count", read_only=True)
+    runs = serializers.SerializerMethodField()
     whatsapp_params = FillsField(required=False)
     whatsapp_template_name = serializers.CharField(source="whatsapp_template.purpose", read_only=True, default="")
 
@@ -103,14 +110,35 @@ class RuleSerializer(ModelSerializer):
         model = rule.model.model_class()
         return str(model._meta.verbose_name).capitalize() if model else ""
 
+    def get_runs(self, rule) -> int:
+        return counted(rule, "runs_counted", "runs")
+
+
+def readable_kinds(user, kinds):
+    """The content type ids among `kinds` whose records `user` may read: what a rule's or a run's reader is shown."""
+    found = ContentType.objects.filter(pk__in=kinds)
+    return [kind.pk for kind in found if kind.model_class() is not None and may_read_kind(user, kind.model_class())]
+
 
 class RuleViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = Rule.objects.select_related("model", "notify_role")
+    queryset = Rule.objects.select_related("model", "notify_role", "whatsapp_template").annotate(
+        runs_counted=Count("runs"))
     serializer_class = RuleSerializer
     filter_fields = ["active", "event", "action", "model"]
     search_fields = ["name", "message"]
     ordering_fields = ["name"]
     action_permission_map = {"kinds": "core.view_rule"}
+
+    def get_queryset(self):
+        """
+        The rules on kinds of record the reader may read: a rule's conditions name what it looks for in them
+        ("total at least 1,00,000.00"), as its runs name each record (O869). Its runs were filtered so; it was not.
+        """
+        rules = super().get_queryset()
+        user = self.request.user
+        if user.is_superuser:
+            return rules
+        return rules.filter(model__in=readable_kinds(user, Rule.objects.values("model").distinct()))
 
     @action(detail=False, methods=["get"])
     def kinds(self, request):
@@ -143,15 +171,13 @@ class RuleRunViewSet(viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.is_superuser:
             return runs
-        kinds = ContentType.objects.filter(pk__in=RuleRun.objects.values("content_type").distinct())
-        return runs.filter(content_type__in=[kind.pk for kind in kinds
-                                             if kind.model_class() is not None and may_read_kind(user, kind.model_class())])
+        return runs.filter(content_type__in=readable_kinds(user, RuleRun.objects.values("content_type").distinct()))
 
 
 class ApprovalStageSerializer(ModelSerializer):
     document_label = serializers.SerializerMethodField()
     role_name = serializers.CharField(source="role.name", read_only=True)
-    approvals = serializers.IntegerField(source="approvals.count", read_only=True)
+    approvals = serializers.SerializerMethodField()
 
     class Meta:
         model = ApprovalStage
@@ -162,9 +188,13 @@ class ApprovalStageSerializer(ModelSerializer):
         model = stage.document.model_class()
         return str(model._meta.verbose_name).capitalize() if model else ""
 
+    def get_approvals(self, stage) -> int:
+        # Counted in the list's own query (O864): read per row, the stages list ran one query a stage.
+        return counted(stage, "approvals_counted", "approvals")
+
 
 class ApprovalStageViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
-    queryset = ApprovalStage.objects.select_related("document", "role")
+    queryset = ApprovalStage.objects.select_related("document", "role").annotate(approvals_counted=Count("approvals"))
     serializer_class = ApprovalStageSerializer
     filter_fields = ["document", "role", "active"]
     search_fields = ["name", "role__name"]

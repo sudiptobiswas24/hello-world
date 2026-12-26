@@ -307,3 +307,123 @@ class WhereARuleLinksTests(RulesTestCase):
                   message="Ring them", follow_up_to="created_by", follow_up_days=2, follow_up_kind="call")
         lead = Lead.objects.create(company_name="Bharat Cement", created_by=self.clerk)
         self.assertEqual(FollowUp.objects.get().link, f"/open/sales.lead/{lead.pk}")
+
+
+class ItsPeopleAskedAgainTests(RulesTestCase):
+    """
+    O866: a follow-up's login is asked as the rule is saved; O868: a rule's people are asked again each time it runs;
+    O869: a rule is listed only to whoever may read the kind it watches; O864: counted in the list's own query.
+    """
+
+    def client_for(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    # Refusals first.
+    def test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up(self):
+        stores = User.objects.create_user("stores")
+        stores.groups.add(Group.objects.get(name="Warehouse Staff"))
+        self.assertFalse(stores.has_perm("sales.view_lead"))
+        answer = self.client_for(self.setter).post("/api/core/rules/", {
+            "name": "Every lead to stores", "model": kind(Lead).pk, "event": "created", "action": "follow_up",
+            "message": "Ring them", "follow_up_login": stores.pk, "follow_up_kind": "call"}, format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertEqual(answer.data["follow_up_login"], ["stores may not read leads, so cannot open one to follow it "
+                                                          "up. Choose a login that may."])
+        gone = User.objects.create_user("gone", is_active=False)
+        gone.groups.add(Group.objects.get(name="Sales Manager"))
+        with self.assertRaises(ValidationError) as refused:
+            self.rule(model=kind(Lead), event="created", action="follow_up", message="Ring them",
+                      follow_up_login=gone, follow_up_kind="call")
+        self.assertIn("gone no longer signs in", str(refused.exception))
+        self.assertFalse(Rule.objects.exists())
+        # A login who reads leads is taken, and the follow-up is planned for them.
+        made = self.client_for(self.setter).post("/api/core/rules/", {
+            "name": "Every lead to the clerk", "model": kind(Lead).pk, "event": "created", "action": "follow_up",
+            "message": "Ring them", "follow_up_login": self.clerk.pk, "follow_up_kind": "call"}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        Lead.objects.create(company_name="Ambuja Cement")
+        self.assertEqual(FollowUp.objects.get().assigned_to, self.clerk)
+
+    def test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more(self):
+        maker = User.objects.create_user("maker")
+        maker.groups.add(Group.objects.get(name="Sales Manager"))
+        self.assertTrue(maker.has_perm("sales.change_lead"))
+        rule = Rule.objects.create(name="Every lead to Imran", model=kind(Lead), event="created", action="set",
+                                   set_field="owner", set_value=str(self.rep2.pk), created_by=maker, updated_by=maker)
+        first = Lead.objects.create(company_name="Ambuja Cement")
+        self.assertEqual(Lead.objects.get(pk=first.pk).owner_id, self.rep2.pk)
+        from django.contrib.auth.models import Permission
+
+        reader = Group.objects.create(name="Lead reader")
+        reader.permissions.add(Permission.objects.get(codename="view_lead", content_type__app_label="sales"))
+        maker.groups.clear()
+        maker.groups.add(reader)
+        maker = User.objects.get(pk=maker.pk)  # its permissions read afresh
+        self.assertFalse(maker.has_perm("sales.change_lead"))
+        second = Lead.objects.create(company_name="Bharat Cement")
+        self.assertIsNone(Lead.objects.get(pk=second.pk).owner_id)
+        self.assertEqual(self.runs(rule), [
+            (True, f"Set owner to {self.rep2.pk}."),
+            (False, "Refused: maker may not change leads; a rule sets only what whoever sets it up may.")])
+
+    def test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing(self):
+        role = Group.objects.create(name="Desk")
+        from django.contrib.auth.models import Permission
+
+        role.permissions.add(Permission.objects.get(codename="view_lead", content_type__app_label="sales"))
+        desk = User.objects.create_user("desk")
+        desk.groups.add(role)
+        rule = self.rule(name="Leads to the desk", model=kind(Lead), event="created", action="notify",
+                         notify_role=role, message="New lead")
+        role.permissions.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            Lead.objects.create(company_name="Ambuja Cement")
+        self.assertFalse(Notification.objects.filter(user=desk).exists())
+        self.assertEqual(self.runs(rule), [(False, "Refused: Desk may not read leads; each of its people would be told "
+                                                   "of one and sent to it. Choose a role that may.")])
+
+    def test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed(self):
+        on_leads = self.rule(name="Exhibition leads", model=kind(Lead), event="created", action="follow_up",
+                             conditions=[{"field": "source", "op": "is", "value": "exhibition"}],
+                             message="Ring them", follow_up_to="created_by", follow_up_kind="call")
+        on_invoices = self.rule(name="Posted invoices", model=kind(Invoice), event="posted", action="notify",
+                                notify_role=Group.objects.get(name="AR Manager"), message="Posted")
+        self.assertFalse(self.keeper.has_perm("sales.view_lead"))
+        listed = self.client_for(self.keeper).get("/api/core/rules/").json()
+        self.assertEqual([row["name"] for row in listed], ["Posted invoices"])
+        self.assertEqual(self.client_for(self.keeper).get(f"/api/core/rules/{on_leads.pk}/").status_code, 404)
+        self.assertEqual(self.client_for(self.keeper).get(f"/api/core/rules/{on_invoices.pk}/").status_code, 200)
+        listed = self.client_for(self.setter).get("/api/core/rules/").json()
+        self.assertEqual([row["name"] for row in listed], ["Exhibition leads", "Posted invoices"])
+
+    def test_o864_the_lists_count_in_their_own_query(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.core.approval_stages import ApprovalStage
+
+        client = self.client_for(User.objects.create_superuser("root"))
+
+        def queries(path):
+            with CaptureQueriesContext(connection) as seen:
+                self.assertEqual(client.get(path).status_code, 200)
+            return len(seen)
+
+        order = kind(SalesOrder)
+        ApprovalStage.objects.create(document=order, sequence=1, name="Sales head",
+                                     role=Group.objects.get(name="Sales Manager"))
+        self.rule(name="Rule 1", model=kind(Invoice), event="posted", action="notify",
+                  notify_role=Group.objects.get(name="AR Manager"))
+        one_stage, one_rule = queries("/api/core/approval-stages/"), queries("/api/core/rules/")
+        for n in (2, 3):
+            ApprovalStage.objects.create(document=order, sequence=n, name=f"Stage {n}",
+                                         role=Group.objects.get(name="AR Manager"))
+            self.rule(name=f"Rule {n}", model=kind(Invoice), event="posted", action="notify",
+                      notify_role=Group.objects.get(name="AR Manager"))
+        self.assertEqual(queries("/api/core/approval-stages/"), one_stage)
+        self.assertEqual(queries("/api/core/rules/"), one_rule)
+        rows = client.get("/api/core/approval-stages/").json()
+        self.assertEqual([row["approvals"] for row in rows], [0, 0, 0])
+        self.assertEqual([row["runs"] for row in client.get("/api/core/rules/").json()], [0, 0, 0])
