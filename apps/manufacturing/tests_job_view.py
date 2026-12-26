@@ -93,6 +93,9 @@ class WhatIsBeingMadeForEachOpenOrderTests(JobViewTestCase):
             (b.number, "Not started", "10 Extrude 0 · 20 Wind 0"),
             ("", "Nothing on a run", ""),
         ])
+        self.assertEqual([(step["sequence"], step["name"], step["completed"]) for step in rows[0]["steps"]],
+                         [(10, "Extrude", Decimal("1800")), (20, "Wind", Decimal("1200"))])
+        self.assertEqual(rows[2]["steps"], [])
 
     def test_a_draft_a_cancelled_and_a_shipped_order_are_left_out(self):
         for number, status in (("SO-0002", "draft"), ("SO-0003", "cancelled")):
