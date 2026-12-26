@@ -284,10 +284,28 @@ class ShiftWorking(AuditModel):
         return (to_date(self.to_date) - to_date(self.from_date)).days + 1
 
     @staticmethod
-    def _refuse_on_charged_or_closed(asset, first, last, doing):
-        """Refuse `doing` for days first..last of `asset` where a month is charged or closed."""
-        machine_and_parts = [asset, *asset.components.all()]
-        lock_rows(*machine_and_parts, refresh=False)
+    def _hold(machine):
+        """
+        The machine and the parts whose charges its record still moves, held (in key order), the machine read again
+        as held. Everything the record's save or delete asks of them is asked after this: the overlap asked before
+        it let two clerks keying the same days at once both through, and the extra shift was charged twice (the
+        w3-acct review's race on PostgreSQL).
+
+        A part disposed of (scrapped, or replaced by a new one) is not among them: it was charged to the day before
+        at the record as it then stood, and that stands, as every charged month does. Counted, its part month held
+        up the machine's own month, which was not charged, so a month-end record of a machine whose part was
+        replaced mid-month could never be keyed for the days before the replacement.
+        """
+        from .models import AssetStatus
+
+        parts = list(machine.components.exclude(status=AssetStatus.DISPOSED).order_by("pk"))
+        lock_rows(machine, *parts, refresh=False)
+        machine.refresh_from_db()
+        return [machine, *parts]
+
+    @staticmethod
+    def _refuse_on_charged_or_closed(machine_and_parts, first, last, doing):
+        """Refuse `doing` for days first..last where a month of the machine or a part it holds is charged or closed."""
         charged = last_charged(machine_and_parts, first)
         if charged is not None:
             raise ValidationError(
@@ -313,6 +331,9 @@ class ShiftWorking(AuditModel):
             raise ValidationError({"asset": [
                 f"{asset} is a component of {asset.parent}: the shift record is the machine's, entered on "
                 f"{asset.parent}, and counts for each of its parts."]})
+        if self.pk and ShiftWorking.objects.filter(pk=self.pk).exclude(asset_id=self.asset_id).exists():
+            raise ValidationError({"asset": ["A shift record stays on its machine: remove it and enter another."]})
+        held = self._hold(asset)
         if asset.status != AssetStatus.IN_SERVICE:
             raise ValidationError({"asset": [f"{asset} is not in service; it worked no shifts for the books."]})
         if not earns_extra_shift(asset):
@@ -331,17 +352,17 @@ class ShiftWorking(AuditModel):
             raise ValidationError(f"{overlapping} already covers some of these days.")
         first = self.from_date
         if self.pk:
-            before = ShiftWorking.objects.get(pk=self.pk)
-            first = min(first, to_date(before.from_date))
-            if before.asset_id != self.asset_id:
-                raise ValidationError({"asset": ["A shift record stays on its machine: remove it and enter another."]})
-        self._refuse_on_charged_or_closed(asset, first, max(self.to_date, first), f"{asset}'s shift record from "
-                                                                                 f"{first:%d %b %Y} is not kept")
+            first = min(first, to_date(ShiftWorking.objects.get(pk=self.pk).from_date))
+        self._refuse_on_charged_or_closed(held, first, max(self.to_date, first), f"{asset}'s shift record from "
+                                                                                f"{first:%d %b %Y} is not kept")
         super().save(*args, **kwargs)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
-        self._refuse_on_charged_or_closed(self.asset, to_date(self.from_date), to_date(self.to_date),
+        # As stored: the days it covered are what a charge may have read.
+        stored = ShiftWorking.objects.select_related("asset").get(pk=self.pk)
+        held = self._hold(stored.asset)
+        self._refuse_on_charged_or_closed(held, to_date(stored.from_date), to_date(stored.to_date),
                                           f"{self} is not removed")
         return super().delete(*args, **kwargs)
 

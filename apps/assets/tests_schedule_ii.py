@@ -664,3 +664,35 @@ class AReinstatedPartTests(AfterReview):
         with self.assertRaisesMessage(ValidationError, "which replaced it, is in service"):
             screw.reinstate()
         self.assertEqual(self.balance(self.plant), Decimal("104000.00"))
+
+
+class AShiftRecordAfterAPartWentTests(AfterReview):
+    def test_f7_the_machines_month_takes_its_shift_record_after_a_part_was_replaced_in_it(self):
+        line, screw = self.extrusion_line()
+        line.depreciate(through=D(2026, 10, 31))
+        screw.depreciate(through=D(2026, 10, 31))
+        spare = self.replacement(line, screw)
+        span = ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+        line.depreciate(through=D(2026, 11, 30))
+        spare.depreciate(through=D(2026, 11, 30))
+        # 76,000 x 15 / (30 x 180); the new screw 22,800 x 7.5 / (30 x 60) for 16 to 30 November.
+        self.assertEqual(self.charged(line, EXTRA_SHIFT), [(D(2026, 11, 30), Decimal("211.11"))])
+        self.assertEqual(self.charged(spare), [(D(2026, 11, 30), Decimal("190.00"))])
+        self.assertEqual(self.charged(spare, EXTRA_SHIFT), [(D(2026, 11, 30), Decimal("95.00"))])
+        # The old screw was charged to 15 November before the record was keyed: it stands as charged.
+        screw.refresh_from_db()
+        self.assertEqual((screw.accumulated(), self.charged(screw, EXTRA_SHIFT)), (Decimal("2375.00"), []))
+        # Once the machine's November is charged the record is fixed, as before.
+        with self.assertRaisesMessage(ValidationError, "charged through 30 Nov 2026"):
+            span.delete()
+
+    def test_f7_a_part_scrapped_alone_mid_month_does_not_hold_up_the_machines_record_nor_its_removal(self):
+        line, screw = self.extrusion_line()
+        line.depreciate(through=D(2026, 10, 31))
+        screw.depreciate(through=D(2026, 10, 31))
+        screw.dispose(on_date=D(2026, 11, 16))
+        span = ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+        span.delete()  # its reverse, while the machine's November is not charged
+        ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+        line.depreciate(through=D(2026, 11, 30))
+        self.assertEqual(self.charged(line, EXTRA_SHIFT), [(D(2026, 11, 30), Decimal("211.11"))])
