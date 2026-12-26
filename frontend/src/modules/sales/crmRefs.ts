@@ -10,10 +10,21 @@ export const REP_PICK: FieldDef["pick"] = {
 export const CAMPAIGN_REF: FieldDef["ref"] = {
   endpoint: "/api/sales/campaigns/", permission: "sales.view_campaign", label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
 };
+/** An open lead the login may see: the duplicate a merge closes into the one on screen. */
+export const LEAD_PICK: FieldDef["pick"] = {
+  endpoint: "/api/sales/leads/", permission: "sales.view_lead",
+  label: (row: Row) => `${String(row.number)} · ${String(row.company_name)} (${String(row.status)})`,
+};
+
+export const ACTIVITY_PLAN_REF: FieldDef["ref"] = {
+  endpoint: "/api/sales/activity-plans/", permission: "sales.view_activityplan", query: { is_active: "true" },
+  label: (row: Row) => String(row.name),
+};
+
 export const KINDS: [string, string][] = [["call", "Call"], ["visit", "Visit"], ["email", "Email or message"], ["note", "Note"], ["follow_up", "Follow-up"]];
 export const SOURCES: [string, string][] = [["referral", "Referral"], ["walk_in", "Walked in"], ["phone", "Phone or WhatsApp"], ["web", "Website"], ["exhibition", "Exhibition"], ["campaign", "Campaign"], ["other", "Other"]];
 export const STAGE_TONES: Record<string, string> = { new: "draft", qualified: "open", quoted: "confirmed", won: "done", lost: "cancelled" };
-export const LEAD_TONES: Record<string, string> = { new: "draft", working: "open", converted: "done", lost: "cancelled" };
+export const LEAD_TONES: Record<string, string> = { new: "draft", working: "open", converted: "done", lost: "cancelled", merged: "info" };
 export const CHANNELS: [string, string][] = [["exhibition", "Exhibition"], ["print", "Print"], ["digital", "Digital"], ["field", "Field visits"], ["referral", "Referral drive"], ["other", "Other"]];
 
 /** The calls, visits and notes against one lead, opportunity or customer, and a follow-up to add. */

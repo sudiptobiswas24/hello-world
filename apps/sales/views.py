@@ -1055,7 +1055,19 @@ class QuotationViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Mode
     serializer_class = QuotationSerializer
     action_permission_map = {"accept": "sales.add_salesorder", "send": "sales.change_quotation",
                              "mark_sent": "sales.change_quotation", "revise": "sales.change_quotation",
-                             "decline": "sales.change_quotation"}
+                             "decline": "sales.change_quotation", "apply_template": "sales.change_quotation"}
+
+    @action(detail=True, methods=["post"])
+    def apply_template(self, request, pk=None):
+        """{template}: its headings, notes and items added after what the draft holds (L13)."""
+        from .quotation_templates import QuotationTemplate
+
+        takes_only(request.data, "template")
+        quotation = self.get_object()
+        template = record_or_404(QuotationTemplate, request.data.get("template"), "template")
+        template.apply(quotation, by=request.user)
+        quotation = self.get_queryset().get(pk=quotation.pk)
+        return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, pk=None):

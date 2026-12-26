@@ -506,8 +506,33 @@ def render_quotation_pdf(quotation):
     return render_document(
         heading="Quotation", document=quotation, party=quotation.customer,
         address=quotation.billing_address, meta=meta, totals=totals,
-        party_label="PREPARED FOR", note=note,
+        party_label="PREPARED FOR", note=note, table=_quotation_table(quotation),
     )
+
+
+def _quotation_table(quotation):
+    """
+    The priced lines with their headings and notes in their places (L13, quotation_templates.py), in the columns the
+    plain table prints; None, the plain table, when it has no wording of its own.
+    """
+    from .quotation_templates import TextKind, quotation_rows
+
+    if not quotation.texts.exists():
+        return None
+    currency = quotation.currency
+    header = ["Description", "Qty", "Unit price", "Disc", "Tax", "Amount"]
+    widths = [68 * mm, 18 * mm, 26 * mm, 14 * mm, 20 * mm, 28 * mm]
+    rows = []
+    for kind, row in quotation_rows(quotation):
+        if kind == "text":
+            rows.append([bold(row.text) if row.kind == TextKind.SECTION else row.text, "", "", "", "", ""])
+            continue
+        rows.append([
+            row.label(), counted(row.quantity), money(row.unit_price, currency),
+            f"{row.discount_percent:,.0f}%" if row.discount_percent else "—",
+            ", ".join(tax.code for tax, _ in row.tax_amounts()) or "—", money(row.net_amount(), currency),
+        ])
+    return header, rows, widths
 
 
 def render_statement_pdf(statement):

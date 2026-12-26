@@ -19,6 +19,8 @@ from .settings_api import SalesSettingsViewSet
 from .brokers_api import BrokerBillViewSet, BrokerCommissionViewSet, BrokerSchemeViewSet
 from .tenders_api import EmdMovementViewSet, TenderBidViewSet, TenderLineViewSet, TenderViewSet
 from .artwork_api import ArtworkVersionViewSet, ArtworkViewSet
+from .crm_plans_api import (ActivityPlanStepViewSet, ActivityPlanViewSet, LeadMergeViewSet,
+                            QuotationTemplateLineViewSet, QuotationTemplateViewSet, QuotationTextViewSet)
 from .views import (
     SalesTargetViewSet,
     SalesTeamViewSet,
@@ -92,6 +94,12 @@ router.register("tender-bids", TenderBidViewSet)
 router.register("emd-movements", EmdMovementViewSet)
 router.register("artworks", ArtworkViewSet)
 router.register("artwork-versions", ArtworkVersionViewSet)
+router.register("lead-merges", LeadMergeViewSet)
+router.register("activity-plans", ActivityPlanViewSet)
+router.register("activity-plan-steps", ActivityPlanStepViewSet)
+router.register("quotation-templates", QuotationTemplateViewSet)
+router.register("quotation-template-lines", QuotationTemplateLineViewSet)
+router.register("quotation-texts", QuotationTextViewSet)
 router.register("campaigns", CampaignViewSet)
 router.register("pending-orders", PendingOrdersViewSet, basename="pending-orders")
 router.register("return-inspections", ReturnInspectionViewSet)
