@@ -350,6 +350,10 @@ class Command(BaseCommand):
 
         "core.tables_without_their_trigger": "the daily health check's (apps/web/health.py), which is not audited",
         "inventory.left_without_papers": "the daily health check's (apps/web/health.py), which is not audited",
+        "core.fields_of": "the bulk update's allow-list (apps/web/bulk.py), which is not audited",
+        "core.model_of": "the bulk update's allow-list (apps/web/bulk.py), which is not audited",
+        "core.picked_from": "the bulk update's field list (apps/web/bulk.py), which is not audited",
+        "core.endpoints_of": "the bulk update's field list (apps/web/bulk.py), which is not audited",
     }
 
     # The module graph as CLAUDE.md's architecture rules write it down: what an app may not import, at module level
