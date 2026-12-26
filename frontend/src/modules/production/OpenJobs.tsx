@@ -6,6 +6,7 @@ import type { Column } from "../../views/DataTable";
 import { ReportView } from "../../views/ReportView";
 
 type Row = Record<string, unknown> & { id: number };
+type Step = { sequence: number; name: string; completed: string };
 
 /**
  * The WIP and sales-order job view (job_view.py): for each confirmed order with something still owed, each line's
@@ -25,7 +26,9 @@ export default function OpenJobs() {
     { key: "run_ordered", label: "On the run", kind: "quantity", width: "8rem",
       render: (row) => (row.run_ordered == null ? "" : quantity(row.run_ordered as string)) },
     { key: "stage", label: "Stage reached", width: "10rem" },
-    { key: "at_each_stage", label: "Off each step" },
+    { key: "at_each_stage", label: "Off each step",
+      render: (row) => ((row.steps as Step[] | undefined) ?? [])
+        .map((step) => `${step.sequence} ${step.name} ${quantity(step.completed)}`).join(" · ") },
     { key: "expected", label: "Expected", width: "9rem",
       render: (row) => (row.late
         ? <span className="pill pill-warn">{date(row.expected as string)} · late</span>

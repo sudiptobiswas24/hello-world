@@ -33,7 +33,7 @@ class OpenJobsInTheBrowserTests(BrowserMixin, JobViewTestCase, StaticLiveServerT
         expect(on_a).to_contain_text("SO-0001")
         expect(on_a).to_contain_text("Deccan Cement")
         expect(on_a).to_contain_text("20 Wind")
-        expect(on_a).to_contain_text("10 Extrude 1800 · 20 Wind 1200")
+        expect(on_a).to_contain_text("10 Extrude 1,800 · 20 Wind 1,200")
         expect(on_a).to_contain_text("22 Sep 2026 · late")
         expect(on_a).to_contain_text("2,500")
         nothing = page.locator("tbody tr").filter(has_text="Nothing on a run")
