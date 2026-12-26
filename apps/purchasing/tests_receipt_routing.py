@@ -586,3 +586,61 @@ class OntoABinnedShelfTests(ClearingTestCase):
             f"/api/purchasing/goods-receipt-lines/{line.pk}/advance/", {}, format="json")
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(shelf.on_hand(self.item), Decimal("40"))
+
+
+class MovedOnFromTheReceiptScreenTests(ClearingTestCase):
+    """
+    Review of w2-pur, finding 8: advance/ and route/ had no screen. The receipt screen now reads where a routed
+    line's goods are and where Move on takes them, and puts a hop back by cancelling the transfer it made. Worked in
+    calc_w2-pur/review_scenarios.py F8: 100 into the bay, 40 moved on (60 and 40), the 40 put back (100 and 0).
+    """
+
+    def test_the_route_says_where_move_on_takes_them_and_each_hop_with_its_transfer(self):
+        self.two_step()
+        _receipt, line = self.receive("100")
+        store = self.as_role("Warehouse Staff")
+        route = store.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/route/").json()
+        self.assertEqual((route["next_step"], route["movable"], route["hops"]), ("STK", "100.0000", []))
+        listed = store.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/").json()
+        self.assertIs(listed["routed"], True)
+
+        moved = store.post(f"/api/purchasing/goods-receipt-lines/{line.pk}/advance/", {"quantity": "40"},
+                           format="json")
+        self.assertEqual(moved.status_code, 200, moved.content)
+        route = store.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/route/").json()
+        self.assertEqual([(step["warehouse"], step["quantity"]) for step in route["steps"]],
+                         [("BAY", "60.0000"), ("STK", "40.0000")])
+        self.assertEqual((route["current_step"], route["next_step"], route["movable"]), ("BAY", "STK", "60.0000"))
+        [hop] = route["hops"]
+        self.assertEqual((hop["from"], hop["to"], hop["quantity"]), ("BAY", "STK", "40.0000"))
+
+        # The reverse: the hop's transfer cancelled, by the store, puts the 40 back in the bay.
+        cancelled = store.post(f"/api/inventory/stock-transfers/{hop['transfer']}/cancel/", {}, format="json")
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        route = store.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/route/").json()
+        self.assertEqual([(step["warehouse"], step["quantity"]) for step in route["steps"]],
+                         [("BAY", "100.0000"), ("STK", "0")])
+        self.assertEqual((route["movable"], route["hops"]), ("100.0000", []))
+        self.assertEqual((self.item.on_hand_at(self.bay), self.item.on_hand_at(self.stock_room)),
+                         (Decimal("100"), Decimal("0")))
+
+    def test_at_the_end_or_in_inspection_nothing_moves_on(self):
+        _receipt, straight = self.receive("10")  # a warehouse with no route
+        store = self.as_role("Warehouse Staff")
+        self.assertIs(store.get(f"/api/purchasing/goods-receipt-lines/{straight.pk}/").json()["routed"], False)
+        route = store.get(f"/api/purchasing/goods-receipt-lines/{straight.pk}/route/").json()
+        self.assertEqual((route["next_step"], route["movable"]), (None, "0"))
+
+        self.three_step()
+        _receipt, line = self.receive("30")
+        store.post(f"/api/purchasing/goods-receipt-lines/{line.pk}/advance/", {}, format="json")
+        route = store.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/route/").json()
+        self.assertEqual((route["current_step"], route["next_step"], route["movable"]), ("QA", None, "0"))
+
+    def test_a_reader_of_receipts_moves_nothing(self):
+        self.two_step()
+        _receipt, line = self.receive("100")
+        buyer = self.as_role("Purchase Manager")
+        self.assertEqual(buyer.get(f"/api/purchasing/goods-receipt-lines/{line.pk}/route/").status_code, 200)
+        refused = buyer.post(f"/api/purchasing/goods-receipt-lines/{line.pk}/advance/", {}, format="json")
+        self.assertEqual(refused.status_code, 403)

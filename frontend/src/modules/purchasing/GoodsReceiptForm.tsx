@@ -12,6 +12,7 @@ import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordPanel } from "../../views/RecordScreen";
 
 import { INSPECTION_PANELS } from "./inspection";
+import { ReceiptRoute } from "./ReceiptRoute";
 import { againstTheInvoice } from "./tolerance";
 import { Trail } from "../../views/Trail";
 
@@ -24,6 +25,8 @@ interface ReceiptLine {
   lot: number | null;
   lot_code: string;
   tracking: "none" | "lot" | "serial";
+  /** Received through its warehouse's receipt route (an input bay, inspection) rather than straight to its shelf. */
+  routed: boolean;
 }
 
 interface Receipt {
@@ -260,6 +263,9 @@ export default function GoodsReceiptForm() {
           </div>
         )}
       </Sheet>
+      {receipt.posted && !receipt.reverses && receipt.lines.filter((line) => line.routed).map((line) => (
+        <ReceiptRoute key={line.id} line={line} />
+      ))}
       {receipt.posted && INSPECTION_PANELS.map((panel) => (
         <RecordPanel key={panel.title} panel={panel} record={receipt as unknown as Record<string, unknown> & { id: number }} />
       ))}
