@@ -162,17 +162,32 @@ class WhatTheFloorCountedTests(JobViewTestCase):
 
     def test_a_step_counted_twice_over_is_not_added_up(self):
         # The shift counted 1,800 on its time booking and the floor counted 1,500 on the step: two claims about one
-        # flow. The larger is what anybody saw come off it; added, they would read 3,300 off a 2,500 run.
+        # flow. Added, they would read 3,300 off a 2,500 run. The step's own count is the one the flow is held to
+        # (scrap.py), so it is the one that came off (O820); the larger read 1,800, which the step never passed on.
         from .scrap import report
 
         a = self.run_for(self.first, "2500")
         self.counted(a, 10, "1800")
         report(a.operations.get(sequence=10), Decimal("1500"), datetime.date(2026, 6, 2))
         progress = open_jobs()[0]["lines"][0]["runs"][0]
-        self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1800.0000")))
+        self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1500")))
         self.book(a, "40", "100", operation=a.operations.get(sequence=10)).post()
         report(a.operations.get(sequence=10), Decimal("600"), datetime.date(2026, 6, 3))
-        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100.0000"))
+        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100"))
+
+    def test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none(self):
+        # O820: 600 on the time bookings and 400 on the step screen read 600 (the larger), which neither said. The
+        # step's count is 400; a step nobody counted reads its bookings' 700. Worked in calc_w3-fix/scenarios.py.
+        from .scrap import report
+
+        a = self.run_for(self.first, "2500")
+        self.counted(a, 10, "600")
+        report(a.operations.get(sequence=10), Decimal("400"), datetime.date(2026, 6, 2))
+        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("400"))
+        b = self.run_for(self.first, "2500")
+        self.counted(b, 10, "700")
+        runs = {run["id"]: run for run in open_jobs()[0]["lines"][0]["runs"]}
+        self.assertEqual(runs[b.pk]["stages"][0]["completed"], Decimal("700.0000"))
 
 
 class APrintedBagIsReleasedOnlyToApprovedArtworkTests(JobViewTestCase):
