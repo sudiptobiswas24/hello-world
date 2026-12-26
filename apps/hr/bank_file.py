@@ -16,28 +16,28 @@ return_transfer(row, receipt): the bank sent one transfer back. A receipt
 of exactly that row, into net pay payable, unpays that slip alone; it is
 paid again by a later file or a payment of its own. The receipt voided,
 the transfer went through after all, and the slip reads paid again.
+
+What every transfer file shares (the file and its rows as written, the text and its formula guard, the
+refusals of a person without an account or with one not confirmed, a return once and on its day) is
+apps/accounting/bank_file.py's, used by the vendor file too: one code path (w3).
 """
 
-import csv
-import io
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
+from apps.accounting.bank_file import (Layout, TransferBase, TransferFileBase, refuse_unconfirmed,
+                                      refuse_without_details, return_day, returned_once, write)
 from apps.core.sealed import SealedCharField
-from apps.core.models import AuditModel, Company, DocumentSequence, correction_date, lock_rows
+from apps.core.models import Company, DocumentSequence, lock_rows
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
 
-class SalaryTransferFile(AuditModel):
+class SalaryTransferFile(TransferFileBase):
     run = models.ForeignKey("hr.PayRun", on_delete=models.PROTECT, related_name="bank_files")
-    number = models.CharField(max_length=32, unique=True)
-    narration = models.CharField(max_length=30)
-    total = models.DecimalField(max_digits=18, decimal_places=2, editable=False)
-    text = models.TextField(editable=False, help_text="The file as it was written for the bank.")
     payment = models.OneToOneField(
         "accounting.Payment", null=True, blank=True, on_delete=models.PROTECT, related_name="salary_file",
         editable=False, help_text="The one payment out that paid every row.")
@@ -46,9 +46,6 @@ class SalaryTransferFile(AuditModel):
     class Meta:
         ordering = ["-id"]
         constraints = [models.CheckConstraint(check=models.Q(total__gt=0), name="salary_file_total_positive")]
-
-    def __str__(self):
-        return self.number
 
     @classmethod
     @transaction.atomic
@@ -71,16 +68,12 @@ class SalaryTransferFile(AuditModel):
             "employee__employee_number") if not slip.is_paid() and slip.net() > 0]
         if not slips:
             raise ValidationError(f"Nobody on {run} is still owed their pay.")
-        missing = [slip.employee.employee_number for slip in slips if not _bank_details(slip.employee)]
-        if missing:
-            raise ValidationError(f"No bank account on {', '.join(missing)}: the bank pays an account. "
-                                  "Enter their bank details, or pay them by a payment of their own.")
-        waiting = [slip.employee.employee_number for slip in slips if slip.employee.pay_details.confirmed_at is None]
-        if waiting:
-            # g101: one person cannot send a month's pay to an account of their choosing.
-            raise ValidationError(f"The bank account of {', '.join(waiting)} is not confirmed: someone other than "
-                                  "whoever entered or changed it confirms it on Bank and PAN, against the person's "
-                                  "own passbook or cancelled cheque, before the bank is told to pay it.")
+        refuse_without_details([slip.employee.employee_number for slip in slips if not _bank_details(slip.employee)],
+                               "Enter their bank details, or pay them by a payment of their own.")
+        # g101: one person cannot send a month's pay to an account of their choosing.
+        refuse_unconfirmed([slip.employee.employee_number for slip in slips
+                            if slip.employee.pay_details.confirmed_at is None],
+                           "Bank and PAN, against the person's own passbook or cancelled cheque")
         narration = f"Salary {run.period_end:%b %Y}"[:30]
         rows = []
         for slip in slips:
@@ -90,12 +83,15 @@ class SalaryTransferFile(AuditModel):
                                        amount=slip.net()))
         total = sum((row.amount for row in rows), Decimal("0.00"))
         made = cls.objects.create(
-            run=run, narration=narration, total=total, text=_csv(rows, narration, total), **audit,
+            run=run, narration=narration, total=total, text="", **audit,
             number=DocumentSequence.next_for("hr.salarytransferfile", run.pay_date, name="Salary bank files",
                                              prefix="SBF-"))
         for row in rows:
             row.file = made
             row.save()
+        # Written once its rows know their file, in the layout every transfer file shares the writing of.
+        made.text = write(PLAIN, rows, total)
+        super(SalaryTransferFile, made).save(update_fields=["text"])
         return made
 
     def mark_paid(self, payment):
@@ -152,15 +148,12 @@ class SalaryTransferFile(AuditModel):
         return super().delete(*args, **kwargs)
 
 
-class SalaryTransfer(AuditModel):
+class SalaryTransfer(TransferBase):
     """One row of the file: the account as it was written, and the receipt if the bank sent it back."""
 
     file = models.ForeignKey(SalaryTransferFile, on_delete=models.CASCADE, related_name="rows")
     payslip = models.ForeignKey("hr.Payslip", on_delete=models.PROTECT, related_name="transfers")
-    holder = models.CharField(max_length=255)
     account_number = SealedCharField(max_length=18)  # sealed in the database (apps.core.sealed, O686)
-    ifsc = models.CharField(max_length=11)
-    amount = models.DecimalField(max_digits=18, decimal_places=2)
     returned_by = models.OneToOneField(
         "accounting.Payment", null=True, blank=True, on_delete=models.PROTECT, related_name="returned_transfer",
         editable=False, help_text="The receipt of the money the bank sent back.")
@@ -190,10 +183,8 @@ class SalaryTransfer(AuditModel):
             lock_rows(self, refresh=False)
             self.refresh_from_db(fields=["returned_by"])
             lock_rows(slip)
-            if self.file.payment_id is None:
-                raise ValidationError(f"{self.file} has not been paid; nothing was sent to return.")
-            if self.is_returned():
-                raise ValidationError(f"{self} has already been returned, by {self.returned_by}.")
+            returned_once(self, sent=self.file.payment_id is not None,
+                          returned_by=self.returned_by if self.is_returned() else None)
             if slip.payment_id != self.file.payment_id or not slip.is_paid():
                 raise ValidationError(f"{slip.employee} is not paid by {self.file} now; there is nothing of it to return.")
             if not receipt.posted or receipt.is_voided():
@@ -203,8 +194,8 @@ class SalaryTransfer(AuditModel):
             # Not before the bank was paid what it sends back, nor on a day to come (O658). A receipt of 1 July
             # returning a transfer paid on 5 July had net pay payable owing 32,276.00 between, when the June run
             # owed 23,825.50. The statement's match refuses the same of a payment the bank took back.
-            correction_date(receipt.payment_date, self.file.payment.payment_date,
-                            f"{slip.employee}'s transfer on {self.file} is not returned on", "it was paid")
+            return_day(receipt.payment_date, self.file.payment.payment_date,
+                       f"{slip.employee}'s transfer on {self.file}")
             if receipt.counterpart_account_id != _net_pay_account().pk:
                 raise ValidationError(f"That receipt was booked against {receipt.counterpart_account}, not net pay "
                                       "payable, so the wages would not read as owed again.")
@@ -262,16 +253,9 @@ def _bank_details(employee):
     return details is not None and details.account_number and details.ifsc and details.account_holder
 
 
-def _cell(text):
-    """Text as data, never a spreadsheet formula (review RP10): the file is opened in a spreadsheet before upload."""
-    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
-
-
-def _csv(rows, narration, total):
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(["Beneficiary name", "Account number", "IFSC", "Amount", "Narration"])
-    for row in rows:
-        writer.writerow([_cell(row.holder), row.account_number, row.ifsc, f"{row.amount:.2f}", _cell(narration)])
-    writer.writerow(["Total", "", "", f"{total:.2f}", f"{len(rows)} transfers"])
-    return out.getvalue()
+# The plain layout the salary file has always been written in.
+PLAIN = Layout(
+    header=("Beneficiary name", "Account number", "IFSC", "Amount", "Narration"),
+    row=lambda row: [row.holder, row.account_number, row.ifsc, f"{row.amount:.2f}", row.file.narration],
+    footer=lambda rows, total: ["Total", "", "", f"{total:.2f}", f"{len(rows)} transfers"],
+)

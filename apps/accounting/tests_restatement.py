@@ -330,6 +330,10 @@ NEED_NOT_ASK = {
     "hr.fullandfinalsettlement": "payroll, in the base currency (pay() refuses any other); its payment asks at Payment.post, and its void is refused while that payment stands",
     # Wave 1 (Rule 37, s.17(5), s.16(4)): a reversal of a bill's input credit.
     "gst.creditreversal": "moves the bill's input tax between GST accounts in the base currency, on lines with no party; nothing the bill has open changes",
+    # Wave 2 (brokers): what a posted invoice accrues for its order's broker, read in w3 (sales/brokers.py accrue).
+    "sales.brokercommission": "accrued inside Invoice.post (which asks) in rupees, brokerage expense against brokerage accrued to the broker; nothing the invoice has open changes, and a credit note's post (which asks) takes it back",
+    # w3: a row of a vendor bank file (accounting/bank_file.py).
+    "accounting.vendortransfer": "books no entry of its own, in rupees only (prepare refuses any other); its payment asks at Payment.post when the file is sent, and its return voids that payment through Payment.void, which asks",
 }
 
 

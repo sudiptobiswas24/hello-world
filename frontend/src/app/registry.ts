@@ -1094,9 +1094,63 @@ export const MODULES: Module[] = [
         keywords: "pdc post-dated cheque register deposit bounce held", load: () => import("../modules/accounts/Cheques"),
       },
       {
+        path: "vendor-files", label: "Vendor bank files", singular: "vendor bank file", permission: "accounting.view_vendortransferfile",
+        create: "accounting.add_vendortransferfile", also: ["accounting.view_vendortransfer"],
+        keywords: "bank file bulk upload neft rtgs vendor payment transfer returned", load: () => import("../modules/money/VendorFiles"),
+        detail: () => import("../modules/money/VendorFileForm"),
+        help: {
+          what: "Vendor payments by bank file: draft payments out written in the bank's bulk-upload layout, NEFT or RTGS, each paid to the vendor's confirmed bank account.",
+          steps: [
+            "Enter each payment as a draft under Money paid, by transfer, from the bank account the file is uploaded to; give that account its number at the bank on the chart.",
+            "New picks the drafts, the mode and the value date. A vendor whose account is not confirmed, or an RTGS row under 2,00,000, is refused before anything is written.",
+            "Download the CSV, upload it to the bank, and mark the file sent on the value date: every payment on it posts then. Apply each to its bills after.",
+            "A file not yet sent is deleted to change it; its payments are drafts again.",
+            "A transfer the bank sends back is returned on the file: its payment is voided that day, the bank's charges booked, and the bills it paid read owed again.",
+          ],
+        },
+      },
+      {
         path: "bank-rules", label: "Bank rules", permission: "accounting.view_bankrule", create: "accounting.add_bankrule",
         keywords: "bank reconciliation rule narration charges interest match propose", load: () => import("../modules/accounts/BankRules"),
         detail: () => import("../modules/accounts/BankRuleForm"),
+      },
+      {
+        path: "balance-confirmations", label: "Balance confirmations", singular: "balance confirmation run",
+        permission: "accounting.view_balanceconfirmationrun", create: "accounting.add_balanceconfirmationrun",
+        also: ["accounting.view_balanceconfirmation"],
+        keywords: "balance confirmation letter audit circularisation vendor customer ledger agree reply",
+        load: () => import("../modules/accounts/ConfirmationRuns"), detail: () => import("../modules/accounts/ConfirmationRunForm"),
+        help: {
+          what: "Balance confirmations: each customer or vendor asked to confirm their balance with us at the close of a day, as the auditors ask.",
+          steps: [
+            "New takes the day and the side: customers or vendors. Its day and side are fixed once made.",
+            "Write to every party with a balance, or to one party at a time. Each letter keeps the balance and the open documents behind it as they stood that day.",
+            "Open a letter to print it or email it, and to record their reply: agreed, or differs with their figure and their list of items.",
+            "A reply is weighed against the balance the letter told, whatever is posted back into the day later.",
+          ],
+        },
+      },
+      {
+        path: "confirmation-letters", label: "Confirmation letters", singular: "confirmation letter",
+        permission: "accounting.view_balanceconfirmation", also: ["accounting.view_replyitem"],
+        keywords: "balance confirmation letter reply agreed differs", load: () => import("../modules/accounts/ConfirmationLetters"),
+        detail: () => import("../modules/accounts/ConfirmationForm"),
+        help: {
+          what: "Every balance confirmation letter, whichever run, with how the party answered.",
+          steps: [
+            "Open a letter for its PDF, to email it, or to record the reply.",
+            "Where they differ, add each item of their list; clear each as it is dealt with, saying what was done.",
+            "A reply recorded by mistake is withdrawn, once no item of it is cleared; a cleared item is un-cleared the same way.",
+          ],
+        },
+      },
+      {
+        path: "confirmation-differences", label: "Differences to clear", permission: "accounting.view_balanceconfirmation",
+        keywords: "balance confirmation difference reconcile clear items", load: () => import("../modules/accounts/ConfirmationDifferences"),
+        help: {
+          what: "What the replies that differ leave to clear: each item of theirs not yet dealt with, and what their items do not explain.",
+          steps: ["Open the letter to add their items or clear one; the list empties as each is cleared."],
+        },
       },
       {
         path: "periods", label: "Accounting periods", permission: "accounting.view_accountingperiod",

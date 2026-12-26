@@ -54,3 +54,43 @@ def load(today=None):
     for asset in (line, screw):
         asset.refresh_from_db()
         asset.depreciate(through=last_month_end)
+
+
+def load_money(today=None):
+    """
+    Balance confirmations and a vendor bank file (w3-acct, part 2), once the books' last postings are in:
+
+    - Vendor balances confirmed as at the end of last month: a letter to every vendor with a balance. Granule House
+      replies that it differs, by its invoice GH/2291 for 11,800.00 not yet with us; the next vendor agrees.
+    - The HDFC current account's number at the bank, and a NEFT file of today paying Granule House 1,18,000.00 and
+      Western Masterbatch 35,400.00 to their confirmed accounts: written, not yet sent, for the accountant to upload.
+    """
+    M = apps.get_model
+    today = today or timezone.localdate()
+    anita = M("auth.User").objects.filter(username="anita").first()
+    audit = {"created_by": anita, "updated_by": anita}
+    run = M("accounting.BalanceConfirmationRun").objects.create(
+        as_at=today.replace(day=1) - DAY, side="payable", note="For the half-year review by the statutory auditors.",
+        **audit)
+    letters = run.add_every_party(**audit)
+    granule = next((letter for letter in letters if letter.party.code == "V-GRAN"), None)
+    if granule is not None:
+        granule.record_reply(agreed=False, replied_on=today, their_balance=granule.balance + D("11800.00"),
+                             note="Our statement attached; GH/2291 is outstanding.")
+        M("accounting.ReplyItem").objects.create(confirmation=granule, reference="GH/2291", date=run.as_at,
+                                                 amount=D("11800.00"),
+                                                 description="100 kg copolymer, delivered on the last day", **audit)
+    agreeing = next((letter for letter in letters if letter.party.code != "V-GRAN"), None)
+    if agreeing is not None:
+        agreeing.record_reply(agreed=True, replied_on=today)
+
+    bank = M("accounting.Account").objects.get(code="1010")
+    bank.number_at_bank = "50200012345678"
+    bank.save()
+    payable = M("accounting.Account").objects.get(code="2000")
+    drafts = [M("accounting.Payment").objects.create(
+        party=M("core.Party").objects.get(code=code), direction="disbursement", payment_date=today,
+        amount=D(amount), bank_account=bank, counterpart_account=payable, instrument="transfer", memo=memo, **audit)
+        for code, amount, memo in (("V-GRAN", "118000.00", "Granule for the month"),
+                                   ("V-WMB", "35400.00", "White masterbatch"))]
+    M("accounting.VendorTransferFile").prepare(drafts, bank_account=bank, mode="neft", value_date=today, **audit)

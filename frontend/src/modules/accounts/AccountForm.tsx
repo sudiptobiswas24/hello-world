@@ -22,6 +22,9 @@ const RECONCILED = "For a bank: the day its statements are reconciled from. What
   + "cleared, but for what is listed as outstanding at the cut-off; nothing new is dated before it. Empty reconciles "
   + "from the first entry.";
 
+const AT_BANK = "For a bank: the account's own number at the bank, which vendor bank files are paid from (the "
+  + "debit account the bank's upload asks for). Empty for anything else.";
+
 /** Which side of the annual accounts an account of each kind may be reported on. */
 const SIDES: Record<string, string[]> = {
   asset: ["assets"], liability: ["equity_and_liabilities"], equity: ["equity_and_liabilities"],
@@ -67,6 +70,7 @@ export default function AccountForm() {
         { key: "is_active", label: "In use", kind: "bool", initial: true },
         { key: "holds_money", label: "Bank, cash or card", kind: "bool", hint: MONEY },
         { key: "reconciled_from", label: "Reconciled from", kind: "date", hint: RECONCILED },
+        { key: "number_at_bank", label: "Number at the bank", hint: AT_BANK },
         ...(headings.data ? [{
           key: "schedule_heading", label: "Schedule III heading", kind: "choice" as const, hint: HEADING,
           choices: headings.data.filter((h) => (SIDES[String(value.account_type ?? "")] ?? []).includes(h.side))

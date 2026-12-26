@@ -1976,6 +1976,7 @@ class Command(BaseCommand):
             for statement in statements[:-1]:
                 statement.close()
 
+        with step("Vendor balances confirmed at last month's end, and a NEFT file for two vendors"): __import__("apps.web.demo_w3acct", fromlist=["load_money"]).load_money(TODAY)  # noqa: E501,E701
         with step("The office: views kept and shared, the morning's notifications, a few days of sign-ins"):
             from apps.web.demo_plat import load as load_office
             load_office()
