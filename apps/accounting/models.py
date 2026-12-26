@@ -72,6 +72,9 @@ class Account(AuditModel):
         null=True, blank=True,
         help_text="For a bank: the day its statements are reconciled from. What it moved before then is taken "
                   "as cleared by then, but for what is listed as outstanding at it; nothing new is dated before it.")
+    number_at_bank = models.CharField(
+        max_length=34, blank=True, default="",
+        help_text="For a bank: the account's number at the bank, which its bulk payment files pay from.")
 
     class Meta:
         ordering = ["code"]
@@ -1718,6 +1721,10 @@ class Payment(AuditModel):
         from .cheques import refuse_cheque_without_particulars
 
         refuse_cheque_without_particulars(self)
+        from .bank_file import refuse_change_on_a_file
+
+        # A draft on a bank file not yet sent keeps what the file was written with (bank_file.WRITTEN_WITH).
+        refuse_change_on_a_file(self)
         if self.paid_to_id is not None:
             if self.is_receipt():
                 raise ValidationError({"paid_to": ["Money in goes into our account; it names none of theirs."]})
@@ -1734,14 +1741,8 @@ class Payment(AuditModel):
         for a party with no account on file (a cheque). Paid only once somebody other than whoever entered or
         changed the account has confirmed it: one person could otherwise redirect a vendor's money (the review panel).
         """
-        from apps.core.models import PartyBankAccount
-
-        accounts = PartyBankAccount.objects.filter(party_id=self.party_id)
-        account = (accounts.filter(pk=self.paid_to_id).first() if self.paid_to_id
-                   else accounts.filter(is_active=True).order_by("-is_primary", "pk").first())
+        account = self.where_it_goes()
         if account is None:
-            if self.paid_to_id:
-                raise ValidationError({"paid_to": [f"That account is not {self.party}'s."]})
             return
         lock_rows(account)
         if not account.is_active:
@@ -1752,10 +1753,31 @@ class Payment(AuditModel):
                 f"confirms it on {self.party}'s page before money goes to it."]})
         self.paid_to, self.paid_to_particulars = account, account.particulars()[:255]
 
+    def where_it_goes(self):
+        """
+        The party's account money out goes to: the one named on the draft, else their primary active account, else
+        their first active one; None for a party with no account on file (a cheque). Asked as it posts
+        (_keep_where_it_went) and as a bank file is written (bank_file.VendorTransferFile.prepare).
+        """
+        from apps.core.models import PartyBankAccount
+
+        accounts = PartyBankAccount.objects.filter(party_id=self.party_id)
+        account = (accounts.filter(pk=self.paid_to_id).first() if self.paid_to_id
+                   else accounts.filter(is_active=True).order_by("-is_primary", "pk").first())
+        if account is None and self.paid_to_id:
+            raise ValidationError({"paid_to": [f"That account is not {self.party}'s."]})
+        return account
+
     @serialised("posted")
     def delete(self, *args, **kwargs):
         if self.posted:
             raise ValidationError("Posted payments cannot be deleted. Void the payment instead.")
+        from .bank_file import VendorTransfer
+
+        row = VendorTransfer.objects.filter(payment_id=self.pk).select_related("file").first()
+        if row is not None:
+            raise ValidationError(f"{self} is on {row.file}, written for the bank. Delete the file first; the "
+                                  "payment is a draft again then.")
         super().delete(*args, **kwargs)
 
     def is_receipt(self):
@@ -2954,3 +2976,6 @@ class BooksOpening(AuditModel):
 from .restatement import Restatement, RestatementLine, RestatementRate  # noqa: E402,F401
 from .prepaid import PrepaidRelease, PrepaidSchedule  # noqa: E402,F401
 from .bank_rules import BankRule  # noqa: E402,F401
+from .bank_file import VendorTransfer, VendorTransferFile  # noqa: E402,F401
+from .confirmations import (BalanceConfirmation, BalanceConfirmationLine, BalanceConfirmationRun,  # noqa: E402,F401
+                            ReplyItem)

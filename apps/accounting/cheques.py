@@ -103,7 +103,29 @@ def bounce(payment, on_date=None, charges=None, charges_account=None, memo=""):
     The bank returned a deposited cheque unpaid on `on_date`: void the payment on that day and book `charges` (what
     the bank took for it, if anything) from its bank to `charges_account`, an expense. Returns the payment.
     """
-    from .models import Account, AccountType, Instrument, JournalEntry, JournalLine, Payment
+    from .models import Instrument
+
+    def is_a_cheque(payment):
+        if payment.instrument != Instrument.CHEQUE:
+            raise ValidationError(f"{payment} is not a cheque; a transfer recalled is voided, not bounced.")
+        if not payment.posted:
+            raise ValidationError(f"Cheque {payment.cheque_number} was never deposited; a cheque held does not bounce.")
+
+    return returned_unpaid(payment, on_date=on_date, charges=charges, charges_account=charges_account,
+                           asked=is_a_cheque, what=lambda payment: f"Cheque {payment.cheque_number}",
+                           since="it was deposited", memo=memo)
+
+
+def returned_unpaid(payment, *, on_date, charges, charges_account, asked, what, since, memo=""):
+    """
+    The one way money the bank sent back is booked, a cheque bounced (bounce) or a transfer a bank file sent and the
+    bank returned (bank_file.VendorTransfer.return_unpaid): `asked(payment)` refuses what this kind is not, read
+    under the payment's lock; then the payment is voided on the day of the return, never before it moved nor on a day
+    to come (Payment.void, so what it settled is owed again: its allocations stop counting and each side's follow-up
+    releases what they realised, mistake 1), and the bank's charges are booked from its bank to `charges_account`.
+    `what(payment)` names it in words ("Cheque 004512", "Transfer VBF-2026-00001-1"); `since`, what happened on its day.
+    """
+    from .models import Account, AccountType, JournalEntry, JournalLine, Payment
 
     charges = Decimal(str(charges or "0"))
     if charges < 0 or charges != charges.quantize(CENTS):
@@ -111,15 +133,12 @@ def bounce(payment, on_date=None, charges=None, charges_account=None, memo=""):
     with transaction.atomic():
         lock_rows(payment)
         payment = Payment.objects.get(pk=payment.pk)
-        if payment.instrument != Instrument.CHEQUE:
-            raise ValidationError(f"{payment} is not a cheque; a transfer recalled is voided, not bounced.")
-        if not payment.posted:
-            raise ValidationError(f"Cheque {payment.cheque_number} was never deposited; a cheque held does not bounce.")
+        asked(payment)
+        name = what(payment)
         if payment.bounced_on or payment.voided_entry_id:
             raise ValidationError(f"{payment.number} is already voided"
                                   f"{f', returned on {payment.bounced_on:%d %b %Y}' if payment.bounced_on else ''}.")
-        day = correction_date(on_date, payment.payment_date, f"Cheque {payment.cheque_number} is not returned on",
-                              "it was deposited")
+        day = correction_date(on_date, payment.payment_date, f"{name} is not returned on", since)
         account = None
         if charges:
             account = charges_account if isinstance(charges_account, Account) else (
@@ -137,16 +156,16 @@ def bounce(payment, on_date=None, charges=None, charges_account=None, memo=""):
                     "on their own."]})
         # The void says it was a return, whatever reason is given: the reason alone ('Funds insufficient') read
         # on the ledger as if the payment had been voided for any cause.
-        payment.void(memo=f"Cheque {payment.cheque_number} returned unpaid{f': {memo}' if memo else ''}", on_date=day)
+        payment.void(memo=f"{name} returned unpaid{f': {memo}' if memo else ''}", on_date=day)
         entry = None
         if charges:
             entry = JournalEntry.objects.create(
                 date=day, reference=payment.number,
-                memo=f"Bank charges on cheque {payment.cheque_number} returned unpaid ({payment.number})")
+                memo=f"Bank charges on {name[:1].lower()}{name[1:]} returned unpaid ({payment.number})")
             JournalLine.objects.create(entry=entry, account=account, debit=charges,
-                                       description=f"Cheque {payment.cheque_number} returned")
+                                       description=f"{name} returned")
             JournalLine.objects.create(entry=entry, account=payment.bank_account, credit=charges,
-                                       description=f"Cheque {payment.cheque_number} returned")
+                                       description=f"{name} returned")
             entry.post()
         payment.bounced_on = day
         payment.bounce_charges = charges if charges else None

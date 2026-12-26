@@ -33,6 +33,11 @@ class AccountingConfig(AppConfig):
 
         # A returned cheque's charges leave the bank without a payment of their own: a statement line is matched to them.
         register_bank_movements(charges_booked)
+        from .bank_file import refuse_posting_off_its_file
+        from .models import register_payment_check
+
+        # A draft on a vendor bank file not yet sent posts only as the file is marked sent (bank_file.py).
+        register_payment_check(refuse_posting_off_its_file)
 
         from apps.core.models import register_booked_in_base, register_company_check
 
