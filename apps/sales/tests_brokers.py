@@ -91,12 +91,22 @@ class TheOrdersBrokerTests(BrokerTestCase):
         order.refresh_from_db()
         self.assertEqual(order.broker_rate, Decimal("0.1500"))
 
-    def test_the_terms_are_fixed_once_invoiced(self):
+    def test_the_terms_are_fixed_once_confirmed_invoiced_or_not(self):
+        # Fixed once invoiced was the rule; once confirmed is (review of w2-sal, probe test_F): commission nobody
+        # confirmed is not added to what was confirmed.
         order = self.order()
+        order.broker_rate = Decimal("3")
+        with self.assertRaisesMessage(ValidationError, "has been confirmed with its broker's terms as they stood"):
+            order.save()
+        order.refresh_from_db()
         self.invoiced(order)
         order.broker_rate = Decimal("3")
-        with self.assertRaisesMessage(ValidationError, "commission accrued on the broker's terms as they stood"):
+        with self.assertRaisesMessage(ValidationError, "has been confirmed with its broker's terms as they stood"):
             order.save()
+        draft = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd)
+        draft.broker, draft.broker_basis, draft.broker_rate = self.broker, BrokerBasis.PERCENT, Decimal("2")
+        draft.save()  # a draft takes its broker, to be confirmed with them
+        self.assertEqual(SalesOrder.objects.get(pk=draft.pk).broker, self.broker)
 
 
 class AccruedAndTakenBackTests(BrokerTestCase):
@@ -227,6 +237,118 @@ class TheBrokersBillTests(BrokerTestCase):
                          (Decimal("13000.00"), Decimal("12000.00"), Decimal("0"), Decimal("1000.00")))
 
 
+class ReviewOfTheCommissionTests(BrokerTestCase):
+    """
+    Review of w2-sal: units counted in the stocking unit (probe test_B), a hand invoice of a brokered order's lines
+    (test_T), a recovery bill when more is taken back than accrued (test_J), and no bill dated before the broker's
+    latest (test_G). Figures in calc_w2-sal/review_fix.py, B, T, J, G.
+    """
+
+    def per_sack(self, *lines):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd,
+                                          broker=self.broker, broker_basis=BrokerBasis.PER_UNIT,
+                                          broker_rate=Decimal("0.15"))
+        for uom, quantity, price in lines:
+            SalesOrderLine.objects.create(order=order, item=self.item, uom=uom, quantity=Decimal(quantity),
+                                          unit_price=Decimal(price), revenue_account=self.revenue)
+        order.confirm()
+        return BrokerCommission.objects.get(invoice=self.invoiced(order))
+
+    def test_fifteen_paise_a_sack_on_10_dozen_and_30_each_is_22_50_on_150_sacks(self):
+        from apps.core.models import UnitOfMeasure
+
+        dozen = UnitOfMeasure.objects.create(code="dozen", name="Dozen", base_unit=self.uom,
+                                             conversion_factor=Decimal("12"))
+        row = self.per_sack((dozen, "10", "120"), (self.uom, "30", "10"))
+        self.assertEqual((row.quantity, row.amount), (Decimal("150.0000"), Decimal("22.50")))
+
+    def test_ten_bales_of_500_sacks_earn_750(self):
+        from apps.core.models import UnitOfMeasure
+        from apps.inventory.models import ItemUnit
+
+        bale = UnitOfMeasure.objects.create(code="bale", name="Bale")
+        ItemUnit.objects.create(item=self.item, uom=bale, factor=Decimal("500"))
+        row = self.per_sack((bale, "10", "5000"))
+        self.assertEqual((row.quantity, row.amount), (Decimal("5000.0000"), Decimal("750.00")))
+
+    def test_a_per_unit_commission_on_goods_counted_in_two_kinds_of_unit_is_refused(self):
+        from apps.core.models import UnitOfMeasure
+        from apps.inventory.models import Item
+
+        kg = UnitOfMeasure.objects.create(code="kg", name="Kilogram")
+        fabric = Item.objects.create(sku="FAB-1", name="Fabric", uom=kg, sale_price=Decimal("100"))
+        fabric.sales_taxes.set(self.item.sales_taxes.all())
+        order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd,
+                                          broker=self.broker, broker_basis=BrokerBasis.PER_UNIT,
+                                          broker_rate=Decimal("0.15"))
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("30"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue)
+        SalesOrderLine.objects.create(order=order, item=fabric, uom=kg, quantity=Decimal("5"),
+                                      unit_price=Decimal("100"), revenue_account=self.revenue)
+        order.confirm()
+        invoice = order.create_invoice(self.ar, invoice_date=MARCH)
+        with self.assertRaisesMessage(ValidationError, "bills goods counted in each and kg: there is no one count"):
+            invoice.post()
+
+    def test_a_brokered_orders_line_billed_on_an_invoice_naming_no_order_accrues_20(self):
+        from .models import Invoice, InvoiceLine
+
+        order = self.order(quantity="100", price="10")
+        invoice = Invoice.objects.create(customer=self.customer, invoice_date=MARCH, receivable_account=self.ar,
+                                         currency=self.usd)
+        InvoiceLine.objects.create(invoice=invoice, order_line=order.lines.get(), quantity=Decimal("100"),
+                                   unit_price=Decimal("10"), revenue_account=self.revenue)
+        invoice.post()
+        self.assertEqual(BrokerCommission.objects.get(invoice=invoice).amount, Decimal("20.00"))
+        note = invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("50")}, on_date=MARCH)
+        self.assertEqual(BrokerCommission.objects.get(invoice=note).amount, Decimal("-10.00"))
+
+    def test_one_invoice_billing_two_brokered_orders_is_refused(self):
+        from .models import Invoice, InvoiceLine
+
+        invoice = Invoice.objects.create(customer=self.customer, invoice_date=MARCH, receivable_account=self.ar,
+                                         currency=self.usd)
+        for order in (self.order(quantity="10"), self.order(quantity="20")):
+            InvoiceLine.objects.create(invoice=invoice, order_line=order.lines.get(), quantity=order.lines.get().quantity,
+                                       unit_price=Decimal("10"), revenue_account=self.revenue)
+        with self.assertRaisesMessage(ValidationError, "each with its own broker: invoice each order apart"):
+            invoice.post()
+
+    def test_more_taken_back_than_accrued_after_billing_is_recovered_and_the_accrual_clears(self):
+        order = self.order(quantity="3", price="833.33")  # 2,499.99 at 2%: 50.00
+        invoice = self.invoiced(order)
+        bill = BrokerBill.bill(self.broker, MARCH)
+        self.assertEqual((bill.amount, bill.tds_amount), (Decimal("50.00"), Decimal("0")))
+        invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("1")}, on_date=MARCH)  # 16.67 back
+        self.assertEqual(self.balance(self.accrued), Decimal("16.67"))
+        recovery = BrokerBill.bill(self.broker, datetime.date(2026, 3, 31))
+        self.assertEqual((recovery.amount, recovery.tds_amount, recovery.net()),
+                         (Decimal("-16.67"), Decimal("0"), Decimal("-16.67")))
+        self.assertEqual((self.balance(self.accrued), self.balance(self.payable)), (Decimal("0.00"), Decimal("-33.33")))
+        with self.assertRaisesMessage(ValidationError, "is owed nothing in commission"):
+            BrokerBill.bill(self.broker, datetime.date(2026, 3, 31))
+        recovery.void("Taken back in error", on_date=datetime.date(2026, 3, 31))
+        self.assertEqual((self.balance(self.accrued), self.balance(self.payable)), (Decimal("16.67"), Decimal("-50.00")))
+
+    def test_a_bill_dated_before_the_brokers_latest_is_refused_and_the_year_deducts_480(self):
+        def accrue(amount, day):
+            order = self.order(quantity="1", price=amount, rate="100", day=day)
+            return self.invoiced(order, day=day)
+
+        accrue("12000", datetime.date(2026, 6, 5))
+        BrokerBill.bill(self.broker, datetime.date(2026, 6, 10))
+        accrue("7000", datetime.date(2026, 6, 18))
+        BrokerBill.bill(self.broker, datetime.date(2026, 6, 20))
+        accrue("5000", datetime.date(2026, 6, 12))  # posted later, dated earlier
+        with self.assertRaisesMessage(ValidationError, "is dated 20 Jun 2026, and its deduction counted the year"):
+            BrokerBill.bill(self.broker, datetime.date(2026, 6, 15))
+        third = BrokerBill.bill(self.broker, datetime.date(2026, 6, 20))
+        self.assertEqual((third.amount, third.tds_base, third.tds_amount),
+                         (Decimal("5000.00"), Decimal("24000.00"), Decimal("480")))
+        self.assertEqual(sum(b.tds_amount for b in BrokerBill.objects.filter(voided_entry__isnull=True)),
+                         Decimal("480"))
+
+
 def person(role, name):
     user = User.objects.create_user(name)
     user.groups.add(Group.objects.get(name=role))
@@ -260,3 +382,34 @@ class BrokersOverTheApiTests(BrokerTestCase):
                                                           "rate": "2"}, format="json")
         self.assertEqual(made.status_code, 201, made.content)
         self.assertEqual(manager.get("/api/sales/broker-commissions/owed/").json()[0]["to_bill"], "12000.00")
+
+    def test_a_rep_picks_the_managers_scheme_and_types_no_rate_nor_touches_a_confirmed_orders_broker(self):
+        # Review of w2-sal, probe test_F: a rep put a 25% broker on a confirmed order of 10,000.00.
+        from .tests_base import carries_every_customer
+
+        rita = carries_every_customer(person("Sales Rep", "rita"))
+        rep = APIClient()
+        rep.force_authenticate(rita)
+        confirmed = self.make_order(quantity="100", price="100")
+        typed = {"broker": self.broker.pk, "broker_basis": "percent", "broker_rate": "25"}
+        answer = rep.patch(f"/api/sales/sales-orders/{confirmed.pk}/", typed, format="json")
+        self.assertEqual(answer.status_code, 403, answer.content)
+        self.assertIn("You may not type a basis or a rate", answer.json()["detail"])
+        manager = APIClient()
+        manager.force_authenticate(person("Sales Manager", "meena"))
+        answer = manager.patch(f"/api/sales/sales-orders/{confirmed.pk}/", typed, format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertIn("has been confirmed with its broker's terms", str(answer.json()))
+        confirmed.refresh_from_db()
+        self.assertEqual((confirmed.broker, confirmed.status), (None, "confirmed"))
+        scheme = BrokerScheme.objects.create(code="P2", name="Two percent", basis=BrokerBasis.PERCENT,
+                                             rate=Decimal("2"))
+        draft = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd)
+        self.assertEqual(rep.patch(f"/api/sales/sales-orders/{draft.pk}/", typed, format="json").status_code, 403)
+        picked = rep.patch(f"/api/sales/sales-orders/{draft.pk}/", {"broker": self.broker.pk,
+                                                                     "broker_scheme": scheme.pk}, format="json")
+        self.assertEqual(picked.status_code, 200, picked.content)
+        self.assertEqual((picked.json()["broker_basis"], picked.json()["broker_rate"]), ("percent", "2.0000"))
+        again = rep.patch(f"/api/sales/sales-orders/{draft.pk}/", {"broker_basis": "percent", "broker_rate": "2"},
+                          format="json")
+        self.assertEqual(again.status_code, 200, again.content)  # the scheme's own terms sent back are not typed
