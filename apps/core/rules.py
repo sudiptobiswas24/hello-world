@@ -320,8 +320,38 @@ def check(rule):
             errors["message"] = ["Say what is to be done."]
     else:
         errors["action"] = ["Choose what the rule does."]
+    for name, said in refused_for_its_people(rule, model).items():
+        errors.setdefault(name, []).extend(said)
     if errors:
         raise ValidationError(errors)
+
+
+def refused_for_its_people(rule, model):
+    """
+    What the people a rule acts for may not do, beside the box it is about. Whoever sets it up (the login saving it)
+    reads the kind it watches: its runs name each record, and which records it ran on tells what its conditions found
+    in them. Where it sets a field, they may change the kind: a rule does what its maker may, no more. A role it tells
+    reads the kind: each of its people is told the record and sent to it. A follow-up's person is asked as the
+    follow-up is made (FollowUp.save). Holding core.add_rule was enough to set every new lead's owner, and to read
+    the leads in the rule's runs, for a Controller who could not open one (review of w2-plat, F4). A rule saved with
+    nobody named (a command, the demo) is a superuser's.
+    """
+    said = {}
+    app, name = model._meta.app_label, model._meta.model_name
+    plural = str(model._meta.verbose_name_plural)
+    who = rule.updated_by or rule.created_by
+    if who is not None and not who.is_superuser:
+        if not who.has_perm(f"{app}.view_{name}"):
+            said["model"] = [f"{who.get_username()} may not read {plural}; a rule tells whoever sets it up which of "
+                             "them it ran on, and so what its conditions found in them."]
+        elif rule.action == Do.SET and not who.has_perm(f"{app}.change_{name}"):
+            said["set_field"] = [f"{who.get_username()} may not change {plural}; a rule sets only what whoever sets "
+                                 "it up may."]
+    if rule.action == Do.NOTIFY and rule.notify_role_id and not rule.notify_role.permissions.filter(
+            content_type=ContentType.objects.get_for_model(model), codename=f"view_{name}").exists():
+        said["notify_role"] = [f"{rule.notify_role.name} may not read {plural}; each of its people would be told of "
+                               "one and sent to it. Choose a role that may."]
+    return said
 
 
 # -- when -------------------------------------------------------------------------------------------------------
