@@ -296,12 +296,15 @@ for (const file of files) {
       const own = props(n);
       if (!own.label || !(own.path || own.url)) return;
       if (own.method && own.method.type === "Literal" && !WRITES.includes(own.method.value)) return;
-      let action = null, endpoint = fileEndpoint;
-      if (own.path && own.path.type === "Literal") action = own.path.value;
-      else if (own.url && own.url.type === "ArrowFunctionExpression") {
+      // RecordScreen posts to url(record) when the action gives one, and to ${endpoint}${id}/${path}/ only when it
+      // does not: a url wins, and a path beside it only names the button. Read the other way round, a "Rejected"
+      // posting to decide/ was checked against every action named reject.
+      let action = null, endpoint = fileEndpoint, url = null;
+      if (own.url && own.url.type === "ArrowFunctionExpression") {
         const parts = urlParts(own.url.body, consts, text, parents);
-        action = parts.action; endpoint = parts.endpoint || endpoint;
-      }
+        url = parts.url || null;
+        action = parts.action ?? (url ? lastSegment(url) : null); endpoint = parts.endpoint || endpoint;
+      } else if (own.path && own.path.type === "Literal") action = own.path.value;
       if (!action || action.startsWith("/")) return;
       const fieldsKeys = own.fields ? fieldKeys(own.fields) : [];
       const keys = new Set(), open = [];
@@ -310,7 +313,8 @@ for (const file of files) {
       const bound = first && first.type === "Identifier" ? { bound: first.name, keys: fieldsKeys } : null;
       if (own.body) objectKeys(own.body, keys, open, bound, [...parents, n]);
       else fieldsKeys.forEach((k) => keys.add(k));
-      rows.push({ file: rel, line: lineOf(text, n.start), shape: "declared", endpoint, action, keys: [...keys].sort(), open });
+      rows.push({ file: rel, line: lineOf(text, n.start), shape: "declared", endpoint, action, ...(url ? { url } : {}),
+                  keys: [...keys].sort(), open });
     }
     // <RecordScreen endpoint fields>: its create posts every field a person fills in, its save the changed ones
     // (bodyFor in RecordScreen.tsx); each is checked against the serializer behind it (O573).

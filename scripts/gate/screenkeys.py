@@ -55,6 +55,24 @@ REVIEWED = {
     ("frontend/src/modules/plant/JobForm.tsx", "?", ("due_on", "fault", "notes", "planned_minutes", "technician")):
         "a maintenance job's create and save; the create adds SERVES (work_centre, machine), createOnly through a "
         "map: the serializer has all seven (O573)",
+    ("frontend/src/modules/purchasing/CapitaliseLine.tsx", "capitalise", ()):
+        "the filled ones of line, category, name, in_service_date, life_months and salvage_value: capitalise takes "
+        "all six, and on_date",
+    ("frontend/src/modules/purchasing/OrderForm.tsx", "prepayment", ()):
+        "the filled ones of the dialog's amount, percent, bill_date and description: prepayment takes all four, and "
+        "payable_account",
+    ("frontend/src/modules/quality/capa.ts", "corrective-actions", ("description", "due_on", "kind", "owner")):
+        "the create, with [parent] its complaint or alert: the serializer takes both, and these four",
+    ("frontend/src/modules/sales/crmRefs.ts", "activities", ("due_on", "kind", "summary")):
+        "the create, with [about] its lead, opportunity or party: the serializer takes all three, and these three",
+    ("frontend/src/modules/stores/StoreIssueForm.tsx", "store-issue-lines",
+     ("bin", "indent_line", "issue", "item", "lot", "notes", "quantity")):
+        "a line's create: lineFields(record) builds the dialog, the body names these seven, all in the serializer",
+    ("frontend/src/views/Conditions.tsx", "?", ("conditions",)):
+        "a rule's or an approval stage's save, PATCHed to the path Rules.tsx and ApprovalStages.tsx give it: both "
+        "serializers list conditions",
+    ("frontend/src/views/Letterhead.tsx", "logo", ()):
+        "a multipart FormData of one part, logo: the logo action takes only logo",
 }
 REVIEWED_COUNT = {("frontend/src/views/RecordScreen.tsx", "?", ()): 2,
                   ("frontend/src/modules/plant/JobForm.tsx", "?",
