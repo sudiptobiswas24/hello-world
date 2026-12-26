@@ -37,6 +37,11 @@ class SalesSettings(AuditModel):
     samples_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="An expense: what samples sent cost, moved off cost of sales as each ships.")
+    # Exports on payment of IGST (exports.py): the IGST customs refund, moved off the foreign buyer as it posts.
+    export_igst_refund_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An asset: IGST paid on exports, claimed back from customs (CGST rule 96) until refunded. "
+                  "Named, an export invoice on payment of IGST moves its IGST here off the buyer as it posts.")
 
     class Meta:
         verbose_name = "sales settings"
@@ -56,7 +61,7 @@ class SalesSettings(AuditModel):
 
     NAMES = {"brokerage_expense": "brokerage expense", "brokerage_accrued": "brokerage accrued",
              "broker_payable": "broker payable", "emd_deposit": "EMD deposits", "emd_forfeit": "EMD forfeited",
-             "samples": "Samples"}
+             "samples": "Samples", "export_igst_refund": "IGST refund receivable"}
 
     @classmethod
     def account(cls, name, why):

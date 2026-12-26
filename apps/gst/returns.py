@@ -325,6 +325,16 @@ def _head(document):
     }
 
 
+def _shipping_bill(invoice):
+    """Table 6A's shipping bill for an export invoice, as recorded on it (sales.exports), or None."""
+    from apps.sales.exports import ShippingBill
+
+    bill = ShippingBill.objects.filter(invoice=invoice).first()
+    if bill is None:
+        return None
+    return {"port_code": bill.port_code, "number": bill.sb_number, "date": bill.sb_date}
+
+
 def gstr1(start, end):
     """
     Outward supplies for the period, table by table.
@@ -374,6 +384,12 @@ def gstr1(start, end):
                 entry |= {"gstin": document.gstin, "type": _b2b_type(document)}
             elif section == "exp":
                 entry["type"] = "with_payment" if document.igst() else "without_payment"
+                # Table 6A: the shipping bill customs gave it, recorded on the invoice (sales.exports, L20).
+                entry["shipping_bill"] = _shipping_bill(document.source)
+                if entry["shipping_bill"] is None and document.source.moves_goods():
+                    result["warnings"].append(
+                        f"{document.number}: an export of goods with no shipping bill recorded. Record it on the "
+                        "invoice once customs give it: the IGST refund and the FEMA period both run from it.")
             result[section].append(entry)
         else:
             entry = _head(document) | {
@@ -901,10 +917,13 @@ def gstr1_json(result):
     exp = defaultdict(list)
     for entry in result["exp"]:
         # Export items are flat in the tool's file, not numbered as num/itm_det (O535). The shipping bill
-        # (sbpcode, sbnum, sbdt) is optional there and not kept here: it is added in the tool once known.
+        # (sbpcode, sbnum, sbdt) is optional there: given once recorded on the invoice (L20), left out until then.
+        bill = entry.get("shipping_bill")
         exp["WPAY" if entry["type"] == "with_payment" else "WOPAY"].append({
             "inum": entry["number"], "idt": _gstn_date(entry["date"]),
             "val": _amount(entry["value"]),
+            **({"sbpcode": bill["port_code"], "sbnum": bill["number"], "sbdt": _gstn_date(bill["date"])}
+               if bill else {}),
             "itms": [item["itm_det"] for item in _gstn_items(entry["items"], heads=("iamt", "csamt"))],
         })
     cdnr = defaultdict(list)
