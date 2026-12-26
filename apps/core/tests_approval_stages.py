@@ -1,6 +1,7 @@
 """
-Approval in stages (apps/core/approval_stages.py, L10), on sales orders: stage 1 a Sales Manager for every order,
-stage 2 an AR Manager as well from 5,00,000.00. Each stage keeps the one rule of every approval (nobody approves what
+Approval in stages (apps/core/approval_stages.py, L10), on sales orders: stage 1 a Sales Manager for every order
+that needs approval (no amount; from 0.00 where a test asks it of every order), stage 2 an AR Manager as well from
+5,00,000.00. Each stage keeps the one rule of every approval (nobody approves what
 they raised), one person one stage, and an approval covers the order as it was read. Scenarios S1 to S12 in
 calc_w2-plat/part2/scenarios.py: order A 25,000 x 12.00 = 3,00,000.00, order B 50,000 x 12.00 = 6,00,000.00.
 """
@@ -45,9 +46,10 @@ class StagesTestCase(SalesTestCase):
         user.groups.add(*Group.objects.filter(name__in=roles))
         return user
 
-    def stages(self):
+    def stages(self, first_from=None):
         first = ApprovalStage.objects.create(document=self.kind, sequence=1, name="Sales head",
-                                             role=Group.objects.get(name="Sales Manager"))
+                                             role=Group.objects.get(name="Sales Manager"),
+                                             from_amount=None if first_from is None else Decimal(first_from))
         second = ApprovalStage.objects.create(document=self.kind, sequence=2, name="Credit",
                                               role=Group.objects.get(name="AR Manager"),
                                               from_amount=Decimal("500000.00"))
@@ -81,7 +83,7 @@ class SetUpTests(StagesTestCase):
         self.assertEqual(answer.status_code, 400)
 
     def test_s3_a_stage_approved_under_is_switched_off_not_changed_or_deleted(self):
-        first, _second = self.stages()
+        first, _second = self.stages(first_from="0.00")
         order = self.draft(25000)
         order.approve(by=self.manager)
         first.role = Group.objects.get(name="AR Manager")
@@ -106,15 +108,53 @@ class ApprovingInStagesTests(StagesTestCase):
         self.assertEqual(order.approval_reasons(), [])
         order.confirm()
 
-    def test_s7_order_a_needs_stage_one_alone(self):
+    def test_s7_a_stage_with_no_amount_is_not_asked_of_order_a_which_needs_no_approval(self):
+        # Review F3: its help text says "Empty: of every one that needs approval". Asked of every order, it refused
+        # every quotation a Sales Rep accepted, none breaching anything.
         self.stages()
         order = self.draft(25000)
         self.assertEqual(order.total_in_base(), Decimal("300000.00"))
-        self.assertEqual(order.approval_reasons(), ["Stage 1, Sales head (Sales Manager): awaits approval."])
+        self.assertEqual(order.approval_reasons(), [])
+        order.confirm()
+        self.assertEqual(self.again(order).status, "confirmed")
+
+    def test_s7_a_stage_with_no_amount_is_asked_of_order_a_where_its_policy_needs_approval(self):
+        from apps.sales.models import ApprovalPolicy
+
+        ApprovalPolicy.objects.create(code="STD", name="Standard", max_discount_percent=Decimal("15"))
+        self.stages()
+        order = self.draft(25000)
+        line = order.lines.get()
+        line.discount_percent = Decimal("20")
+        line.save()
+        order = self.again(order)
+        self.assertEqual(order.total_in_base(), Decimal("240000.00"))
+        reasons = order.approval_reasons()
+        self.assertEqual(reasons[1:], ["Stage 1, Sales head (Sales Manager): awaits approval."])
+        self.assertIn("discounted 20.00%", reasons[0])
+        order.approve(by=self.manager)
+        self.assertEqual(self.again(order).approved_by, self.manager)
+        self.again(order).confirm()
+
+    def test_s7_a_stage_from_nothing_is_asked_of_every_order_and_order_a_needs_it_alone(self):
+        self.stages(first_from="0.00")
+        order = self.draft(25000)
+        self.assertEqual(order.approval_reasons(), ["Stage 1, Sales head (Sales Manager) (from 0.00 USD): awaits approval."])
         order.approve(by=self.manager)
         order = self.again(order)
         self.assertEqual(order.approved_by, self.manager)
         order.confirm()
+
+    def test_s7_a_sales_rep_accepts_a_quotation_that_breaches_nothing_with_stages_on(self):
+        from apps.sales.models import Quotation, QuotationLine
+
+        self.stages()
+        quote = Quotation.objects.create(customer=self.customer, quotation_date=datetime.date(2026, 3, 1),
+                                         currency=self.usd)
+        QuotationLine.objects.create(quotation=quote, item=self.item, uom=self.uom, quantity=Decimal("25000"),
+                                     unit_price=Decimal("12.00"), revenue_account=self.revenue)
+        order = Quotation.objects.get(pk=quote.pk).accept(order_date=datetime.date(2026, 3, 2), approve_as=None)
+        self.assertEqual((order.status, order.total_in_base()), ("confirmed", Decimal("300000.00")))
 
     def test_s8_s10_order_b_awaits_stage_two_and_is_approved_by_the_second(self):
         self.stages()
@@ -184,7 +224,7 @@ class ApprovingInStagesTests(StagesTestCase):
         order.confirm()
 
     def test_withdrawn_the_stages_go_with_the_approval(self):
-        self.stages()
+        self.stages(first_from="0.00")
         order = self.draft(25000)
         order.approve(by=self.manager)
         self.again(order).withdraw_approval()
