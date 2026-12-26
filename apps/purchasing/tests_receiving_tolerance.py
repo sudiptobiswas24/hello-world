@@ -327,3 +327,66 @@ class OneTruckSeveralOrders(ToleranceCase, TestCase):
                            format="json")
         self.assertEqual(late.status_code, 400, late.content)
         self.assertIn("kept its share", str(late.json()))
+
+
+class MetShortWithinToleranceTests(ToleranceCase, TestCase):
+    """
+    Review of w2-pur, finding 2 (calc_w2-pur/review_scenarios.py, F2). 10,000 kg at 0.5%: least accepted 9,950.
+    9,960 received meets the line, short of it: the 40 are no more awaited than once closed short, so they are not
+    billed either. Billed for 10,000, GRNI was left at 9,960 x 95 = 946,200.00 credit against 950,000.00 debit:
+    3,800.00 for goods nothing awaits.
+    """
+
+    def test_ordered_a_line_met_short_bills_only_what_came(self):
+        from .models import BillPolicy
+
+        line = self.order()
+        self.assertEqual(line.order.bill_policy, BillPolicy.ORDERED)
+        self.received(line, "9960")
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.quantity_open(), line.is_fully_received(), line.bill_limit()),
+                         (D("0"), True, D("9960")))
+        with self.assertRaisesMessage(ValidationError, "would exceed the received quantity of a line met within its "
+                                                       "tolerance (9960; 0 already billed)"):
+            self.bill(line, "10000")
+        self.bill(line, "9960")
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.quantity_unbilled(), line.is_fully_billed(), self.balance(self.grni)),
+                         (D("0"), True, D("0")))
+
+    def test_received_policy_a_line_met_short_and_billed_reads_billed_in_full(self):
+        from .models import BillPolicy, PurchaseOrder
+
+        line = self.order()
+        PurchaseOrder.objects.filter(pk=line.order_id).update(bill_policy=BillPolicy.RECEIVED)
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.received(line, "9960")
+        self.bill(line, "9960")
+        order = PurchaseOrder.objects.get(pk=line.order_id)
+        self.assertEqual((order.receipt_status(), order.bill_status()), ("full", "full"))
+        self.assertEqual(PurchaseOrderLine.objects.get(pk=line.pk).quantity_unbilled(), D("0"))
+
+    def test_short_of_the_tolerance_the_rest_is_still_billed_as_ordered(self):
+        """9,940 is under 9,950: not met, still awaited, and billed as ordered (10,000) under the ordered policy."""
+        line = self.order()
+        self.received(line, "9940")
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.quantity_open(), line.bill_limit()), (D("60"), D("10000")))
+        self.bill(line, "10000")
+        self.assertEqual(PurchaseOrderLine.objects.get(pk=line.pk).quantity_billed(), D("10000"))
+
+    def test_billed_whole_before_the_goods_came_the_bill_stands_and_asks_for_the_debit_note(self):
+        """
+        Ordered policy, billed 10,000 before anything came (limit 10,000 then); 9,960 then meets the line. The bill
+        is posted and stands; the 40 billed and not held (40 x 95 = 3,800.00) is the debit note billed_not_held asks.
+        """
+        from .models import billed_not_held
+
+        line = self.order()
+        self.bill(line, "10000")
+        self.received(line, "9960")
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.bill_limit(), line.quantity_unbilled(), line.quantity_open()),
+                         (D("9960"), D("-40"), D("0")))
+        [row] = billed_not_held(vendor=self.vendor)
+        self.assertEqual((row["quantity"], row["value"]), (D("40"), D("3800.00")))
