@@ -407,3 +407,68 @@ class VendorScorecardInTheBrowserTests(ReceivingCase):
     def test_a_sales_rep_is_not_offered_it(self):
         rep = self.sign_in(self.person("Sales Rep"), "/app/")
         expect(self.links(rep, "Vendor scorecard")).to_have_count(0)
+
+
+class ReceiptRouteInTheBrowserTests(ReceivingCase):
+    """
+    Review of w2-pur, finding 8: a warehouse could be given a receipt route on the Warehouse screen while only the
+    API moved goods along it. WH1 receives through its bay; the store moves part on, puts it back, and moves it all.
+    Worked in calc_w2-pur/review_scenarios.py F8: 100 kg in the bay; 40 moved on (60 and 40); put back (100 and 0).
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.inventory.models import Warehouse
+        from apps.purchasing.models import GoodsReceipt, GoodsReceiptLine
+
+        self.bay = Warehouse.objects.create(code="BAY", name="Receiving bay")
+        self.warehouse.receipt_route = "input"
+        self.warehouse.input_warehouse = self.bay
+        self.warehouse.save()
+        order = self.order("100")
+        self.receipt = GoodsReceipt.objects.create(purchase_order=order, receipt_date=datetime.date(2026, 3, 3))
+        self.line = GoodsReceiptLine.objects.create(receipt=self.receipt, order_line=order.lines.get(),
+                                                    warehouse=self.warehouse, quantity_received=Decimal("100"))
+        self.receipt.post()
+
+    def test_moved_on_put_back_and_moved_on_whole_by_the_store(self):
+        store = self.sign_in(self.person("Warehouse Staff"), f"/app/purchasing/goods-in/{self.receipt.pk}")
+        route = store.get_by_role("region", name=re.compile("^On its way in"))
+        steps = route.get_by_role("table", name=re.compile("^Steps of"))
+        expect(steps.locator("tbody tr", has_text="BAY")).to_contain_text("100")
+        expect(steps.locator("tbody tr", has_text="BAY")).to_contain_text("Here now")
+
+        route.get_by_label("Quantity to move to WH1").fill("40")
+        route.get_by_role("button", name="Move on to WH1").click()
+        self.toast(store, "40 moved from BAY to WH1")
+        expect(steps.locator("tbody tr", has_text="BAY")).to_contain_text("60")
+        expect(steps.locator("tbody tr", has_text="WH1")).to_contain_text("40")
+        self.assertEqual((self.polymer.on_hand_at(self.bay), self.polymer.on_hand_at(self.warehouse)),
+                         (Decimal("60"), Decimal("40")))
+        moves = route.get_by_role("table", name=re.compile("^Moves of"))
+        expect(moves.locator("tbody tr")).to_have_count(1)
+
+        # Moved on by mistake: put back, the transfer it made cancelled.
+        moves.get_by_role("button", name="Put back in BAY").click()
+        self.toast(store, "40 put back in BAY")
+        expect(moves).to_have_count(0)
+        expect(steps.locator("tbody tr", has_text="BAY")).to_contain_text("100")
+        self.assertEqual((self.polymer.on_hand_at(self.bay), self.polymer.on_hand_at(self.warehouse)),
+                         (Decimal("100"), Decimal("0")))
+
+        # All of it, the box left empty.
+        route.get_by_role("button", name="Move on to WH1").click()
+        self.toast(store, "100 moved from BAY to WH1")
+        expect(steps.locator("tbody tr", has_text="WH1")).to_contain_text("Here now")
+        expect(route.get_by_role("button", name=re.compile("^Move on"))).to_have_count(0)
+        self.assertEqual((self.polymer.on_hand_at(self.bay), self.polymer.on_hand_at(self.warehouse)),
+                         (Decimal("0"), Decimal("100")))
+        self.assertEqual(self.problems, [])
+
+    def test_the_buyer_reads_where_they_are_and_moves_nothing(self):
+        buyer = self.sign_in(self.person("Purchase Manager"), f"/app/purchasing/goods-in/{self.receipt.pk}")
+        route = buyer.get_by_role("region", name=re.compile("^On its way in"))
+        expect(route.get_by_role("table", name=re.compile("^Steps of")).locator("tbody tr", has_text="BAY")) \
+            .to_contain_text("100")
+        expect(route.get_by_role("button", name=re.compile("^Move on|^Put back"))).to_have_count(0)
+        self.assertEqual(self.problems, [])

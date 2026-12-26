@@ -285,12 +285,19 @@ class GoodsReceiptLineSerializer(ModelSerializer):
     # The batch as it is written on the bags. The receipt is where a batch
     # enters the company, so it is named here, made if it is new.
     batch = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=64)
+    # Received through steps (the warehouse's receipt route: an input bay, inspection) rather than straight to stock:
+    # the receipt screen then shows where the goods are and moves them on (goods-receipt-lines/{id}/route/, advance/).
+    routed = serializers.SerializerMethodField()
 
     class Meta:
         model = GoodsReceiptLine
         fields = ["id", "receipt", "order_line", "description", "warehouse", "quantity_received",
-            "bin", "lot", "lot_code", "tracking", "batch",
+            "bin", "lot", "lot_code", "tracking", "batch", "routed",
         ]
+
+    def get_routed(self, obj):
+        # Read off the warehouse the list holds already (receipt_steps names no other row for a straight receipt).
+        return bool(obj.warehouse_id) and obj.warehouse.receipt_route in ("input", "inspect")
 
     def get_description(self, obj):
         return obj.order_line.label()

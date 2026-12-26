@@ -568,7 +568,7 @@ class GoodsReceiptViewSet(PrintsItsPaper, AuditableViewSetMixin, viewsets.ModelV
 
     queryset = GoodsReceipt.objects.select_related("purchase_order__vendor").prefetch_related(
         Prefetch("lines", queryset=GoodsReceiptLine.objects.select_related(
-            "order_line__item", "order_line__charge", "lot")))
+            "order_line__item", "order_line__charge", "lot", "warehouse")))  # `routed` reads its warehouse's route
     serializer_class = GoodsReceiptSerializer
     action_permission_map = {
         "post_receipt": "purchasing.post_goodsreceipt",
@@ -758,13 +758,24 @@ class ReceiptRoutingMixin:
     def route(self, request, pk=None):
         """Where this line's goods are, and where they still have to go."""
         line = self.get_object()
+        here = line.current_step()
+        # Where Move on takes them, or nothing: at the end of the route, or in inspection (accepted, not moved on).
+        onward = None if here.is_quarantine else line.warehouse.next_receipt_step(here)
         return Response({
             "destination": line.warehouse.code,
             "arrived_at": line.arrived_at().code,
-            "current_step": line.current_step().code,
+            "current_step": here.code,
+            "next_step": onward.code if onward is not None else None,
+            "movable": line.quantity_at(here) if onward is not None else Decimal("0"),
             "steps": [
                 {"warehouse": step.code, "quantity": line.quantity_at(step)}
                 for step in line.route_steps() if step is not None
+            ],
+            # Each hop that stands, with the transfer it made: cancelling that transfer is the hop's reverse.
+            "hops": [
+                {"from": move.from_warehouse.code, "to": move.to_warehouse.code, "quantity": move.quantity,
+                 "transfer": move.transfer_id, "transfer_number": move.transfer.number}
+                for move in line.route_moves.select_related("from_warehouse", "to_warehouse", "transfer").order_by("pk")
             ],
         })
 
