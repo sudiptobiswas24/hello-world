@@ -10,6 +10,9 @@ Called from load_demo's last step, after everything the morning checks count exi
 - The plant's logo, uploaded by Anita (Settings, Logo and letterhead): every PDF the demo prints carries it.
 - A rule Anita set up (Settings, Rules): a lead from an exhibition gets a call planned for whoever entered it, two
   days on.
+- Approval stages for sales orders (Settings, Approval stages): a Sales Manager, then from 5,00,000.00 an AR Manager
+  as well. Set up switched off, so the demo's orders are approved as their policy says until someone switches
+  them on.
 """
 
 import datetime
@@ -59,6 +62,7 @@ def load():
 
     logo(anita)
     rules(anita)
+    stages(anita)
 
 
 def logo(by):
@@ -95,3 +99,19 @@ def rules(by):
                         event="created", conditions=[{"field": "source", "op": "is", "value": "exhibition"}],
                         action="follow_up", message="Ring them about the stand", follow_up_to="created_by",
                         follow_up_days=2, follow_up_kind="call", created_by=by, updated_by=by)
+
+
+def stages(by):
+    """Two stages for sales orders, off until the plant switches them on."""
+    from decimal import Decimal
+
+    from django.contrib.contenttypes.models import ContentType
+
+    from apps.core.approval_stages import ApprovalStage
+    from apps.sales.models import SalesOrder
+
+    kind = ContentType.objects.get_for_model(SalesOrder)
+    ApprovalStage.objects.create(document=kind, sequence=1, name="Sales head", role=Group.objects.get(name="Sales Manager"),
+                                 active=False, created_by=by, updated_by=by)
+    ApprovalStage.objects.create(document=kind, sequence=2, name="Credit", role=Group.objects.get(name="AR Manager"),
+                                 from_amount=Decimal("500000.00"), active=False, created_by=by, updated_by=by)

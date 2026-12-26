@@ -141,6 +141,8 @@ ROLES = {
         *crud("core", "spoiledleaf", actions=("view",)),
         *crud("core", "licence"),
         *crud("core", "company", actions=("change", "view")),
+        # Approval in stages (L10): which role approves each stage of a kind of document, from what amount.
+        *full("core", "approvalstage"),
         # The plant's rules (L10): when something happens to a record, tell a role, set a field or plan a follow-up.
         *full("core", "rule"), *view("core", "rulerun"),
         # Where a stock adjustment reason books is the accountant's to say (O324).

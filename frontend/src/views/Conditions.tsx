@@ -7,7 +7,7 @@ export interface Asked { key: string; label: string; kind: string; choices?: [st
 export interface Condition { field: string; op: string; value?: string }
 
 /**
- * The conditions of a rule: each must hold of the record as it stands. Read and changed as one
+ * The conditions of a rule or an approval stage: each must hold of the record as it stands. Read and changed as one
  * list, saved with a PATCH of the record's `conditions`, so the server's own check words a wrong one.
  */
 export function ConditionsEditor({ path, conditions, asked, ops, editable }: {
