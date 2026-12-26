@@ -390,3 +390,72 @@ class MetShortWithinToleranceTests(ToleranceCase, TestCase):
                          (D("9960"), D("-40"), D("0")))
         [row] = billed_not_held(vendor=self.vendor)
         self.assertEqual((row["quantity"], row["value"]), (D("40"), D("3800.00")))
+
+
+class ToleranceWeighedByThePolicyTests(ToleranceCase, TestCase):
+    """
+    Review of w2-pur, finding 1 (calc_w2-pur/review_scenarios.py, F1). Policy: orders up to 960,000. A line of
+    10,000 kg x 95 = 950,000 at the item's 0.5% may come to 10,050 x 95 = 954,750: confirmed without approval. The
+    policy weighs the most a line may be received and billed for, so a tolerance raised on a confirmed order is
+    weighed as a quantity raised is: 50% may come to 15,000 x 95 = 1,425,000 (refused), 1.1% to 960,450 (refused),
+    1% to 959,500 (kept). A draft typed at 90% may come to 19,000 x 95 = 1,805,000 and is confirmed only once approved.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from .models import PurchaseApprovalPolicy
+
+        PurchaseApprovalPolicy.objects.create(code="P", name="Policy", max_order_value=D("960000"))
+        self.clerk = self.as_("Purchasing Clerk")
+
+    def patch(self, line, **body):
+        return self.clerk.patch(f"/api/purchasing/purchase-order-lines/{line.pk}/", body, format="json")
+
+    def test_a_confirmed_orders_tolerance_is_raised_only_within_the_policy(self):
+        line = self.order()
+        self.assertEqual((line.order.status, line.receiving_tolerance_percent), ("confirmed", D("0.50")))
+        more = self.patch(line, quantity="15000")
+        self.assertEqual(more.status_code, 400, more.content)
+        wider = self.patch(line, receiving_tolerance_percent="50")
+        self.assertEqual(wider.status_code, 400, wider.content)
+        self.assertIn("The order may come to 1425000.00 with its receiving tolerance, above the 960000.00 limit.",
+                      str(wider.content))
+        self.assertEqual(self.patch(line, receiving_tolerance_percent="1.1").status_code, 400)
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.receiving_tolerance_percent, line.most_receivable()), (D("0.50"), D("10050.0000")))
+        kept = self.patch(line, receiving_tolerance_percent="1")
+        self.assertEqual(kept.status_code, 200, kept.content)
+        self.assertEqual(kept.json()["most_receivable"], "10100.0000")
+
+    def test_a_draft_typed_wide_is_confirmed_only_once_approved(self):
+        from .models import PurchaseOrder
+
+        order = self.clerk.post("/api/purchasing/purchase-orders/", {
+            "vendor": self.vendor.pk, "order_date": str(DAY), "bill_policy": "ordered"}, format="json").json()
+        line = self.clerk.post("/api/purchasing/purchase-order-lines/", {
+            "order": order["id"], "item": self.polymer.pk, "uom": self.kg.pk, "quantity": "10000",
+            "unit_price": "95", "receiving_tolerance_percent": "90"}, format="json")
+        self.assertEqual((line.status_code, line.json()["most_receivable"]), (201, "19000.0000"))
+        confirm = f"/api/purchasing/purchase-orders/{order['id']}/confirm/"
+        refused = self.clerk.post(confirm, {}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("1805000.00", str(refused.content))
+        self.assertEqual(PurchaseOrder.objects.get(pk=order["id"]).status, "draft")
+        # Typed back to the item's half per cent, it may come to 954,750: confirmed without approval.
+        self.assertEqual(self.clerk.patch(f"/api/purchasing/purchase-order-lines/{line.json()['id']}/",
+                                          {"receiving_tolerance_percent": "0.5"}, format="json").status_code, 200)
+        self.assertEqual(self.clerk.post(confirm, {}, format="json").status_code, 200)
+
+    def test_the_approval_covers_what_it_was_shown(self):
+        """Approved at 90% (1,805,000), the confirmed order keeps it; raised to 95% (1,852,500) it goes past it."""
+        from .models import PurchaseOrder
+
+        order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=DAY)
+        line = PurchaseOrderLine.objects.create(order=order, item=self.polymer, uom=self.kg, quantity=D("10000"),
+                                                unit_price=D("95"), receiving_tolerance_percent=D("90"))
+        self.assertIn("The order may come to 1805000.00 with its receiving tolerance, above the 960000.00 limit.",
+                      order.approval_reasons())
+        order.approve(by=User.objects.create_superuser("boss"))
+        order.confirm()
+        self.assertEqual(self.patch(line, receiving_tolerance_percent="80").status_code, 200)
+        self.assertEqual(self.patch(line, receiving_tolerance_percent="95").status_code, 400)
