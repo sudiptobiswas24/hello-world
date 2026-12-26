@@ -173,3 +173,65 @@ class WhatTheFloorCountedTests(JobViewTestCase):
         self.book(a, "40", "100", operation=a.operations.get(sequence=10)).post()
         report(a.operations.get(sequence=10), Decimal("600"), datetime.date(2026, 6, 3))
         self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100.0000"))
+
+
+class APrintedBagIsReleasedOnlyToApprovedArtworkTests(JobViewTestCase):
+    """
+    O821: WorkOrder.release never asked sales' artwork gate, whose docstring called it the gate for whatever
+    releases a production order for a printed bag. Deccan Cement approved v1 of their bag's artwork on 21 May; v2,
+    a new BIS licence number, was sent on 28 May and has no answer. A run for their order is refused until v2 is
+    approved, and so is a stock run of the bag; a bag with no artwork on record is not printed, and passes.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.sales.artwork import Artwork, ArtworkVersion
+
+        self.artwork = Artwork.objects.create(customer=self.customer, item=self.tape, title="Deccan Cement 50 kg")
+        first = ArtworkVersion.objects.create(artwork=self.artwork, changes="As agreed at the plant visit")
+        first.send(on_date=datetime.date(2026, 5, 20))
+        first.decide(True, "R. Kulkarni", on_date=datetime.date(2026, 5, 21))
+        self.second = ArtworkVersion.objects.create(artwork=self.artwork, changes="New BIS licence number")
+        self.second.send(on_date=datetime.date(2026, 5, 28))
+
+    def test_v2_sent_and_not_approved_refuses_the_release(self):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaisesMessage(ValidationError, "Deccan Cement 50 kg (") as refused:
+            self.run_for(self.first, "2500")
+        self.assertIn("v2 is sent to the customer, not approved by the customer. A printed bag is made only to "
+                      "approved artwork.", str(refused.exception))
+        self.assertEqual(list(self.first.work_orders.values_list("status", flat=True)), ["draft"])
+
+    def test_a_stock_run_of_the_bag_is_refused_too(self):
+        from django.core.exceptions import ValidationError
+
+        stock = self.order("500")
+        with self.assertRaisesMessage(ValidationError, "v2 is sent to the customer"):
+            stock.release(datetime.date(2026, 6, 1))
+
+    def test_approved_it_releases(self):
+        self.second.decide(True, "R. Kulkarni", on_date=datetime.date(2026, 5, 30))
+        run = self.run_for(self.first, "2500")
+        self.assertEqual(run.status, "released")
+        # The customer took the answer back: the gate closes again for the next run, and the one released stands.
+        self.second.withdraw_decision("Wrong licence number on the back panel")
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaisesMessage(ValidationError, "v2 is sent to the customer"):
+            self.run_for(self.first, "1500")
+        run.refresh_from_db()
+        self.assertEqual(run.status, "released")
+
+    def test_a_bag_with_no_artwork_on_record_is_not_printed_and_passes(self):
+        self.artwork.is_active = False
+        self.artwork.save()
+        # Retired with nothing in its place, the customer's bag is refused (sales' own rule); a stock run of it,
+        # naming no customer, asks only what stands: nothing.
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaisesMessage(ValidationError, "was retired, and no artwork stands for CEM - Deccan Cement's bag"):
+            self.run_for(self.first, "2500")
+        stock = self.order("500")
+        stock.release(datetime.date(2026, 6, 1))
+        self.assertEqual(stock.status, "released")
