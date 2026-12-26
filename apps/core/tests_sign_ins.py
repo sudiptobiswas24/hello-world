@@ -74,6 +74,21 @@ class RecordedTests(SecondFactorCase):
         self.assertEqual(kinds("ctl"), [("code_asked", "Second factor still to give"), ("failed", "Wrong code"),
                                         ("signed_in", "Password and code")])
 
+    def test_a_code_given_again_is_kept_as_used_not_wrong(self):
+        """O860: a right code replayed within its thirty seconds read as "Wrong code" in the history."""
+        controller = self.person("ctl", "Controller")
+        factor = self.enrolled(controller)
+        first, second = self.web(), self.web()
+        first.post("/accounts/login/?next=/app/", {"username": "ctl", "password": PW})
+        code = self.code(factor)
+        self.assertEqual(first.post(STEP_URL, {"code": code}).status_code, 302)
+        second.post("/accounts/login/?next=/app/", {"username": "ctl", "password": PW})
+        replayed = second.post(STEP_URL, {"code": code})
+        self.assertEqual(replayed.status_code, 200)
+        self.assertContains(replayed, "That code has been used already.")
+        self.assertEqual(kinds("ctl"), [("code_asked", "Second factor still to give"), ("signed_in", "Password and code"),
+                                        ("code_asked", "Second factor still to give"), ("failed", "Code already used")])
+
     def test_a_locked_code_step_is_a_failure_written_once_in_its_lock(self):
         from .second_factor import LOCK_AFTER as CODES
 

@@ -318,13 +318,24 @@ def check(factor, code):
     Whether `code` signs in with `factor`: a code from the phone not used
     before, or an unused recovery code (used up by this). Counted when wrong.
     """
+    return refused(factor, code) is None
+
+
+def refused(factor, code):
+    """
+    None where `code` signs in with `factor`; otherwise why not, as the sign-in history words it
+    (apps/core/sign_ins.py): a wrong code, or a right one already used. A code is used once: given again within its
+    thirty seconds it is a replay, and was kept as "Wrong code", which hid it among typing mistakes (O860). Either is
+    counted towards the lock.
+    """
+    from . import sign_ins
     from .history import EventKind, record
 
     factor.refresh_from_db()
     if locked(factor):
-        return False
+        return sign_ins.CODE_LOCKED
     if not factor.readable:
-        return False  # no code can be checked, and no guess is counted against the person: reset it (UNREADABLE)
+        return sign_ins.WRONG_CODE  # no code can be checked, and no guess is counted against the person (UNREADABLE)
     code = (code or "").strip()
     digits = code.isascii() and code.isdigit()
     step = _code_step(factor, code) if digits else None
@@ -339,9 +350,9 @@ def check(factor, code):
                    summary=f"Signed in with a recovery code; {left} left")
     if ok:
         SecondFactor.objects.filter(pk=factor.pk).update(failures=0, lockouts=0)
-    else:
-        _failed(factor)
-    return ok
+        return None
+    _failed(factor)
+    return sign_ins.CODE_USED if step is not None else sign_ins.WRONG_CODE
 
 
 def new_recovery_codes(factor):
@@ -507,7 +518,7 @@ def step(request):
             if locked(factor):
                 context["error"] = "Five wrong codes: the code step is locked for a while. Try again later."
                 sign_ins.record_failure(request, user.get_username(), sign_ins.CODE_LOCKED)
-            elif check(factor, request.POST.get("code", "")):
+            elif (why := refused(factor, request.POST.get("code", ""))) is None:
                 request.session.cycle_key()
                 request.session[SESSION_KEY] = factor.pk
                 sign_ins.record(request, sign_ins.SignInKind.SIGNED_IN, user, detail="Password and code")
@@ -515,8 +526,11 @@ def step(request):
             else:
                 factor.refresh_from_db()
                 context["error"] = ("Five wrong codes: the code step is locked for a while. Try again later."
-                                    if locked(factor) else "That code did not match. Try the one your app shows now.")
-                sign_ins.record_failure(request, user.get_username(), sign_ins.WRONG_CODE)
+                                    if locked(factor) else
+                                    "That code has been used already. Wait for the next one your app shows."
+                                    if why == sign_ins.CODE_USED else
+                                    "That code did not match. Try the one your app shows now.")
+                sign_ins.record_failure(request, user.get_username(), why)
         return render(request, "second_factor.html", context)
     from .outside import kind_of
     from .plant_network import from_the_plant
@@ -564,8 +578,11 @@ def step(request):
         _failed(factor)
         from . import sign_ins
 
-        sign_ins.record_failure(request, user.get_username(), sign_ins.WRONG_CODE)
-        context["error"] = "That code did not match. Scan the code again, or type the letters, and try once more."
+        sign_ins.record_failure(request, user.get_username(),
+                                sign_ins.CODE_USED if step_taken is not None else sign_ins.WRONG_CODE)
+        context["error"] = ("That code has been used already. Wait for the next one your app shows."
+                            if step_taken is not None else
+                            "That code did not match. Scan the code again, or type the letters, and try once more.")
     return render(request, "second_factor.html", context)
 
 
