@@ -30,6 +30,7 @@ from .models import (
     PurchaseRequisition,
     PurchaseRequisitionLine,
     RequestForQuotation,
+    RequisitionStatus,
     RfqInvitation,
     RfqLine,
     RfqQuote,
@@ -151,11 +152,19 @@ class PurchaseRequisitionViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"])
     def suggested_vendors(self, request, pk=None):
-        """Who each line could be bought from, from the agreed prices (O109: built and never reached)."""
+        """
+        Who each line could be bought from, from the agreed prices (O109: built and never reached), what of it is not
+        yet on an order, and whether it can be ordered from them now: what create_order would take.
+        """
         requisition = self.get_object()
-        return Response([{"line": line.pk, "item": line.item_id, "vendor": vendor.pk if vendor else None,
-                          "vendor_name": vendor.name if vendor else None}
-                         for line, vendor in requisition.suggested_vendors().items()])
+        may_order = requisition.status in (RequisitionStatus.APPROVED, RequisitionStatus.ORDERED)
+        rows = []
+        for line, vendor in requisition.suggested_vendors().items():
+            left = max(line.quantity - line.quantity_ordered(), Decimal("0")).quantize(Decimal("0.0001")) + 0
+            rows.append({"line": line.pk, "item": line.item_id, "item_label": str(line.item) if line.item_id else "",
+                         "vendor": vendor.pk if vendor else None, "vendor_name": vendor.name if vendor else None,
+                         "left": left, "orderable": bool(may_order and vendor and left > 0)})
+        return Response(rows)
 
     def _answer(self, requisition):
         requisition.refresh_from_db()

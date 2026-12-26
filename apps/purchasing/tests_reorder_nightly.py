@@ -25,7 +25,6 @@ from .models import (
     PurchaseRequisitionLine,
     ReorderRule,
     RequisitionStatus,
-    raise_nightly_reorder,
     raise_reorder_requisition,
 )
 from .tests_reorder import ReorderTestCase
