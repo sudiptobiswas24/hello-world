@@ -19,7 +19,9 @@ from apps.core import approval_stages
 from apps.core.approval_stages import ApprovalStage, StageApproval, progress
 from apps.inventory.adjustments import StockAdjustment, StockCount
 from apps.inventory.models import Item, set_standard_cost
+from apps.core.approvals import PolicyRefusal
 from apps.inventory.tests_adjustment_approval import ApprovalTestCase
+from apps.purchasing.tests_lifecycle import PurchasingLifecycleTestCase
 from apps.sales.models import SalesOrder, SalesOrderLine
 from apps.sales.tests_base import SalesTestCase
 
@@ -316,3 +318,85 @@ class StagesOnStockAdjustments(ApprovalTestCase):
         from apps.core.models import Currency
 
         return Currency.objects.get(is_base=True).code
+
+
+class AConfirmedOrderChangedTests(StagesTestCase):
+    """
+    Review F2: a confirmed order's change is asked the stages as its policy is. Stage 1 from 0.00 (every order), stage
+    2 from 5,00,000.00. Order A 25,000 x 12.00 = 3,00,000.00, approved by stage 1 alone and confirmed.
+    """
+
+    def confirmed_a(self):
+        self.stages(first_from="0.00")
+        order = self.draft(25000)
+        order.approve(by=self.manager)
+        self.again(order).confirm()
+        return self.again(order)
+
+    def test_p1c_a_confirmed_approved_order_reads_its_stage_as_approved(self):
+        order = self.confirmed_a()
+        self.assertEqual(order.approval_reasons(), ["Stage 1, Sales head (Sales Manager) (from 0.00 USD): approved by sm."])
+
+    def test_p1d_raised_past_stage_two_on_the_confirmed_order_it_is_refused(self):
+        order = self.confirmed_a()
+        line = order.lines.get()
+        line.quantity = Decimal("50000")
+        with self.assertRaises(PolicyRefusal) as refused:
+            line.save()
+        self.assertIn("Stage 2, Credit (AR Manager) (from 5,00,000.00 USD) is asked of it now, and has not approved it.",
+                      refused.exception.messages[0])
+        order = self.again(order)
+        self.assertEqual((order.total_in_base(), order.status), (Decimal("300000.00"), "confirmed"))
+
+    def test_a_line_added_past_stage_two_is_refused(self):
+        order = self.confirmed_a()
+        with self.assertRaisesMessage(PolicyRefusal, "Stage 2, Credit (AR Manager)"):
+            SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("30000"),
+                                          unit_price=Decimal("12.00"), revenue_account=self.revenue)
+        self.assertEqual(self.again(order).total_in_base(), Decimal("300000.00"))
+
+    def test_a_cut_within_its_stages_stands(self):
+        order = self.confirmed_a()
+        line = order.lines.get()
+        line.quantity = Decimal("20000")
+        line.save()
+        self.assertEqual(self.again(order).total_in_base(), Decimal("240000.00"))
+
+    def test_an_order_confirmed_before_stage_two_existed_is_changed_under_what_stood(self):
+        order = self.draft(50000)
+        order.confirm()
+        self.stages(first_from="0.00")
+        line = self.again(order).lines.get()
+        line.quantity = Decimal("45000")
+        line.save()  # stage 2 applied before the cut and after it: nothing new
+        self.assertEqual(self.again(order).total_in_base(), Decimal("540000.00"))
+
+
+class APurchaseOrderChangedTests(PurchasingLifecycleTestCase):
+    """Review F2 on the purchasing side, the same path: a stage from 5,000.00; an order of 4,000.00 raised to 6,000.00."""
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        approval_stages.forget_staged(known=set())
+
+    def test_a_confirmed_purchase_order_raised_past_a_stage_is_refused(self):
+        from django.contrib.auth.models import Permission
+
+        from apps.purchasing.models import PurchaseOrder, PurchaseOrderLine
+
+        role = Group.objects.create(name="Buyers' head")
+        role.permissions.add(Permission.objects.get(codename="approve_purchaseorder"))
+        ApprovalStage.objects.create(document=ContentType.objects.get_for_model(PurchaseOrder), sequence=1,
+                                     name="Big orders", role=role, from_amount=Decimal("5000.00"))
+        order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=datetime.date(2026, 1, 1))
+        line = PurchaseOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("4000"),
+                                                unit_price=Decimal("1"))
+        order = PurchaseOrder.objects.get(pk=order.pk)
+        self.assertEqual(order.total_in_base(), Decimal("4000.00"))
+        order.confirm()
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        line.quantity = Decimal("6000")
+        with self.assertRaisesMessage(PolicyRefusal, "Stage 1, Big orders (Buyers' head) (from 5,000.00"):
+            line.save()
+        self.assertEqual(PurchaseOrder.objects.get(pk=order.pk).total_in_base(), Decimal("4000.00"))
