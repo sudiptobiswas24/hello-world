@@ -156,6 +156,63 @@ class TheResultTests(TenderTestCase):
             tender.save()
 
 
+class ReviewOfWhatAWinMakesTests(TenderTestCase):
+    """Review of w2-sal: a rate contract per stocking unit (probe test_C); a won tender's order cancelled frees it
+    (test_D). Figures in calc_w2-sal/review_fix.py, C and D."""
+
+    def won(self, quantity, rate, uom=None):
+        tender = Tender.objects.create(customer=self.customer, reference="T-2", title="Sacks", due_on=DUE)
+        TenderLine.objects.create(tender=tender, item=self.item, uom=uom, quantity=Decimal(quantity),
+                                  rate=Decimal(rate))
+        tender.submit(on_date=DUE)
+        tender.refresh_from_db()
+        tender.our_rank = 1
+        tender.save()
+        tender.record_result(True, on_date=OPENED)
+        return tender
+
+    def dozen(self):
+        from apps.core.models import UnitOfMeasure
+
+        return UnitOfMeasure.objects.create(code="dozen", name="Dozen", base_unit=self.uom,
+                                            conversion_factor=Decimal("12"))
+
+    def test_a_bid_per_dozen_that_is_no_price_an_each_at_two_places_makes_no_contract(self):
+        tender = self.won("100", "100", uom=self.dozen())  # 8.3333 an each
+        with self.assertRaisesMessage(ValidationError, "was bid at 100.00 a dozen: 8.3333 a"):
+            tender.make_rate_contract("RC-T1", datetime.date(2026, 6, 1), datetime.date(2026, 6, 30))
+        self.assertFalse(PriceList.objects.exists())
+
+    def test_a_bid_per_dozen_makes_a_contract_per_each_and_an_order_of_12_comes_to_120(self):
+        from .models import SalesOrder, SalesOrderLine
+
+        tender = self.won("100", "120", uom=self.dozen())
+        self.assertEqual(tender.our_total(), Decimal("12000.00"))
+        contract = tender.make_rate_contract("RC-T1", datetime.date(2026, 6, 1), datetime.date(2026, 6, 30))
+        self.assertEqual(contract.entries.get().unit_price, Decimal("10.00"))
+        order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 6, 2),
+                                          currency=self.usd)
+        line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("12"),
+                                             revenue_account=self.revenue)
+        self.assertEqual((line.unit_price, line.net_amount()), (Decimal("10.00"), Decimal("120.00")))
+
+    def test_its_order_cancelled_the_tender_stays_won_and_makes_its_order_again_or_is_undone(self):
+        tender = self.won("100", "9")
+        order = tender.make_order(on_date=OPENED)
+        order.confirm()
+        order.refresh_from_db()
+        order.cancel()
+        self.assertIn(f"{tender.number} is still won", " ".join(order.reopened))
+        tender.refresh_from_db()
+        self.assertEqual((tender.status, tender.sales_order), (TenderStatus.WON, None))
+        again = tender.make_order(on_date=OPENED)
+        self.assertNotEqual(again.pk, order.pk)
+        self.assertEqual(again.total(), Decimal("900.00"))  # 100 at 9.00
+        tender.take_back_what_it_made()
+        tender.undo_result()
+        self.assertEqual(tender.status, TenderStatus.SUBMITTED)
+
+
 class TheDepositTests(TenderTestCase):
     def test_paid_then_refunded_and_each_undone_the_latest_first(self):
         tender = self.tender()
@@ -253,6 +310,22 @@ class TendersOverTheApiTests(TenderTestCase):
         won = rep.post(f"/api/sales/tenders/{tender}/record_result/", {"won": "true", "on_date": "2026-05-22"},
                        format="json")
         self.assertEqual((won.status_code, won.json()["status"]), (200, "won"), won.content)
+        # Taking back deletes what was made, so it asks the permission to delete it (review of w2-sal, probe
+        # test_E): a rep, who may only read price lists, cannot delete the sales manager's rate contract through it.
+        manager = APIClient()
+        manager.force_authenticate(person("Sales Manager", "meena"))
+        contract = manager.post(f"/api/sales/tenders/{tender}/make_rate_contract/",
+                                {"code": "RC-T2", "valid_from": "2026-06-01", "valid_to": "2026-06-30"}, format="json")
+        self.assertEqual(contract.status_code, 200, contract.content)
+        made = contract.json()["rate_contract"]
+        self.assertEqual(rep.delete(f"/api/sales/price-lists/{made}/").status_code, 403)
+        refused = rep.post(f"/api/sales/tenders/{tender}/take_back_what_it_made/", {}, format="json")
+        self.assertEqual(refused.status_code, 403, refused.content)
+        self.assertIn("you may not delete price lists", refused.json()["detail"])
+        self.assertTrue(PriceList.objects.filter(pk=made).exists())
+        taken = manager.post(f"/api/sales/tenders/{tender}/take_back_what_it_made/", {}, format="json")
+        self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertFalse(PriceList.objects.filter(pk=made).exists())
         ordered = rep.post(f"/api/sales/tenders/{tender}/make_order/", {}, format="json")
         self.assertEqual(ordered.status_code, 200, ordered.content)
         self.assertTrue(ordered.json()["sales_order"])
