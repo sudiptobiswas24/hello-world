@@ -405,3 +405,121 @@ class ArtworkInTheBrowserTests(BrowserTestCase):
         expect(planner.get_by_role("button", name="Approved", exact=True)).to_have_count(0)
         expect(planner.get_by_role("button", name="Take back")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+
+class CrmBasicsInTheBrowserTests(BrowserTestCase):
+    """
+    L13: the sales manager keeps a quotation template and an activity plan; a rep applies the template to a draft
+    quotation (1,94,000.00 untaxed: 20,000 at 9.70), adds a note and removes one, plans calls and visits on a lead
+    and withdraws them, and merges a lead entered twice and undoes it. A rep keeps no templates.
+    """
+
+    def test_templates_and_plans_kept_by_the_manager_and_used_by_a_rep(self):
+        from apps.core.scoping import party_of
+        from apps.sales.crm import Activity, Lead, LeadStatus
+        from apps.sales.models import Quotation
+        from apps.sales.quotation_templates import QuotationTemplate
+
+        manager = self.sign_in(self.person("Sales Manager"), "/app/sales/quotation-templates/new")
+        manager.get_by_label("Name").fill("Cement sacks, 50 kg")
+        manager.get_by_role("button", name="Create", exact=True).click()
+        manager.wait_for_url(re.compile(r"/sales/quotation-templates/\d+$"))
+        for place, kind, text in ((1, "Section heading", "HDPE woven sacks"), (3, "Note", "Rates ex-works")):
+            manager.get_by_role("button", name="Add a row").click()
+            form = manager.get_by_role("form", name="Add a row")
+            form.get_by_label("Place").fill(str(place))
+            form.get_by_label("Kind").select_option(label=kind)
+            form.get_by_label("Reads").fill(text)
+            form.get_by_role("button", name="Add a row").click()
+            expect(manager.locator("tbody", has_text=text).first).to_be_visible()
+        manager.get_by_role("button", name="Add a row").click()
+        form = manager.get_by_role("form", name="Add a row")
+        form.get_by_label("Place").fill("2")
+        form.get_by_role("combobox", name="Item").fill(self.item.sku)
+        manager.get_by_role("option", name=re.compile(self.item.sku)).click()
+        form.get_by_label("Quantity").fill("20000")
+        form.get_by_label("Price").fill("9.70")
+        form.get_by_role("button", name="Add a row").click()
+        expect(manager.locator("tbody", has_text=self.item.sku).first).to_contain_text("9.70")
+        template = QuotationTemplate.objects.get()
+        self.assertEqual(template.lines.count(), 3)
+
+        manager.goto(f"{self.live_server_url}/app/sales/activity-plans/new")
+        manager.get_by_label("Name").fill("New lead")
+        manager.get_by_role("button", name="Create", exact=True).click()
+        manager.wait_for_url(re.compile(r"/sales/activity-plans/\d+$"))
+        for kind, summary, days in (("Call", "Introductory call", "1"), ("Visit", "Visit with samples", "7")):
+            manager.get_by_role("button", name="Add a step").click()
+            form = manager.get_by_role("form", name="Add a step")
+            form.get_by_label("Kind").select_option(label=kind)
+            form.get_by_label("What").fill(summary)
+            form.get_by_label("Days after").fill(days)
+            form.get_by_role("button", name="Add a step").click()
+            expect(manager.locator("tbody", has_text=summary).first).to_be_visible()
+
+        rep_user = self.person("Sales Rep")
+        rep_party = party_of(rep_user)
+        quotation = Quotation.objects.create(customer=self.customer, quotation_date=timezone.localdate(),
+                                             currency=self.usd)
+        rep = self.sign_in(rep_user, f"/app/sales/quotations/{quotation.pk}", page=self.new_page())
+        wording = rep.get_by_role("region", name="Sections and notes")
+        wording.get_by_label("Template", exact=True).select_option(label="Cement sacks, 50 kg")
+        wording.get_by_role("button", name="Apply template").click()
+        self.toast(rep, "Template applied")
+        expect(wording.locator("tbody tr")).to_have_count(2)
+        expect(rep.locator("main")).to_contain_text("1,94,000.00")
+        self.assertEqual(quotation.subtotal(), Decimal("194000.00"))
+        form = wording.get_by_role("form", name="Add a heading or a note")
+        form.get_by_label("Kind", exact=True).select_option(label="Note")
+        form.get_by_label("Reads", exact=True).fill("Delivery in two lots")
+        form.get_by_label("Before line", exact=True).fill("2")
+        form.get_by_role("button", name="Add", exact=True).click()
+        self.toast(rep, "Note added")
+        expect(wording.locator("tbody tr")).to_have_count(3)
+        wording.locator("tbody tr", has_text="Rates ex-works").get_by_role("button", name="Remove").click()
+        expect(wording.locator("tbody tr")).to_have_count(2)
+        self.assertEqual(list(quotation.texts.values_list("text", flat=True)),
+                         ["HDPE woven sacks", "Delivery in two lots"])
+
+        lead = Lead.objects.create(company_name="Shree Cement", owner=rep_party)
+        twice = Lead.objects.create(company_name="Shree Cements Ltd", phone="98450 12345", owner=rep_party)
+        rep.goto(f"{self.live_server_url}/app/sales/leads/{lead.pk}")
+        rep.get_by_role("button", name="Plan calls and visits").click()
+        form = rep.get_by_role("form", name="Plan calls and visits")
+        form.get_by_label("Plan").select_option(label="New lead")
+        form.get_by_role("button", name="Plan calls and visits").click()
+        self.toast(rep, "Planned: 2")
+        today = timezone.localdate()
+        self.assertEqual(sorted(Activity.objects.filter(lead=lead).values_list("due_on", flat=True)),
+                         [today + datetime.timedelta(days=1), today + datetime.timedelta(days=7)])
+        rep.get_by_role("button", name="Withdraw a plan").click()
+        form = rep.get_by_role("form", name="Withdraw a plan")
+        form.get_by_label("Plan").select_option(label="New lead")
+        form.get_by_role("button", name="Withdraw a plan").click()
+        self.toast(rep, "Withdrawn: 2 not yet done")
+        self.assertFalse(Activity.objects.filter(lead=lead).exists())
+
+        rep.get_by_role("button", name="Merge in a duplicate").click()
+        form = rep.get_by_role("form", name="Merge in a duplicate")
+        form.get_by_role("combobox", name="The duplicate").fill("Ltd")
+        rep.get_by_role("option", name=re.compile("Shree Cements Ltd")).click()
+        form.get_by_role("button", name="Merge in a duplicate").click()
+        self.toast(rep, "Merged")
+        lead.refresh_from_db()
+        twice.refresh_from_db()
+        self.assertEqual((lead.phone, twice.status), ("98450 12345", LeadStatus.MERGED))
+        rep.goto(f"{self.live_server_url}/app/sales/leads/{twice.pk}")
+        expect(rep.get_by_label("Merged into")).to_contain_text("Shree Cement")
+        rep.get_by_role("button", name="Undo the merge").click()
+        form = rep.get_by_role("form", name="Undo the merge")
+        form.get_by_label("Why they are not one lead").fill("Two plants, bought separately")
+        form.get_by_role("button", name="Undo the merge").click()
+        self.toast(rep, "Merge undone")
+        lead.refresh_from_db()
+        twice.refresh_from_db()
+        self.assertEqual((lead.phone, twice.status), ("", LeadStatus.NEW))
+
+        rep.goto(f"{self.live_server_url}/app/sales/quotation-templates")
+        expect(rep.get_by_role("link", name=re.compile("Cement sacks"))).to_be_visible()
+        expect(self.links(rep, "New")).to_have_count(0)
+        self.assertEqual(self.problems, [])

@@ -286,6 +286,16 @@ export const MODULES: Module[] = [
         create: "sales.add_artworkversion", keywords: "artwork version proof approval",
         load: () => import("../modules/sales/Artworks"), detail: () => import("../modules/sales/ArtworkVersionForm"),
       },
+      {
+        path: "quotation-templates", label: "Quotation templates", permission: "sales.view_quotationtemplate",
+        create: "sales.add_quotationtemplate", keywords: "quotation template offer section note standard",
+        load: () => import("../modules/sales/QuotationTemplates"), detail: () => import("../modules/sales/QuotationTemplateForm"),
+      },
+      {
+        path: "activity-plans", label: "Activity plans", permission: "sales.view_activityplan",
+        create: "sales.add_activityplan", keywords: "activity plan call visit follow up cadence schedule",
+        load: () => import("../modules/sales/ActivityPlans"), detail: () => import("../modules/sales/ActivityPlanForm"),
+      },
     ],
   },
   {

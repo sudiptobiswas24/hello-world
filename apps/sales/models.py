@@ -7206,6 +7206,12 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
                 revenue_account=line.revenue_account,
                 created_by=by, updated_by=by, given_taxes=line.taxes.all(),
             )
+        # Its headings and notes, in the same places among the same lines (L13).
+        for text in self.texts.all():
+            text.pk = None
+            text.quotation = revision
+            text.created_by = text.updated_by = by
+            text.save()
 
         self.status = QuotationStatus.SUPERSEDED
         super(Quotation, self).save(update_fields=["number", "status", "updated_at"])
@@ -7803,7 +7809,8 @@ def claims(start, end):
     return rows
 
 
-from .crm import Activity, Campaign, Lead, Opportunity  # noqa: E402,F401
+from .crm import Activity, ActivityPlan, ActivityPlanStep, Campaign, Lead, LeadMerge, Opportunity  # noqa: E402,F401
+from .quotation_templates import QuotationTemplate, QuotationTemplateLine, QuotationText  # noqa: E402,F401
 from .teams import SalesTarget, SalesTeam, rep_label  # noqa: E402,F401
 
 

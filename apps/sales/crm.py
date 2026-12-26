@@ -15,6 +15,7 @@ A rep sees their own, and leads nobody owns, so they can take them.
 Converted and lost are closed: what they said then stands.
 """
 
+import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -24,7 +25,7 @@ from django.utils import timezone
 
 from apps.core.models import (
     numbered_in_one_transaction,AuditModel, DocumentSequence, Party, PartyRole, PartyRoleAssignment, lock_rows,
-                              serialised, to_date)
+                              correction_date, serialised, to_date)
 
 ZERO = Decimal("0")
 PAISA = Decimal("0.01")
@@ -46,6 +47,7 @@ class LeadStatus(models.TextChoices):
     WORKING = "working", "Being worked"
     CONVERTED = "converted", "Converted"
     LOST = "lost", "Lost"
+    MERGED = "merged", "Merged into another"  # one lead entered twice (LeadMerge)
 
 
 class Channel(models.TextChoices):
@@ -168,6 +170,8 @@ class Lead(AuditModel):
                                         editable=False)
     converted_on = models.DateField(null=True, blank=True, editable=False)
     lost_reason = models.CharField(max_length=255, blank=True, editable=False)
+    merged_into = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                    editable=False, help_text="The lead it was entered twice as (LeadMerge).")
 
     class Meta:
         ordering = ["-created_at"]
@@ -517,6 +521,9 @@ class Activity(AuditModel):
     notes = models.TextField(blank=True)
     due_on = models.DateField(null=True, blank=True, help_text="For a follow-up: the day it is due; the morning checks watch it.")
     done_on = models.DateField(null=True, blank=True)
+    plan = models.ForeignKey("sales.ActivityPlan", null=True, blank=True, on_delete=models.PROTECT,
+                             related_name="activities", editable=False,
+                             help_text="The plan it was planned by: withdrawn, what is not done goes.")
 
     class Meta:
         ordering = ["-created_at"]
@@ -599,3 +606,194 @@ def follow_ups_due(user, day=None):
     """Activities not done whose day has come, among the login's own."""
     day = day or timezone.localdate()
     return for_rep(Activity.objects.filter(done_on__isnull=True, due_on__lte=day), user).count()
+
+
+# -- one lead entered twice: merged, and the merge undone (w2-sal, part 2, L13) --------------------------------
+
+# What a merge takes from the lead merged into the survivor where the survivor has nothing.
+MERGED_FIELDS = ("contact_name", "phone", "email", "city", "state", "interest")
+
+
+class LeadMerge(AuditModel):
+    """
+    One lead entered twice: the second (`merged`) is closed into the first (`survivor`), which takes the second's
+    calls and visits, and each of its contact details the survivor had nothing for. Kept, so the merge is undone:
+    what the survivor took is given back where it still reads what was taken, and the activities moved go back.
+    """
+
+    survivor = models.ForeignKey(Lead, on_delete=models.PROTECT, related_name="merges_taken")
+    merged = models.ForeignKey(Lead, on_delete=models.PROTECT, related_name="merges_given")
+    merged_on = models.DateField(editable=False)
+    status_before = models.CharField(max_length=16, choices=LeadStatus.choices, editable=False)
+    taken = models.JSONField(default=dict, editable=False,
+                             help_text="{field: [what the survivor read before, what it took]}")
+    activities_moved = models.JSONField(default=list, editable=False)
+    undone_on = models.DateField(null=True, blank=True, editable=False)
+    undo_reason = models.CharField(max_length=255, blank=True, editable=False)
+
+    WRITTEN_AFTER = ("undone_on", "undo_reason")
+
+    class Meta:
+        ordering = ["-merged_on", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["merged"], condition=Q(undone_on__isnull=True),
+                                    name="a_lead_merged_once_at_a_time"),
+        ]
+
+    def __str__(self):
+        return f"{self.merged} into {self.survivor}"
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(f"{self} is the record of a merge: undo it, and the record stays.")
+
+    @classmethod
+    def merge(cls, survivor, merged, user=None, on_date=None):
+        """`merged` closed into `survivor`; both open, both held (lock_rows orders them), asked again once held."""
+        with transaction.atomic():
+            lock_rows(survivor, merged)
+            if survivor.pk == merged.pk:
+                raise ValidationError("A lead is not merged into itself.")
+            for lead in (survivor, merged):
+                if not lead.is_open():
+                    raise ValidationError(f"{lead} is {lead.get_status_display().lower()}; only open leads are "
+                                          "merged.")
+            taken = {}
+            for name in MERGED_FIELDS:
+                mine, theirs = getattr(survivor, name), getattr(merged, name)
+                if not mine and theirs:
+                    taken[name] = [mine, theirs]
+                    setattr(survivor, name, theirs)
+            if survivor.owner_id is None and merged.owner_id is not None:
+                taken["owner"] = [None, merged.owner_id]
+                survivor.owner_id = merged.owner_id
+            if taken:
+                survivor.save(update_fields=[*taken, "updated_at"])
+            moved = list(merged.activities.order_by("pk").values_list("pk", flat=True))
+            Activity.objects.filter(pk__in=moved).update(lead=survivor)
+            record = LeadMerge.objects.create(
+                survivor=survivor, merged=merged, merged_on=to_date(on_date) or timezone.localdate(),
+                status_before=merged.status, taken=taken, activities_moved=moved, created_by=user, updated_by=user)
+            merged.merged_into = survivor
+            merged._close(LeadStatus.MERGED, ["merged_into"])
+            return record
+
+    def locked_before_it(self):
+        """Both leads, in key order (apps.core.lock_order), as merge() holds them."""
+        return sorted((self.survivor, self.merged), key=lambda lead: lead.pk)
+
+    @serialised("undone_on", held_first=True)
+    def undo(self, reason, user=None, on_date=None):
+        """
+        The two were different people after all: the merged lead open again as it stood, its activities back, and
+        each detail the survivor took given back where it still reads what was taken (a detail since edited stays).
+        """
+        reason = (reason or "").strip()
+        if self.undone_on is not None:
+            raise ValidationError(f"{self} was undone on {self.undone_on}.")
+        if not reason:
+            raise ValidationError({"reason": ["Say why the two are not one lead."]})
+        survivor, merged = Lead.objects.get(pk=self.survivor_id), Lead.objects.get(pk=self.merged_id)
+        if not survivor.is_open():
+            raise ValidationError(f"{survivor} is {survivor.get_status_display().lower()}; what it was closed "
+                                  "with stands.")
+        given_back = []
+        for name, (before, took) in self.taken.items():
+            attribute = "owner_id" if name == "owner" else name
+            if getattr(survivor, attribute) == took:
+                setattr(survivor, attribute, before)
+                given_back.append(name)
+        if given_back:
+            survivor.save(update_fields=[*given_back, "updated_at"])
+        Activity.objects.filter(pk__in=self.activities_moved, lead=survivor).update(lead=merged)
+        merged.status, merged.merged_into = self.status_before, None
+        merged.write_past_its_guard(["status", "merged_into"], flag="_closing")
+        self.undone_on = correction_date(on_date, self.merged_on, f"{self} is not undone on", "it was merged")
+        self.undo_reason = reason[:255]
+        super().save(update_fields=["undone_on", "undo_reason", "updated_at"])
+
+
+# -- planned calls and visits (w2-sal, part 2, L13) -----------------------------------------------------------
+
+
+class ActivityPlan(AuditModel):
+    """
+    The calls and visits a kind of lead or opportunity usually takes, each so many days after the plan is started:
+    a call the next day, a visit in a week, a call a fortnight on. Started on one, it plans an activity for each
+    step, due on its day, which the rep's follow-ups due count as each day comes. Withdrawn, the planned activities
+    not yet done go; those done stay, as what was done.
+    """
+
+    name = models.CharField(max_length=128, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @staticmethod
+    def _about(lead=None, opportunity=None):
+        if (lead is None) == (opportunity is None):
+            raise ValidationError("A plan is started on one lead or one opportunity.")
+        if lead is not None and not lead.is_open():
+            raise ValidationError(f"{lead} is {lead.get_status_display().lower()}; nothing is planned on it.")
+        if opportunity is not None and opportunity.stage not in OPEN_STAGES:
+            raise ValidationError(f"{opportunity} is {opportunity.get_stage_display().lower()}; nothing is planned "
+                                  "on it.")
+        return {"lead": lead} if lead is not None else {"opportunity": opportunity}
+
+    def start(self, start_on, lead=None, opportunity=None, owner=None, user=None):
+        """
+        An activity for each step, due so many days after `start_on`, owned by `owner` (else the subject's). The
+        lead or opportunity is held first and read again, so a second press finds the plan already started.
+        """
+        self._about(lead, opportunity)
+        subject = lead or opportunity
+        with transaction.atomic():
+            lock_rows(subject)
+            about = self._about(lead, opportunity)
+            if not self.is_active:
+                raise ValidationError(f"{self} is no longer in use.")
+            steps = list(self.steps.order_by("days_after", "pk"))
+            if not steps:
+                raise ValidationError(f"{self} has no steps to plan.")
+            start_on = to_date(start_on) or timezone.localdate()
+            if Activity.objects.filter(plan=self, done_on__isnull=True, **about).exists():
+                raise ValidationError(f"{self} is already planned on {subject}: withdraw it first.")
+            owner = owner or subject.owner
+            return [Activity.objects.create(
+                kind=step.kind, summary=step.summary, due_on=start_on + datetime.timedelta(days=step.days_after),
+                owner=owner, plan=self, created_by=user, updated_by=user, **about) for step in steps]
+
+    def withdraw(self, lead=None, opportunity=None):
+        """The planned activities not yet done, gone; the done stay. Returns how many went. Held as start() holds."""
+        self._about(lead, opportunity)
+        with transaction.atomic():
+            lock_rows(lead or opportunity)
+            about = self._about(lead, opportunity)
+            waiting = Activity.objects.filter(plan=self, done_on__isnull=True, **about)
+            count = waiting.count()
+            if not count:
+                raise ValidationError(f"Nothing of {self} waits to be done on {lead or opportunity}.")
+            waiting.delete()
+            return count
+
+
+class ActivityPlanStep(AuditModel):
+    plan = models.ForeignKey(ActivityPlan, on_delete=models.CASCADE, related_name="steps")
+    kind = models.CharField(max_length=16, choices=ActivityKind.choices, default=ActivityKind.CALL)
+    summary = models.CharField(max_length=255)
+    days_after = models.PositiveSmallIntegerField(default=0, help_text="Due this many days after the plan starts.")
+
+    class Meta:
+        ordering = ["plan", "days_after", "pk"]
+
+    def __str__(self):
+        return f"{self.plan}: {self.get_kind_display()} after {self.days_after} days"
+
+    def save(self, *args, **kwargs):
+        self.summary = (self.summary or "").strip()
+        if not self.summary:
+            raise ValidationError({"summary": ["Say what is to be done."]})
+        super().save(*args, **kwargs)

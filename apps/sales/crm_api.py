@@ -5,7 +5,7 @@ reads their own (and leads nobody owns), writes only as themselves, and
 opens an opportunity only on a customer they carry.
 """
 
-from django.db.models import Count
+from django.db.models import Count, OuterRef, Subquery
 from rest_framework import serializers, viewsets
 
 from apps.core.api import ModelSerializer, takes_only
@@ -19,7 +19,7 @@ from apps.core.audit import AuditableViewSetMixin
 from apps.core.models import Party
 from apps.core.scoping import scoped
 
-from .crm import (Activity, Campaign, Lead, Opportunity, contacts_made, follow_ups_due, for_rep, owner_for,
+from .crm import (Activity, Campaign, Lead, LeadMerge, Opportunity, contacts_made, follow_ups_due, for_rep, owner_for,
                   pipeline)
 
 
@@ -73,8 +73,14 @@ class LeadSerializer(ModelSerializer):
         model = Lead
         fields = ["id", "number", "company_name", "contact_name", "phone", "email", "city", "state", "source",
                   "campaign", "campaign_name", "interest", "owner", "owner_name", "status", "converted_party",
-                  "converted_party_name", "converted_on", "lost_reason", "score", "score_summary"]
-        read_only_fields = ["number", "status", "converted_party", "converted_on", "lost_reason"]
+                  "converted_party_name", "converted_on", "lost_reason", "score", "score_summary", "merged_into",
+                  "merged_into_label", "standing_merge"]
+        read_only_fields = ["number", "status", "converted_party", "converted_on", "lost_reason", "merged_into"]
+
+    merged_into_label = serializers.StringRelatedField(source="merged_into", read_only=True)
+    # The merge that closed it, while it stands: what Undo the merge undoes. LeadViewSet's queryset annotates it; a
+    # lead read any other way (one just made) reads None, which for a new lead is the truth.
+    standing_merge = serializers.IntegerField(source="standing_merge_id", read_only=True, default=None)
 
     def get_score(self, lead):
         return lead.score()
@@ -85,8 +91,11 @@ class LeadSerializer(ModelSerializer):
 
 class LeadViewSet(OwnedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
     # The calls and visits made, counted once for the page: the score reads it.
-    queryset = Lead.objects.select_related("owner", "campaign", "converted_party").annotate(
-        done_count=Count("activities", filter=contacts_made("activities__")))
+    # And the merge that closed it, while it stands (L13): asked in the same query, not once a lead.
+    queryset = Lead.objects.select_related("owner", "campaign", "converted_party", "merged_into").annotate(
+        done_count=Count("activities", filter=contacts_made("activities__")),
+        standing_merge_id=Subquery(LeadMerge.objects.filter(merged=OuterRef("pk"), undone_on__isnull=True)
+                                   .values("pk")[:1]))
     serializer_class = LeadSerializer
     unowned_too = True
     filter_fields = ["status", "owner", "campaign", "source"]
@@ -272,8 +281,10 @@ class ActivitySerializer(ModelSerializer):
     class Meta:
         model = Activity
         fields = ["id", "kind", "lead", "opportunity", "party", "about", "owner", "owner_name", "summary", "notes",
-                  "due_on", "done_on"]
-        read_only_fields = ["done_on"]
+                  "due_on", "done_on", "plan", "plan_name"]
+        read_only_fields = ["done_on", "plan"]
+
+    plan_name = serializers.CharField(source="plan.name", read_only=True, default="")
 
     def get_about(self, obj):
         return str(obj.subject())
@@ -282,7 +293,7 @@ class ActivitySerializer(ModelSerializer):
 class ActivityViewSet(OwnedMixin, AuditableViewSetMixin, viewsets.ModelViewSet):
     queryset = Activity.objects.select_related("lead", "opportunity", "party", "owner")
     serializer_class = ActivitySerializer
-    filter_fields = ["kind", "lead", "opportunity", "party", "owner", "done_on__isnull"]
+    filter_fields = ["kind", "lead", "opportunity", "party", "owner", "done_on__isnull", "plan", "plan__isnull"]
     search_fields = ["summary", "notes"]
     date_field = "due_on"
     ordering_fields = ["due_on", "created_at"]

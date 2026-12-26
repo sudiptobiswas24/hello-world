@@ -10,6 +10,7 @@ import { useDraft } from "../../forms/useDraft";
 import { date } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { CustomerPicker } from "./OrderForm";
+import { QuotationWording } from "./QuotationWording";
 
 interface Quotation {
   id: number;
@@ -130,6 +131,7 @@ export default function QuotationForm() {
             <Lines lines={quote.lines} endpoint="/api/sales/quotation-lines/" parent="quotation" parentId={quote.id} withUom charges
               editable={quote.status === "draft" && can("sales.change_quotation")} />
             <Totals rows={[["Untaxed", quote.subtotal], ["Tax", quote.tax_total], ["Total", quote.total, true]]} currency={quote.foreign_currency} />
+            <QuotationWording quotation={quote.id} editable={quote.status === "draft" && can("sales.change_quotation")} />
           </>
         )}
         {isNew && <p className="muted">Create the quotation, then add its lines.</p>}
