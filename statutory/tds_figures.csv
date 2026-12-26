@@ -1,0 +1,4 @@
+kind,applies_from,value,source
+late_deduction_interest,2010-07-01,1,"Income-tax Act 1961, s.201(1A)(i) as amended by the Finance Act 2010: 1% for every month or part of a month from the day tax was deductible to the day it was deducted."
+late_deposit_interest,2010-07-01,1.5,"Income-tax Act 1961, s.201(1A)(ii) as amended by the Finance Act 2010: 1.5% for every month or part of a month from the day tax was deducted to the day it was paid."
+late_filing_fee,2012-07-01,200,"Income-tax Act 1961, s.234E inserted by the Finance Act 2012 (from 1 July 2012): 200 rupees a day while the failure continues, at most the tax deductible or collectible."

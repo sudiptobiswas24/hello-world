@@ -269,3 +269,226 @@ def deduction_terms(party, section=None, day=None):
         return section, own, pan, None
     rate = section.rate_on(day)
     return section, rate.percent_for(pan), pan, rate
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# What the law charges for TDS paid or filed late (w3-gst part 2): s.201(1A) interest and the s.234E fee, as dated
+# figures; the quarterly statements as filed; and the arithmetic of "a month or part of a month".
+# ---------------------------------------------------------------------------------------------------------------
+
+from django.db import transaction  # noqa: E402
+
+from .dated_rates import add_months, standing  # noqa: E402
+
+TDS_FIGURES_SCREEN = "TDS figures"
+
+
+class TdsFigureKind(models.TextChoices):
+    LATE_DEDUCTION = "late_deduction_interest", "Interest on tax deducted late, % a month or part (s.201(1A)(i))"
+    LATE_DEPOSIT = "late_deposit_interest", "Interest on tax deposited late, % a month or part (s.201(1A)(ii))"
+    LATE_FILING = "late_filing_fee", "Fee a day on a statement filed late (s.234E)"
+
+
+# Readers of whether a charge was worked at a figure row, registered by the module that keeps the charges.
+FIGURE_USES = []
+
+
+def register_figure_use(reader):
+    if reader not in FIGURE_USES:
+        FIGURE_USES.append(reader)
+
+
+class TdsFigure(DatedRate, AuditModel):
+    """One figure the Income-tax Act sets for TDS paid or filed late, from the day it applies; worked at only once the
+    accountant confirms it. Interest is read at the first day of the delay; the fee at the day after the due date."""
+
+    kind = models.CharField(max_length=32, choices=TdsFigureKind.choices)
+    applies_from = models.DateField(help_text="The first day the law sets this figure for.")
+    value = models.DecimalField(max_digits=18, decimal_places=4,
+                                help_text="A percentage a month, or rupees a day, as its kind says.")
+    authority = models.CharField(max_length=255, blank=True, help_text="Where it comes from: the section.")
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="+", editable=False)
+    confirmed_on = models.DateField(null=True, blank=True, editable=False,
+                                    help_text="When the accountant confirmed it, or when it was carried from the "
+                                              "statutory file. Until then nothing is worked at it.")
+
+    FIGURES = ("kind", "applies_from", "value")
+    TAKEN_WORDS = "Interest or a fee was booked"
+
+    class Meta:
+        ordering = ["kind", "-applies_from"]
+        verbose_name = "TDS figure"
+        permissions = [("confirm_tdsfigure", "Can confirm a TDS figure as the law's")]
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "applies_from"], name="one_tds_figure_a_kind_a_day"),
+            models.CheckConstraint(check=Q(value__gte=0), name="tds_figure_not_negative"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.value.normalize():f} from {self.applies_from}"
+
+    def save(self, *args, **kwargs):
+        if self.value is not None and Decimal(self.value) < 0:
+            raise ValidationError({"value": ["A figure the law sets is nothing or more."]})
+        if self.kind not in TdsFigureKind.values:
+            raise ValidationError({"kind": [f"{self.kind!r} is not a figure kept here."]})
+        return super().save(*args, **kwargs)
+
+    def taken(self):
+        return self.pk is not None and any(reader(self) for reader in FIGURE_USES)
+
+    def span_end(self):
+        later = TdsFigure.objects.filter(kind=self.kind, applies_from__gt=self.applies_from).order_by(
+            "applies_from").first()
+        return later.applies_from - datetime.timedelta(days=1) if later is not None else None
+
+
+def _seed_figures(kind):
+    from django.utils import timezone
+
+    from apps.core.models import numbering_first
+
+    from .statutory_load import rows
+
+    with transaction.atomic():
+        numbering_first()
+        if TdsFigure.objects.filter(kind=kind).exists():
+            return
+        for row in rows("tds_figures"):
+            if row["kind"] == kind:
+                TdsFigure.objects.create(kind=kind, applies_from=datetime.date.fromisoformat(row["applies_from"]),
+                                         value=Decimal(row["value"]), authority=row["source"][:255],
+                                         confirmed_on=timezone.localdate())
+
+
+def tds_figure_rows(kind):
+    if not TdsFigure.objects.filter(kind=kind).exists():
+        _seed_figures(kind)
+    return TdsFigure.objects.filter(kind=kind)
+
+
+def tds_figure_on(kind, day):
+    """The confirmed figure of `kind` standing on `day`, as the row; refused in words otherwise."""
+    return standing(tds_figure_rows(kind), day, TdsFigureKind(kind).label, "worked", TDS_FIGURES_SCREEN,
+                    figure=lambda row: f"{row.value.normalize():f}")
+
+
+def months_or_part(start, end):
+    """
+    The months or part of a month from `start` to `end` (s.201(1A): "for every month or part of a month ... from the
+    date on which ... to the date on which"): `start` excluded and `end` counted (General Clauses Act s.9), each
+    month a British calendar month reckoned from `start` (s.3(35)), so a month from 31 January ends on the last day
+    of February. Part of a month is a month (rule 119A(b)). TRACES counts calendar months instead (calendar_months);
+    which the law means is a question for the tax adviser (the w3-gst report).
+    """
+    if end <= start:
+        return 0
+    months = 1
+    while add_months(start, months) < end:
+        months += 1
+    return months
+
+
+def calendar_months(start, end):
+    """Every calendar month the span touches, both ends included: how TRACES counts it."""
+    if end <= start:
+        return 0
+    return (end.year * 12 + end.month) - (start.year * 12 + start.month) + 1
+
+
+def interest_base(tax):
+    """Rule 119A(c): interest is worked on the tax rounded down to a multiple of 100 rupees."""
+    return (Decimal(tax) / 100).quantize(Decimal("1"), rounding="ROUND_FLOOR") * 100
+
+
+def interest_on(tax, rate_percent, months):
+    """Interest on `tax` at `rate_percent` a month for `months`: on the base rule 119A(c) sets, in whole rupees."""
+    return rupees(interest_base(tax) * Decimal(rate_percent) * months / 100)
+
+
+STATEMENT_CHOICES = [("24Q", "24Q, tax deducted from salary"), ("26Q", "26Q, tax deducted from residents"),
+                     ("27Q", "27Q, tax deducted from non-residents"), ("27EQ", "27EQ, tax collected")]
+# What each form's statement deducted or collected in a quarter, read by the module that keeps it (purchasing: 26Q;
+# the statutory calendar's module for 24Q and 27EQ): the ceiling of its s.234E fee.
+STATEMENT_TAX = {}
+
+
+def register_statement_tax(form, reader):
+    """`reader(start, end)`: the tax `form`'s statement for the quarter deducted or collected."""
+    STATEMENT_TAX[form] = reader
+
+
+def statement_tax(form, start, end):
+    reader = STATEMENT_TAX.get(form)
+    if reader is None:
+        raise ValidationError(f"What Form {form} deducts is not kept here, so its late fee cannot be worked.")
+    return reader(start, end)
+
+
+def quarter_of(day):
+    """(first day, last day) of the quarter `day` falls in."""
+    from .dated_rates import period_of
+
+    return period_of("26q", day)
+
+
+def statement_due(form, quarter_start):
+    from .dated_rates import STATEMENT_FORMS, statutory_due
+
+    obligation = {name: key for key, name in STATEMENT_FORMS.items()}[form]
+    return statutory_due(obligation, quarter_start)
+
+
+class TdsStatement(AuditModel):
+    """
+    A quarterly TDS or TCS statement as filed: the form, the quarter, the day it was filed and the receipt number
+    the utility gave. Recorded by whoever filed it, since nothing here files. Never edited and never deleted: a
+    statement is corrected by a correction statement on the portal. The day filed decides its s.234E fee.
+    """
+
+    form = models.CharField(max_length=4, choices=STATEMENT_CHOICES)
+    quarter_start = models.DateField(help_text="The quarter's first day: 1 April, 1 July, 1 October or 1 January.")
+    filed_on = models.DateField()
+    receipt = models.CharField(max_length=32, blank=True, help_text="The provisional receipt number (token) the "
+                                                                     "portal gave, fifteen digits.")
+
+    class Meta:
+        ordering = ["-quarter_start", "form"]
+        verbose_name = "TDS statement filed"
+        constraints = [models.UniqueConstraint(fields=["form", "quarter_start"], name="one_tds_statement_a_quarter")]
+
+    def __str__(self):
+        end = quarter_of(self.quarter_start)[1]
+        return f"Form {self.form} for {self.quarter_start:%b %Y} to {end:%b %Y}"
+
+    def save(self, *args, **kwargs):
+        from django.utils import timezone
+
+        if not self._state.adding:
+            raise ValidationError("A statement is recorded as it was filed; it is corrected on the portal by a "
+                                  "correction statement, not edited here.")
+        problems = {}
+        if self.form not in dict(STATEMENT_CHOICES):
+            problems["form"] = [f"{self.form!r} is not a statement kept here."]
+        start = self.quarter_start
+        if start is not None and (start.day != 1 or start.month not in (1, 4, 7, 10)):
+            problems["quarter_start"] = ["A quarter's first day: 1 April, 1 July, 1 October or 1 January."]
+        if self.receipt and not re.fullmatch(r"\d{15}", self.receipt.strip()):
+            problems["receipt"] = ["The receipt (token) number is the fifteen digits the portal gave."]
+        if problems:
+            raise ValidationError(problems)
+        if self.filed_on and self.filed_on > timezone.localdate():
+            raise ValidationError({"filed_on": ["That day has not come."]})
+        end = quarter_of(start)[1]
+        if self.filed_on and self.filed_on <= end:
+            raise ValidationError({"filed_on": [f"A statement for the quarter to {end:%d %b %Y} is filed after it "
+                                                "ends."]})
+        self.receipt = self.receipt.strip()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("A statement filed stays filed: it is corrected on the portal by a correction statement.")
+
+    def due(self):
+        return statement_due(self.form, self.quarter_start)

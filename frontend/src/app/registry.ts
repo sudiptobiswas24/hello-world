@@ -1370,6 +1370,57 @@ export const MODULES: Module[] = [
         keywords: "gstr1 gstr3b tax return", load: () => import("../modules/accounts/GstReturns"),
       },
       {
+        // w3-gst part 2: the annual return and its reconciliation, compiled from the year's returns and the books.
+        path: "gstr9", label: "GSTR-9 annual return", permission: "gst.compile_returns",
+        keywords: "gstr-9 gstr9 annual return year tables 4 to 19 json portal",
+        load: () => import("../modules/gst/Gstr9"),
+        help: {
+          what: "GSTR-9 for a financial year: tables 4 and 5 from the year's GSTR-1, 6 to 9 from its GSTR-3B, Part V from the next year's returns to 30 November.",
+          steps: [
+            "Pick the year; rows from the next year's returns are flagged as such.",
+            "Read the warnings and what these books do not keep before filing.",
+            "GSTR-9 JSON downloads the portal's file, to check in the offline tool.",
+          ],
+        },
+      },
+      {
+        path: "gstr9c", label: "GSTR-9C reconciliation", permission: "gst.compile_returns",
+        keywords: "gstr-9c gstr9c reconciliation turnover books annual accounts audit",
+        load: () => import("../modules/gst/Gstr9c"),
+        help: {
+          what: "The books' turnover set against the annual return's, each difference listed, with tax by rate and input credit.",
+          steps: [
+            "Pick the year; 5A is revenue from operations in the annual accounts.",
+            "Each difference is listed in table 6 with what caused it; 5R is what is left unexplained.",
+          ],
+        },
+      },
+      {
+        path: "annual-returns", label: "Annual returns filed", singular: "annual return filed",
+        permission: "gst.view_annualreturnfiled", create: "gst.add_annualreturnfiled",
+        keywords: "gstr-9 gstr-9c filed arn annual",
+        load: () => import("../modules/gst/AnnualReturns"), detail: () => import("../modules/gst/AnnualReturnForm"),
+        help: {
+          what: "GSTR-9 and 9C as filed on the portal, each with its figures kept as compiled that day.",
+          steps: [
+            "Recorded once the year has ended and its twelve GSTR-1 and GSTR-3B are recorded filed; 9C after 9.",
+            "Never edited: the portal does not revise an annual return.",
+          ],
+        },
+      },
+      {
+        path: "statutory-calendar", label: "Statutory calendar", permission: "accounting.view_duedaterule",
+        keywords: "due dates calendar gstr-1 gstr-3b tds tcs deposit 24q 26q 27q pf esi professional tax advance tax unfiled unpaid",
+        load: () => import("../modules/gst/StatutoryCalendar"),
+        help: {
+          what: "Every due date in a span of days, with what is still unfiled or unpaid for it, read from the records that say so.",
+          steps: [
+            "Pick the days; each row says the period, the state and what is left.",
+            "Open goes to the screen where the filing or payment is recorded.",
+          ],
+        },
+      },
+      {
         path: "self-invoices", label: "Self-invoices", permission: "gst.view_selfinvoice", create: "gst.add_selfinvoice",
         keywords: "reverse charge rcm self invoice unregistered supplier 31(3)(f) rule 47a",
         load: () => import("../modules/gst/SelfInvoices"), detail: () => import("../modules/gst/SelfInvoiceForm"),
@@ -1489,6 +1540,50 @@ export const MODULES: Module[] = [
       {
         path: "tds-return", label: "TDS return", permission: "purchasing.view_tdsdeduction",
         keywords: "quarterly tds return statement form", load: () => import("../modules/accounts/TdsReturn"),
+      },
+      {
+        // w3-gst part 2: interest and fees on TDS deducted, deposited or filed late, booked and paid by challan.
+        path: "tds-charges-owed", label: "TDS interest and fees owed", permission: "purchasing.view_tdscharge",
+        keywords: "tds interest 201(1A) late deposit late deduction 1.5% 234E late fee statement owed",
+        load: () => import("../modules/accounts/TdsChargesOwed"),
+        help: {
+          what: "What the law charges on the TDS kept here, to a day: interest on tax deducted or paid over late, and the fee on a statement filed late.",
+          steps: [
+            "Pick the day to work it to; each row says what it is on, between which days, and what is left to book.",
+            "Book opens the charge filled in; interest on a deposit is booked once the tax is paid.",
+            "Where TRACES counts calendar months and would ask more, it is said beside the row.",
+          ],
+        },
+      },
+      {
+        path: "tds-charges", label: "TDS interest and fees", singular: "TDS charge", permission: "purchasing.view_tdscharge",
+        create: "purchasing.add_tdscharge",
+        keywords: "tds interest fee 201(1A) 234E booked charge reverse",
+        load: () => import("../modules/accounts/TdsCharges"), detail: () => import("../modules/accounts/TdsChargeForm"),
+        help: {
+          what: "Interest and fees on TDS as booked: Dr the expense account / Cr the section's TDS payable, then paid over by challan.",
+          steps: [
+            "New: the charge, the deduction (or the statement and its quarter), the expense account and the day.",
+            "Booked is what is owed to the day less what is booked already; a later filing is a second row.",
+            "Reverse takes one back while no live challan has paid it.",
+          ],
+        },
+      },
+      {
+        path: "tds-charge-challans", label: "Pay TDS interest and fees", singular: "TDS charge challan", permission: "purchasing.view_tdschallan",
+        create: "purchasing.add_tdschallan", hidden: true,
+        keywords: "tds interest fee challan pay over 281",
+        load: () => import("../modules/accounts/TdsChallans"), detail: () => import("../modules/accounts/TdsChargeChallanForm"),
+      },
+      {
+        path: "tds-statements", label: "TDS statements filed", permission: "accounting.view_tdsstatement",
+        create: "accounting.add_tdsstatement",
+        keywords: "tds statement 26q 24q 27q 27eq filed token receipt quarter 234E",
+        load: () => import("../modules/accounts/TdsStatements"), detail: () => import("../modules/accounts/TdsStatementForm"),
+        help: {
+          what: "Each quarter's TDS or TCS statement as filed, with the portal's receipt. The day filed decides the s.234E fee.",
+          steps: ["New: the form, the quarter's first day, the day filed and the receipt.", "A statement is corrected on the portal, never edited here."],
+        },
       },
       {
         path: "tcs-collected", label: "TCS collected", permission: "sales.view_tcscollection",
@@ -2282,6 +2377,32 @@ export const MODULES: Module[] = [
             "A bill deducts at the rate standing on its own date.",
             "A new budget's rate is a new row from its day, not an edit of the old one.",
           ],
+        },
+      },
+      {
+        // w3-gst part 2: the days the law sets for paying and filing, and what it charges for TDS late, as dated rows.
+        path: "due-dates", label: "Due dates", permission: "accounting.view_duedaterule",
+        keep: "accounting.change_duedaterule",
+        create: "accounting.add_duedaterule",
+        keywords: "due date gstr-1 11th gstr-3b 20th tds 7th 30 april 26q 24q 27eq pf esi professional tax advance tax extension notification",
+        load: () => import("../modules/gst/DueDates"), detail: () => import("../modules/gst/DueDateForm"),
+        help: {
+          what: "The day the law sets for paying or filing each obligation, from the first period it applies to.",
+          steps: [
+            "An extension by notification is a new row from its first period, not an edit.",
+            "The Controller confirms it; until then no due is read from it.",
+          ],
+        },
+      },
+      {
+        path: "tds-figures", label: "TDS figures", permission: "accounting.view_tdsfigure",
+        keep: "accounting.change_tdsfigure",
+        create: "accounting.add_tdsfigure",
+        keywords: "tds interest 1% 1.5% 201(1A) late fee 200 234E dated",
+        load: () => import("../modules/accounts/TdsFigures"), detail: () => import("../modules/accounts/TdsFigureForm"),
+        help: {
+          what: "Interest on TDS deducted or deposited late, and the fee a day on a statement filed late, from the day each applies.",
+          steps: ["New: the figure, its day and the section.", "The Controller confirms it; a charge keeps the figure it was worked at."],
         },
       },
       {

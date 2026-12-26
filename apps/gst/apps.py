@@ -78,3 +78,12 @@ class GstConfig(AppConfig):
         from .ewaybill import papers_missing_at_the_gate
 
         register_departure_check(papers_missing_at_the_gate)
+
+        # The s.234E fee is capped at what the statement deducted or collected: purchasing reads 26Q's, the statutory
+        # calendar 24Q's (payroll) and 27EQ's (sales), since accounting may read neither module.
+        from apps.accounting.tds import register_statement_tax
+
+        from .duedates import statement_24q, statement_27eq
+
+        register_statement_tax("24Q", statement_24q)
+        register_statement_tax("27EQ", statement_27eq)
