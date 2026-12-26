@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.test import TransactionTestCase, tag
 from rest_framework.test import APIClient
 
 from .counters import CounterReading, counted_for, last_readings, post_reading, reset
@@ -172,3 +173,146 @@ class CountersOverTheApiTests(CounterTestCase):
         latest = engineer.get(f"{url}latest/").json()
         self.assertEqual([(row["machine_code"], row["value"], row["is_reset"]) for row in latest],
                          [("L-17", "0.000", True)])
+
+
+def _at(hour, minute):
+    import datetime
+
+    from django.utils import timezone
+
+    return timezone.make_aware(datetime.datetime(2026, 6, 1, hour, minute))
+
+
+class ACounterReadsOneRunAtATimeTests(CounterTestCase):
+    """
+    O813: a reading's whole movement since the one before went to the run on the loom when it arrived. Changed over
+    from WO-A to WO-B between two readings, WO-B was given every pick WO-A wove; a bridge that held its readings
+    through an outage gave hours of WO-A's picks to whatever was on the loom when it got through. Worked in
+    calc_w3-fix/scenarios.py: 50,000 picks on A (13.333336 kg); 30,000 across the changeover are nobody's; 20,000 on
+    B are 5.333335 kg. B used to read 13.333.
+    """
+
+    def changed_over(self, released_at=None):
+        from .orders import WorkOrder
+
+        b = self.released_run()
+        b.operations.update(machine=self.l17)
+        if released_at is not None:
+            WorkOrder.objects.filter(pk=b.pk).update(released_at=released_at)
+            b.refresh_from_db()
+        return b
+
+    def test_a_changeover_between_two_readings_is_neither_runs(self):
+        self.read("1000000")
+        self.assertEqual(self.read("1050000").work_order, self.run)
+        b = self.changed_over()
+        across = self.read("1080000")
+        self.assertEqual((across.moved, across.work_order, across.kg, across.running), (Decimal("30000"), None, None, b))
+        self.assertIn(f"L-17 was on {self.run.number} when the counter showed the reading before", across.no_run)
+        self.assertIn(f"and on {b.number} at this one: what it moved in between is not one run's.", across.no_run)
+        after = self.read("1100000")
+        self.assertEqual((after.moved, after.work_order, after.metres, after.kg),
+                         (Decimal("20000"), b, Decimal("50.800000"), Decimal("5.333335")))
+        self.assertEqual((counted_for(self.run)["kg"], counted_for(b)["kg"]), (Decimal("13.333"), Decimal("5.333")))
+
+    def test_readings_held_through_an_outage_are_read_for_when_the_counter_showed_them(self):
+        from .orders import WorkOrder
+
+        WorkOrder.objects.filter(pk=self.run.pk).update(released_at=_at(6, 0))
+        first = post_reading("L-17", "picks", "1000000", taken_at=_at(9, 0).isoformat())
+        self.assertEqual((first.running, first.taken_at), (self.run, _at(9, 0)))
+        b = self.changed_over(released_at=_at(10, 30))
+        held = [post_reading("L-17", "picks", value, taken_at=_at(*moment).isoformat()) for value, moment in (
+            ("1020000", (10, 5)), ("1040000", (10, 20)), ("1070000", (10, 45)), ("1100000", (11, 0)))]
+        self.assertEqual([(row.moved, row.work_order, row.running) for row in held],
+                         [(Decimal("20000"), None, None), (Decimal("20000"), None, None),
+                          (Decimal("30000"), None, b), (Decimal("30000"), b, b)])
+        self.assertIn(f"{b.number} was released at 10:30 on 01 Jun 2026, after the counter showed this (10:05 on 01 "
+                      "Jun 2026): which run L-17 was on then is not known.", held[0].no_run)
+        self.assertIn("L-17 was on no run known when the counter showed the reading before (10:20 on 01 Jun 2026)",
+                      held[2].no_run)
+        # Read for when it arrived, all 100,000 picks were B's: 26.667 kg.
+        self.assertEqual((held[3].kg, counted_for(b)["kg"], counted_for(self.run)["kg"]),
+                         (Decimal("8.000002"), Decimal("8.000"), Decimal("0.000")))
+
+    def test_a_moment_to_come_or_one_before_the_reading_it_counts_from_is_refused(self):
+        import datetime
+
+        from django.utils import timezone
+
+        with self.assertRaisesMessage(ValidationError, "has not come: the bridge's clock is ahead of the server's."):
+            post_reading("L-17", "picks", "1000000", taken_at=(timezone.now() + datetime.timedelta(hours=1)).isoformat())
+        with self.assertRaisesMessage(ValidationError, "as a date and time"):
+            post_reading("L-17", "picks", "1000000", taken_at="this morning")
+        post_reading("L-17", "picks", "1000000", taken_at=_at(9, 0).isoformat())
+        with self.assertRaisesMessage(ValidationError, "the bridge posts its readings in the order the counter "
+                                                       "showed them."):
+            post_reading("L-17", "picks", "1010000", taken_at=_at(8, 55).isoformat())
+        self.assertEqual(CounterReading.objects.count(), 1)
+
+    def test_the_bridge_says_when_over_the_api(self):
+        from .orders import WorkOrder
+
+        call_command("setup_roles", verbosity=0)
+        bridge = User.objects.create_user("bridge")
+        bridge.groups.add(Group.objects.get(name="Counter bridge"))
+        client = APIClient()
+        client.force_authenticate(bridge)
+        WorkOrder.objects.filter(pk=self.run.pk).update(released_at=_at(6, 0))
+        url = "/api/manufacturing/counter-readings/"
+        self.assertEqual(client.post(url, {"machine": "L-17", "kind": "picks", "value": "1000000",
+                                           "taken_at": _at(9, 0).isoformat()}, format="json").status_code, 201)
+        made = client.post(url, {"machine": "L-17", "kind": "picks", "value": "1050000",
+                                 "taken_at": _at(9, 30).isoformat()}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual((made.json()["kg"], made.json()["running"], made.json()["work_order_number"]),
+                         ("13.333336", self.run.pk, self.run.number))
+        self.assertTrue(made.json()["taken_at"].startswith("2026-06-01T"))
+        early = client.post(url, {"machine": "L-17", "kind": "picks", "value": "1060000",
+                                  "taken_at": _at(9, 10).isoformat()}, format="json")
+        self.assertEqual(early.status_code, 400)
+        self.assertIn("taken_at", early.json())
+
+
+@tag("migration")
+class AKeptReadingWasReadOnTheRunItCountedForTests(TransactionTestCase):
+    """
+    O813's upgrade: a reading already kept whose movement went to a run is taken to have been read on that run, so the
+    first reading after the upgrade counts on it as before. One that counted for no run knew none.
+    """
+
+    before = [("manufacturing", "0100_print_design_artwork")]
+    after = [("manufacturing", "0101_counter_reading_taken_and_running")]
+
+    def test_the_run_it_counted_for_is_the_run_it_was_read_on(self):
+        import datetime
+
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        from django.utils import timezone
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        apps = executor.loader.project_state(self.before).apps
+        kg = apps.get_model("core", "UnitOfMeasure").objects.create(code="kg", name="kg", category="weight")
+        fabric = apps.get_model("inventory", "Item").objects.create(sku="F-60", name="Fabric", uom=kg)
+        bom = apps.get_model("manufacturing", "BillOfMaterials").objects.create(
+            item=fabric, quantity_produced=Decimal("100"), uom=kg)
+        plant = apps.get_model("inventory", "Warehouse").objects.create(code="P", name="P")
+        run = apps.get_model("manufacturing", "WorkOrder").objects.create(
+            item=fabric, bom=bom, quantity_ordered=Decimal("10"), uom=kg, warehouse=plant, status="released")
+        weave = apps.get_model("manufacturing", "WorkCentre").objects.create(code="WEAVE", name="Weaving")
+        loom = apps.get_model("manufacturing", "Machine").objects.create(work_centre=weave, code="L-17")
+        Reading = apps.get_model("manufacturing", "CounterReading")
+        moment = timezone.make_aware(datetime.datetime(2026, 6, 1, 9, 0))
+        first = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1000000"), read_at=moment,
+                                       no_run="The counter's first reading: it starts the count.")
+        second = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1050000"), read_at=moment,
+                                        previous=first, moved=Decimal("50000"), work_order=run)
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.after)
+        apps = executor.loader.project_state(self.after).apps
+        kept = dict(apps.get_model("manufacturing", "CounterReading").objects.values_list("pk", "running_id"))
+        self.assertEqual(kept, {first.pk: None, second.pk: run.pk})
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
