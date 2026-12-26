@@ -4942,6 +4942,11 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
     def post(self, memo=None, apply_prepayments=True, late=False):
         if self.posted:
             raise ValidationError("This bill is already posted.")
+        if self.is_debit_note():
+            # Each freight charge it takes back is on the bill it corrects (its edit path).
+            from .freight import refuse_releases_off_their_bill
+
+            refuse_releases_off_their_bill(self)
         # Into a day a standing restatement valued, it would be open there at its own rate (g24 review).
         from apps.accounting.restatement import refuse_behind_a_restatement
 
@@ -10590,7 +10595,7 @@ class ReceiptInspection(AuditModel):
 
 
 from .tds import TdsChallan, TdsDeduction, TdsYearToDate  # noqa: E402,F401
-from .freight import FreightDelivery  # noqa: E402,F401
+from .freight import FreightDelivery, FreightRelease  # noqa: E402,F401
 from .weight_claims import WeightClaim  # noqa: E402,F401
 
 
