@@ -1,0 +1,201 @@
+"""
+Approval in stages (apps/core/approval_stages.py, L10), on sales orders: stage 1 a Sales Manager for every order,
+stage 2 an AR Manager as well from 5,00,000.00. Each stage keeps the one rule of every approval (nobody approves what
+they raised), one person one stage, and an approval covers the order as it was read. Scenarios S1 to S12 in
+calc_w2-plat/part2/scenarios.py: order A 25,000 x 12.00 = 3,00,000.00, order B 50,000 x 12.00 = 6,00,000.00.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from rest_framework.test import APIClient
+
+from apps.core import approval_stages
+from apps.core.approval_stages import ApprovalStage, StageApproval, progress
+from apps.sales.models import SalesOrder, SalesOrderLine
+from apps.sales.tests_base import SalesTestCase
+
+
+class StagesTestCase(SalesTestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        # The class's stages are rolled back with it: no kind is staged now, said without asking the database, so
+        # the next test's first approval asks nothing more than it did (approval_stages._STAGED).
+        approval_stages.forget_staged(known=set())
+
+    def setUp(self):
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+        self.manager = self.person("sm", "Sales Manager")
+        self.second_manager = self.person("sm2", "Sales Manager")
+        self.ar_manager = self.person("arm", "AR Manager")
+        self.keeper = self.person("keeper", "Controller")
+        self.kind = ContentType.objects.get_for_model(SalesOrder)
+
+    def person(self, name, *roles):
+        user = User.objects.create_user(name)
+        user.groups.add(*Group.objects.filter(name__in=roles))
+        return user
+
+    def stages(self):
+        first = ApprovalStage.objects.create(document=self.kind, sequence=1, name="Sales head",
+                                             role=Group.objects.get(name="Sales Manager"))
+        second = ApprovalStage.objects.create(document=self.kind, sequence=2, name="Credit",
+                                              role=Group.objects.get(name="AR Manager"),
+                                              from_amount=Decimal("500000.00"))
+        return first, second
+
+    def draft(self, quantity, price="12.00", by=None):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 2),
+                                          currency=self.usd, created_by=by)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal(quantity),
+                                      unit_price=Decimal(price), revenue_account=self.revenue)
+        return SalesOrder.objects.get(pk=order.pk)
+
+    def again(self, order):
+        return SalesOrder.objects.get(pk=order.pk)
+
+
+class SetUpTests(StagesTestCase):
+    def test_s1_a_role_that_may_not_approve_orders_approves_no_stage(self):
+        with self.assertRaises(ValidationError) as refused:
+            ApprovalStage.objects.create(document=self.kind, sequence=1, role=Group.objects.get(name="Director"))
+        self.assertEqual(refused.exception.message_dict["role"], [
+            "Director may not approve a sales order; choose a role that holds 'sales.approve_order'."])
+
+    def test_s2_two_stages_in_one_turn_are_refused_over_the_api(self):
+        self.stages()
+        client = APIClient()
+        client.force_authenticate(self.keeper)
+        answer = client.post("/api/core/approval-stages/", {"document": self.kind.pk, "sequence": 2,
+                                                            "role": Group.objects.get(name="Sales Manager").pk},
+                             format="json")
+        self.assertEqual(answer.status_code, 400)
+
+    def test_s3_a_stage_approved_under_is_switched_off_not_changed_or_deleted(self):
+        first, _second = self.stages()
+        order = self.draft(25000)
+        order.approve(by=self.manager)
+        first.role = Group.objects.get(name="AR Manager")
+        with self.assertRaisesMessage(ValidationError, "has approved documents as it stands"):
+            first.save()
+        first.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, "switch it off rather than delete it"):
+            first.delete()
+        first.active = False
+        first.save()
+
+    def test_only_the_controller_keeps_the_stages(self):
+        client = APIClient()
+        client.force_authenticate(self.manager)
+        self.assertEqual(client.post("/api/core/approval-stages/", {"document": self.kind.pk, "sequence": 1},
+                                     format="json").status_code, 403)
+
+
+class ApprovingInStagesTests(StagesTestCase):
+    def test_s12_without_stages_an_order_with_nothing_to_approve_needs_none(self):
+        order = self.draft(50000)
+        self.assertEqual(order.approval_reasons(), [])
+        order.confirm()
+
+    def test_s7_order_a_needs_stage_one_alone(self):
+        self.stages()
+        order = self.draft(25000)
+        self.assertEqual(order.total_in_base(), Decimal("300000.00"))
+        self.assertEqual(order.approval_reasons(), ["Stage 1, Sales head (Sales Manager): awaits approval."])
+        order.approve(by=self.manager)
+        order = self.again(order)
+        self.assertEqual(order.approved_by, self.manager)
+        order.confirm()
+
+    def test_s8_s10_order_b_awaits_stage_two_and_is_approved_by_the_second(self):
+        self.stages()
+        order = self.draft(50000)
+        self.assertEqual(order.total_in_base(), Decimal("600000.00"))
+        order.approve(by=self.manager)
+        order = self.again(order)
+        self.assertIsNone(order.approved_at)
+        with self.assertRaises(ValidationError) as refused:
+            order.confirm()
+        self.assertIn("Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval.",
+                      refused.exception.messages[0])
+        self.assertEqual([(row["sequence"], row["approved_by"]) for row in progress(order)], [(1, "sm"), (2, "")])
+        order.approve(by=self.ar_manager)
+        order = self.again(order)
+        self.assertEqual(order.approved_by, self.ar_manager)
+        self.assertEqual(list(StageApproval.objects.filter(object_id=order.pk).values_list("stage__sequence", "by__username",
+                                                                                            "amount")),
+                         [(1, "sm", Decimal("600000.00")), (2, "arm", Decimal("600000.00"))])
+        order.confirm()
+
+    def test_s4_a_stage_is_approved_by_its_role(self):
+        self.stages()
+        order = self.draft(50000)
+        with self.assertRaisesMessage(ValidationError, "awaits Stage 1, Sales head (Sales Manager); whoever has the "
+                                                       "role Sales Manager approves it."):
+            order.approve(by=self.ar_manager)
+
+    def test_s5_nobody_approves_what_they_raised(self):
+        self.stages()
+        order = self.draft(25000, by=self.manager)
+        with self.assertRaisesMessage(ValidationError, "sm raised or changed"):
+            order.approve(by=self.manager)
+
+    def test_s6_one_person_one_stage(self):
+        self.stages()
+        both = self.person("both", "Sales Manager", "AR Manager")
+        order = self.draft(50000)
+        order.approve(by=both)
+        with self.assertRaisesMessage(ValidationError, "both has approved one stage of"):
+            self.again(order).approve(by=both)
+
+    def test_s9_a_line_added_after_stage_one_asks_it_again(self):
+        self.stages()
+        order = self.draft(50000)
+        order.approve(by=self.manager)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("1000"),
+                                      unit_price=Decimal("12.00"), revenue_account=self.revenue)
+        order = self.again(order)
+        self.assertEqual(order.total_in_base(), Decimal("612000.00"))
+        self.assertEqual([row["approved_by"] for row in progress(order)], ["", ""])
+        with self.assertRaisesMessage(ValidationError, "whoever has the role Sales Manager approves it"):
+            order.approve(by=self.ar_manager)
+        order.approve(by=self.second_manager)
+        self.again(order).approve(by=self.ar_manager)
+        self.assertIsNotNone(self.again(order).approved_at)
+
+    def test_s11_stages_switched_off_the_order_is_its_own_policys_again(self):
+        first, second = self.stages()
+        order = self.draft(50000)
+        order.approve(by=self.manager)
+        for stage in (first, second):
+            stage.active = False
+            stage.save()
+        order = self.again(order)
+        self.assertEqual(order.approval_reasons(), [])
+        order.confirm()
+
+    def test_withdrawn_the_stages_go_with_the_approval(self):
+        self.stages()
+        order = self.draft(25000)
+        order.approve(by=self.manager)
+        self.again(order).withdraw_approval()
+        self.assertEqual([row["approved_by"] for row in progress(self.again(order))], [""])
+        self.assertTrue(StageApproval.objects.filter(object_id=order.pk, withdrawn_at__isnull=False).exists())
+
+    def test_through_the_api_the_order_says_where_it_stands_in_its_stages(self):
+        self.stages()
+        order = self.draft(50000)
+        client = APIClient()
+        client.force_authenticate(self.manager)
+        answer = client.post(f"/api/sales/sales-orders/{order.pk}/approve/", {}, format="json")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        shown = client.get(f"/api/sales/sales-orders/{order.pk}/approval/").data
+        self.assertEqual((shown["status"], shown["reasons"]), ("pending", [
+            "Stage 1, Sales head (Sales Manager): approved by sm.",
+            "Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval."]))

@@ -320,3 +320,94 @@ class RulesInTheBrowserTests(BrowserTestCase):
         page.goto(f"{self.live_server_url}/app/settings/rules")
         expect(page.get_by_role("heading", name="Not allowed")).to_be_visible()
         self.problems.clear()  # the refusal is the point here
+
+
+class ApprovalStagesInTheBrowserTests(BrowserTestCase):
+    """
+    Scenarios S7 to S11 in calc_w2-plat/part2/scenarios.py, on screen: the Controller sets up two stages for sales
+    orders (a Sales Manager for every order, then an AR Manager from 5,00,000.00); order B, 50,000 at 12.00 =
+    6,00,000.00, is approved by a Sales Manager and then by an AR Manager, each from the order's own screen. Switched
+    off, stage 2 is asked of no new order. A Sales Manager is offered no stages screen.
+    """
+
+    def tearDown(self):
+        super().tearDown()
+        from apps.core import approval_stages
+
+        # The stages made here go with the test's tables: no kind is staged now (approval_stages._STAGED).
+        approval_stages.forget_staged(known=set())
+
+    def draft(self, quantity):
+        import datetime
+        from decimal import Decimal
+
+        from apps.sales.models import SalesOrder, SalesOrderLine
+
+        order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 2), currency=self.usd)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal(quantity),
+                                      unit_price=Decimal("12.00"), revenue_account=self.revenue)
+        return order
+
+    def add_stage(self, page, sequence, name, role, from_amount=""):
+        page.goto(f"{self.live_server_url}/app/settings/approval-stages/new")
+        page.get_by_label("Document").select_option(label="Sales order (sales)")
+        page.get_by_label("Stage", exact=True).fill(str(sequence))
+        page.get_by_label("Name", exact=True).fill(name)
+        page.get_by_label("Approved by").select_option(label=role)
+        if from_amount:
+            page.get_by_label("From", exact=True).fill(from_amount)
+        page.get_by_role("button", name="Create").click()
+        expect(page.get_by_role("heading", name=f"Sales order · stage {sequence}")).to_be_visible()
+
+    def test_two_stages_set_up_on_screen_each_approved_by_its_role_and_one_switched_off(self):
+        from apps.sales.models import SalesOrder
+
+        order = self.draft("50000")
+        controller = self.person("Controller")
+        page = self.sign_in(controller, "/app/settings/approval-stages")
+        self.add_stage(page, 1, "Sales head", "Sales Manager")
+        self.add_stage(page, 2, "Credit", "AR Manager", "500000")
+        page.goto(f"{self.live_server_url}/app/settings/approval-stages")
+        expect(page.get_by_role("row", name=re.compile("Credit"))).to_contain_text("5,00,000.00")
+
+        reasons = "Needs approval before it can be confirmed."
+        manager = self.person("Sales Manager")
+        theirs = self.new_page()
+        self.sign_in(manager, f"/app/sales/orders/{order.pk}", page=theirs)
+        note = theirs.get_by_text(reasons).locator("..")
+        expect(note).to_contain_text("Stage 1, Sales head (Sales Manager): awaits approval.")
+        expect(note).to_contain_text("Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval.")
+        theirs.get_by_role("button", name="Approve").click()
+        expect(note).to_contain_text("Stage 1, Sales head (Sales Manager): approved by sales_manager.")
+        self.assertIsNone(SalesOrder.objects.get(pk=order.pk).approved_at)
+
+        credit = self.person("AR Manager")
+        third = self.new_page()
+        self.sign_in(credit, f"/app/sales/orders/{order.pk}", page=third)
+        expect(third.get_by_text("Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval.")).to_be_visible()
+        third.get_by_role("button", name="Approve").click()
+        expect(third.get_by_text(reasons)).to_have_count(0)
+        approved = SalesOrder.objects.get(pk=order.pk)
+        self.assertEqual(approved.approved_by, credit)
+
+        # The reverse: stage 2 switched off, a new order of the same value asks stage 1 alone.
+        page.goto(f"{self.live_server_url}/app/settings/approval-stages")
+        page.get_by_role("row", name=re.compile("Credit")).click()
+        page.get_by_label("On", exact=True).uncheck()
+        page.get_by_role("button", name="Save").click()
+        self.toast(page, "Saved")
+        second = self.draft("50000")
+        theirs.goto(f"{self.live_server_url}/app/sales/orders/{second.pk}")
+        note = theirs.get_by_text(reasons).locator("..")
+        expect(note).to_contain_text("Stage 1, Sales head (Sales Manager): awaits approval.")
+        expect(note).not_to_contain_text("Stage 2")
+        self.assertEqual(self.problems, [])
+
+    def test_a_sales_manager_approves_orders_and_keeps_no_stages(self):
+        self.draft("100")
+        manager = self.person("Sales Manager")
+        page = self.sign_in(manager, "/app/sales/orders")
+        expect(page.get_by_role("row", name=re.compile(self.customer.name))).to_be_visible()
+        page.goto(f"{self.live_server_url}/app/settings/approval-stages")
+        expect(page.get_by_role("heading", name="Not allowed")).to_be_visible()
+        self.problems.clear()  # the refusal is the point here

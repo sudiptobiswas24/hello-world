@@ -103,6 +103,35 @@ class ApprovableMixin(models.Model):
     class Meta:
         abstract = True
 
+    def __init_subclass__(cls, **kwargs):
+        """
+        A document's own approval_reasons() with the approval stages the plant set up for its kind added
+        (apps/core/approval_stages.py): every caller that asks why a document needs approval (confirm, the screen's
+        panel, the note an approval keeps) reads the stages it awaits with its policy, without each document
+        having to say so.
+        """
+        super().__init_subclass__(**kwargs)
+        own = cls.__dict__.get("approval_reasons")
+        if own is None or getattr(own, "with_stages", False):
+            return
+
+        def approval_reasons(self, _own=own):
+            from .approval_stages import stage_reasons
+
+            # A subclass whose own reasons call its parent's already has the stages: each line once.
+            reasons = list(_own(self))
+            return reasons + [line for line in stage_reasons(self) if line not in reasons]
+
+        approval_reasons.with_stages = True
+        approval_reasons.__doc__ = own.__doc__
+        approval_reasons.__wrapped__ = own
+        cls.approval_reasons = approval_reasons
+
+    def approval_amount(self):
+        """What an approval stage's amount is weighed against: the document's total in the base currency."""
+        weigh = getattr(self, "total_in_base", None)
+        return weigh() if callable(weigh) else None
+
     def raised_by(self):
         """The logins that made or changed this document or its parts: never its approver."""
         return authors(self, *self.approval_parts)
@@ -156,15 +185,22 @@ class ApprovableMixin(models.Model):
         approver read waits and then withdraws the approval it would have
         slipped under.
         """
+        from .approval_stages import approve_a_stage, awaiting
+
         if not self.can_be_approved():
             raise ValidationError("This document cannot be approved in its current state.")
         check_login_acts(by)
-        self.check_approver(by)
+        # In stages, each stage's approver is in its role; the document's own authority (an amount tier) is asked of
+        # whoever gives the last, whose approval makes it approved.
+        if len(awaiting(self)) <= 1:
+            self.check_approver(by)
         check_not_raised_by(by, self.approval_authors(), self)
         if self.approved_at:
             raise ValidationError("This document has already been approved.")
         if not self.requires_approval():
             raise ValidationError("This document breaches no policy; it needs no approval.")
+        if not approve_a_stage(self, by, note):
+            return  # a stage approved; the next awaits its role
         self.approved_by = by
         self.approved_at = timezone.now()
         self.approval_note = note or "; ".join(self.approval_reasons())[:255]
@@ -178,6 +214,9 @@ class ApprovableMixin(models.Model):
         An approval covers the document someone actually read. Without
         this, approve at one price and edit to another.
         """
+        from .approval_stages import withdraw_stages
+
+        withdraw_stages(self)
         if not self.approved_at:
             return
         self.approved_by = None
@@ -248,6 +287,8 @@ class ChangesWithinItsApproval:
     def approve(self, by=None, note=""):
         """Approve, and write down what the approval covered: a confirmed document changes within it."""
         super().approve(by=by, note=note)
+        if not self.approved_at:
+            return  # one stage of several: what the approval covers is written when the last is given
         self.approved_figures = self.figures_as_kept()
         type(self)._base_manager.filter(pk=self.pk).update(approved_figures=self.approved_figures)
 
