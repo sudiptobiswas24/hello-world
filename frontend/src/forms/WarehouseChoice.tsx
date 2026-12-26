@@ -114,7 +114,9 @@ export function WarehouseChoice({ label, prompt, confirm, needsOne, pending, go,
           {offered.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
         </select>
       </label>
-      <ActionButton primary pending={pending} disabled={chosen === null} onClick={() => go(chosen)}>{confirm}</ActionButton>
+      {/* Closed once it has gone (O872): a screen that stays put showed the choice still open after Confirm. */}
+      <ActionButton primary pending={pending} disabled={chosen === null}
+        onClick={() => { go(chosen); setAsking(false); setChosen(null); }}>{confirm}</ActionButton>
       <button type="button" className="btn btn-quiet" onClick={() => setAsking(false)}>Back</button>
     </span>
   );
