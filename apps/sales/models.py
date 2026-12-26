@@ -2512,6 +2512,12 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         help_text="Set when this is a debit note: a supplementary invoice for an amount short-billed on "
                   "another invoice (CGST section 34(3)).",
     )
+    settles_return = models.ForeignKey(
+        "sales.Delivery", null=True, blank=True, on_delete=models.PROTECT, related_name="credit_notes_settling",
+        editable=False,
+        help_text="On a credit note raised as goods came back: the customer return it credits. Whether a return "
+                  "is credited is read from its notes, a draft deleted leaving it not credited.",
+    )
     journal_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False
     )
@@ -3974,14 +3980,15 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
 
     @serialised("posted", held_first=True)
     @takes_back
-    def create_credit_note(self, memo="", quantities=None, amount=None, on_date=None, post=True, after_goodwill=False):
+    def create_credit_note(self, memo="", quantities=None, amount=None, on_date=None, post=True, after_goodwill=False,
+                           settles_return=None):
         """
         Credit this invoice, on `on_date` or today. By default the whole thing; pass
         `quantities` as {invoice_line: quantity} to credit part of it, which
         is what a partial goods return needs. A down payment is credited by
         `amount` instead: part of what is left of it, or by default all.
         `after_goodwill`: a goods return, priced to its share of what is left after a credit typed on no line
-        (a goodwill credit of part, O448).
+        (a goodwill credit of part, O448). `settles_return`: the customer return it is raised for, kept on it.
         """
         if not self.posted:
             raise ValidationError("Only a posted invoice can be credited.")
@@ -4016,7 +4023,7 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
         # Never before the invoice it takes back, nor on a day still to come (correction_date).
         on_date = correction_date(on_date, self.invoice_date, f"{self.number} is not credited on",
                                   "it was invoiced")
-        credit_note = self._credit_note(on_date=on_date)
+        credit_note = self._credit_note(on_date=on_date, settles_return=settles_return)
         # At what is left of the line's value: after a claim, not its whole price (O185); and of the invoice's,
         # after a goodwill credit of part, when asked (O448).
         planned = [(line, quantity, price, discount) for line, wanted in selected
@@ -5355,7 +5362,9 @@ class Delivery(AuditModel):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replacements", editable=False,
         help_text="On a replacement, the customer return whose goods it sends again.")
     credited = models.BooleanField(
-        default=False, editable=False, help_text="On a customer return, whether credit notes were raised for it.")
+        default=False, editable=False,
+        help_text="On a customer return made before credit notes named the return they settle: whether credit "
+                  "notes were raised for it. Since, read from its notes (is_credited).")
     posted = models.BooleanField(default=False)
     posted_at = models.DateTimeField(null=True, blank=True)
 
@@ -6067,6 +6076,7 @@ class Delivery(AuditModel):
             # is left (O448).
             invoice.create_credit_note(
                 memo=f"Goods returned on {self.number}", quantities=quantities, post=post, after_goodwill=True,
+                settles_return=self,
             )
             for invoice, quantities in sorted(allocations.items(), key=lambda pair: pair[0].pk)
         ]
@@ -6224,13 +6234,11 @@ class Delivery(AuditModel):
         customer_return.post()
         # Credited for what came back on this return, not for everything
         # the delivery carried.
+        # Each names the return it credits (Invoice.settles_return), so a replacement is never drafted for goods
+        # credited (O721), and a draft note deleted leaves the return not credited (review of w2-sal, probe test_Z).
         customer_return.credit_notes_created = (
             customer_return._credit_returned_goods(post=post_notes) if credit_invoices else []
         )
-        if customer_return.credit_notes_created:
-            # Kept, so a replacement is never drafted for goods already credited (O721).
-            customer_return.credited = True
-            Delivery.objects.filter(pk=customer_return.pk).update(credited=True)
         return customer_return
 
     def _returns_bay(self, line, into):
@@ -6244,6 +6252,15 @@ class Delivery(AuditModel):
             return into
         return line.warehouse.quality_warehouse
 
+    def is_credited(self):
+        """
+        Whether this customer return is credited: a credit note raised for it stands, posted or waiting as a draft
+        to be posted; or it was credited before notes named their return (`credited`). Read from the notes, not
+        kept: a stored flag read credited after its only draft note was deleted, and the goods could then be
+        neither credited nor replaced.
+        """
+        return self.credited or self.credit_notes_settling.exists()
+
     @transaction.atomic
     def draft_replacement(self):
         """
@@ -6256,8 +6273,12 @@ class Delivery(AuditModel):
             raise ValidationError("Only a posted customer return is replaced.")
         if self.is_drop_ship:
             raise ValidationError(f"{self.number} was drop-shipped: the vendor sends its replacement.")
-        if self.credited:
+        notes = list(self.credit_notes_settling.order_by("pk"))
+        if self.credited or any(note.posted for note in notes):
             raise ValidationError(f"{self.number} was credited; what is credited is not sent again.")
+        if notes:
+            raise ValidationError(f"{self.number} is being credited: its credit note waits as a draft. Post it, or "
+                                  "delete it to replace the goods instead.")
         if self.replacements.exists():
             raise ValidationError(f"{self.number} is being replaced already.")
         replacement = Delivery.objects.create(
