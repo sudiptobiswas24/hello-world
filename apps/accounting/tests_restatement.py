@@ -332,6 +332,8 @@ NEED_NOT_ASK = {
     "gst.creditreversal": "moves the bill's input tax between GST accounts in the base currency, on lines with no party; nothing the bill has open changes",
     # Wave 2 (broker commission): Invoice.post asks, then accrues (sales/models.py, brokers.accrue), for a note too.
     "sales.brokercommission": "accrued or taken back inside Invoice.post, after it asked; it moves rupees between brokerage expense and accrued brokerage with the broker as party, and nothing the invoice has open changes",
+    # w3: a row of a vendor bank file (accounting/bank_file.py).
+    "accounting.vendortransfer": "books no entry of its own, in rupees only (prepare refuses any other); its payment asks at Payment.post when the file is sent, and its return voids that payment through Payment.void, which asks",
 }
 
 

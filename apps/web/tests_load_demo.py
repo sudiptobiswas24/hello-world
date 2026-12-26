@@ -1082,6 +1082,32 @@ class TheBooksAndTheFloorsMastersShowTheDemoTests(SignsInAsTheDemo, TestCase):
                              Decimal(row[closing]), row)
         self.assertEqual(row["gross_closing"], "4800000.00")
 
+    def test_vendor_balances_are_confirmed_and_a_neft_file_waits_to_be_sent(self):
+        """
+        w3: vendors confirmed as at the end of last month; Granule House differs by its invoice GH/2291 for
+        11,800.00, which is all their list says, so nothing is left unexplained. A NEFT file of today pays Granule
+        House 1,18,000.00 and Western Masterbatch 35,400.00 (1,53,400.00) from HDFC's account 50200012345678.
+        """
+        from django.utils import timezone
+
+        today = timezone.localdate()
+        (granule,) = self.read("/api/accounting/balance-confirmations/?status=differs", "anita")
+        self.assertEqual((granule["party_code"], granule["as_at"], granule["difference"], granule["unexplained"]),
+                         ("V-GRAN", str(today.replace(day=1) - datetime.timedelta(days=1)), "11800.00", "0.00"))
+        self.assertEqual(Decimal(granule["their_balance"]) - Decimal(granule["balance"]), Decimal("11800.00"))
+        rows = self.read("/api/accounting/balance-confirmations/differences/", "anita")["results"]
+        self.assertEqual([(row["party"], row["reference"], row["amount"]) for row in rows],
+                         [("V-GRAN", "GH/2291", "11800.00")])
+        (made,) = self.read("/api/accounting/vendor-transfer-files/", "anita")
+        self.assertEqual((made["total"], made["sent"], made["mode"], made["value_date"]),
+                         ("153400.00", False, "neft", str(today)))
+        self.assertEqual(sorted((row["party"], row["amount"]) for row in made["rows"]),
+                         [("V-GRAN", "118000.00"), ("V-WMB", "35400.00")])
+        csv = self.as_("anita").get(f"/api/accounting/vendor-transfer-files/{made['id']}/csv/").content.decode()
+        self.assertIn(f"NEFT,{today:%d/%m/%Y},50200012345678,Granule House Polymers,000405012345,ICIC0000004,"
+                      "118000.00,", csv)
+        self.assertIn("Total,,,,,,153400.00,,2 transfers", csv)
+
 
 class TheCementVariationWhateverTheDayTests(SignsInAsTheDemo, TestCase):
     """

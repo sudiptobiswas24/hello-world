@@ -8,6 +8,8 @@ from .charges_api import ChargeTypeViewSet
 from .restatement_api import RestatementViewSet
 from .prepaid_api import PrepaidScheduleViewSet
 from .bank_rules_api import BankRuleViewSet
+from .bank_file_api import VendorTransferFileViewSet, VendorTransferViewSet
+from .confirmations_api import ConfirmationViewSet, ReplyItemViewSet, RunViewSet
 
 from .views import (
     AccountingPeriodViewSet,
@@ -67,5 +69,10 @@ router.register("bank-rates", BankRateViewSet)
 router.register("bank-statements", BankStatementViewSet)
 router.register("bank-statement-lines", BankStatementLineViewSet)
 router.register("bank-cut-off-items", BankCutOffItemViewSet)
+router.register("vendor-transfer-files", VendorTransferFileViewSet)
+router.register("vendor-transfers", VendorTransferViewSet)
+router.register("balance-confirmation-runs", RunViewSet)
+router.register("balance-confirmations", ConfirmationViewSet)
+router.register("reply-items", ReplyItemViewSet)
 
 urlpatterns = router.urls

@@ -1059,6 +1059,21 @@ ROLES["Warehouse Staff"] = [*ROLES["Warehouse Staff"], *view("inventory", "class
 # Everyone's sign-ins, failed ones and sign-outs (apps/core/sign_ins.py): whoever keeps the logins. The auditor and
 # the director read it as they read everything; each person reads their own without a right.
 ROLES["HR Admin"] = [*ROLES["HR Admin"], "core.view_signinevent"]
+# Vendor payments by bank file (accounting/bank_file.py): whoever pays writes the file, marks it sent (which posts its
+# payments: accounting.post_payment) and returns a transfer the bank sends back. Not the Purchasing Clerk, who raises
+# the bills.
+ROLES["AP Manager"] = [*ROLES["AP Manager"], *crud("accounting", "vendortransferfile", actions=("add", "delete", "view")),
+                       *view("accounting", "vendortransfer")]
+ROLES["Controller"] = [*ROLES["Controller"], *crud("accounting", "vendortransferfile", actions=("add", "delete", "view")),
+                       *view("accounting", "vendortransfer")]
+# Balance confirmations (accounting/confirmations.py): whoever keeps the ledger writes to each party at a day, records
+# the reply and clears the differences; the auditor and the director read them as they read everything.
+_CONFIRMATIONS = [*crud("accounting", "balanceconfirmationrun"),
+                  *crud("accounting", "balanceconfirmation", actions=("add", "change", "delete", "view")),
+                  "accounting.reply_balanceconfirmation", *crud("accounting", "replyitem"),
+                  "accounting.clear_replyitem"]
+ROLES["Bookkeeper"] = [*ROLES["Bookkeeper"], *_CONFIRMATIONS]
+ROLES["Controller"] = [*ROLES["Controller"], *_CONFIRMATIONS]
 
 # WhatsApp (apps/core/whatsapp.py, w3-portal): the Controller keeps the templates as approved and the rules that send
 # them; the Sales Manager and the AR Manager record who agreed and their withdrawal, read the messages and send a
