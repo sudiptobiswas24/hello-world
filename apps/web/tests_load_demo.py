@@ -328,8 +328,8 @@ class WhatTheDemoShowsTests(TestCase):
 
         self.assertEqual(sorted((view.user.username, view.name, view.shared_with.name if view.shared_with else "")
                                 for view in SavedFilter.objects.all()),
-                         [("anita", "Bills to post", "Controller"), ("rohit", "Drafts to post", ""),
-                          ("rohit", "Posted invoices", "AR Manager")])
+                         [("admin", "Bills to post", "AP Manager"), ("imran", "Posted invoices", "Sales Rep"),
+                          ("rohit", "Drafts to post", "")])
         told = 0
         for user in get_user_model().objects.filter(is_active=True):
             expected = {f"check:{row['key']}": f"{row['label']}: {row['count']}" for row in inbox(user)}
@@ -507,6 +507,24 @@ class TheFloorScreensShowTheDemoTests(SignsInAsTheDemo, TestCase):
         answer = self.as_(username).get(path)
         self.assertEqual(answer.status_code, 200, (path, answer.content[:300]))
         return json.loads(answer.content)
+
+    def test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run(self):
+        """O875: the demo showed no counter readings. Figures in /home/user/work/calc_w3-portal/part3_counters.py."""
+        from apps.manufacturing.orders import WorkOrder, WorkOrderStatus
+
+        rows = self.read("suresh", "/api/manufacturing/counter-readings/?ordering=read_at")
+        rows = sorted(rows, key=lambda row: (row["machine_code"] != "LOOM-05", row["id"]))  # the loom's, then the extruder's
+        self.assertEqual([(row["machine_code"], row["value"], row["moved"]) for row in rows],
+                         [("LOOM-05", "1204000.000", "0.000"), ("LOOM-05", "1250000.000", "46000.000"),
+                          ("EXT-1", "58210.500", "0.000"), ("EXT-1", "58630.250", "419.750")])
+        self.assertEqual(rows[0]["no_run"], "The counter's first reading: it starts the count.")
+        woven = rows[1]
+        (weave,) = WorkOrder.objects.filter(status=WorkOrderStatus.RELEASED,
+                                            operations__machine__code="LOOM-05").distinct()
+        self.assertEqual((woven["work_order"], weave.item.sku), (weave.pk, "FAB-50-87"))
+        self.assertEqual((woven["picks_per_inch"], woven["grams_per_metre"], woven["metres"], woven["kg"]),
+                         ("10.00", "87.4891", "116.840000", "10.222226"))
+        self.assertEqual(rows[3]["kg"], "419.750000")  # counted whether or not one run is on the line
 
     def test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one(self):
         report = self.read("suresh", "/api/manufacturing/station-reports/LOOM-EXIT/")
@@ -750,12 +768,49 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
                          str(sum(invoice.total() for invoice in invoices.values())) if one else None)
 
     def test_the_dealers_list_is_kept_and_is_nobodys_default(self):
-        (dealers,) = self.read("/api/sales/price-lists/")
+        # The lists with no customer: a customer's own is their rate contract (O876, the next test).
+        (dealers,) = [row for row in self.read("/api/sales/price-lists/") if row["customer"] is None]
         self.assertEqual((dealers["code"], dealers["is_default"]), ("DEALER-26", False))
         self.assertEqual(sorted((entry["item_label"].split(" ")[0], entry["min_quantity"], entry["unit_price"])
                                 for entry in dealers["entries"]),
                          [("SACK-CEM50", "1.0000", "7.95"), ("SACK-CEM50", "50000.0000", "7.80"),
                           ("SACK-FERT50", "1.0000", "11.40"), ("SACK-RICE25", "1.0000", "9.10")])
+
+    def test_sahyadris_rate_contract_prices_imrans_draft_order(self):
+        """O876: the demo showed no rate contract. Figures in /home/user/work/calc_w3-portal/part3_demo.py."""
+        from django.utils import timezone
+
+        from apps.core.models import Party
+
+        sahyadri = Party.objects.get(code="C-SAHY")
+        (contract,) = [row for row in self.read("/api/sales/price-lists/") if row["customer"] is not None]
+        today = timezone.localdate()
+        start = datetime.date(today.year if today.month >= 4 else today.year - 1, 4, 1)
+        self.assertEqual((contract["code"], contract["customer"], contract["customer_name"], contract["is_default"],
+                          contract["valid_from"], contract["valid_to"]),
+                         ("RC-SAHY", sahyadri.pk, "Sahyadri Cement Works", False, start.isoformat(),
+                          datetime.date(start.year + 1, 3, 31).isoformat()))
+        self.assertEqual([(entry["item_label"].split(" ")[0], entry["min_quantity"], entry["unit_price"])
+                          for entry in contract["entries"]], [("SACK-CEM50", "1.0000", "9.70")])
+        # Imran, the rep who carries Sahyadri, reads his draft priced on it.
+        drafts = self.read(f"/api/sales/sales-orders/?customer={sahyadri.pk}&status=draft", "imran")
+        (order,) = [row for row in drafts if any(line["rate_contract_code"] == "RC-SAHY" for line in row["lines"])]
+        (line,) = order["lines"]
+        self.assertEqual((line["quantity"], line["unit_price"], line["contract_price"], line["rate_contract_code"]),
+                         ("20000.0000", "9.70", "9.70", "RC-SAHY"))
+        self.assertEqual((order["subtotal"], order["tax_total"], order["total"]), ("194000.00", "34920.00", "228920.00"))
+
+    def test_each_shared_view_is_offered_to_someone_beside_its_keeper(self):
+        """O877: both shared views were shared with roles only their makers held, so nobody could pick them up."""
+        def offered(username, screen):
+            return [(row["name"], row["kept_by"], row["mine"]) for row in
+                    self.as_(username).get("/api/core/saved-filters/", {"screen": screen}).json()]
+
+        self.assertEqual(offered("priya", "/sales/invoices"), [("Posted invoices", "Imran Shaikh", False)])
+        self.assertEqual(offered("ravi", "/purchasing/bills"), [("Bills to post", "Plant Administrator", False)])
+        # Shared with a role, not with everyone: the AR Manager and the accountant are offered neither.
+        self.assertEqual(offered("rohit", "/sales/invoices"), [("Drafts to post", "Rohit Bhosale", True)])
+        self.assertEqual(offered("anita", "/purchasing/bills"), [])
 
     def test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed(self):
         self.assertEqual([level["days_overdue"] for level in self.read("/api/sales/dunning-levels/")], [7, 30, 60])

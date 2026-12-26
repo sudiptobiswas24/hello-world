@@ -54,6 +54,26 @@ def load(day):
     _floor(day, M)
 
 
+def counters():
+    """
+    L25 in the demo (O875): each counter bridge has posted twice, the runs already released. LOOM-05's picks moved
+    46,000 since its first reading, 116.84 m of the F-50 tube it is weaving (10 picks an inch) and 10.222226 kg at
+    87.4891 g a metre; EXT-1's kilogrammes moved 419.750. The first reading of each starts its count: nothing before
+    it to count from. Worked in /home/user/work/calc_w3-portal/part3_counters.py.
+    """
+    from django.apps import apps
+
+    from apps.manufacturing.counters import post_reading
+
+    readings = (("LOOM-05", "picks", "1204000", "1250000"), ("EXT-1", "kg", "58210.500", "58630.250"))
+    # A reading holds its machine's row, and the step is one transaction: the machines in key order (apps.core.lock_order).
+    keys = dict(apps.get_model("manufacturing.Machine").objects.filter(code__in=[row[0] for row in readings])
+                .values_list("code", "pk"))
+    for machine, kind, first, second in sorted(readings, key=lambda row: keys[row[0]]):
+        post_reading(machine, kind, first, key=f"demo-{machine}-1")
+        post_reading(machine, kind, second, key=f"demo-{machine}-2")
+
+
 def _floor(day, M):
     """L11: the register, two faults from the floor, and the weaving step's instructions and photo checks."""
     from apps.core.models import to_date

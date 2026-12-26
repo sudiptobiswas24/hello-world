@@ -1193,6 +1193,7 @@ class Command(BaseCommand):
                 # Paid into once a second person has confirmed it: the accountant, who entered neither.
                 account.confirm(by=controller)
             __import__("apps.web.demo_mfg", fromlist=["load"]).load(day)  # O736/O724: stages, targets, a re-engraving
+        with step("Counters: LOOM-05's picks and EXT-1's kilogrammes, as their bridges post them"): __import__("apps.web.demo_mfg", fromlist=["counters"]).counters()  # noqa: E501,E701 O875
 
         with step("Stoppages"):
             for code, when, reason, minutes, shift, note in (

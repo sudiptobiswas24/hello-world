@@ -30,15 +30,19 @@ def load():
     from apps.web.checks import inbox, tell
 
     User = get_user_model()
-    people = {user.username: user for user in User.objects.filter(username__in=["rohit", "anita", "kiran"])}
-    rohit, anita, kiran = people.get("rohit"), people.get("anita"), people.get("kiran")
+    people = {user.username: user for user in User.objects.filter(username__in=["rohit", "imran", "anita", "kiran", "admin"])}
+    rohit, imran, anita, kiran = people.get("rohit"), people.get("imran"), people.get("anita"), people.get("kiran")
+    # Each shared view is shared with a role someone else holds, so it can be picked up (O877): shared with the AR
+    # Manager and the Controller, roles Rohit and Anita alone hold, nobody could. A view is shared with a role its
+    # keeper holds (apps.core.saved_filters); the administrator may share with any.
+    if imran is not None:
+        SavedFilter.objects.create(user=imran, screen="/sales/invoices", name="Posted invoices",
+                                   query={"posted": "true"}, shared_with=Group.objects.get(name="Sales Rep"))
     if rohit is not None:
-        SavedFilter.objects.create(user=rohit, screen="/sales/invoices", name="Posted invoices",
-                                   query={"posted": "true"}, shared_with=Group.objects.get(name="AR Manager"))
         SavedFilter.objects.create(user=rohit, screen="/sales/invoices", name="Drafts to post", query={"posted": "false"})
-    if anita is not None:
-        SavedFilter.objects.create(user=anita, screen="/purchasing/bills", name="Bills to post",
-                                   query={"posted": "false"}, shared_with=Group.objects.get(name="Controller"))
+    if people.get("admin") is not None:
+        SavedFilter.objects.create(user=people["admin"], screen="/purchasing/bills", name="Bills to post",
+                                   query={"posted": "false"}, shared_with=Group.objects.get(name="AP Manager"))
 
     for user in User.objects.filter(is_active=True).order_by("username"):
         tell(user, inbox(user))
