@@ -8,6 +8,11 @@ permission, serializer, save() and row lock, in a transaction of its own. So wha
 (a posted invoice, a follow-up that is done, a customer that is not the rep's) refuses that row, in the same words,
 and the rest are changed; the answer lists the changed and the refused. Each changed row has its own line in its
 history, through "api: bulk"; a refused row has none.
+
+A request takes at most MOST_AT_ONCE rows (O865). Up to 200 rows were 200 edits in one request, with nothing shown
+until the end; a server's timeout cut it off with the first rows changed and the person not told which. The screen
+sends a longer choice MOST_AT_ONCE at a time, says how far it has got, and where a request fails, which rows were
+changed and that the rest were not tried (views/BulkBar.tsx). A choice is still at most MOST_ROWS.
 """
 
 import copy
@@ -24,7 +29,8 @@ from rest_framework.views import APIView
 from apps.core.history import acting_as
 from apps.core.settable import endpoints_of, fields_of, model_of, picked_from
 
-MOST_ROWS = 200
+MOST_ROWS = 200  # one choice on the screen
+MOST_AT_ONCE = 25  # one request: the screen sends a longer choice in turns (views/BulkBar.tsx MOST_AT_ONCE)
 THROUGH = "api: bulk"
 
 
@@ -142,8 +148,9 @@ class BulkView(APIView):
         if not isinstance(ids, list) or not ids or not all(isinstance(pk, int) and not isinstance(pk, bool) and pk > 0
                                                            for pk in ids):
             _refused("ids", "Choose the rows: a list of their ids.")
-        if len(set(ids)) > MOST_ROWS:
-            _refused("ids", f"{len(set(ids))} rows is more than one change takes ({MOST_ROWS}); narrow the list first.")
+        if len(set(ids)) > MOST_AT_ONCE:
+            _refused("ids", f"{len(set(ids))} rows in one request is more than one takes ({MOST_AT_ONCE}); send them "
+                            f"{MOST_AT_ONCE} at a time, so each answer says which were changed.")
         changed, refused = [], []
         # In order of id, so two people's changes lock rows in one order (CLAUDE.md, locks taken in two orders).
         for pk in sorted(set(ids)):
