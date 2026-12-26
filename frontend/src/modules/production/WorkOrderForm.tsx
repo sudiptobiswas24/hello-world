@@ -11,6 +11,7 @@ import { RecordPanel } from "../../views/RecordScreen";
 
 import { COUNTED_AGAINST_BOOKED, COUNTED_AT_THE_MACHINES } from "./counters";
 import { PHOTO_CHECKS } from "./photoChecks";
+import { PhotoTake } from "./PhotoTake";
 import { MATERIAL_AGAINST_RECIPE, WASTE_AGAINST_RECIPE } from "./runAnalysis";
 import { TAPE_SETTINGS_PANEL } from "./tapeSettings";
 import { Trail } from "../../views/Trail";
@@ -177,6 +178,7 @@ export default function WorkOrderForm() {
           <RecordPanel panel={COUNTED_AGAINST_BOOKED} record={order as unknown as Record<string, unknown> & { id: number }} />
           <RecordPanel panel={COUNTED_AT_THE_MACHINES} record={order as unknown as Record<string, unknown> & { id: number }} />
           <RecordPanel panel={PHOTO_CHECKS} record={order as unknown as Record<string, unknown> & { id: number }} />
+          <PhotoTake run={order} />
         </>
       )}
       {order && <Trail model="manufacturing.workorder" id={order.id} />}

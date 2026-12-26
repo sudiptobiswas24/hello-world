@@ -85,7 +85,7 @@ class PhotoChecksInTheBrowserTests(BrowserMixin, StationTestCase, StaticLiveServ
         form = office.get_by_role("form", name="Void")
         form.get_by_label("Why").fill("Blurred")
         form.get_by_role("button", name="Void").click()
-        self.toast(office, "Voided: take it again at the station")
+        self.toast(office, "Voided: take it again at the station or on the run")
         expect(office.get_by_label("Why void")).to_have_text("Blurred")
         office.get_by_role("link", name=self.run.number).click()
         expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")

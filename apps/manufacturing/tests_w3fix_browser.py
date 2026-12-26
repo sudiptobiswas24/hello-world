@@ -4,11 +4,16 @@ Wave 3's fixes to manufacturing and stores, driven in the browser as the people 
 - O822: the process engineer records a print design naming the customer's artwork in sales; its approval is read
   off the version the customer was last sent (v1, approved by R. Kulkarni on 01 Jun 2026). The supervisor reads
   designs and is offered no New.
+- O818, O819: two runs released on one weaving bank with no loom named, so no station can tell whose a photo is. The
+  supervisor takes both of the first run's checks on its page, naming EMP-0142, voids one ("The wrong roll") and
+  takes it again; the run's checks then read taken. The process engineer is offered no way to take one.
 """
 
 import re
+import tempfile
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.test import override_settings
 
 try:
     from playwright.sync_api import expect
@@ -17,7 +22,11 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 
 from apps.web.tests_browser import BrowserMixin
 
+from .photo_checks import PhotoCheck, checks_untaken
+from .routing import RoutingOperation
 from .tests_cylinders import approved_artwork
+from .tests_photo_checks import FIRST, SELVEDGE, png_bytes
+from .tests_station import StationTestCase
 from .tests_tooling import ToolingTestCase
 from .tooling import PrintDesign
 
@@ -51,4 +60,64 @@ class APrintDesignNamesTheCustomersArtworkTests(BrowserMixin, ToolingTestCase, S
         expect(page.locator("tbody tr").filter(has_text="UCL-50")).to_contain_text("Ultratech 50 kg, 2 colour")
         expect(self.links(page, "New")).to_have_count(0)
         expect(page.get_by_role("button", name="New")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="erp-photo-office-browser-"))
+class APhotoNoStationCanTakeTests(BrowserMixin, StationTestCase, StaticLiveServerTestCase):
+    def two_runs_on_one_bank(self):
+        step = RoutingOperation.objects.get(routing__code="R-WEAVE", sequence=10)
+        step.photo_checks = f"{FIRST}\n{SELVEDGE}"
+        step.save()
+        self.run.cancel()
+        self.run = self.released_run()
+        self.other = self.released_run()
+
+    def take(self, page, check):
+        office = panel(page, "Take a photo check in the office")
+        office.get_by_label("Check", exact=True).select_option(label=f"10 Weave · {check}")
+        office.get_by_role("combobox", name="Taken by").fill("EMP-0142")
+        page.get_by_role("option", name=re.compile("^EMP-0142")).click()
+        office.get_by_label("Photo", exact=True).set_input_files({"name": "check.png", "mimeType": "image/png",
+                                                      "buffer": png_bytes()})
+        office.get_by_role("button", name="Take").click()
+        self.toast(page, "Photo kept on the run")
+
+    def test_the_supervisor_takes_both_checks_voids_one_and_takes_it_again(self):
+        self.two_runs_on_one_bank()
+        page = self.sign_in(self.person("Production Supervisor"), f"/app/production/work-orders/{self.run.pk}")
+        checks = panel(page, "Photo checks")
+        expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")
+        self.take(page, FIRST)
+        expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("EMP-0142 · Operator")
+        self.take(page, SELVEDGE)
+        expect(checks.locator("tbody tr").filter(has_text=SELVEDGE)).to_contain_text("EMP-0142 · Operator")
+        # Nothing left to take: the office panel goes.
+        expect(panel(page, "Take a photo check in the office")).to_have_count(0)
+        self.assertEqual(checks_untaken(self.run), [])
+        self.assertEqual([check for _, check in checks_untaken(self.other)], [FIRST, SELVEDGE])
+
+        checks.locator("tbody tr").filter(has_text=FIRST).get_by_role("link", name="10 Weave").click()
+        expect(page.get_by_role("heading", name=f"{self.run.number} · {FIRST}")).to_be_visible()
+        expect(page.get_by_label("On", exact=True)).to_have_text("— · taken in the office")
+        page.get_by_role("button", name="Void").click()
+        form = page.get_by_role("form", name="Void")
+        form.get_by_label("Why").fill("The wrong roll")
+        form.get_by_role("button", name="Void").click()
+        self.toast(page, "Voided: take it again at the station or on the run")
+        expect(page.get_by_label("Why void")).to_have_text("The wrong roll")
+        page.get_by_role("link", name=self.run.number).click()
+        expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")
+        self.take(page, FIRST)
+        expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("EMP-0142 · Operator")
+        self.assertEqual(
+            sorted((photo.check_name, photo.station_id, photo.voided_at is None) for photo in PhotoCheck.objects.all()),
+            [(FIRST, None, False), (FIRST, None, True), (SELVEDGE, None, True)])
+        self.assertEqual(self.problems, [])
+
+    def test_the_engineer_is_offered_no_way_to_take_one(self):
+        self.two_runs_on_one_bank()
+        page = self.sign_in(self.person("Process Engineer"), f"/app/production/work-orders/{self.run.pk}")
+        expect(panel(page, "Photo checks").locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")
+        expect(panel(page, "Take a photo check in the office")).to_have_count(0)
         self.assertEqual(self.problems, [])
