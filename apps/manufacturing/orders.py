@@ -2292,6 +2292,17 @@ def _post_entry(on_date, reference, memo, rows, balance_to=None):
     return entry, balancing
 
 
+def output_into(lot):
+    """
+    What production put into `lot`, as the entries that did it say: one (day, quantity in the item's stocking unit,
+    as it went on the shelf) per standing output. A voided entry is left out; a customer return or a return to
+    stores is no output. Registered with quality (the ISI register counts a lot's bags by it).
+    """
+    return list(ProductionEntry.objects.filter(
+        lot=lot, posted=True, voided_at__isnull=True, stock_movement__isnull=False,
+    ).order_by("entry_date", "id").values_list("entry_date", "stock_movement__quantity"))
+
+
 def _take_back_off(item, warehouse, moved, occurred_at, booked_on, reference, notes):
     """
     Goods a posting put on the shelf, taken back off by its void at what
@@ -3427,6 +3438,11 @@ class ProductionEntry(VoidedNotDeleted, AuditModel):
         # is baled: asked before, a bale sealed meanwhile over these bags
         # was not seen, and the void took them out from under it.
         check_not_baled(self.lot, f"{self} is voided")
+        # The ISI register's marking check, asked on its reverse path: marked bags are bags the lot must still hold.
+        from apps.quality.bis import check_marked_within
+
+        if self.stock_movement_id is not None:
+            check_marked_within(self.lot, self.stock_movement.quantity, f"voiding {self}")
         taken_back = []
         if self.stock_movement_id is not None:
             item = self.work_order.item

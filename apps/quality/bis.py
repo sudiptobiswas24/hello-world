@@ -45,7 +45,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.core.models import AuditModel, UnitOfMeasureCategory, lock_rows, serialised
-from apps.inventory.models import Item, Lot, MovementType, StockMovement
+from apps.inventory.models import Item, Lot
 
 
 class Frequency(models.TextChoices):
@@ -202,20 +202,62 @@ def verdicts(item, characteristic, until, lot=None):
     return found
 
 
+# What production put into a lot, net of voids, as the documents that did it say. Manufacturing registers its
+# output when the app loads (quality imports no manufacturing). Counted off the shelf's receipts instead, a voided
+# output still counted (its take-back is an issue, not a negative receipt) and a customer return counted its bags as
+# made a second time, so the register let bags be marked that the lot did not hold, or marked twice.
+LOT_OUTPUT = []
+
+
+def register_lot_output(provider):
+    """`provider(lot)`: [(day, bags in the item's stocking unit)], one row per standing output into `lot`."""
+    if provider not in LOT_OUTPUT:
+        LOT_OUTPUT.append(provider)
+
+
+def _output(lot):
+    return [row for provider in LOT_OUTPUT for row in provider(lot)]
+
+
 def made(lot):
-    """Bags in a lot, in the item's stocking unit: its receipts, net of reversals."""
-    total = StockMovement.objects.filter(lot=lot, movement_type=MovementType.RECEIPT).aggregate(
-        total=Sum("quantity"))["total"]
-    return total or Decimal("0")
+    """Bags made into a lot, in the item's stocking unit: its standing production output, net of voids."""
+    return sum((bags for _, bags in _output(lot)), Decimal("0"))
 
 
 def made_on(lot):
-    """The day its first bags came onto the shelf, or None."""
-    first = StockMovement.objects.filter(lot=lot, movement_type=MovementType.RECEIPT, quantity__gt=0).order_by(
-        "booked_on", "id").values_list("booked_on", "occurred_at").first()
-    if first is None:
-        return None
-    return first[0] or timezone.localtime(first[1]).date()
+    """The day its first standing output was made, or None."""
+    days = [day for day, bags in _output(lot) if bags > 0]
+    return min(days) if days else None
+
+
+def marked(lot, exclude=None):
+    """Bags of `lot` the register holds marked, voided markings left out."""
+    rows = IsiMarking.objects.filter(lot=lot, voided_at__isnull=True)
+    if exclude is not None:
+        rows = rows.exclude(pk=exclude)
+    return rows.aggregate(total=Sum("bags"))["total"] or 0
+
+
+def _too_many_words(lot, already, marking, bags):
+    return (f"Lot {lot.code} has {bags.normalize():,f} bags and {already:,} are marked already; "
+            f"{marking:,} more is {(already + marking - bags).normalize():,f} too many.")
+
+
+def check_marked_within(lot, taking, what):
+    """
+    The marking check's reverse path: refuse `what`, which takes `taking` bags of output back off `lot`, while the
+    register would then hold more of it marked than were made. Voided under a marking, the output left the register
+    reading bags marked that the lot never held. The lot is held first, as a marking holds it.
+    """
+    if lot is None:
+        return
+    with transaction.atomic():
+        lock_rows(lot, refresh=False)
+        held, left = marked(lot), made(lot) - taking
+        if held > left:
+            raise ValidationError(
+                f"{held:,} bags of lot {lot.code} are ISI-marked and {what} would leave {left.normalize():,f} made "
+                "in it. Void the marking first, saying why.")
 
 
 def lots_in_order(item, upto=None):
@@ -349,12 +391,9 @@ class IsiMarking(AuditModel):
             raise ValidationError(f"Lot {lot.code} has nothing made in it to mark.")
         if day < first:
             problems.append(f"Lot {lot.code} was made on {first:%d %b %Y}, after {day:%d %b %Y}.")
-        bags = made(lot)
-        already = IsiMarking.objects.filter(lot=lot, voided_at__isnull=True).exclude(pk=self.pk).aggregate(
-            total=Sum("bags"))["total"] or 0
+        bags, already = made(lot), marked(lot, exclude=self.pk)
         if already + self.bags > bags:
-            problems.append(f"Lot {lot.code} has {bags.normalize():,f} bags and {already:,} are marked already; "
-                            f"{self.bags:,} more is {already + self.bags - bags.normalize():,f} too many.")
+            problems.append(_too_many_words(lot, already, self.bags, bags))
         checks, rests_on = [], []
         for test in licence.tests.filter(is_active=True).select_related("characteristic", "item"):
             if not test.applies_to(lot.item):
