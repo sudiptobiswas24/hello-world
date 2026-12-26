@@ -4,8 +4,8 @@ import { dateTime } from "../../lib/format";
 import { RecordScreen } from "../../views/RecordScreen";
 
 /**
- * One photo a station took for a step's check (L11), shown as taken. Never edited: one taken badly is voided, saying
- * why, while its run is open, and taken again at the station.
+ * One photo taken for a step's check (L11), at a station or in the office for a run its station cannot serve (O818),
+ * shown as taken. Never edited: one taken badly is voided, saying why, while its run is open, and taken again.
  */
 export default function PhotoCheckForm() {
   return (
@@ -25,7 +25,7 @@ export default function PhotoCheckForm() {
         { key: "taken_by_name", label: "Taken by", readOnly: true },
         { key: "taken_at", label: "Taken at", readOnly: true, show: (row) => dateTime(row.taken_at as string) },
         { key: "machine_code", label: "On", readOnly: true,
-          show: (row) => `${String(row.machine_code || "—")}${row.station_code ? ` at ${String(row.station_code)}` : ""}` },
+          show: (row) => `${String(row.machine_code || "—")}${row.station_code ? ` at ${String(row.station_code)}` : " · taken in the office"}` },
         { key: "void_reason", label: "Why void", readOnly: true, show: (row) => String(row.void_reason || "—") },
       ]}
       below={(row) => (
@@ -37,7 +37,7 @@ export default function PhotoCheckForm() {
       )}
       actions={[
         { label: "Void", path: "void", permission: "manufacturing.change_photocheck", danger: true,
-          when: (row) => row.state === "standing", done: "Voided: take it again at the station",
+          when: (row) => row.state === "standing", done: "Voided: take it again at the station or on the run",
           fields: [{ key: "reason", label: "Why", kind: "text" }] },
       ]}
     />
