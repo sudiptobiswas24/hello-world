@@ -7,12 +7,17 @@ challans 6,018 kg and 4,012 kg, each within its half per cent (6,030 and 4,020 a
 is billed at what came: 6,018 kg at 112, 6,74,016.00. The scorecard then reads Granule House by value, with the
 copolymer lot whose certificate was outside specification and the weight claim on the copolymer lorry behind it.
 Numbers worked in calc_w2-pur/scenarios.py ("demo_pur").
+
+Part 2: Ravi, the purchase officer, is the buyer of both raffia orders, so Purchasing > Pending order lines lists what
+Granule House still owes under him; and he asks for the UV masterbatch the reorder rule keeps between 150 and 400 kg
+(asks_for_reorders, from the rule's own step), so the night's reorder run drafts its requisition from him.
 """
 
 from decimal import Decimal as D
 
 from apps.accounting.models import Account
 from apps.core.models import Party
+from apps.hr.models import Employee
 from apps.inventory.models import GateVisit, Item, Warehouse
 from apps.purchasing.models import GoodsReceipt, PurchaseOrder, PurchaseOrderLine, ReceivingTolerance
 
@@ -24,9 +29,10 @@ def load(day, typist):
     ReceivingTolerance.objects.create(item=raffia, percent=D("0.50"),
                                       note="Polymer by weight arrives within half a per cent either way")
 
+    buyer = Employee.objects.get(user__username="ravi").party
     orders = []
     for quantity in ("6000", "4000"):
-        order = PurchaseOrder.objects.create(vendor=granule, order_date=day(-4))
+        order = PurchaseOrder.objects.create(vendor=granule, order_date=day(-4), buyer=buyer)
         PurchaseOrderLine.objects.create(order=order, item=raffia, uom=raffia.uom, quantity=D(quantity),
                                          unit_price=D("112"), warehouse=plant, expected_date=day(-1))
         order.confirm()
@@ -58,3 +64,13 @@ def load(day, typist):
                                  reference=f"GH/{day(-1):%y%m}/RAF-6018")
     bill.post()
     return {"orders": orders, "receipts": receipts, "bill": bill, "weighing": weighing}
+
+
+def asks_for_reorders():
+    """Ravi asks for what the reorder rules find short: the night's requisition is drafted from him."""
+    from apps.purchasing.models import ReorderRule
+
+    ravi = Employee.objects.get(user__username="ravi").party
+    for rule in ReorderRule.objects.filter(requested_by__isnull=True):
+        rule.requested_by = ravi
+        rule.save()  # through save(): the asker is checked to be an employee there
