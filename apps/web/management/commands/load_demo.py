@@ -1648,6 +1648,7 @@ class Command(BaseCommand):
             agreement.release({raffia: D("18000")}, order_date=TODAY)
             M("purchasing.ReorderRule").objects.create(item=uv, warehouse=plant, minimum=D("150"), target=D("400"),
                                                        multiple_of=D("25"), vendor=western)
+            demo_pur.asks_for_reorders()  # w2-pur: the night's reorder requisition is drafted from Ravi
 
         with step("Job work in: a customer's own granule received for its bags, and what was not used sent back"):
             # O613: material a customer sends to be worked on answered nothing on the demo. Konkan Agro sends two
