@@ -405,3 +405,46 @@ class TargetsAndTheReportsOverTheApiTests(TargetTestCase):
             "shift": self.night.pk, "operator": self.night_operator.pk}, format="json")
         self.assertEqual(made.status_code, 201, made.content)
         self.assertEqual((made.json()["shift_code"], made.json()["operator_name"]), ("N", "Night operator"))
+
+
+class OutputBookedWithNoShiftTests(TargetTestCase):
+    """
+    O816: output booked on a targeted machine naming no shift (the office entry leaves shift optional, and no doff
+    says one) was a row of its own with no target, while each shift of the machine read 0% of 120 beside it. Worked
+    in calc_w3-fix/scenarios.py: E-1 made its whole day, 240 kg, entered by hand: one row, 240 of 240, 100.00%. With
+    56 kg doffed on the day shift and 90 kg entered by hand, the day shift reads 56 of 120 (46.67%) and the 90 kg is
+    read against the night shift's 120 it could only have been made on: 75.00%.
+    """
+
+    def by_hand(self, kg):
+        from apps.inventory.models import Lot
+
+        lot = Lot.objects.create(item=self.tape_run.item, code=f"BY-HAND-{kg}")
+        entry = ProductionEntry.objects.create(
+            work_order=self.tape_run, entry_date=TODAY, warehouse=self.plant, quantity_produced=Decimal(kg),
+            uom=self.kg, machine=self.e1, lot=lot, memo="Typed from the shift's sheet")
+        entry.post()
+        return entry
+
+    def test_a_whole_day_entered_with_no_shift_reads_against_both_shifts(self):
+        self.by_hand("240")
+        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
+        self.assertEqual([(row["shift"], row["made"], row["target"], row["target_unit"], row["attainment_percent"])
+                          for row in rows],
+                         [("", Decimal("240.000"), Decimal("240.000"), "kg", Decimal("100.00"))])
+
+    def test_what_no_shift_holds_is_read_against_the_shifts_that_booked_nothing(self):
+        record_tape(self.tx, self.operator, self.e1, "60.0", 8, self.bobbin, ON, at=at(TODAY, 10))
+        self.by_hand("90")
+        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
+        self.assertEqual([(row["shift"], row["made"], row["target"], row["attainment_percent"]) for row in rows],
+                         [("D", Decimal("56.000"), Decimal("120.000"), Decimal("46.67")),
+                          ("", Decimal("90.000"), Decimal("120.000"), Decimal("75.00"))])
+
+    def test_with_every_shift_booked_it_has_none_to_be_read_against(self):
+        self.the_day()
+        self.by_hand("30")
+        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
+        self.assertEqual([(row["shift"], row["target"], row["attainment_percent"]) for row in rows],
+                         [("D", Decimal("120.000"), Decimal("93.33")), ("N", Decimal("120.000"), Decimal("46.67")),
+                          ("", None, None)])
