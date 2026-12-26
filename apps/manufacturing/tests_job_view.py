@@ -135,3 +135,41 @@ class OverTheApiTests(JobViewTestCase):
         other = Party.objects.create(code="OTH", name="Other")
         self.assertEqual(self.as_("Production Supervisor").get(self.URL, {"customer": other.pk}).json(), [])
         self.assertEqual(self.as_("Sales Rep").get(self.URL).status_code, 403)
+
+
+class WhatTheFloorCountedTests(JobViewTestCase):
+    """
+    Review of the job view: the stage reached and the quantity at each step read only the counts typed on time
+    bookings. The floor counts a step on its own screen (an OperationReport, the "Step counts" screen and the
+    stations), and the last step's output is what the run books (rolls weighed, a production entry), so a run in
+    production read "Not started", 0 at every step, beside a "made" column showing its output.
+    """
+
+    def test_a_step_count_and_the_runs_output_are_what_came_off_its_steps(self):
+        from .scrap import report
+
+        a = self.run_for(self.first, "2500")
+        report(a.operations.get(sequence=10), Decimal("1800"), datetime.date(2026, 6, 2))
+        progress = open_jobs()[0]["lines"][0]["runs"][0]
+        self.assertEqual((progress["stage"], [stage["completed"] for stage in progress["stages"]]),
+                         ("10 Extrude", [Decimal("1800.0000"), Decimal("0.0000")]))
+        self.full_issue(a).post()
+        self.produce(a, "1200").post()
+        progress = open_jobs()[0]["lines"][0]["runs"][0]
+        self.assertEqual((progress["made"], progress["stage"], [stage["completed"] for stage in progress["stages"]]),
+                         (Decimal("1200.0000"), "20 Wind", [Decimal("1800.0000"), Decimal("1200.0000")]))
+        self.assertEqual(job_rows()[0]["at_each_stage"], "10 Extrude 1800 · 20 Wind 1200")
+
+    def test_a_step_counted_twice_over_is_not_added_up(self):
+        # The shift counted 1,800 on its time booking and the floor counted 1,500 on the step: two claims about one
+        # flow. The larger is what anybody saw come off it; added, they would read 3,300 off a 2,500 run.
+        from .scrap import report
+
+        a = self.run_for(self.first, "2500")
+        self.counted(a, 10, "1800")
+        report(a.operations.get(sequence=10), Decimal("1500"), datetime.date(2026, 6, 2))
+        progress = open_jobs()[0]["lines"][0]["runs"][0]
+        self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1800.0000")))
+        self.book(a, "40", "100", operation=a.operations.get(sequence=10)).post()
+        report(a.operations.get(sequence=10), Decimal("600"), datetime.date(2026, 6, 3))
+        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100.0000"))
