@@ -736,6 +736,11 @@ class GoodsReceiptLineViewSet(ReceiptRoutingMixin, AuditableViewSetMixin,
     serializer_class = GoodsReceiptLineSerializer
 
 
+# The scorecard's record lists that name documents its readers may not otherwise read, and the permission each is
+# read with (vendor-performance-records).
+SCORECARD_RECORDS_READ_AS = {"prices": "purchasing.view_bill", "claims": "purchasing.view_weightclaim"}
+
+
 class PurchasingReportViewSet(viewsets.ViewSet):
     """
     The aging, the scorecard and the payment run. All derived from
@@ -881,7 +886,13 @@ class PurchasingReportViewSet(viewsets.ViewSet):
         if row is None:
             return Response({"vendor": str(vendor), "vendor_name": vendor.name, "vendor_id": vendor.pk,
                              "records": None})
-        return Response({**row, "vendor": str(row["vendor"]), "vendor_name": row["vendor"].name})
+        # Each record list as the documents it names are read: a store or a planner reads orders, not each bill's
+        # number and price nor each weight claim (the payment run's rule). None says withheld, not that none stand.
+        records = dict(row["records"])
+        for kind, permission in SCORECARD_RECORDS_READ_AS.items():
+            if not request.user.has_perm(permission):
+                records[kind] = None
+        return Response({**row, "records": records, "vendor": str(row["vendor"]), "vendor_name": row["vendor"].name})
 
     @action(detail=False, methods=["get"], url_path="billed-not-held")
     def billed_not_held_report(self, request):

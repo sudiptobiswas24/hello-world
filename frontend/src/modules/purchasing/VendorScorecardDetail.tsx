@@ -1,6 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { useGet } from "../../api/hooks";
+import { useAccess } from "../../auth/me";
 import { today } from "../../forms/fields";
 import { date, money, quantity } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
@@ -10,7 +11,9 @@ import { rate } from "./VendorScorecard";
 type Row = Record<string, unknown>;
 
 interface Records {
-  lines: Row[]; receipts: Row[]; inspections: Row[]; certificates: Row[]; claims: Row[]; prices: Row[];
+  lines: Row[]; receipts: Row[]; inspections: Row[]; certificates: Row[];
+  // Null when withheld: each bill's price and each weight claim go only to whoever reads bills and claims.
+  claims: Row[] | null; prices: Row[] | null;
 }
 
 interface Scorecard {
@@ -28,8 +31,11 @@ const yearAgo = () => {
 
 const keyed = (rows: Row[], key: string) => rows.map((row, index) => ({ ...row, id: `${String(row[key])}-${index}` }));
 
-const LINES: Column<Row>[] = [
-  { key: "order", label: "Order", render: (row) => <Link to={`/purchasing/orders/${String(row.order_id)}`}>{String(row.order)}</Link> },
+/** A record's number, a link only to whoever may open the record: a link to a refused page offers nothing. */
+const linked = (allowed: boolean, to: string, text: unknown) => (allowed ? <Link to={to}>{String(text)}</Link> : String(text));
+
+const lines = (orders: boolean): Column<Row>[] => [
+  { key: "order", label: "Order", render: (row) => linked(orders, `/purchasing/orders/${String(row.order_id)}`, row.order) },
   { key: "item", label: "Item" },
   { key: "quantity", label: "Ordered", kind: "quantity", width: "8rem" },
   { key: "received", label: "Received", kind: "quantity", width: "8rem" },
@@ -40,8 +46,8 @@ const LINES: Column<Row>[] = [
   { key: "open", label: "Open", width: "4rem", render: (row) => (row.open ? "Open" : "") },
 ];
 
-const RECEIPTS: Column<Row>[] = [
-  { key: "number", label: "Receipt", render: (row) => <Link to={`/purchasing/goods-in/${String(row.receipt)}`}>{String(row.number)}</Link> },
+const receipts = (open: boolean): Column<Row>[] => [
+  { key: "number", label: "Receipt", render: (row) => linked(open, `/purchasing/goods-in/${String(row.receipt)}`, row.number) },
   { key: "date", label: "Date", kind: "date", width: "8rem" },
   { key: "order", label: "Order", width: "9rem" },
   { key: "item", label: "Item" },
@@ -52,8 +58,8 @@ const RECEIPTS: Column<Row>[] = [
     : row.days_late === null ? "No date given" : String(row.days_late)) },
 ];
 
-const INSPECTIONS: Column<Row>[] = [
-  { key: "number", label: "Receipt", render: (row) => <Link to={`/purchasing/goods-in/${String(row.receipt)}`}>{String(row.number)}</Link> },
+const inspections = (open: boolean): Column<Row>[] => [
+  { key: "number", label: "Receipt", render: (row) => linked(open, `/purchasing/goods-in/${String(row.receipt)}`, row.number) },
   { key: "inspected_on", label: "Inspected", kind: "date", width: "8rem" },
   { key: "item", label: "Item" },
   { key: "quantity", label: "Rejected", width: "9rem", render: (row) => `${quantity(String(row.quantity))} ${String(row.uom)}` },
@@ -103,8 +109,10 @@ export default function VendorScorecardDetail() {
     else next.delete(key);
     return next;
   }, { replace: true });
+  const { can } = useAccess();
   const card = found.data;
   const records = card?.records;
+  const receiptsOpen = can("purchasing.view_goodsreceipt");
   return (
     <section className="report">
       <header className="list-head">
@@ -130,17 +138,19 @@ export default function VendorScorecardDetail() {
               <div><dt>Billed over the price</dt><dd>{money(card.price_variance!)}</dd></div>
             </dl>
             <h2>Order lines</h2>
-            <DataTable<Row> rows={keyed(records.lines, "line")} columns={LINES} empty="No line." />
+            <DataTable<Row> rows={keyed(records.lines, "line")} columns={lines(can("purchasing.view_purchaseorder"))} empty="No line." />
             <h2>Receipts and returns</h2>
-            <DataTable<Row> rows={keyed(records.receipts, "receipt")} columns={RECEIPTS} empty="Nothing has come yet." />
+            <DataTable<Row> rows={keyed(records.receipts, "receipt")} columns={receipts(receiptsOpen)} empty="Nothing has come yet." />
             <h2>Rejected on inspection</h2>
-            <DataTable<Row> rows={keyed(records.inspections, "inspection")} columns={INSPECTIONS} empty="Nothing was rejected." />
+            <DataTable<Row> rows={keyed(records.inspections, "inspection")} columns={inspections(receiptsOpen)} empty="Nothing was rejected." />
             <h2>Certificates outside specification</h2>
             <DataTable<Row> rows={keyed(records.certificates, "certificate")} columns={CERTIFICATES} empty="None." />
             <h2>Weight claims</h2>
-            <DataTable<Row> rows={keyed(records.claims, "claim")} columns={CLAIMS} empty="None." />
+            {records.claims === null ? <p className="muted" data-testid="claims-withheld">Each claim is shown to whoever reads weight claims.</p>
+              : <DataTable<Row> rows={keyed(records.claims, "claim")} columns={CLAIMS} empty="None." />}
             <h2>Billed over the price</h2>
-            <DataTable<Row> rows={keyed(records.prices, "bill")} columns={PRICES} empty="Every bill at the price agreed." />
+            {records.prices === null ? <p className="muted" data-testid="prices-withheld">Each bill is shown to whoever reads bills.</p>
+              : <DataTable<Row> rows={keyed(records.prices, "bill")} columns={PRICES} empty="Every bill at the price agreed." />}
           </>
         )}
       <p className="muted">Every figure is weighted by value: what a unit of its line cost after its discount, in base currency. Printed {date(today())}.</p>

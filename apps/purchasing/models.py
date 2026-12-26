@@ -6981,7 +6981,7 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
     """
     from apps.quality.certificates import CertificateResult, SupplierCertificate
 
-    from .weight_claims import ClaimStatus, WeightClaim
+    from .weight_claims import ClaimAgainst, ClaimStatus, WeightClaim
 
     start, end = to_date(start), to_date(end)
     # Orders placed with the vendor: a draft is not yet sent, and counted it read as goods ordered and never come,
@@ -7133,7 +7133,8 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
                 "issued_on": certificate.issued_on, "supplier_number": certificate.supplier_number,
                 "verdict": certificate.verdict_words()})
 
-    claimed = WeightClaim.objects.filter(receipt__lines__order_line__in=lines).exclude(
+    # A claim against the supplier only: one against the transporter says the lorry lost the goods, not the vendor.
+    claimed = WeightClaim.objects.filter(receipt__lines__order_line__in=lines, against=ClaimAgainst.SUPPLIER).exclude(
         status=ClaimStatus.WITHDRAWN).distinct().select_related("receipt__purchase_order").order_by("raised_on", "pk")
     for claim in claimed:
         row, records = row_for(claim.receipt.purchase_order.vendor_id)
