@@ -1,8 +1,10 @@
 """
 The night's reorder: a draft purchase requisition for every item that has fallen to its reorder point, net of what is
 already on order and already asked for (apps.purchasing.models.raise_nightly_reorder), from the employee each rule
-names as asking. Run by the scheduler (apps/core/schedule.py) in the pattern of plan_nightly: proposed for somebody
-to submit and approve, never ordered here.
+names as asking: proposed for somebody to submit and approve, never ordered here. Meant to be run each night by the
+scheduler, in the pattern of plan_nightly, but apps/core/schedule.py does not list it yet (its Job line is core's to
+add, left in the w2-pur review report): until it does, nothing runs it but a hand run, and a failing night shows on
+the Health screen only once it is scheduled.
 
 Never twice for one need (audit shape 5): what last night's run drafted is asked for tonight, so the same night run
 again, or a hand raise after it, finds nothing short. A requisition rejected or cancelled asks for nothing, and the
