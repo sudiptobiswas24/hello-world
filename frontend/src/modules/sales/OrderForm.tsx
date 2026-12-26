@@ -24,6 +24,7 @@ import { orderButtons } from "./smart";
 export interface Order {
   // Why the order refuses Cancel, or "" (O681): the record's own refusal, so no Cancel is offered to fail.
   not_cancellable?: string;
+  sample?: string;
   id: number;
   number: string;
   customer: number | null;
@@ -52,6 +53,9 @@ interface Approval {
 }
 
 const TERM_FIELDS = orderTermFields("sell");
+const SAMPLE_KINDS: [string, string][] = [
+  ["", "No: an ordinary order"], ["free", "A free sample: never invoiced"], ["billed", "A billed sample"],
+];
 const ENDPOINT = "/api/sales/sales-orders/";
 
 function stage(order: Order): number {
@@ -100,7 +104,7 @@ export default function OrderForm() {
     if (isNew) {
       const outcome = await act.run("POST", ENDPOINT, {
         customer: value.customer, order_date: value.order_date, reference: value.reference,
-        customer_po_date: value.customer_po_date || null,
+        customer_po_date: value.customer_po_date || null, sample: value.sample ?? "",
         new_lines: newLines.map(lineBody),
       }, { done: "Order created" });
       if (outcome.ok) {
@@ -144,7 +148,7 @@ export default function OrderForm() {
             go={(warehouse) => void run("ship", "Delivery drafted", (d) => navigate(`/sales/deliveries/${(d as { id: number }).id}`),
               warehouse ? { warehouse } : {})} />
         )}
-        {order?.status === "confirmed" && order.invoice_status !== "full" && can("sales.add_invoice") && (
+        {order?.status === "confirmed" && order.invoice_status !== "full" && order.sample !== "free" && can("sales.add_invoice") && (
           <ActionButton pending={act.pending} onClick={() => void run("create_invoice", "Invoice drafted", (inv) => navigate(`/sales/invoices/${(inv as { id: number }).id}`))}>
             Invoice
           </ActionButton>
@@ -209,6 +213,14 @@ export default function OrderForm() {
               ? <input id={fid} type="date" value={String(value.customer_po_date ?? "")}
                   onChange={(e) => draft.set("customer_po_date", (e.target.value || null) as never)} />
               : <output id={fid}>{order?.customer_po_date ? date(order.customer_po_date) : "—"}</output>}
+          </Field>
+          {/* A sample (w2-sal, samples): free is never invoiced; either kind's cost goes to samples as it ships. */}
+          <Field label="Sample" errors={draft.errors.sample}>
+            {(fid) => editable
+              ? <select id={fid} value={String(value.sample ?? "")} onChange={(e) => draft.set("sample", e.target.value as never)}>
+                  {SAMPLE_KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              : <output id={fid}>{SAMPLE_KINDS.find(([key]) => key === (order?.sample ?? ""))?.[1] ?? "—"}</output>}
           </Field>
           {/* Brought in with the order book at go-live (O713): the number its people knew it by. */}
           {order?.old_number && (

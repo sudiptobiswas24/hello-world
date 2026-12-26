@@ -33,6 +33,10 @@ class SalesSettings(AuditModel):
     emd_forfeit_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="An expense: a deposit the customer kept.")
+    # Sample orders (samples.py): what their goods cost, moved here off cost of sales as they ship.
+    samples_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An expense: what samples sent cost, moved off cost of sales as each ships.")
 
     class Meta:
         verbose_name = "sales settings"
@@ -51,7 +55,8 @@ class SalesSettings(AuditModel):
         return the_one(cls)
 
     NAMES = {"brokerage_expense": "brokerage expense", "brokerage_accrued": "brokerage accrued",
-             "broker_payable": "broker payable", "emd_deposit": "EMD deposits", "emd_forfeit": "EMD forfeited"}
+             "broker_payable": "broker payable", "emd_deposit": "EMD deposits", "emd_forfeit": "EMD forfeited",
+             "samples": "Samples"}
 
     @classmethod
     def account(cls, name, why):

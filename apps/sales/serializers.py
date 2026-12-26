@@ -89,7 +89,7 @@ class SalesOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensible
             "third_party_inspection",
             "freight_terms", "incoterm", "port_of_discharge", "sacks_per_bale", "marking",
             "invoice_policy", "extra", "taxes_taken_under", "not_cancellable",
-            "broker", "broker_name", "broker_scheme", "broker_basis", "broker_rate",
+            "broker", "broker_name", "broker_scheme", "broker_basis", "broker_rate", "sample",
         ]
         read_only_fields = ["number", "status", "taxes_taken_under", "old_number"]
 
@@ -317,7 +317,7 @@ class DeliverySerializer(ModelSerializer):
             "received_on", "received_by", "receipt_reference", "credit_released_by", "credit_released_by_name",
             "credit_released_at", "credit_released_for", "credit_release_reason",
             "return_reason", "return_reason_label", "return_note", "replaces", "replacement", "credited",
-            "freight_borne_by",
+            "freight_borne_by", "samples_entry",
         ]
         read_only_fields = ["weighing", "number", "reverses", "backorder_of", "posted", "posted_at",
                             "returned_under_release", "invoice", "credit_released_by", "credit_released_at",

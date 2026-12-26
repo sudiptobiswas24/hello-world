@@ -136,6 +136,8 @@ from apps.accounting.settlement import (
 
 from .pricing import resolve_price
 from .freight import SalesFreightTerms, goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402
+from .samples import (SampleKind, book_to_samples, refuse_billing_a_free_sample,  # noqa: E402
+                      refuse_changing_the_kind)
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -887,6 +889,9 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         ("percent", "Percent of the goods' value"), ("per_unit", "An amount for each unit of goods")])
     broker_rate = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True,
                                       help_text="The percent of the goods' value, or the amount for each unit.")
+    # Sample orders (samples.py): free is never invoiced; either kind's cost is booked to samples as it ships.
+    sample = models.CharField(max_length=8, blank=True, default="", choices=SampleKind.choices,
+                              help_text="Empty for an ordinary order. Fixed once anything ships or is invoiced.")
     approved_figures = models.JSONField(
         null=True, blank=True, editable=False,
         help_text="What the approval covered, as the order stood when it was given: each line's "
@@ -953,7 +958,8 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
             refuse_changing_what_moved(self, lambda: lock_rows(self, refresh=False))
             before = SalesOrder.objects.filter(pk=self.pk).values(
                 "status", "is_job_work", "third_party_inspection", "freight_terms", "incoterm", "customer_id",
-                "order_date", "currency_id", "broker_id", "broker_scheme_id", "broker_basis", "broker_rate").first()
+                "order_date", "currency_id", "broker_id", "broker_scheme_id", "broker_basis", "broker_rate",
+                "sample").first()
             if before and before["customer_id"] != self.customer_id and before["status"] == OrderStatus.DRAFT:
                 # A draft given to another customer takes that customer's addresses, not the first one's sites.
                 self.billing_address = self.shipping_address = None
@@ -984,6 +990,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         from .brokers import settle_the_orders_broker
 
         settle_the_orders_broker(self, before)
+        refuse_changing_the_kind(self, before)
         if before and before["freight_terms"] != self.freight_terms and self.freight_terms:
             # Terms that bill no freight, on an order already carrying a freight line: the line goes first.
             from .freight import freight_charge_id
@@ -1516,6 +1523,7 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         remainder, not the whole order again.
         """
         lock_rows(self)  # twice at once, the second waits for the first and bills what is left after it
+        refuse_billing_a_free_sample(self)
         if self.status != OrderStatus.CONFIRMED:
             raise ValidationError("Only a confirmed order can be invoiced.")
 
@@ -2417,6 +2425,8 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         return invoiced - credited
 
     def quantity_uninvoiced(self):
+        if self.order.sample == SampleKind.FREE:
+            return Decimal("0")  # a free sample is never billed: nothing waits to be (samples.py)
         if self.is_charge():
             return self.quantity - self.quantity_invoiced()
         return self.invoice_limit() - self.quantity_invoiced()
@@ -2436,6 +2446,8 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         return min(uninvoiced, self.quantity_shipped() - self.quantity_invoiced())
 
     def is_fully_invoiced(self):
+        if self.order.sample == SampleKind.FREE:
+            return True
         if self.is_charge():
             return self.quantity_invoiced() >= self.quantity
         return self.quantity_invoiced() >= self.invoice_limit()
@@ -3748,6 +3760,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                                                                f"{to_date(self.invoice_date)}")
         # Asked again as it posts: the account may have been made a bank's since the draft named it.
         refuse_money_kept_as(self, "receivable_account", changed_only=False)
+        if not self.is_credit_note():
+            refuse_billing_a_free_sample(self.sales_order)
         # The address may have been edited since the draft was saved.
         self.check_place()
         # An export of goods names where in India they leave the plant for, before it posts (O545).
@@ -5360,6 +5374,10 @@ class Delivery(AuditModel):
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
         help_text="What shipping it posted: cost of sales out of stock, or back in on a return.",
     )
+    samples_entry = models.ForeignKey(
+        JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="A sample order's: the goods' cost moved from cost of sales to samples (samples.py).",
+    )
     # How it went: often known only after the truck left, so kept apart
     # from what the delivery moved and recorded after posting too.
     transporter = models.ForeignKey(
@@ -5993,6 +6011,10 @@ class Delivery(AuditModel):
             update_fields=["number", "delivery_date", "posted", "posted_at",
                            "returned_under_release", "journal_entry", "updated_at"]
         )
+        # A sample's goods cost a selling expense, not a sale's cost: moved off its own entry (samples.py).
+        self.samples_entry = book_to_samples(self, is_return)
+        if self.samples_entry is not None:
+            super(Delivery, self).save(update_fields=["samples_entry", "updated_at"])
         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
         going_on = self._the_invoice_it_would_travel_on()
         if going_on is not None:
@@ -7791,3 +7813,4 @@ from .returns import ReturnInspection  # noqa: E402,F401
 from .sales_settings import SalesSettings  # noqa: E402,F401
 from .brokers import BrokerBill, BrokerCommission, BrokerScheme  # noqa: E402,F401
 from .tenders import EmdMovement, Tender, TenderBid, TenderLine  # noqa: E402,F401
+from .artwork import Artwork, ArtworkVersion  # noqa: E402,F401
