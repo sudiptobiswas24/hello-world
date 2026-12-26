@@ -22,7 +22,7 @@ from apps.core.models import Party, PartyRole, PartyRoleAssignment
 from apps.core.notifications import Notification
 from apps.core.rules import Rule, RuleRun, conditions_hold
 from apps.sales.crm import Lead
-from apps.sales.models import Invoice, SalesOrderLine, SalesRep
+from apps.sales.models import Invoice, SalesOrder, SalesOrderLine, SalesRep
 from apps.sales.tests_base import SalesTestCase
 
 
@@ -177,7 +177,7 @@ class TellingARoleTests(RulesTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             invoice = self.bill(order, on=datetime.date(2026, 3, 2))
         told = Notification.objects.get(user=self.ar_manager)
-        self.assertEqual((told.text, told.link), (f"An invoice is posted: {invoice}", f"/sales/invoices/{invoice.pk}"))
+        self.assertEqual((told.text, told.link), (f"An invoice is posted: {invoice}", f"/open/sales.invoice/{invoice.pk}"))
         self.assertEqual(len(self.runs(rule)), 1)
         other = self.make_order().create_invoice(self.ar, invoice_date=datetime.date(2026, 3, 2))
         with self.captureOnCommitCallbacks(execute=True):
@@ -288,3 +288,22 @@ class WhoMaySetUpARuleTests(RulesTestCase):
         read = self.client_for(admin).get("/api/core/rule-runs/").data
         rows = read.get("results", read) if isinstance(read, dict) else read
         self.assertEqual([row["record"] for row in rows], [str(Lead.objects.get())])
+
+
+class WhereARuleLinksTests(RulesTestCase):
+    def test_p4_a_notification_of_an_order_links_to_the_kind_the_application_opens(self):
+        # Review F5: the link was the API's path, /sales/sales-orders/1, which no screen is at. The application's
+        # /open/ route finds the screen for the kind: sales.salesorder opens /sales/orders/<id> (registry.test.ts).
+        role = Group.objects.get(name="Sales Manager")
+        Rule.objects.create(name="New orders", model=kind(SalesOrder), event="created", action="notify",
+                            notify_role=role, message="An order", created_by=self.setter, updated_by=self.setter)
+        with self.captureOnCommitCallbacks(execute=True):
+            order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 2),
+                                              currency=self.usd)
+        self.assertEqual(Notification.objects.get(user=self.clerk).link, f"/open/sales.salesorder/{order.pk}")
+
+    def test_a_follow_up_a_rule_plans_links_the_same_way(self):
+        self.rule(name="Exhibition leads", model=kind(Lead), event="created", action="follow_up",
+                  message="Ring them", follow_up_to="created_by", follow_up_days=2, follow_up_kind="call")
+        lead = Lead.objects.create(company_name="Bharat Cement", created_by=self.clerk)
+        self.assertEqual(FollowUp.objects.get().link, f"/open/sales.lead/{lead.pk}")

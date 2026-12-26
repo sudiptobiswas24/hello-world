@@ -436,14 +436,13 @@ def conditions_hold(conditions, record):
 # -- doing ------------------------------------------------------------------------------------------------------
 
 def _record_link(record):
-    """Where the record opens in the office application, when its list is a screen: best effort, never another site."""
-    from .settable import endpoints_of
-
-    for endpoint in endpoints_of(type(record)):
-        parts = endpoint.strip("/").split("/")  # api, module, list
-        if len(parts) == 3:
-            return f"/{parts[1]}/{parts[2]}/{record.pk}"
-    return ""
+    """
+    Where the record opens in the office application: /open/<kind>/<id>, which the application's route of that name
+    sends on to the page of the screen for its kind (frontend/src/app/registry.ts, recordUrl), or says is not there.
+    The server knows the kinds, not the screens: built from the API's path it gave /sales/sales-orders/1, which no
+    screen is at, for every kind but invoices and leads (review of w2-plat, F5). Never another site.
+    """
+    return f"/open/{record._meta.label_lower}/{record.pk}"
 
 
 def _kept(rule, record, done, words):
