@@ -284,8 +284,25 @@ class TendersInTheBrowserTests(BrowserTestCase):
 
         # Each step back: the draft order taken back, the result undone, the deposit undone.
         rep.goto(f"{self.live_server_url}/app/sales/tenders/{tender.pk}")
-        rep.get_by_role("button", name="Take back", exact=True).click()
+        rep.get_by_role("button", name="Take back the order", exact=True).click()
         self.toast(rep, "what it made is taken back")
+        # A rate contract the sales manager makes from it is theirs to take back: taking back deletes it, and the
+        # rep may only read price lists, so is offered no Take back for it (the server refuses it too).
+        manager = self.sign_in(self.person("Sales Manager"), f"/app/sales/tenders/{tender.pk}", page=self.new_page())
+        manager.get_by_role("button", name="Make rate contract", exact=True).click()
+        form = manager.get_by_role("form", name="Make rate contract")
+        form.get_by_label("Code").fill("RC-BSNL")
+        form.get_by_label("From", exact=True).fill(timezone.localdate().isoformat())
+        form.get_by_label("To", exact=True).fill((timezone.localdate() + datetime.timedelta(days=30)).isoformat())
+        form.get_by_role("button", name="Make rate contract", exact=True).click()
+        self.toast(manager, "RC-BSNL made")
+        rep.reload()
+        expect(rep.get_by_label("Rate contract made")).to_have_text("RC-BSNL")
+        expect(rep.get_by_role("button", name="Take back the rate contract")).to_have_count(0)
+        manager.get_by_role("button", name="Take back the rate contract", exact=True).click()
+        self.toast(manager, "what it made is taken back")
+        rep.reload()
+        expect(rep.get_by_label("Rate contract made")).to_have_text("—")
         rep.get_by_role("button", name="Undo result", exact=True).click()
         self.toast(rep, "back to submitted")
         tender.refresh_from_db()

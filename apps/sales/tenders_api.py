@@ -13,6 +13,7 @@ Tenders over the API (tenders.py).
 
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from apps.accounting.models import Account
@@ -118,6 +119,14 @@ class TenderViewSet(AgreedWithMixin, AuditableViewSetMixin, viewsets.ModelViewSe
     def take_back_what_it_made(self, request, pk=None):
         takes_only(request.data)
         tender = self.get_object()
+        # Taking back deletes what the tender made: asked the permission to delete that, as its own page asks it.
+        # On change_tender alone a Sales Rep, who may only read price lists, deleted a customer's rate contract
+        # here that the price-list page refused them (review of w2-sal, probe test_E).
+        made, needed = ((tender.sales_order, "sales.delete_salesorder") if tender.sales_order_id else
+                        (tender.rate_contract, "sales.delete_pricelist") if tender.rate_contract_id else (None, None))
+        if needed and not request.user.has_perm(needed):
+            raise PermissionDenied(f"Taking back {tender} deletes {made}, and you may not delete "
+                                   f"{'orders' if tender.sales_order_id else 'price lists'}.")
         tender.take_back_what_it_made()
         return self._answer(tender)
 
