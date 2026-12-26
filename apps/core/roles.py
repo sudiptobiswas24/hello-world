@@ -609,3 +609,29 @@ def _a_saved_login(sender, instance, created, update_fields=None, **kwargs):
         lapse_on_giving(instance)
     if fields is None or fields & {"is_active", "is_staff", "is_superuser"}:
         lapse_with_the_setter(instance)
+
+
+@receiver(m2m_changed, sender=User.groups.through)
+@receiver(m2m_changed, sender=User.user_permissions.through)
+def _no_role_for_an_outside_login(sender, instance, action, reverse, pk_set, **kwargs):
+    """
+    A customer's sign-in for the portal holds no role and no permission of its own, at every door: the logins list,
+    a role's confirm, the admin, the shell (apps/core/outside.py). The fence keeps it off the office's pages whatever
+    it holds; this keeps it holding nothing that would matter if the fence were ever opened.
+    """
+    from .outside import refuse_giving
+
+    if action != "pre_add" or not pk_set:
+        return
+    logins = User.objects.filter(pk__in=pk_set) if reverse else [instance]
+    for login in logins:
+        refuse_giving(login, "role" if sender is User.groups.through else "permission")
+
+
+@receiver(pre_save, sender=User)
+def _no_standing_for_an_outside_login(sender, instance, **kwargs):
+    """Nor the admin site or a superuser's standing (apps/core/outside.py)."""
+    from .outside import refuse_giving
+
+    if instance.pk and (instance.is_staff or instance.is_superuser):
+        refuse_giving(instance, "standing on the admin site")

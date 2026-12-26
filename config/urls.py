@@ -52,5 +52,6 @@ urlpatterns = [
     path("api/gst/", include("apps.gst.urls")),
     path("api/imports/", include("apps.imports.urls")),
     path("api/web/", include("apps.web.api_urls")),
+    path("", include("apps.portal.urls")),
     path("", include("apps.web.urls")),
 ]

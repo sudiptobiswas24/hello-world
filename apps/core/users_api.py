@@ -316,6 +316,12 @@ class UserViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "reactivate": "auth.change_user",
     }
 
+    def get_queryset(self):
+        """The office's logins: a customer's sign-in for the portal is kept where the portal keeps it (outside.py)."""
+        from .outside import outside_user_ids
+
+        return super().get_queryset().exclude(pk__in=outside_user_ids())
+
     def filter_queryset(self, queryset):
         """By standing, from the rule the Ended mark is read from (core.models.logins_ended), never again."""
         queryset = super().filter_queryset(queryset)

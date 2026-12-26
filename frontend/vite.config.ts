@@ -18,6 +18,11 @@ export default defineConfig(({ command }) => ({
     // One chunk per module, so a clerk who only opens Sales never
     // downloads Accounts.
     chunkSizeWarningLimit: 400,
+    // Two pages: the office's application, and the customer portal (apps/portal), built to
+    // web/src/portal/index.html, so a customer's browser downloads none of the office's code.
+    rolldownOptions: {
+      input: { main: "index.html", portal: "src/portal/index.html" },
+    },
   },
   server: {
     proxy: {

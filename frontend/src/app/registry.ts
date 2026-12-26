@@ -298,6 +298,21 @@ export const MODULES: Module[] = [
         load: () => import("../modules/sales/Artworks"), detail: () => import("../modules/sales/ArtworkVersionForm"),
       },
       {
+        // Customers' people on the customer portal (apps/portal, w3-portal).
+        path: "portal-accounts", label: "Portal accounts", permission: "portal.view_portalaccount",
+        create: "portal.add_portalaccount", keywords: "portal customer login account invite web self service",
+        load: () => import("../views/PortalAccounts"), detail: () => import("../views/PortalAccountForm"),
+        help: {
+          what: "Customers' people who sign in to the customer portal at /portal/ to read their own orders, deliveries, invoices and statement, raise a complaint and answer artwork.",
+          steps: [
+            "New makes an account: the customer, the person and their own email. They are mailed a link to set their password, then set up their phone on their first sign-in.",
+            "Close an account when the person leaves the customer, saying why: they are signed out at once. Reopen invites them again.",
+            "Reset their phone when they lose it: they are signed out and mailed an invitation to set up the new one.",
+            "Each step stays in the account's history, with who took it. An account is never deleted.",
+          ],
+        },
+      },
+      {
         path: "quotation-templates", label: "Quotation templates", permission: "sales.view_quotationtemplate",
         create: "sales.add_quotationtemplate", keywords: "quotation template offer section note standard",
         load: () => import("../modules/sales/QuotationTemplates"), detail: () => import("../modules/sales/QuotationTemplateForm"),

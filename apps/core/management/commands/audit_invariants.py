@@ -19,7 +19,7 @@ from django.db import models
 
 OUR_APPS = (
     "core", "accounting", "inventory", "sales", "purchasing", "hr",
-    "assets", "manufacturing", "quality", "planning", "gst",
+    "assets", "manufacturing", "quality", "planning", "gst", "portal",
 )
 
 # Correction paths. A flow built only forwards is the single most
@@ -1266,7 +1266,8 @@ class Command(BaseCommand):
     # the reason. An entry the check no longer needs is reported as stale.
     UNSCOPED_PARTY_READS_REPORTED = {}
     SCOPE_WORDS = ("scoped(", "carried_by(", "for_rep(", "rep_limit(")
-    SCOPE_MIXINS = ("CustomerScopedMixin", "OwnedMixin")
+    # PortalScopedMixin (apps/portal/api.py): a customer's person reads their own party's records and no other's.
+    SCOPE_MIXINS = ("CustomerScopedMixin", "OwnedMixin", "PortalScopedMixin")
 
     def unscoped_party_reads(self, labels, viewsets=None, readers=None):
         """

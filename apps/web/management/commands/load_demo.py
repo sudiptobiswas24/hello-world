@@ -1978,3 +1978,4 @@ class Command(BaseCommand):
         with step("The office: views kept and shared, the morning's notifications, a few days of sign-ins"):
             from apps.web.demo_plat import load as load_office
             load_office()
+        with step("The customer portal: Narmada's buyer signs in at /portal/"): __import__("apps.web.demo_w3portal", fromlist=["load"]).load(password)  # noqa: E501,E701

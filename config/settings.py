@@ -139,6 +139,7 @@ INSTALLED_APPS = [
     "apps.gst",
     "apps.imports",
     "apps.web",
+    "apps.portal",
 ]
 
 MIDDLEWARE = [
