@@ -37,10 +37,19 @@ from apps.core.models import (
     to_date,
 )
 
+from . import schedule_ii
+from .schedule_ii import EXTRA_SHIFT, NORMAL, RESIDUAL_LIMIT_PERCENT, Charge
+
 
 class DepreciationMethod(models.TextChoices):
-    STRAIGHT_LINE = "straight_line", "Straight line"
+    # Whole months from the month it went into service, its life typed on it: the way assets were charged before
+    # Schedule II came here (w3), kept for the assets and categories that stand on it.
+    STRAIGHT_LINE = "straight_line", "Straight line, whole months"
     NONE = "none", "Not depreciated"
+    # Companies Act 2013, Schedule II (schedule_ii.py): by the days in service, its category's dated life,
+    # 5% residual by default, extra shift for plant, components depreciated separately.
+    SCHEDULE_II_SLM = "schedule_ii_slm", "Straight line, Schedule II"
+    SCHEDULE_II_WDV = "schedule_ii_wdv", "Written-down value, Schedule II"
 
 
 class AssetStatus(models.TextChoices):
@@ -123,15 +132,42 @@ class AssetCategory(AuditModel):
     tax_block = models.ForeignKey(
         "assets.TaxBlock", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="The Income-tax block an asset of this category goes into (tax.py): what the next one gets.")
+    life_class = models.ForeignKey(
+        "assets.UsefulLifeClass", null=True, blank=True, on_delete=models.PROTECT, related_name="categories",
+        help_text="The Schedule II Part C entry its assets are: the life its own is measured against, and whether "
+                  "they earn extra shift depreciation. What the next asset keeps.")
+    residual_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("5"),
+        help_text="Under Schedule II, the residual a new asset takes when none is typed, as a percentage of its "
+                  "cost. Above 5 only with the justification the notes disclose.")
+    residual_justification = models.TextField(
+        blank=True, help_text="Why a residual above 5% of cost is used (Schedule II Part A (3)): printed in the notes.")
 
     class Meta:
         ordering = ["code"]
         verbose_name_plural = "asset categories"
+        constraints = [
+            models.CheckConstraint(check=Q(residual_percent__gte=0) & Q(residual_percent__lt=100),
+                                   name="category_residual_a_percentage"),
+        ]
 
     def __str__(self):
         return self.name
 
+    def is_schedule_ii(self):
+        return self.method in (DepreciationMethod.SCHEDULE_II_SLM, DepreciationMethod.SCHEDULE_II_WDV)
+
+    def life_on(self, day):
+        """Its useful life in months on `day` (CategoryLife), or None where none is in force."""
+        row = self.lives.filter(applies_from__lte=to_date(day)).order_by("-applies_from").first()
+        return row.life_months if row else None
+
     def save(self, *args, **kwargs):
+        if self.residual_percent is not None and self.residual_percent > RESIDUAL_LIMIT_PERCENT \
+                and not self.residual_justification.strip():
+            raise ValidationError({"residual_justification": [
+                f"A residual of {self.residual_percent.normalize():f}% of cost is above the 5% Schedule II allows "
+                "without a justification, which the notes disclose: say why."]})
         # Asked of an account as it is set, not of one a category already stands on: a category made before
         # the rule is not refused an edit of its name.
         before = (AssetCategory.objects.filter(pk=self.pk).values(*(f"{name}_id" for name in STANDS_ON_ACCOUNTS))
@@ -186,10 +222,15 @@ class FixedAsset(Extensible, AuditModel):
     )
     cost = models.DecimalField(max_digits=18, decimal_places=2)
     salvage_value = models.DecimalField(
-        max_digits=18, decimal_places=2, default=Decimal("0"),
-        help_text="What it will still be worth at the end of its life.",
+        max_digits=18, decimal_places=2, default=None,
+        help_text="What it will still be worth at the end of its life. Left empty: under Schedule II its "
+                  "category's residual percentage of its cost, otherwise nothing.",
     )
-    life_months = models.PositiveSmallIntegerField()
+    life_months = models.PositiveSmallIntegerField(
+        default=None,
+        help_text="Its life. Left empty, its category's. Under Schedule II an asset's life is its category's, "
+                  "set as it goes into service and changed with the category's from the month a change applies; "
+                  "a component's is its own.")
     status = models.CharField(
         max_length=16, choices=AssetStatus.choices, default=AssetStatus.DRAFT
     )
@@ -259,6 +300,24 @@ class FixedAsset(Extensible, AuditModel):
                   "charges are worked out from this; a change to the category is for assets "
                   "to come.",
     )
+    life_class = models.ForeignKey(
+        "assets.UsefulLifeClass", null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="Its Schedule II Part C class: its category's when it went into service. Whether it earns extra "
+                  "shift depreciation is read from this, not from what the category says by then.")
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="components",
+        help_text="The machine it is a component of (Schedule II Part A (4)): a significant part with a life of its "
+                  "own, depreciated separately. Set on a draft; the machine's shift record counts for it.")
+    # Not a correction of the old part (the audit's `replaces`): that part did its work and is disposed of in its
+    # own right on the day the new one goes in, by dispose(), which dates it against the old part.
+    replaced_part = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replacements",
+        help_text="The component of the same machine this one replaces: put into service, it takes that one off "
+                  "the books at its book value on the same day.")
+    retired_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="What took it off with it: the machine whose disposal took its components, or the component "
+                  "that replaced it. Reinstated only through that one, or once it is gone.")
 
     class Meta:
         ordering = ["-acquisition_date", "-id"]
@@ -295,7 +354,7 @@ class FixedAsset(Extensible, AuditModel):
     FIXED_IN_SERVICE = (
         "category_id", "acquisition_date", "in_service_date", "cost",
         "salvage_value", "life_months", "depreciated_before", "opening_depreciation",
-        "asset_account_id", "accumulated_account_id", "method",
+        "asset_account_id", "accumulated_account_id", "method", "parent_id", "replaced_part_id",
     )
 
     # What a capitalisation settles while the asset is still a draft: its
@@ -312,6 +371,8 @@ class FixedAsset(Extensible, AuditModel):
     FIXED_AT_GO_LIVE = ("depreciated_before", "opening_depreciation")
     # Set by place_in_service, uncapitalise, dispose and reinstate as they save.
     _status_by_method = False
+    # Set by split_off and rejoin, which move cost between a capitalised draft and its parts.
+    _split_by_method = False
 
     FIXED_ONCE_CAPITALISED = (
         "category_id", "acquisition_date", "cost", "asset_account_id",
@@ -320,21 +381,32 @@ class FixedAsset(Extensible, AuditModel):
 
     # Copied from the category as the asset goes into service, unless
     # already kept: a capitalisation keeps the asset account it debited.
-    STANDS_ON = ("asset_account", "accumulated_account", "method", "tax_block")
+    STANDS_ON = ("asset_account", "accumulated_account", "method", "tax_block", "life_class")
     # Read through the category, these are what the next asset gets, not
     # what this one stands on; `manage.py audit_invariants` refuses that read.
     KEPT_FROM = {"category": STANDS_ON}
+    # The category's own Part C class, read for the category's own rows: the life a category dates and what the
+    # notes print beside it are the category's as it stands. An asset's class is its own (life_class_of).
+    KEPT_BY = ("statutory_class", "statutory_months")
 
     # In a transaction of its own: a correction of the go-live figures holds the row (below).
     @transaction.atomic
     def save(self, *args, **kwargs):
+        self._fill_from_the_category()
         # `clean()` is not called for an asset made in code — which is
         # every asset capitalised from a bill — or through the API, so
         # the question is asked here, where every one of them passes.
         self.clean()
+        if self.status == AssetStatus.DRAFT:
+            self._refuse_a_wrong_component()
         # Here rather than in place_in_service(), so that every way into service keeps it.
         if self.status == AssetStatus.IN_SERVICE:
             kept = [name for name in self.STANDS_ON if not self.serializable_value(name)]
+            # Its Part C class may be none, and stays what it was as it went into service: a class given to the
+            # category since is for assets to come (it would bring extra shift to a machine that never had it).
+            if "life_class" in kept and self.pk and not FixedAsset.objects.filter(
+                    pk=self.pk, status=AssetStatus.DRAFT).exists():
+                kept.remove("life_class")
             if kept:
                 # As the category stands, not as this object last read it.
                 category = AssetCategory.objects.get(pk=self.category_id)
@@ -385,6 +457,10 @@ class FixedAsset(Extensible, AuditModel):
                     f"{self} is {previous.get_status_display().lower()}; its status changes by what "
                     "happens to it: put it into service, dispose of it, reinstate it or un-capitalise it.")
             changed = [name for name in fixed if getattr(previous, name) != getattr(self, name)]
+            # A part split off a capitalised draft, or rejoined to it: the cost stays on the asset account, shared
+            # between the machine and its parts (split_off, rejoin).
+            if self._split_by_method:
+                changed = [name for name in changed if name != "cost"]
             names = ", ".join(n.replace("_id", "") for n in changed)
             if changed and previous.status != AssetStatus.DRAFT:
                 raise ValidationError(
@@ -399,7 +475,124 @@ class FixedAsset(Extensible, AuditModel):
                     "then capitalise the bill line again as it should be."
                 )
         super().save(*args, **kwargs)
-        self._status_by_method = False
+        self._status_by_method = self._split_by_method = False
+
+    def _fill_from_the_category(self):
+        """
+        A residual or life left empty takes the category's: under Schedule II, its residual percentage of the cost
+        (5% unless justified) and its life on the day it goes into service (or was bought); otherwise nothing and
+        its default life.
+        """
+        if (self.salvage_value is not None and self.life_months is not None) or not self.category_id:
+            return
+        category = AssetCategory.objects.get(pk=self.category_id)
+        if self.salvage_value is None:
+            self.salvage_value = (round_money(self.cost * category.residual_percent / 100)
+                                  if category.is_schedule_ii() and self.cost is not None else Decimal("0"))
+        if self.life_months is None:
+            day = to_date(self.in_service_date) or to_date(self.acquisition_date) or timezone.localdate()
+            self.life_months = (category.life_on(day) if category.is_schedule_ii() else None) \
+                or category.default_life_months
+
+    def _refuse_a_wrong_component(self):
+        """A draft named a component of a machine, or a replacement for one of its parts, is asked here."""
+        if self.replaced_part_id and not self.parent_id:
+            raise ValidationError({"replaced_part": [
+                "Only a component replaces another: say the machine it is a part of as well."]})
+        if not self.parent_id:
+            return
+        parent = self.parent
+        if parent.pk == self.pk or parent.parent_id:
+            raise ValidationError({"parent": [
+                f"{parent} is a component itself: a part is a component of the machine, one level deep."]})
+        if self.pk and self.components.exists():
+            raise ValidationError({"parent": [f"{self} has components of its own; it cannot be one."]})
+        if parent.category_id != self.category_id:
+            raise ValidationError({"parent": [
+                f"A component stands in its machine's category, {parent.category}, on the same accounts."]})
+        if parent.status in (AssetStatus.DISPOSED, AssetStatus.CANCELLED):
+            raise ValidationError({"parent": [f"{parent} is {parent.get_status_display().lower()}."]})
+        old = self.replaced_part
+        if old is not None and (old.parent_id != parent.pk or old.status != AssetStatus.IN_SERVICE
+                                or old.pk == self.pk):
+            raise ValidationError({"replaced_part": [
+                f"{old} is not a component of {parent} in service, so there is nothing of it to replace."]})
+
+    @serialised("status", "cost", "salvage_value", "capitalisation_entry")
+    def split_off(self, name, cost, life_months, salvage_value=None):
+        """
+        A significant part with a life of its own split off a draft as a component (Schedule II Part A (4)): a
+        fixed asset of its own, whose `parent` this is, taking `cost` and its share of the residual (in proportion
+        to cost, unless given) off this one. Capitalised from a bill, both stand on its capitalisation and its
+        line, and the asset account holds the same; typed in, each comes in as its own opening balance. Its reverse is
+        rejoin(), while both are drafts.
+        """
+        if self.status != AssetStatus.DRAFT:
+            raise ValidationError(f"{self} is {self.get_status_display().lower()}: a part is split off a draft, "
+                                  "before its depreciation reads the cost.")
+        if self.parent_id:
+            raise ValidationError(f"{self} is a component of {self.parent}: split the part off {self.parent}.")
+        if self.opening_depreciation:
+            raise ValidationError(
+                f"{self} carries what the old system depreciated, which a split would have to share out: enter "
+                "each part as an asset of its own with its own figure instead.")
+        cost = round_money(Decimal(cost))
+        if cost <= 0 or cost >= self.cost:
+            raise ValidationError({"cost": [f"A part costs something, and less than the {self.cost} of {self}."]})
+        if not life_months or int(life_months) <= 0:
+            raise ValidationError({"life_months": ["A component is split off for a life of its own: say it."]})
+        residual = self.salvage_value or Decimal("0")
+        salvage = (round_money(residual * cost / self.cost) if salvage_value is None
+                   else round_money(Decimal(salvage_value)))
+        if salvage < 0 or salvage >= cost or residual - salvage < 0 or residual - salvage >= self.cost - cost:
+            raise ValidationError({"salvage_value": [
+                f"The residual of {residual} is shared between the part and what is left, each below its cost."]})
+        part = FixedAsset(
+            name=name, category_id=self.category_id, vendor_id=self.vendor_id, acquisition_date=self.acquisition_date,
+            in_service_date=self.in_service_date, cost=cost, salvage_value=salvage, life_months=int(life_months),
+            parent=self, capitalisation_entry_id=self.capitalisation_entry_id, asset_account_id=self.asset_account_id,
+            tax_block_id=self.tax_block_id,
+            # Its bill's line, so that what the line has capitalised still counts the whole (amount_in_its_account).
+            bill_line_id=self.bill_line_id)
+        part.save()
+        self.cost -= cost
+        self.salvage_value = residual - salvage
+        self._split_by_method = True
+        self.save(update_fields=["cost", "salvage_value", "updated_at"])
+        return part
+
+    def _held_with_it(self):
+        """
+        The rows a part's own steps take with it, held before it in key order (serialised's `held_first`): its
+        machine, whose cost a rejoin gives back, and the part it replaces, which going into service disposes of.
+        Both stood before the part, so key order holds them first; taken after it, the replacement's disposal of
+        the old part locked a lower key after a higher one.
+        """
+        return sorted((row for row in (self.parent, self.replaced_part) if row is not None), key=lambda row: row.pk)
+
+    @serialised("status", "parent", "cost", "salvage_value", held_first="_held_with_it")
+    def rejoin(self):
+        """
+        The reverse of split_off: a part still a draft goes back into its machine, its cost and residual with it,
+        and is no longer an asset of its own. Refused once the machine is in service (a part of a machine in
+        service is disposed of) and for a part bought on a bill of its own (un-capitalise that).
+        """
+        if not self.parent_id or self.status != AssetStatus.DRAFT:
+            raise ValidationError(f"{self} is not a draft part of a machine; there is nothing to rejoin.")
+        parent = self.parent
+        lock_rows(parent)
+        if parent.status != AssetStatus.DRAFT:
+            raise ValidationError(f"{parent} is {parent.get_status_display().lower()}: a part of it is disposed of, "
+                                  "not rejoined.")
+        if self.capitalisation_entry_id != parent.capitalisation_entry_id:
+            raise ValidationError(f"{self} was capitalised from a bill of its own: un-capitalise it instead.")
+        parent.cost += self.cost
+        parent.salvage_value = (parent.salvage_value or Decimal("0")) + (self.salvage_value or Decimal("0"))
+        parent._split_by_method = True
+        parent.save(update_fields=["cost", "salvage_value", "updated_at"])
+        # Nothing it posted: its cost is back on the machine it never left.
+        models.Model.delete(self)
+        return parent
 
     def _has_posted_nothing(self):
         """
@@ -412,6 +605,9 @@ class FixedAsset(Extensible, AuditModel):
 
     @serialised("capitalisation_entry", "status")
     def delete(self, *args, **kwargs):
+        if self.components.exists():
+            raise ValidationError(
+                f"{self} has components; rejoin them to it (or delete them) first.")
         if self.status != AssetStatus.DRAFT or self.capitalisation_entry_id:
             raise ValidationError(
                 f"{self} is on the books — in service, disposed of, or "
@@ -462,9 +658,23 @@ class FixedAsset(Extensible, AuditModel):
         """What it stands on: kept as it went into service, its category's while a draft."""
         return getattr(self, name) or getattr(self.category, name)
 
+    def is_schedule_ii(self):
+        return schedule_ii.is_schedule_ii(self)
+
+    def life_on(self, day):
+        """
+        Its life in months on `day`: under Schedule II its category's dated life (a component's is its own), as
+        the schedule charges it; otherwise the life typed on it.
+        """
+        if self.is_schedule_ii() and self.parent_id is None:
+            return self.category.life_on(day) or self.life_months
+        return self.life_months
+
     def monthly_charge(self):
         if self.stands_on("method") == DepreciationMethod.NONE or not self.life_months:
             return Decimal("0")
+        if self.is_schedule_ii():
+            return schedule_ii.monthly_charge(self)
         return round_money(self.depreciable_base() / self.life_months)
 
     def accumulated(self, as_of=None):
@@ -496,8 +706,8 @@ class FixedAsset(Extensible, AuditModel):
     # to 16,000 as it went into service posted 12,000 against a register of 16,000.
     READ_GOING_INTO_SERVICE = ("status", "capitalisation_entry_id", "tax_block_id", *FIXED_IN_SERVICE)
 
-    @serialised(*READ_GOING_INTO_SERVICE)
-    def place_in_service(self, on_date=None):
+    @serialised(*READ_GOING_INTO_SERVICE, held_first="_held_with_it")
+    def place_in_service(self, on_date=None, _with_its_machine=False):
         if self.status != AssetStatus.DRAFT:
             raise ValidationError(f"This asset is already {self.get_status_display().lower()}.")
         # Checked by `save()`, which every path through here reaches —
@@ -506,6 +716,8 @@ class FixedAsset(Extensible, AuditModel):
         # Not from a day still to come: charged from next month, its months stood in
         # the books before anyone had used the machine (O12).
         in_service = day_that_has_come(in_service, f"{self} is not put into service from")
+        self._refuse_a_part_out_of_turn(in_service, _with_its_machine)
+        self._settle_schedule_ii(in_service)
         from .tax import refuse_in_filed_year
 
         from .tax import TaxBlock
@@ -545,7 +757,61 @@ class FixedAsset(Extensible, AuditModel):
         if opened is not None:
             self.capitalisation_entry = opened
         self.save(update_fields=["number", "in_service_date", "status", "capitalisation_entry",
-                                 "depreciated_before", "opening_depreciation", "updated_at"])
+                                 "depreciated_before", "opening_depreciation", "life_months", "updated_at"])
+        # Its parts go into service with it, each its own asset with its own charges.
+        for part in self.components.filter(status=AssetStatus.DRAFT).order_by("pk"):
+            part.place_in_service(on_date=in_service, _with_its_machine=True)
+        # A new part takes the old one off on the day it goes in: in service to the day before (Schedule II), at
+        # its book value, nothing received for it.
+        if self.replaced_part_id:
+            self.replaced_part.dispose(on_date=in_service, memo=f"{self.replaced_part.number} replaced by {self.number}",
+                                  retired_by=self)
+
+    def _refuse_a_part_out_of_turn(self, in_service, with_its_machine):
+        """A component of a machine still a draft goes into service with it; one of a machine in service, after it."""
+        if not self.parent_id:
+            return
+        parent = self.parent
+        if parent.status == AssetStatus.DRAFT and not with_its_machine:
+            raise ValidationError(f"{self} is a component of {parent}, a draft: it goes into service with it.")
+        if parent.status != AssetStatus.DRAFT and (parent.status != AssetStatus.IN_SERVICE
+                                                   or in_service < to_date(parent.in_service_date)):
+            raise ValidationError(
+                f"{self} is a component of {parent}, which is not in service on {in_service:%d %b %Y}.")
+        if self.replaced_part_id:
+            old = self.replaced_part
+            if old.status != AssetStatus.IN_SERVICE or old.parent_id != parent.pk:
+                raise ValidationError(f"{old} is not a component of {parent} in service; there is nothing to replace.")
+            if in_service <= to_date(old.in_service_date):
+                raise ValidationError(f"{old} went into service on {to_date(old.in_service_date):%d %b %Y}; its "
+                                      "replacement goes in after it.")
+
+    def _settle_schedule_ii(self, in_service):
+        """
+        What Schedule II settles as it goes into service, where the day is first known: an asset's life is its
+        category's then (a component keeps its own); a residual above 5% of cost needs the category's
+        justification; a written-down value needs a residual to run down to.
+        """
+        method = self.stands_on("method")
+        if method not in schedule_ii.SCHEDULE_II_METHODS:
+            return
+        category = self.category
+        if self.parent_id is None:
+            life = category.life_on(in_service)
+            if life is None:
+                raise ValidationError(
+                    f"{category} has no useful life from {in_service:%d %b %Y} or before: add one to its lives "
+                    "(Fixed assets > Asset categories), Part C's or the company's with its justification.")
+            self.life_months = life
+        residual = self.salvage_value or Decimal("0")
+        limit = round_money(self.cost * RESIDUAL_LIMIT_PERCENT / 100)
+        if residual > limit and not category.residual_justification.strip():
+            raise ValidationError({"salvage_value": [
+                f"A residual of {residual} is above 5% of its cost ({limit}): Schedule II allows that only with a "
+                f"justification the notes disclose, set on {category}."]})
+        if method == DepreciationMethod.SCHEDULE_II_WDV and residual <= 0:
+            raise ValidationError({"salvage_value": [
+                "A written-down value runs down to a residual: with none, the rate would be every rupee at once."]})
 
     def _bring_in_as_an_opening_balance(self):
         """
@@ -575,7 +841,7 @@ class FixedAsset(Extensible, AuditModel):
         since = to_date(self.in_service_date) or to_date(self.acquisition_date)
         if since <= books.opened_on and (not self.depreciated_before
                                          or to_date(self.depreciated_before) < books.opened_on):
-            owed = sum((amount for _month, amount in self._charges(
+            owed = sum((charge.amount for charge in self._charges(
                 self._month_ends(books.opened_on, since=since), since=since)), Decimal("0"))
             self.opening_depreciation = (self.opening_depreciation or Decimal("0")) + owed
             self.depreciated_before = books.opened_on
@@ -631,9 +897,14 @@ class FixedAsset(Extensible, AuditModel):
         """
         from apps.accounting.models import BooksOpening
 
-        if self.bill_line_id or self.capitalisation_entry_id is None or self.status != AssetStatus.IN_SERVICE:
+        shares_its_machines = bool(self.parent_id) and self.parent.capitalisation_entry_id == self.capitalisation_entry_id
+        if self.bill_line_id or self.capitalisation_entry_id is None or self.status != AssetStatus.IN_SERVICE \
+                or shares_its_machines:
             raise ValidationError(f"{self} was not brought in as an opening balance and standing; there is "
                                   "no opening to remove.")
+        standing = self.components.exclude(status__in=(AssetStatus.CANCELLED, AssetStatus.DISPOSED)).first()
+        if standing is not None:
+            raise ValidationError(f"{standing} is a component of {self} and stands: remove its opening first.")
         if self.depreciation_entries.exists() or self.disposal_entry_id:
             raise ValidationError(f"{self} has been depreciated or disposed of since it was brought in: "
                                   "dispose of it instead.")
@@ -658,11 +929,16 @@ class FixedAsset(Extensible, AuditModel):
         through = to_date(through)
         if self.status != AssetStatus.IN_SERVICE or not self.in_service_date:
             return []
+        # Fully depreciated, nothing is due, however many months stand uncharged: listed, a machine whose extra
+        # shift took it to its residual early read as a month-end run never done.
+        if self.remaining_to_depreciate() <= 0:
+            return []
         # A month whose charge a disposal took back is charged again once the asset is
-        # reinstated: only a charge that stands counts.
+        # reinstated: only a charge that stands counts. A month is charged by its normal charge; its extra shift
+        # goes with it.
         charged = {
             to_date(entry.period_end)
-            for entry in self.depreciation_entries.filter(reversal__isnull=True)
+            for entry in self.depreciation_entries.filter(reversal__isnull=True, kind=NORMAL)
         }
         return [last for last in self._month_ends(through) if last not in charged]
 
@@ -684,11 +960,17 @@ class FixedAsset(Extensible, AuditModel):
             cursor = last + datetime.timedelta(days=1)
         return ends
 
-    def _charges(self, months, since=None):
+    def _charges(self, months, since=None, until=None):
         """
-        What depreciation charges for each of `months`, in order: (month end, amount), until
-        nothing is left. `since`: the in-service date, for an asset not yet in service.
+        What depreciation charges for each of `months`, in order: [Charge(month end, amount, kind)], until
+        nothing is left. `since`: the in-service date, for an asset not yet in service. Under Schedule II
+        (schedule_ii.py) by the days in service, with extra shift beside the normal charge; `until`, the day
+        before a sale, ends its month there.
         """
+        if self.is_schedule_ii():
+            return schedule_ii.charges(self, months, since=since, until=until)
+        if until is not None:
+            return []  # whole months: the month of a sale is not charged (dispose)
         charge = self.monthly_charge()
         if charge <= 0:
             return []
@@ -704,17 +986,17 @@ class FixedAsset(Extensible, AuditModel):
             # each charge is rounded to the paisa, and 10,000 over twelve months at 833.33 left
             # 0.04 to a thirteenth month, after the lathe's life had ended.
             amount = remaining if period_end >= last else min(charge, remaining)
-            charges.append((period_end, amount))
+            charges.append(Charge(period_end, amount))
             remaining -= amount
         return charges
 
     @staticmethod
     def _closed_month(charges):
         """The first (month end, closed period) among `charges`, or None."""
-        for period_end, _ in charges:
-            period = AccountingPeriod.blocking(period_end)
+        for charge in charges:
+            period = AccountingPeriod.blocking(charge.period_end)
             if period is not None:
-                return period_end, period
+                return charge.period_end, period
         return None
 
     @serialised("status")
@@ -735,11 +1017,16 @@ class FixedAsset(Extensible, AuditModel):
                 f"{self}'s depreciation for {month_end:%B %Y} falls in {period}, which is closed. "
                 f"Reopen {period} to charge it; until then it is neither depreciated nor disposed of."
             )
-        return [self._charge(period_end, amount) for period_end, amount in charges]
+        return [self._charge(charge.period_end, charge.amount, kind=charge.kind) for charge in charges]
 
-    def _charge(self, period_end, amount, posted_on=None):
-        """One month's charge, posted on its month end or `posted_on`, and recorded so it is taken once."""
-        memo = f"Depreciation {self.number} to {period_end:%b %Y}"
+    def _charge(self, period_end, amount, posted_on=None, kind=NORMAL, to_disposal=False):
+        """
+        One month's charge, posted on its month end or `posted_on`, and recorded so it is taken once. Extra shift
+        is a charge of its own beside the month's normal one; `to_disposal`, the part month before a sale.
+        """
+        what = "Extra shift depreciation" if kind == EXTRA_SHIFT else "Depreciation"
+        memo = (f"{what} {self.number} to {period_end:%d %b %Y}" if to_disposal
+                else f"{what} {self.number} to {period_end:%b %Y}")
         entry = JournalEntry.objects.create(
             date=posted_on or period_end, reference=self.number, memo=memo
         )
@@ -753,7 +1040,8 @@ class FixedAsset(Extensible, AuditModel):
         )
         entry.post()
         return DepreciationEntry.objects.create(
-            asset=self, period_end=period_end, amount=amount, journal_entry=entry
+            asset=self, period_end=period_end, amount=amount, journal_entry=entry, kind=kind,
+            to_disposal=to_disposal,
         )
 
     @serialised("status")
@@ -781,6 +1069,11 @@ class FixedAsset(Extensible, AuditModel):
                 f"{self} was not capitalised from a bill, so there is nothing "
                 "to undo — delete the draft instead."
             )
+        # A part split off a machine stands on the machine's capitalisation: undone with it, never alone.
+        if self.parent_id and self.parent.capitalisation_entry_id == self.capitalisation_entry_id:
+            raise ValidationError(
+                f"{self} was split off {self.parent} and stands on its capitalisation: rejoin it, or undo the "
+                f"capitalisation of {self.parent}, which takes its parts with it.")
         on_date = correction_date(on_date, self.capitalisation_entry.date, f"{self} is not un-capitalised on",
                                   "it was capitalised")
         self.capitalisation_entry.create_reversal(
@@ -791,12 +1084,16 @@ class FixedAsset(Extensible, AuditModel):
         # Cancelled, not disposed: nothing was sold or scrapped, the
         # capitalisation simply never stood — and the register, which
         # shows it only until the day it was undone, must not show it as a disposal.
-        self.status = AssetStatus.CANCELLED
-        self._status_by_method = True
-        self.save(update_fields=["status", "updated_at"])
+        parts = list(self.components.filter(capitalisation_entry_id=self.capitalisation_entry_id,
+                                            status=AssetStatus.DRAFT).order_by("pk"))
+        lock_rows(*parts, refresh=False)
+        for asset in [self, *parts]:
+            asset.status = AssetStatus.CANCELLED
+            asset._status_by_method = True
+            asset.save(update_fields=["status", "updated_at"])
 
     @serialised("status")
-    def dispose(self, on_date=None, proceeds=Decimal("0"), memo="", buyer=None, paid_into=None):
+    def dispose(self, on_date=None, proceeds=Decimal("0"), memo="", buyer=None, paid_into=None, retired_by=None):
         """
         Take the asset off the books at its remaining value, and book what it was sold for.
 
@@ -812,17 +1109,26 @@ class FixedAsset(Extensible, AuditModel):
         proceeds account against them until the sale invoice is raised to the buyer with that account on its
         line, which clears it; `sale_invoices()` names the invoices that did. Its reverse is reinstate(), which
         is refused while an invoice stands against the proceeds: the invoice is credited first.
+
+        Under Schedule II the month of the sale is charged to the day before it, as a part month of its own.
+        A machine's components in service go with it, each off at its own book value, nothing received for
+        them (the machine takes the proceeds): `retired_by` names the machine, or the new part that replaced
+        this one (place_in_service).
         """
         if self.status == AssetStatus.DISPOSED:
             raise ValidationError("This asset has already been disposed of.")
         if self.status != AssetStatus.IN_SERVICE:
             raise ValidationError("Only an asset in service can be disposed of.")
+        parts = list(self.components.filter(status=AssetStatus.IN_SERVICE).order_by("pk"))
+        lock_rows(*parts, refresh=False)
         for guard in DISPOSAL_GUARDS:
             guard(self)
         on_date = correction_date(on_date, self.acquisition_date, f"{self} is not disposed of on", "it was acquired")
         from .tax import refuse_in_filed_year
 
         refuse_in_filed_year(on_date, f"{self} is not disposed of", self.tax_block)
+        for part in parts:
+            part.dispose(on_date=on_date, memo=f"{part.number} disposed of with {self.number}", retired_by=self)
         month_before = on_date.replace(day=1) - datetime.timedelta(days=1)
         self.depreciate(through=month_before)
         # Charges run past the disposal — the month-end job ran before the
@@ -846,6 +1152,10 @@ class FixedAsset(Extensible, AuditModel):
                      f"disposed of on {on_date}",
             )
             charge.save(update_fields=["reversal", "updated_at"])
+        # Schedule II Note: up to the date it was sold. In service to the day before.
+        if on_date.day > 1:
+            for charge in self._charges([schedule_ii.month_end(on_date)], until=on_date - datetime.timedelta(days=1)):
+                self._charge(charge.period_end, charge.amount, kind=charge.kind, to_disposal=True)
 
         account = self.category.disposal_account
         if account is None:
@@ -892,8 +1202,9 @@ class FixedAsset(Extensible, AuditModel):
         self.disposal_entry = entry
         self.disposal_proceeds = proceeds
         self.buyer, self.proceeds_account = buyer, into
+        self.retired_by = retired_by
         self.save(update_fields=["status", "disposed_on", "disposal_entry", "disposal_proceeds", "buyer",
-                                 "proceeds_account", "updated_at"])
+                                 "proceeds_account", "retired_by", "updated_at"])
         return entry
 
     def _where_the_proceeds_go(self, proceeds, buyer, paid_into):
@@ -963,7 +1274,7 @@ class FixedAsset(Extensible, AuditModel):
                 "then reinstate it.")
 
     @serialised("status")
-    def reinstate(self, on_date=None, memo=""):
+    def reinstate(self, on_date=None, memo="", _with_what_retired_it=False):
         """
         Take back a disposal recorded in error, by reversing it rather than by editing it.
 
@@ -972,9 +1283,21 @@ class FixedAsset(Extensible, AuditModel):
         the books. The disposal is reversed on its own date, and the months it took back are
         charged again on theirs, so the asset reads as though it had never gone; a date in a
         month since closed moves to `on_date`, as dispose() moves a reversal.
+
+        Under Schedule II the part month charged to the day before the sale is taken back too, and the month
+        is charged whole by the next run. A machine brings back the components that went with it; a component
+        that went with its machine comes back only with it, and one replaced only once its replacement is gone.
         """
         if self.status != AssetStatus.DISPOSED:
             raise ValidationError(f"{self} is not disposed of; there is nothing to reinstate.")
+        retired_by = self.retired_by
+        if retired_by is not None and not _with_what_retired_it:
+            if retired_by.pk == self.parent_id:
+                raise ValidationError(f"{self} went with {retired_by}: reinstate {retired_by}, which brings it back.")
+            if retired_by.status == AssetStatus.IN_SERVICE:
+                raise ValidationError(
+                    f"{self} was replaced by {retired_by}, which is in service: dispose of {retired_by} first, "
+                    "or the machine stands on both parts.")
         if self.disposal_entry_id is None:
             raise ValidationError(
                 f"{self} was disposed of before its entry was kept; reverse that entry from the journal.")
@@ -991,22 +1314,41 @@ class FixedAsset(Extensible, AuditModel):
         def open_or_today(day):
             return day if AccountingPeriod.blocking(day) is None else on_date
 
+        # Everything this takes back, held now in key order: the parts that went with it, then every entry
+        # reversed here or by their reinstatements (each disposal and part month). The sale's part month was
+        # posted before its disposal entry, and a machine's parts before the machine: reversed one by one in
+        # the order below, a lower key was locked after a higher one.
+        parts = list(self.components.filter(status=AssetStatus.DISPOSED, retired_by=self).order_by("pk"))
+        lock_rows(*parts, refresh=False)
+        lock_rows(*(asset.disposal_entry for asset in (self, *parts) if asset.disposal_entry_id),
+                  *(entry.journal_entry for entry in DepreciationEntry.objects.select_related("journal_entry").filter(
+                      asset__in=(self, *parts), to_disposal=True, reversal__isnull=True)), refresh=False)
         self.reinstatement_entry = self.disposal_entry.create_reversal(
             entry_date=open_or_today(to_date(self.disposed_on)),
             memo=memo or f"{self.number} reinstated: disposed of in error",
         )
-        standing = {to_date(day) for day in self.depreciation_entries.filter(
-            reversal__isnull=True).values_list("period_end", flat=True)}
-        for taken_back in self.depreciation_entries.filter(reversal__isnull=False).order_by("period_end"):
-            month_end = to_date(taken_back.period_end)
-            if month_end not in standing:
-                self._charge(month_end, taken_back.amount, posted_on=open_or_today(month_end))
-                standing.add(month_end)
+        # The part month to the day before the sale stood only because it was sold: taken back on its own day.
+        for part_month in self.depreciation_entries.filter(to_disposal=True, reversal__isnull=True):
+            part_month.reversal = part_month.journal_entry.create_reversal(
+                entry_date=open_or_today(to_date(part_month.period_end)),
+                memo=f"Depreciation {self.number} to {part_month.period_end:%d %b %Y} reversed: reinstated")
+            part_month.save(update_fields=["reversal", "updated_at"])
+        standing = {(to_date(day), kind) for day, kind in self.depreciation_entries.filter(
+            reversal__isnull=True).values_list("period_end", "kind")}
+        for taken_back in self.depreciation_entries.filter(reversal__isnull=False, to_disposal=False).order_by(
+                "period_end", "pk"):
+            key = (to_date(taken_back.period_end), taken_back.kind)
+            if key not in standing:
+                self._charge(key[0], taken_back.amount, posted_on=open_or_today(key[0]), kind=taken_back.kind)
+                standing.add(key)
         self.status, self.disposed_on, self.disposal_proceeds = AssetStatus.IN_SERVICE, None, None
-        self.buyer = self.proceeds_account = None
+        self.buyer = self.proceeds_account = self.retired_by = None
         self._status_by_method = True
         self.save(update_fields=["status", "disposed_on", "disposal_proceeds", "buyer", "proceeds_account",
-                                 "reinstatement_entry", "updated_at"])
+                                 "reinstatement_entry", "retired_by", "updated_at"])
+        for part in parts:
+            part.reinstate(on_date=on_date, memo=memo or f"{part.number} reinstated with {self.number}",
+                           _with_what_retired_it=True)
         return self.reinstatement_entry
 
 
@@ -1040,6 +1382,14 @@ class DepreciationEntry(AuditModel):
         help_text="Set when the asset was disposed of before this month: the entry "
                   "that took the charge back.",
     )
+    kind = models.CharField(
+        max_length=16, choices=((NORMAL, "Normal"), (EXTRA_SHIFT, "Extra shift")), default=NORMAL, editable=False,
+        help_text="Extra shift: Schedule II's extra for the days the machine worked double or triple shift, charged "
+                  "beside the month's normal charge.")
+    to_disposal = models.BooleanField(
+        default=False, editable=False,
+        help_text="The part month to the day before a sale (Schedule II): taken back if the sale is, and the month "
+                  "charged whole again.")
 
     # Kept as charged (O639): reversed once, by the asset's disposal (dispose).
     WRITTEN_AFTER = ("reversal",)
@@ -1052,13 +1402,14 @@ class DepreciationEntry(AuditModel):
             # One that stands: a charge a disposal took back is charged again if the asset
             # is reinstated, beside the row that records it was taken back.
             models.UniqueConstraint(
-                fields=["asset", "period_end"], condition=Q(reversal__isnull=True),
-                name="one_standing_charge_per_asset_and_period",
+                fields=["asset", "period_end", "kind"], condition=Q(reversal__isnull=True),
+                name="one_standing_charge_per_asset_period_and_kind",
             ),
         ]
 
     def __str__(self):
-        return f"{self.asset} {self.period_end:%b %Y} {self.amount}"
+        extra = " extra shift" if self.kind == EXTRA_SHIFT else ""
+        return f"{self.asset} {self.period_end:%b %Y}{extra} {self.amount}"
 
 
 def asset_register(as_of=None, category=None):
@@ -1082,7 +1433,7 @@ def asset_register(as_of=None, category=None):
     A draft typed in by hand has posted nothing and is not on it.
     """
     as_of = to_date(as_of) or timezone.localdate()
-    assets = FixedAsset.objects.select_related("category", "capitalisation_entry").filter(
+    assets = FixedAsset.objects.select_related("category", "capitalisation_entry", "parent").filter(
         Q(status__in=(AssetStatus.IN_SERVICE, AssetStatus.DISPOSED)) | Q(capitalisation_entry__isnull=False),
         acquisition_date__lte=as_of,
     ).exclude(
@@ -1105,6 +1456,7 @@ def asset_register(as_of=None, category=None):
             and to_date(asset.in_service_date) <= as_of
         rows.append({
             "asset": asset,
+            "parent": asset.parent,
             "category": asset.category,
             "state": AssetStatus.IN_SERVICE if in_service else "capitalised",
             "cost": asset.cost,
@@ -1125,8 +1477,8 @@ def depreciation_owed(period):
     owed = []
     for asset in FixedAsset.objects.filter(status=AssetStatus.IN_SERVICE,
                                            in_service_date__lte=period.end_date).order_by("number", "pk"):
-        months = [month for month, amount in asset._charges(asset.periods_due(period.end_date))
-                  if month >= period.start_date and amount > 0]
+        months = sorted({charge.period_end for charge in asset._charges(asset.periods_due(period.end_date))
+                         if charge.period_end >= period.start_date and charge.amount > 0})
         if months:
             owed.append(f"{asset} ({', '.join(f'{month:%B %Y}' for month in months)})")
     if not owed:
@@ -1172,3 +1524,4 @@ def register_against_ledger(as_of=None):
 
 
 from .tax import TaxBlock, TaxBlockLine, TaxBlockOpening, TaxBlockRate, TaxDepreciationYear  # noqa: E402,F401
+from .schedule_ii import CategoryLife, ShiftWorking, UsefulLife, UsefulLifeClass  # noqa: E402,F401

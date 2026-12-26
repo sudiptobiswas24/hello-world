@@ -1364,6 +1364,7 @@ class Command(BaseCommand):
                 # a month left uncharged under a close holds up every asset's month-end run.
                 asset.depreciate(through=s.month_span(2026, 7, -1)[1])
 
+        with step("Fixed assets under Schedule II: Part C's lives, a tape line with a component, double shift"): __import__("apps.web.demo_w3acct", fromlist=["load"]).load(TODAY)  # noqa: E501,E701
         with step("Job work on a challan, a contractor's bill with tax deducted under 194C, and a month's GSTR-2B"):
             # O537: the papers the statutory outputs are made from, each through the application's own path.
             # A laminator in Pune, a firm (the fourth letter of its PAN), so a contractor other than an individual:

@@ -946,6 +946,50 @@ class TheBooksAndTheFloorsMastersShowTheDemoTests(SignsInAsTheDemo, TestCase):
         self.assertIsNone(re.fullmatch(r"[A-Z]{4}/\d{4}/\d{3,}", bill.reference), bill.reference)
         self.assertTrue(bill.reference.startswith("GRAN/"), bill.reference)
 
+    def test_the_second_tape_line_is_on_schedule_ii_with_its_screw_and_a_double_shift(self):
+        """
+        w3: EXT-2 on Schedule II, 42,00,000 less 2,10,000 over 180 months from the first of the story's July; its screw
+        and barrel 6,00,000 less 30,000 over 60. Three whole months each by last month: the line's total to date is
+        39,90,000 x 3 / 180 = 66,500.00, the screw's 5,70,000 / 60 = 9,500.00 a month. The double shift runs from the
+        20th of the month before last to the 10th of last month, and those months move with the day the demo is
+        loaded, so each month's extra is worked from its days: base x (days / 2) / (days in the month x life).
+        """
+        from fractions import Fraction
+
+        from django.utils import timezone
+
+        def extra(base, life, days_double, days_in_month):
+            value = Fraction(base) * Fraction(days_double, 2) / (days_in_month * life)
+            return str((Decimal(value.numerator) / Decimal(value.denominator)).quantize(Decimal("0.01"), "ROUND_HALF_UP"))
+
+        today = timezone.localdate()
+        last = today.replace(day=1) - datetime.timedelta(days=1)
+        before = last.replace(day=1) - datetime.timedelta(days=1)
+        assets = self.read("/api/assets/assets/?search=EXT-2", "anita")
+        (line,) = [row for row in assets if not row["parent"]]
+        (screw,) = [row for row in assets if row["parent"] == line["id"]]
+        self.assertEqual((line["status"], line["cost"], line["salvage_value"], line["life_months"]),
+                         ("in_service", "4200000.00", "210000.00", 180))
+        self.assertEqual((screw["status"], screw["cost"], screw["salvage_value"], screw["life_months"]),
+                         ("in_service", "600000.00", "30000.00", 60))
+        for asset, base, life, normal in ((line, 3990000, 180, "66500.00"), (screw, 570000, 60, "28500.00")):
+            charges = self.read(f"/api/assets/depreciation/?asset={asset['id']}", "anita")
+            self.assertEqual(sum(Decimal(row["amount"]) for row in charges if row["kind"] == "normal"), Decimal(normal))
+            self.assertEqual(sorted((row["period_end"], row["amount"]) for row in charges if row["kind"] == "extra_shift"),
+                             [(str(before), extra(base, life, before.day - 19, before.day)),
+                              (str(last), extra(base, life, 10, last.day))])
+        # The schedule for the notes foots, opening to closing, for the category.
+        start = datetime.date(today.year - (today.month < 4), 4, 1)
+        schedule = self.read(f"/api/assets/assets/schedule/?start={start}&end={today}", "anita")
+        (row,) = [row for row in schedule["rows"] if row["category"] == "PM-S2"]
+        for opening, closing, more, less, moved in (
+                ("gross_opening", "gross_closing", "additions", "disposals", "gross_adjustments"),
+                ("depreciation_opening", "depreciation_closing", "depreciation_for_period", "depreciation_on_disposals",
+                 "depreciation_adjustments")):
+            self.assertEqual(Decimal(row[opening]) + Decimal(row[more]) - Decimal(row[less]) + Decimal(row[moved]),
+                             Decimal(row[closing]), row)
+        self.assertEqual(row["gross_closing"], "4800000.00")
+
 
 class TheCementVariationWhateverTheDayTests(SignsInAsTheDemo, TestCase):
     """
