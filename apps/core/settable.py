@@ -1,8 +1,8 @@
 """
-What may be set on many records at once, from a list (choose rows, Set a field: apps/web/bulk.py). One allow-list,
-per screen: each list's endpoint names the fields of its records that are safe to set on many at once — who a
-record is for, a day, a kind — never an amount, a quantity, a party, a price or an account, which a document's
-lines and books are built on.
+What may be set on many records at once: from a list (choose rows, Set a field: apps/web/bulk.py) and by a rule the
+plant configures (apps/core/rules.py, "set a field"). One allow-list, per screen: each list's endpoint names the
+fields of its records that are safe to set on many at once — who a record is for, a day, a kind — never an amount,
+a quantity, a party, a price or an account, which a document's lines and books are built on.
 
 A field named here is still set row by row through the record's own serializer and save(), under the same rights,
 so whatever refuses it on one record (a posted invoice, a follow-up that is done) refuses it on each of many.
@@ -48,6 +48,16 @@ def model_of(endpoint):
     """The model the list at `endpoint` keeps, or None."""
     label = SETTABLE.get(endpoint, ("", ()))[0]
     return model_named(label) if label else None
+
+
+def settable_on(model):
+    """Every field some list of `model`'s records lets a person set on many: what a rule may set on it."""
+    label = model._meta.label_lower
+    found = []
+    for kept, names in SETTABLE.values():
+        if kept == label:
+            found += [name for name in names if name not in found]
+    return found
 
 
 def endpoints_of(model):

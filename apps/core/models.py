@@ -2397,3 +2397,4 @@ from .notifications import Notification  # noqa: E402,F401
 from .sign_ins import SignInEvent  # noqa: E402,F401  (and its sign-in and sign-out receivers)
 from .preferences import Preference  # noqa: E402,F401
 from .company_logo import CompanyLogo  # noqa: E402,F401
+from .rules import Rule, RuleRun  # noqa: E402,F401

@@ -369,9 +369,17 @@ def _made_with(field, value):
     return not field.primary_key and field.name != "created_at" and value not in (None, "", {}, [])
 
 
-def _write(events, using):
+def _write(events, using, model=None, instance=None):
+    """
+    The lines kept; and the plant's rules told of them (apps/core/rules.py), inside the same transaction: a rule set
+    off by a change is part of it. Not for a migration's historical model: no rule watches a schema being built.
+    """
     if events:
         RecordEvent.objects.using(using).bulk_create(events)
+        if model is not None and (model._meta.concrete_model or model).__module__ != "__fake__":
+            from .rules import heard
+
+            heard(events, instance)
 
 
 # -- the signals ------------------------------------------------------------------------------------------
@@ -401,11 +409,12 @@ def after_save(sender, instance, created, raw=False, using="default", update_fie
     if before is None:
         changes = {field.name: _change(field, None, new.get(field.attname), instance) for field in fields
                    if _made_with(field, new.get(field.attname))}
-        _write([_event(sender, instance.pk, EventKind.CREATED, changes, summary="", using=using)], using)
+        _write([_event(sender, instance.pk, EventKind.CREATED, changes, summary="", using=using)], using,
+               sender, instance)
         return
     changes = _diff(fields, before, new, instance)
     if changes:
-        _write([_event(sender, instance.pk, EventKind.UPDATED, changes, using=using)], using)
+        _write([_event(sender, instance.pk, EventKind.UPDATED, changes, using=using)], using, sender, instance)
 
 
 def before_delete(sender, instance, using="default", **kwargs):
@@ -480,7 +489,7 @@ def logged_update(original):
                     changes = _diff(fields, before[pk], after.get(pk, {}))
                     if changes:
                         events.append(_event(model, pk, EventKind.UPDATED, changes, using=self.db))
-                _write(events, self.db)
+                _write(events, self.db, model)
         return count
     update.edit_logged = True
     update.__wrapped__ = original
@@ -495,7 +504,7 @@ def logged_bulk_create(original):
             _write([_event(self.model, obj.pk, EventKind.CREATED, {
                 field.name: _change(field, None, _current(field, obj), obj) for field in fields
                 if _made_with(field, _current(field, obj))}, summary="")
-                for obj in objs if obj.pk is not None], self.db)
+                for obj in objs if obj.pk is not None], self.db, self.model)
         return objs
     bulk_create.edit_logged = True
     bulk_create.__wrapped__ = original
@@ -517,7 +526,8 @@ def logged_bulk_update(original):
             after = {row.pop("pk"): row for row in self.model._base_manager.using(self.db).filter(
                 pk__in=pks).values("pk", *attnames)}
             _write([_event(self.model, pk, EventKind.UPDATED, changes, using=self.db)
-                    for pk in sorted(before) if (changes := _diff(logged, before[pk], after.get(pk, {})))], self.db)
+                    for pk in sorted(before) if (changes := _diff(logged, before[pk], after.get(pk, {})))], self.db,
+                   self.model)
         return count
     bulk_update.edit_logged = True
     bulk_update.__wrapped__ = original
