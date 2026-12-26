@@ -317,3 +317,66 @@ class FreightTakenBackTests(FreightCase):
         self.assertEqual((note.json()["posted"], note.json()["total"], [row["number"] for row in note.json()["released"]]),
                          (True, "4500.00", [self.delivery.number]))
         self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [self.delivery.number])
+
+
+class FreightBillDebitedWholeTests(FreightCase):
+    """
+    The probe's case (review of w2-pur, finding 7): a debit note that leaves the March bill at nothing takes back
+    every delivery it charges, named or not; a note that leaves something takes back only what it names. Worked in
+    calc_w2-pur/review_scenarios.py F7b: whole 4,500.00 leaves 0.00; half 2,250.00 leaves 2,250.00; the last 2,250.00
+    leaves 0.00.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.second = self.ship(self.make_order("4", "100"), "4")
+        self.second.record_transport(self.carrier, "LR-5522", datetime.date(2026, 3, 3), "mh 12 ab 1234")
+        self.march = self.freight_bill()
+        carry(self.march, self.delivery)
+        carry(self.march, self.second)
+        self.march.post()
+        self.march.refresh_from_db()
+
+    def unbilled(self):
+        return [row["number"] for row in unbilled_freight(self.carrier)]
+
+    def test_the_whole_bill_debited_takes_back_every_delivery_it_charges(self):
+        note = self.march.create_debit_note(memo="carried in error")
+        self.assertEqual((note.posted, note.total(), self.march.total() - self.march.amount_debited()),
+                         (True, Decimal("4500.00"), Decimal("0.00")))
+        self.assertEqual(sorted(self.unbilled()), sorted([self.delivery.number, self.second.number]))
+        self.assertEqual(sorted(note.released.values_list("charge__delivery__number", flat=True)),
+                         sorted([self.delivery.number, self.second.number]))
+        april = self.freight_bill()
+        april.bill_date = datetime.date(2026, 4, 30)
+        april.save()
+        carry(april, self.delivery)
+        self.assertEqual(self.unbilled(), [self.second.number])
+
+    def test_part_of_it_takes_back_nothing_unnamed_and_its_last_note_the_rest(self):
+        line = self.march.lines.get()
+        half = self.march.create_debit_note(memo="rate too high", quantities={line: Decimal("0.5")})
+        self.assertEqual((half.total(), self.march.total() - self.march.amount_debited()),
+                         (Decimal("2250.00"), Decimal("2250.00")))
+        self.assertEqual(self.unbilled(), [])
+        self.assertEqual(half.released.count(), 0)
+        last = self.march.create_debit_note(memo="carried in error after all")
+        self.assertEqual((last.total(), self.march.total() - self.march.amount_debited()),
+                         (Decimal("2250.00"), Decimal("0.00")))
+        self.assertEqual(sorted(self.unbilled()), sorted([self.delivery.number, self.second.number]))
+        self.assertEqual(last.released.count(), 2)
+
+    def test_a_charge_a_draft_named_moves_to_the_note_that_debits_the_rest(self):
+        from .freight import release
+
+        # A draft gives back nothing yet (drafts count against what is left), so only one that gives back nothing
+        # can wait while another note debits the whole bill.
+        draft = Bill.objects.create(vendor=self.carrier, bill_date=datetime.date(2026, 3, 31),
+                                    payable_account=self.ar, debits=self.march)
+        release(draft, self.delivery)
+        typed = self.march.create_debit_note(memo="carried in error")
+        self.assertEqual(typed.total(), Decimal("4500.00"))
+        self.assertEqual(sorted(typed.released.values_list("charge__delivery__number", flat=True)),
+                         sorted([self.delivery.number, self.second.number]))
+        self.assertEqual(draft.released.count(), 0)
+        self.assertEqual(sorted(self.unbilled()), sorted([self.delivery.number, self.second.number]))
