@@ -330,7 +330,7 @@ class AssetRegisterTests(ImportTestCase):
             (11, "written_down,,,"), (12, ",1999,,"), (13, ",6100,,"), (14, ",,1020,"), (15, ",,,P99")))
         report = run("fixed_assets", bad, commit=True, date=datetime.date(2026, 9, 30))
         self.assertEqual(report.errors, [
-            (2, "method", "'written_down' is not one of straight_line, none."),
+            (2, "method", "'written_down' is not one of straight_line, none, schedule_ii_slm, schedule_ii_wdv."),
             (3, "asset_account", "no account '1999'."),
             (4, "asset_account", "6100 is an expense account; what an asset cost stands on an asset account."),
             (5, "accumulated_account", "1020 holds money (a bank, cash or card); what was depreciated of it does "

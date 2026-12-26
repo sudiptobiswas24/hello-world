@@ -11,13 +11,13 @@ class AssetCategorySerializer(ModelSerializer):
         model = AssetCategory
         fields = ["id", "code", "name", "asset_account", "accumulated_account",
                   "expense_account", "disposal_account", "proceeds_account", "default_life_months",
-                  "method", "is_active", "tax_block"]
+                  "method", "is_active", "tax_block", "life_class", "residual_percent", "residual_justification"]
 
 
 class DepreciationEntrySerializer(ModelSerializer):
     class Meta:
         model = DepreciationEntry
-        fields = ["id", "asset", "period_end", "amount", "journal_entry", "reversal"]
+        fields = ["id", "asset", "period_end", "amount", "journal_entry", "reversal", "kind", "to_disposal"]
         read_only_fields = fields
 
 
@@ -31,6 +31,10 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
     damaged_on_return = serializers.SerializerMethodField()
     buyer_name = serializers.CharField(source="buyer.name", read_only=True, default="")
     sale_invoices = serializers.SerializerMethodField()
+    parent_number = serializers.CharField(source="parent.number", read_only=True, default="")
+    replaced_part_number = serializers.CharField(source="replaced_part.number", read_only=True, default="")
+    retired_by_number = serializers.CharField(source="retired_by.number", read_only=True, default="")
+    life_class_name = serializers.SerializerMethodField()
 
     class Meta:
         model = FixedAsset
@@ -40,11 +44,20 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
                   "capitalisation_entry", "disposal_entry", "reinstatement_entry", "accumulated",
                   "net_book_value", "monthly_charge", "category_name", "vendor_name", "extra",
                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
-                  "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices"]
+                  "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
+                  "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
+                  "life_class", "life_class_name"]
         read_only_fields = ["number", "bill_line", "status", "disposed_on",
                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
-                            "buyer", "proceeds_account"]
+                            "buyer", "proceeds_account", "retired_by", "life_class"]
+
+    def get_life_class_name(self, obj):
+        """Its Schedule II Part C class: kept as it went into service, its category's while a draft."""
+        from .schedule_ii import life_class_of
+
+        life_class = life_class_of(obj)
+        return str(life_class) if life_class else ""
 
     def get_sale_invoices(self, obj):
         """The invoices (and credit notes) that billed its sale, read from the ledger (O729)."""

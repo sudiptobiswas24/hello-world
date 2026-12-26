@@ -1231,6 +1231,33 @@ export const MODULES: Module[] = [
         keywords: "book value depreciation register", load: () => import("../modules/accounts/AssetRegister"),
       },
       {
+        path: "fixed-asset-schedule", label: "Fixed asset schedule", permission: "assets.view_fixedasset",
+        keywords: "notes to accounts schedule iii ppe gross block net block accumulated depreciation companies act",
+        load: () => import("../modules/assets/FixedAssetSchedule"),
+        help: {
+          what: "The fixed-asset note to the accounts: for each category the gross block, the depreciation and the net block, opening to closing, with the depreciation policy Schedule II asks the notes to state.",
+          steps: [
+            "Choose the period: the financial year, from 1 April.",
+            "Each row foots: opening, plus additions, less disposals, plus adjustments, is the closing. Adjustments are a capitalisation undone, and what the old system had depreciated on an asset brought in at go-live.",
+            "Excel gives the same figures as a workbook for the auditors.",
+          ],
+        },
+      },
+      {
+        path: "useful-lives", label: "Useful lives (Schedule II)", singular: "Class of asset", permission: "assets.view_usefullifeclass",
+        create: "assets.add_usefullifeclass",
+        keywords: "schedule ii part c useful life nesd extra shift companies act", load: () => import("../modules/assets/UsefulLifeClasses"),
+        detail: () => import("../modules/assets/UsefulLifeClassForm"),
+        help: {
+          what: "Schedule II Part C: each class of asset, the life the law gives it, and whether it earns extra shift depreciation.",
+          steps: [
+            "Loaded by manage.py load_schedule_ii, each life marked unconfirmed until the accountant has checked it against the official text.",
+            "Give a category its class (Asset categories), then a life from the first of a month: Part C's unless a justification is given.",
+            "A machine that worked double or triple shift gets the days on its own page (Shift working) before the month's depreciation run.",
+          ],
+        },
+      },
+      {
         path: "bank-statements", label: "Bank statements", permission: "accounting.view_bankstatement",
         create: "accounting.add_bankstatement",
         keywords: "reconciliation brs bank reconcile cheque unpresented", load: () => import("../modules/accounts/BankStatements"),
