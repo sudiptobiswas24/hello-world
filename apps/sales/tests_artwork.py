@@ -126,11 +126,20 @@ class ArtworkGateTests(ArtworkTestCase):
         drawn.delete()
         self.assertEqual(artwork.latest(), version)
 
-    def test_a_bag_with_no_artwork_on_record_and_an_inactive_artwork_pass(self):
+    def test_a_bag_with_no_artwork_on_record_passes_and_a_retired_one_closes_the_gate(self):
+        # Review of w2-sal: an inactive artwork passed, so a rep (who holds change_artwork) switching off an
+        # artwork whose v2 waited on the customer opened the gate. Retired, the customer's bag waits for the
+        # artwork it prints now, recorded and approved (calc_w2-sal/review_fix.py, W).
         refuse_unapproved_artwork(self.item, self.customer)
         artwork = self.artwork()
+        self.approved(artwork)
+        self.version(artwork, "New BIS licence number").send(ANSWERED)
         artwork.is_active = False
         artwork.save()
+        with self.assertRaisesMessage(ValidationError, "Acme 50 kg print (WDG-1 - Widget) was retired"):
+            refuse_unapproved_artwork(self.item, self.customer)
+        refuse_unapproved_artwork(self.item)  # a stock run names no customer whose print it carries
+        self.approved(Artwork.objects.create(customer=self.customer, item=self.item, title="Acme 50 kg, 2027"))
         refuse_unapproved_artwork(self.item, self.customer)
 
     def test_a_stock_order_asks_every_customer_who_has_the_bag_printed(self):
