@@ -7,8 +7,13 @@ machine's counter reads, a running total, as often as it likes. Each reading:
 - **never goes backwards**: a total lower than the last standing one is refused. A counter that was reset or
   replaced is told so by a person (reset(), with the new starting figure and why); the next reading counts from
   that.
-- **becomes output on the run the machine is on** when it arrives (station.run_on): what the counter moved since
-  the last standing reading, in the machine's own measure, and in kilogrammes. A loom's picks are metres of tube
+- **becomes output on the run the machine was on throughout**: what the counter moved since the last standing
+  reading, in the machine's own measure, and in kilogrammes, is a run's only where that run was on the machine
+  when the counter showed the reading before and still is (O813). Each reading keeps the run on the machine when
+  the counter showed it (station.run_on, and a run released only after that moment was not on it then); a
+  movement across a change of run, a changeover or a run released while the bridge was out of touch, is no one
+  run's, and says so. The bridge says when the counter showed each figure (taken_at), so a reading it held through
+  a network outage is read for the moment it was taken, not the moment it arrived. A loom's picks are metres of tube
   at the run's fabric specification (a pick advances it one pick-spacing: 0.0254 m over picks an inch) and those
   metres kilogrammes at its weight a metre; an extruder's counter already counts kilogrammes. Kept on the reading,
   with what it was worked from, because the specification moves on.
@@ -29,7 +34,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
-from apps.core.models import AuditModel, lock_rows, serialised
+from apps.core.models import AuditModel, lock_rows, serialised, to_date
 
 INCH_IN_METRES = Decimal("0.0254")
 GRAMMES_PER_KG = Decimal("1000")
@@ -45,6 +50,15 @@ class CounterReading(AuditModel):
     kind = models.CharField(max_length=8, choices=CounterKind.choices)
     value = models.DecimalField(max_digits=18, decimal_places=3, help_text="What the counter read: a running total.")
     read_at = models.DateTimeField(help_text="When the server received it.")
+    taken_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When the counter showed it, as its bridge says: a reading held through an outage arrives later. "
+                  "Blank: when it arrived.")
+    running = models.ForeignKey(
+        "manufacturing.WorkOrder", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        editable=False,
+        help_text="The run on the machine when the counter showed it: the next reading's movement is that run's only "
+                  "if it is still the run on the machine then (O813).")
     key = models.CharField(
         max_length=96, null=True, blank=True, unique=True,
         help_text="The counter bridge's key for one reading: posted again because its answer was lost, it is the "
@@ -89,6 +103,10 @@ class CounterReading(AuditModel):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("A counter reading is not deleted. Void it, saying why.")
+
+    def moment(self):
+        """When the counter showed it: the bridge's word, else when it arrived."""
+        return self.taken_at or self.read_at
 
     def held_for_void(self):
         """The machine before the reading, as a new reading takes it: one order for both."""
@@ -152,14 +170,65 @@ def _kind(kind):
     return kind
 
 
-def output(reading, moved):
-    """Fill in the run the movement belongs to and what it made, from the run as it stands now."""
-    from .station import run_on, specification_for
+def _local(moment):
+    return f"{timezone.localtime(moment):%H:%M on %d %b %Y}"
+
+
+def _when(taken_at, arrived):
+    """When the counter showed the figure, from what its bridge said; a moment still to come is refused."""
+    from django.utils.dateparse import parse_datetime
+
+    if taken_at in (None, ""):
+        return None
+    if isinstance(taken_at, str):
+        try:
+            parsed = parse_datetime(taken_at.strip())
+        except ValueError:
+            parsed = None
+        if parsed is None:
+            raise ValidationError({"taken_at": "When the counter showed it, as a date and time: "
+                                               "2026-06-01T10:05:00+05:30."})
+        taken_at = parsed
+    if timezone.is_naive(taken_at):
+        taken_at = timezone.make_aware(taken_at)
+    if taken_at > arrived:
+        raise ValidationError({"taken_at": f"{_local(taken_at)} has not come: the bridge's clock is ahead of the "
+                                           "server's."})
+    return taken_at
+
+
+def running_when(machine, moment):
+    """
+    (the run on the machine when its counter showed a figure, or None; why none). The run on it now (station.run_on),
+    unless it was released after that moment: then it was not on the machine yet, and which run was is not known.
+    """
+    from .station import run_on
 
     try:
-        run = run_on(reading.machine)
+        run = run_on(machine)
     except ValidationError as refused:
-        reading.no_run = " ".join(refused.messages)[:255]
+        return None, " ".join(refused.messages)
+    if run.released_at is not None and run.released_at > moment:
+        return None, (f"{run.number} was released at {_local(run.released_at)}, after the counter showed this "
+                      f"({_local(moment)}): which run {machine.code} was on then is not known.")
+    return run, ""
+
+
+def output(reading, moved, before, run, why):
+    """
+    Fill in the run the movement belongs to and what it made: `run`, the run on the machine when the counter showed
+    this reading (running_when), and only if it was also the run on it at the reading before.
+    """
+    from .station import specification_for
+
+    if run is not None and before.running_id != run.pk:
+        was = before.running.number if before.running_id else "no run known"
+        why = (f"{reading.machine.code} was on {was} when the counter showed the reading before "
+               f"({_local(before.moment())}) and on {run.number} at this one: what it moved in between is not one "
+               "run's.")
+        run = None
+    if run is None:
+        reading.no_run = why[:255]
         if reading.kind == CounterKind.KG:
             reading.kg = moved
         return
@@ -167,7 +236,7 @@ def output(reading, moved):
     if reading.kind == CounterKind.KG:
         reading.kg = moved
         return
-    spec = specification_for(run.item, timezone.localdate())
+    spec = specification_for(run.item, to_date(reading.moment()))
     if spec is None:
         reading.no_run = f"{run} makes {run.item.sku}, which has no fabric specification to turn picks into metres."
         reading.work_order = None
@@ -182,10 +251,12 @@ def output(reading, moved):
                   / (spec.picks_per_inch * GRAMMES_PER_KG)).quantize(Decimal("0.000001"))
 
 
-def post_reading(machine_code, kind, value, key=None, by=None):
-    """Keep what a machine's counter says, as its bridge posts it (`by`: the bridge's login); refuse a total lower
-    than the last."""
+def post_reading(machine_code, kind, value, key=None, by=None, taken_at=None):
+    """Keep what a machine's counter says, as its bridge posts it (`by`: the bridge's login; `taken_at`: when the
+    counter showed it, by the bridge's clock); refuse a total lower than the last, or one taken before it."""
     machine, kind, value = _machine(machine_code), _kind(kind), _number(value)
+    arrived = timezone.now()
+    taken_at = _when(taken_at, arrived)
     key = (str(key).strip() or None) if key is not None else None
     if key is not None:
         if len(key) > CounterReading._meta.get_field("key").max_length:
@@ -204,11 +275,17 @@ def post_reading(machine_code, kind, value, key=None, by=None):
                     f"{machine.code}'s {CounterKind(kind).label.lower()} went backwards, from "
                     f"{format(before.value.normalize(), ',f')} to {format(value.normalize(), ',f')}. If the counter "
                     "was reset or replaced, a supervisor records the reset and the bridge posts again.")})
-            reading = CounterReading(machine=machine, kind=kind, value=value, key=key, read_at=timezone.now(),
-                                     previous=before, created_by=by, updated_by=by)
+            if before is not None and taken_at is not None and taken_at < before.moment():
+                raise ValidationError({"taken_at": (
+                    f"Taken at {_local(taken_at)}, before {before} ({_local(before.moment())}), which it would count "
+                    "from: the bridge posts its readings in the order the counter showed them.")})
+            reading = CounterReading(machine=machine, kind=kind, value=value, key=key, read_at=arrived,
+                                     taken_at=taken_at, previous=before, created_by=by, updated_by=by)
+            run, why = running_when(machine, reading.moment())
+            reading.running = run
             if before is not None:
                 reading.moved = value - before.value
-                output(reading, reading.moved)
+                output(reading, reading.moved, before, run, why)
             else:
                 reading.no_run = "The counter's first reading: it starts the count."
             reading.save()
@@ -234,8 +311,10 @@ def reset(machine, kind, value, reason, by=None):
         if before is not None and before.value == value:
             raise ValidationError({"value": f"{machine.code}'s counter already stands at "
                                             f"{format(value.normalize(), ',f')}: there is nothing to reset."})
+        now = timezone.now()
         return CounterReading.objects.create(
-            machine=machine, kind=kind, value=value, read_at=timezone.now(), is_reset=True, reason=reason[:255],
+            machine=machine, kind=kind, value=value, read_at=now, is_reset=True, reason=reason[:255],
+            running=running_when(machine, now)[0],
             previous=before, no_run="A reset: the counter starts again here.", created_by=by, updated_by=by)
 
 
