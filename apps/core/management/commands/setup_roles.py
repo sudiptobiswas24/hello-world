@@ -1123,3 +1123,14 @@ for _role, _extra in (
         ("AR Manager", [*view("sales", "tender", "tenderline", "tenderbid", "emdmovement"), "sales.move_emd"]),
         ("Controller", [*view("sales", "tender", "tenderline", "tenderbid", "emdmovement"), "sales.move_emd"])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# Artwork: drawn and sent by the sales side, which records the customer's answer (sales.decide_artworkversion);
+# read by whoever plans and releases the printed bag. Samples ship as orders; their account is the controller's.
+for _role, _extra in (
+        ("Sales Rep", [*crud("sales", "artwork", actions=("add", "change", "view")), *full("sales", "artworkversion"),
+                       "sales.decide_artworkversion"]),
+        ("Sales Manager", [*full("sales", "artwork", "artworkversion"), "sales.decide_artworkversion"]),
+        ("Production Planner", [*view("sales", "artwork", "artworkversion")]),
+        ("Production Supervisor", [*view("sales", "artwork", "artworkversion")]),
+        ("Quality Manager", [*view("sales", "artwork", "artworkversion")])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

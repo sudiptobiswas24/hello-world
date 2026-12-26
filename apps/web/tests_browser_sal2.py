@@ -298,3 +298,110 @@ class TendersInTheBrowserTests(BrowserTestCase):
         self.toast(accounts, "EMD movement undone")
         self.assertEqual(self.balance(self.bank), Decimal("0.00"))
         self.assertEqual(self.problems, [])
+
+
+class SamplesInTheBrowserTests(BrowserTestCase):
+    """
+    A rep makes a free sample order and takes the choice back and forth while it is a draft. Once it ships, its
+    cost is in samples (200.00: 50 at 4.00) and accounts are offered no invoice for it.
+    """
+
+    def test_a_free_sample_is_ordered_ships_to_samples_and_is_offered_no_invoice(self):
+        samples = Account.objects.create(code="5700", name="Samples", account_type=AccountType.EXPENSE)
+        settings = SalesSettings.get()
+        settings.samples_account = samples
+        settings.save()
+        rep = self.sign_in(self.person("Sales Rep"), "/app/sales/orders/new")
+        rep.get_by_role("combobox", name="Customer").fill("Acm")
+        rep.get_by_role("option", name=re.compile("Acme")).click()
+        rep.get_by_label("Sample", exact=True).select_option(label="A free sample: never invoiced")
+        rep.get_by_role("button", name="Create", exact=True).click()
+        rep.wait_for_url(re.compile(r"/sales/orders/\d+$"))
+        order = SalesOrder.objects.get()
+        self.assertEqual(order.sample, "free")
+        # A draft is its rep's to change: back to an ordinary order, and free again.
+        expect(rep.get_by_label("Sample", exact=True)).to_have_value("free")
+        rep.get_by_label("Sample", exact=True).select_option(label="No: an ordinary order")
+        rep.get_by_role("button", name="Save", exact=True).click()
+        # Saved, the form is clean again and offers no Save: a toast from the first save could still be showing.
+        expect(rep.get_by_role("button", name="Save", exact=True)).to_have_count(0)
+        order.refresh_from_db()
+        self.assertEqual(order.sample, "")
+        rep.get_by_label("Sample", exact=True).select_option(label="A free sample: never invoiced")
+        rep.get_by_role("button", name="Save", exact=True).click()
+        # Saved, the form is clean again and offers no Save: a toast from the first save could still be showing.
+        expect(rep.get_by_role("button", name="Save", exact=True)).to_have_count(0)
+        order.refresh_from_db()
+        self.assertEqual(order.sample, "free")
+
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("50"),
+                                      unit_price=Decimal("0"), revenue_account=self.revenue)
+        order.confirm()
+        delivery = Delivery.objects.create(sales_order=order, delivery_date=timezone.localdate())
+        DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
+                                    quantity_shipped=Decimal("50"))
+        delivery.post()
+        self.assertEqual(self.balance(samples), Decimal("200.00"))
+        accounts = self.sign_in(self.person("AR Manager"), f"/app/sales/orders/{order.pk}", page=self.new_page())
+        expect(accounts.get_by_label("Sample", exact=True)).to_have_text("A free sample: never invoiced")
+        expect(accounts.get_by_role("link", name="Proforma PDF")).to_be_visible()
+        expect(accounts.get_by_role("button", name="Create invoice")).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
+class ArtworkInTheBrowserTests(BrowserTestCase):
+    """
+    A rep records a printed bag's artwork, draws a version, sends it and records the customer's approval, then
+    withdraws the answer when the customer takes it back. A planner reads it and is offered none of it.
+    """
+
+    def test_drawn_sent_approved_and_the_answer_withdrawn_and_a_planner_only_reads(self):
+        from apps.sales.artwork import Artwork, refuse_unapproved_artwork
+
+        rep = self.sign_in(self.person("Sales Rep"), "/app/sales/artworks/new")
+        rep.get_by_role("combobox", name="Customer").fill("Acme")
+        rep.get_by_role("option", name=re.compile("Acme")).click()
+        rep.get_by_role("combobox", name="Printed bag").fill(self.item.sku)
+        rep.get_by_role("option", name=re.compile(self.item.sku)).click()
+        rep.get_by_label("Title").fill("Acme 50 kg print")
+        rep.get_by_role("button", name="Create", exact=True).click()
+        rep.wait_for_url(re.compile(r"/sales/artworks/\d+$"))
+        artwork = Artwork.objects.get()
+        rep.get_by_role("button", name="Draw a version").click()
+        form = rep.get_by_role("form", name="Draw a version")
+        form.get_by_label("What it changes").fill("First drawing: brand, grade, BIS mark")
+        form.get_by_label("Drawing").fill("acme-50.pdf")
+        form.get_by_role("button", name="Draw a version").click()
+        rep.get_by_role("link", name="v1").click()
+        rep.wait_for_url(re.compile(r"/sales/artwork-versions/\d+$"))
+        rep.get_by_role("button", name="Send", exact=True).click()
+        rep.get_by_role("form", name="Send").get_by_role("button", name="Send", exact=True).click()
+        self.toast(rep, "v1 sent")
+        with self.assertRaisesMessage(Exception, "v1 is sent to the customer"):
+            refuse_unapproved_artwork(self.item, self.customer)
+        rep.get_by_role("button", name="Approved", exact=True).click()
+        form = rep.get_by_role("form", name="Approved")
+        form.get_by_label("Approved by").fill("Mr Rao")
+        form.get_by_role("button", name="Approved", exact=True).click()
+        self.toast(rep, "v1 approved")
+        expect(rep.get_by_label("Answered by")).to_have_text("Mr Rao")
+        refuse_unapproved_artwork(self.item, self.customer)
+
+        rep.get_by_role("button", name="Withdraw the answer").click()
+        form = rep.get_by_role("form", name="Withdraw the answer")
+        form.get_by_label("Why").fill("Their new brand manager wants to see it")
+        form.get_by_role("button", name="Withdraw the answer").click()
+        self.toast(rep, "v1 waits on the customer again")
+        with self.assertRaisesMessage(Exception, "v1 is sent to the customer"):
+            refuse_unapproved_artwork(self.item, self.customer)
+
+        planner = self.sign_in(self.person("Production Planner"), f"/app/sales/artworks/{artwork.pk}",
+                               page=self.new_page())
+        expect(planner.get_by_role("link", name="v1")).to_be_visible()
+        expect(planner.get_by_role("button", name="Draw a version")).to_have_count(0)
+        planner.get_by_role("link", name="v1").click()
+        planner.wait_for_url(re.compile(r"/sales/artwork-versions/\d+$"))
+        expect(planner.get_by_label("What it changes")).to_contain_text("First drawing")
+        expect(planner.get_by_role("button", name="Approved", exact=True)).to_have_count(0)
+        expect(planner.get_by_role("button", name="Take back")).to_have_count(0)
+        self.assertEqual(self.problems, [])

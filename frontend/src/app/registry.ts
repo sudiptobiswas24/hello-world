@@ -286,6 +286,17 @@ export const MODULES: Module[] = [
         keywords: "tender bid emd earnest money l1 ranking government board",
         load: () => import("../modules/sales/Tenders"), detail: () => import("../modules/sales/TenderForm"),
       },
+      {
+        path: "artworks", label: "Artwork", permission: "sales.view_artwork", create: "sales.add_artwork",
+        keywords: "artwork print design approval proof version customer bag",
+        load: () => import("../modules/sales/Artworks"), detail: () => import("../modules/sales/ArtworkForm"),
+      },
+      {
+        // One version of an artwork, opened from its artwork; the list is not offered on its own.
+        path: "artwork-versions", label: "Artwork versions", permission: "sales.view_artworkversion", hidden: true,
+        create: "sales.add_artworkversion", keywords: "artwork version proof approval",
+        load: () => import("../modules/sales/Artworks"), detail: () => import("../modules/sales/ArtworkVersionForm"),
+      },
     ],
   },
   {
