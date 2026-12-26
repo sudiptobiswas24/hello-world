@@ -11,7 +11,7 @@ export const GROUPS: Record<string, [string, string[]][]> = {
   sales: [
     ["Orders", ["tenders", "quotations", "orders", "artworks", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
     ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts"]],
-    ["Customers", ["customers", "portal-accounts", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
+    ["Customers", ["customers", "portal-accounts", "whatsapp-opt-ins", "whatsapp-messages", "leads", "opportunities", "pipeline", "board", "activities", "activity-plans", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses", "item-terms"]],
     ["Team", ["reps", "teams", "targets", "commission-plans", "commission"]],
     ["Brokers", ["broker-schemes", "broker-commission", "broker-bills"]],
@@ -94,6 +94,6 @@ export const GROUPS: Record<string, [string, string[]][]> = {
     ["Company", ["company", "letterhead", "numbering", "downtime-books", "plant-gst", "books-opening", "gst-registrations", "licences", "luts", "gst-returns-filed", "custom-fields"]],
     ["Taxes", ["taxes", "tax-groups", "fiscal-positions", "tds-sections", "tds-rates", "tcs-sections", "tcs-rates", "bank-rates"]],
     ["Masters", ["currencies", "exchange-rates", "countries", "units", "payment-terms", "party-tags", "charge-types"]],
-    ["System", ["health", "edit-log", "problems", "import", "seeded-defaults", "rules", "approval-stages"]],
+    ["System", ["health", "edit-log", "problems", "import", "seeded-defaults", "rules", "approval-stages", "whatsapp-templates"]],
   ],
 };

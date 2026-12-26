@@ -1,7 +1,8 @@
 """
 Rules the plant sets itself (L10), on screens (Settings, Rules), not in code: when something happens to a kind of
 record — it is made, it is posted, or a field of it changes (to a value, or at all) — and every condition holds,
-then tell a role, set a field, or plan a follow-up.
+then tell a role, set a field, plan a follow-up, or send the record's party a WhatsApp template message
+(apps/core/whatsapp.py).
 
 What happened is read off the edit log as it is written (apps.core.history): every change to every edit-logged
 record leaves its line, whatever made it — a screen, an import, a command, a QuerySet.update() — so a rule sees each
@@ -12,7 +13,9 @@ When it runs is decided by what it does:
 - Setting a field and planning a follow-up are part of the event: inside its transaction, each in a savepoint of its
   own. Rolled back with it, they never happened; refused (a posted record does not change), the refusal is kept on
   the rule's runs and the event stands.
-- Telling a role waits for the event to be kept: after commit. A change rolled back tells nobody.
+- Telling a role waits for the event to be kept: after commit. A change rolled back tells nobody. So does a WhatsApp
+  message: made and handed to the provider once the event is kept, never from inside it, so a change rolled back
+  writes to nobody and no row is held while the provider answers.
 
 A change a rule makes does not set off rules (one rule's set, another rule's follow-up), so no two rules can chase
 each other and no rule can feed itself: each event runs each rule that matches it once.
@@ -63,6 +66,7 @@ class Do(models.TextChoices):
     NOTIFY = "notify", "Tell a role"
     SET = "set", "Set a field"
     FOLLOW_UP = "follow_up", "Plan a follow-up"
+    WHATSAPP = "whatsapp", "Send a WhatsApp message"
 
 
 OPS = {
@@ -108,6 +112,13 @@ class Rule(AuditModel):
                                         related_name="+", help_text="Or this login, where the record names nobody.")
     follow_up_days = models.PositiveSmallIntegerField(default=0, help_text="Due this many days after the event.")
     follow_up_kind = models.CharField(max_length=16, default="todo")
+    whatsapp_template = models.ForeignKey("core.WhatsAppTemplate", null=True, blank=True, on_delete=models.PROTECT,
+                                          related_name="rules", help_text="For a WhatsApp message: the template sent.")
+    whatsapp_to = models.CharField(max_length=200, blank=True,
+                                   help_text="For a WhatsApp message: the record's field naming the party written to "
+                                             "(customer, invoice__customer). Each of its contacts who agreed is.")
+    whatsapp_params = models.JSONField(default=list, blank=True,
+                                       help_text="What fills the template's places, in order: number, total, due_date.")
 
     class Meta:
         ordering = ["name", "pk"]
@@ -116,7 +127,8 @@ class Rule(AuditModel):
         return self.name
 
     # What a rule that has run keeps: what its runs were runs of.
-    KEPT_ONCE_RUN = ("model_id", "event", "field", "to_value", "action", "set_field")
+    KEPT_ONCE_RUN = ("model_id", "event", "field", "to_value", "action", "set_field", "whatsapp_template_id",
+                     "whatsapp_to", "whatsapp_params")
 
     def save(self, *args, **kwargs):
         self.name = " ".join(self.name.split())
@@ -318,6 +330,10 @@ def check(rule):
             errors["follow_up_kind"] = ["Choose the kind of follow-up."]
         if not rule.message.strip():
             errors["message"] = ["Say what is to be done."]
+    elif rule.action == Do.WHATSAPP:
+        from .whatsapp import refused_for_a_rule
+
+        errors.update(refused_for_a_rule(rule, model))
     else:
         errors["action"] = ["Choose what the rule does."]
     for name, said in refused_for_its_people(rule, model).items():
@@ -504,10 +520,35 @@ def _notify_later(rule, record):
     transaction.on_commit(tell)
 
 
+def _whatsapp_later(rule, record):
+    """Once the event is kept: the message made for each contact who agreed and handed over, what came of it kept."""
+    rule_id, kind, pk = rule.pk, type(record), record.pk
+
+    def send():
+        from .whatsapp import send_for_a_rule
+
+        token = _RULING.set(True)
+        try:
+            rule = Rule.objects.select_related("whatsapp_template").filter(pk=rule_id).first()
+            record = kind._base_manager.filter(pk=pk).first()
+            if rule is None or record is None:
+                return
+            done, words = send_for_a_rule(rule, record)
+            _kept(rule, record, done, words)
+        finally:
+            _RULING.reset(token)
+
+    # robust: whatever the provider does, the request whose event set it off has committed and answers as it did.
+    transaction.on_commit(send, robust=True)
+
+
 def carry_out(rule, record, instance=None):
     """Do what `rule` says to `record`: in a savepoint of its own; a refusal is kept and the event stands."""
     if rule.action == Do.NOTIFY:
         _notify_later(rule, record)
+        return
+    if rule.action == Do.WHATSAPP:
+        _whatsapp_later(rule, record)
         return
     from .history import acting_as
 

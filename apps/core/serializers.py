@@ -61,11 +61,13 @@ class AddressSerializer(ModelSerializer):
 
 class ContactSerializer(ModelSerializer):
     full_name = serializers.CharField(read_only=True)
+    # Who they are at: a picker of contacts (a WhatsApp opt-in's) names the party beside the person.
+    party_name = serializers.CharField(source="party.name", read_only=True)
 
     class Meta:
         model = Contact
         fields = [
-            "id", "party", "first_name", "last_name", "full_name", "job_title",
+            "id", "party", "party_name", "first_name", "last_name", "full_name", "job_title",
             "email", "phone", "mobile", "is_primary", "is_active",
         ]
 

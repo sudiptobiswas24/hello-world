@@ -20,6 +20,7 @@ from .chatter import FollowUpKind
 from .endpoints import may_read_kind, model_named, served
 from .rules import OPS, Do, Event, Rule, RuleRun, askable, people, posted_by, watched_kind
 from .settable import settable_on
+from .whatsapp import fillers, parties
 
 
 def _label(field):
@@ -54,7 +55,10 @@ def _kind(model, events=True):
             changes=[_described(field) for field in model._meta.concrete_fields
                      if field.name not in ("id", "created_at", "updated_at", "created_by", "updated_by")],
             people=[{"key": field.name, "label": _label(field)} for field in people(model)],
-            settable=[_described(model._meta.get_field(name)) for name in settable_on(model)])
+            settable=[_described(model._meta.get_field(name)) for name in settable_on(model)],
+            # For a WhatsApp message: whose people are written to, and what may fill a template's places.
+            parties=[{"key": path, "label": label[:1].upper() + label[1:]} for path, label in parties(model)],
+            fills=[{"key": key, "label": label[:1].upper() + label[1:]} for key, label in fillers(model)])
     return found
 
 
@@ -65,18 +69,35 @@ def watchable():
                   key=lambda model: str(model._meta.verbose_name))
 
 
+class FillsField(serializers.Field):
+    """What fills a template's places, in order: sent as a list or as words with commas, read back as words."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, str):
+            data = [part.strip() for part in data.split(",")] if data.strip() else []
+        if not isinstance(data, list) or not all(isinstance(part, str) for part in data):
+            raise serializers.ValidationError("What fills each place, in order: number, total, due_date.")
+        return [part.strip() for part in data]
+
+    def to_representation(self, value):
+        return ", ".join(value or [])
+
+
 class RuleSerializer(ModelSerializer):
     model_label = serializers.SerializerMethodField()
     event_label = serializers.CharField(source="get_event_display", read_only=True)
     action_label = serializers.CharField(source="get_action_display", read_only=True)
     notify_role_name = serializers.CharField(source="notify_role.name", read_only=True, default="")
     runs = serializers.IntegerField(source="runs.count", read_only=True)
+    whatsapp_params = FillsField(required=False)
+    whatsapp_template_name = serializers.CharField(source="whatsapp_template.purpose", read_only=True, default="")
 
     class Meta:
         model = Rule
         fields = ["id", "name", "active", "model", "model_label", "event", "event_label", "field", "to_value",
                   "conditions", "action", "action_label", "notify_role", "notify_role_name", "message", "set_field",
-                  "set_value", "follow_up_to", "follow_up_login", "follow_up_days", "follow_up_kind", "runs"]
+                  "set_value", "follow_up_to", "follow_up_login", "follow_up_days", "follow_up_kind",
+                  "whatsapp_template", "whatsapp_template_name", "whatsapp_to", "whatsapp_params", "runs"]
 
     def get_model_label(self, rule):
         model = rule.model.model_class()

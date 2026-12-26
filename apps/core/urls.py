@@ -17,6 +17,7 @@ from .sign_ins import MySignInViewSet, SignInLogViewSet
 from .api_keys_api import ApiKeyViewSet, IntegrationViewSet
 from .users_api import UserViewSet
 from .rules_api import ApprovalStageViewSet, RuleRunViewSet, RuleViewSet
+from .whatsapp_api import WhatsAppMessageViewSet, WhatsAppOptInViewSet, WhatsAppTemplateViewSet, webhook
 from .views import (
     AddressViewSet,
     CompanyViewSet,
@@ -68,7 +69,11 @@ router.register("sign-in-log", SignInLogViewSet, basename="sign-in-log")
 router.register("rules", RuleViewSet)
 router.register("rule-runs", RuleRunViewSet)
 router.register("approval-stages", ApprovalStageViewSet)
+router.register("whatsapp-templates", WhatsAppTemplateViewSet)
+router.register("whatsapp-opt-ins", WhatsAppOptInViewSet)
+router.register("whatsapp-messages", WhatsAppMessageViewSet)
 
 urlpatterns = [path("me/", MeView.as_view(), name="me"), path("history/", HistoryView.as_view({"get": "list"}), name="history"),
                path("endpoints/", EndpointsView.as_view(), name="endpoints"),
+               path("whatsapp/webhook/", webhook, name="whatsapp-webhook"),
                *router.urls]
