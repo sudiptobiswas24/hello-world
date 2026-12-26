@@ -1,0 +1,134 @@
+"""
+The WIP and sales-order job view, from calc_w2-mfg/wip_jobs.py. Deccan Cement's confirmed order: line 1, 4,000 kg
+of tape promised 20 Sep 2026, on WO-A (2,500 kg: 1,800 off Extrude, 1,200 off Wind, finishing 22 Sep, late) and
+WO-B (1,500 kg, not started, the run's own end 18 Sep); WO-C cancelled covers nothing. Line 2, 1,000 kg, is on no
+run. A draft order, a cancelled one and one shipped in full are left out.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.management import call_command
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.core.models import Party, PartyRole, PartyRoleAssignment
+from apps.sales.models import SalesOrder, SalesOrderLine
+
+from .job_view import job_rows, open_jobs
+from .routing import RoutingOperation
+from .tests_conversion import ConversionTestCase
+
+PROMISED, LATER = datetime.date(2026, 9, 20), datetime.date(2026, 9, 25)
+
+
+class JobViewTestCase(ConversionTestCase):
+    def setUp(self):
+        super().setUp()
+        RoutingOperation.objects.create(routing=self.plan, sequence=20, name="Wind", work_centre=self.loom,
+                                        setup_minutes=Decimal("0"), units_per_hour=Decimal("400"), rate_uom=self.kg)
+        self.customer = Party.objects.create(code="CEM", name="Deccan Cement")
+        PartyRoleAssignment.objects.create(party=self.customer, role=PartyRole.CUSTOMER)
+        self.sale = self.sale_of("SO-0001", "confirmed")
+        self.first = self.line(self.sale, "4000", PROMISED)
+        self.second = self.line(self.sale, "1000", LATER)
+
+    def sale_of(self, number, status):
+        sale = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 9, 1),
+                                         currency=self.usd)
+        SalesOrder.objects.filter(pk=sale.pk).update(number=number, status=status)
+        sale.refresh_from_db()
+        return sale
+
+    def line(self, sale, quantity, due):
+        return SalesOrderLine.objects.create(order=sale, item=self.tape, uom=self.kg, quantity=Decimal(quantity),
+                                             unit_price=Decimal("120"), delivery_date=due)
+
+    def run_for(self, line, quantity):
+        order = self.order(quantity)
+        order.sales_order_line = line
+        order.save()
+        order.release(datetime.date(2026, 6, 1))
+        return order
+
+    def counted(self, order, sequence, completed):
+        # Extrude does 180 kg an hour and Wind 400: 700 minutes is time enough for 1,800 kg, 300 for 1,200.
+        minutes = "700" if sequence == 10 else "300"
+        self.book(order, minutes, completed, operation=order.operations.get(sequence=sequence)).post()
+
+
+class WhatIsBeingMadeForEachOpenOrderTests(JobViewTestCase):
+    def test_each_line_its_runs_the_stage_each_reached_and_when_it_finishes(self):
+        a = self.run_for(self.first, "2500")
+        self.counted(a, 10, "1800")
+        self.counted(a, 20, "1200")
+        wind = a.operations.get(sequence=20)
+        wind.planned_finish = timezone.make_aware(datetime.datetime(2026, 9, 22, 15, 0))
+        wind.save(update_fields=["planned_finish"])
+        b = self.run_for(self.first, "1500")
+        b.scheduled_end = datetime.date(2026, 9, 18)
+        b.save(update_fields=["scheduled_end"])
+        c = self.run_for(self.first, "500")
+        c.cancel()
+
+        (order,) = open_jobs()
+        self.assertEqual((order["number"], order["customer"], order["late"]), ("SO-0001", "Deccan Cement", True))
+        first, second = order["lines"]
+        self.assertEqual((first["ordered"], first["on_runs"], first["uncovered"], first["promised"]),
+                         (Decimal("4000.0000"), Decimal("4000.0000"), Decimal("0.0000"), PROMISED))
+        self.assertEqual([run["run"] for run in first["runs"]], [a.number, b.number])
+        on_a, on_b = first["runs"]
+        self.assertEqual([(stage["sequence"], stage["name"], stage["completed"]) for stage in on_a["stages"]],
+                         [(10, "Extrude", Decimal("1800.0000")), (20, "Wind", Decimal("1200.0000"))])
+        self.assertEqual((on_a["stage"], on_a["expected"], on_a["expected_from"], on_a["late"]),
+                         ("20 Wind", datetime.date(2026, 9, 22), "schedule", True))
+        self.assertEqual((on_b["stage"], on_b["expected"], on_b["expected_from"], on_b["late"]),
+                         ("Not started", datetime.date(2026, 9, 18), "run", False))
+        self.assertEqual((second["uncovered"], second["runs"]), (Decimal("1000.0000"), []))
+
+        rows = job_rows()
+        self.assertEqual([(row["run"], row["stage"], row["at_each_stage"]) for row in rows], [
+            (a.number, "20 Wind", "10 Extrude 1800 · 20 Wind 1200"),
+            (b.number, "Not started", "10 Extrude 0 · 20 Wind 0"),
+            ("", "Nothing on a run", ""),
+        ])
+
+    def test_a_draft_a_cancelled_and_a_shipped_order_are_left_out(self):
+        for number, status in (("SO-0002", "draft"), ("SO-0003", "cancelled")):
+            sale = self.sale_of(number, "draft")
+            self.run_for(self.line(sale, "800", PROMISED), "800")
+            SalesOrder.objects.filter(pk=sale.pk).update(status=status)
+        SalesOrderLine.objects.filter(pk__in=[self.first.pk, self.second.pk]).update(closed_short_at=timezone.now())
+        self.assertEqual(open_jobs(), [])
+
+    def test_a_closed_run_shows_closed_and_is_never_late(self):
+        a = self.run_for(self.first, "4000")
+        a.scheduled_end = datetime.date(2026, 9, 30)
+        a.save(update_fields=["scheduled_end"])
+        a.close(datetime.date(2026, 6, 1))
+        (run,) = open_jobs()[0]["lines"][0]["runs"]
+        self.assertEqual((run["stage"], run["late"]), ("Closed", False))
+
+
+class OverTheApiTests(JobViewTestCase):
+    URL = "/api/manufacturing/work-orders/open-jobs/"
+
+    def as_(self, role):
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user(role.replace(" ", "_"))
+        user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_the_planner_reads_it_a_sales_rep_does_not(self):
+        a = self.run_for(self.first, "2500")
+        self.counted(a, 10, "1800")
+        rows = self.as_("Production Planner").get(self.URL).json()
+        self.assertEqual([(row["order"], row["run"], row["stage"], row["made"]) for row in rows], [
+            ("SO-0001", a.number, "10 Extrude", "0.0000"), ("SO-0001", "", "Nothing on a run", None)])
+        self.assertEqual(rows[0]["line_ordered"], "4000.0000")
+        other = Party.objects.create(code="OTH", name="Other")
+        self.assertEqual(self.as_("Production Supervisor").get(self.URL, {"customer": other.pk}).json(), [])
+        self.assertEqual(self.as_("Sales Rep").get(self.URL).status_code, 403)

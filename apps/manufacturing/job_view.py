@@ -1,0 +1,122 @@
+"""
+The WIP and sales-order job view: for each open customer order, what is being made for it.
+
+For each confirmed order with a line still owed, each line's runs (the ones made for it: `WorkOrder.sales_order_line`)
+with the stage each has reached, the quantity off each of its steps and when it is expected to finish, beside what
+the line ordered, what is on runs, what is made, what has shipped and what nobody has started. All read off the runs,
+their steps' bookings and the schedule as they stand: nothing here is kept.
+
+    stage reached        the last step, in routing order, that anybody counted anything off; "Not started" where
+                         none has, "Closed" once the run is closed
+    expected completion  the committed schedule's finish of the run's last step; the run's own scheduled end where
+                         the dispatcher has not placed its steps; none where neither says. Late when after the
+                         day the line is promised.
+
+The same lines the planner's morning list reads (`demand.coverage`), so the two never disagree about what is on runs.
+"""
+
+from decimal import Decimal
+
+from apps.core.models import to_date
+
+from .demand import coverage
+
+PLACES = Decimal("0.0001")  # a booking's quantity_completed, as stored: SQLite and PostgreSQL then say the same
+
+
+def _exact(value):
+    return (value or Decimal("0")).quantize(PLACES) + 0
+
+
+def _expected(run, operations):
+    finishes = [to_date(operation.planned_finish) for operation in operations if operation.planned_finish]
+    if finishes:
+        return max(finishes), "schedule"
+    if run.scheduled_end:
+        return run.scheduled_end, "run"
+    return None, ""
+
+
+def run_progress(run):
+    """One run's steps with what came off each, the stage it reached and when it is expected to finish."""
+    operations = list(run.operations.select_related("work_centre").order_by("sequence", "id"))
+    stages = [{
+        "sequence": operation.sequence, "name": operation.name,
+        "where": "Outside" if operation.is_outside else (operation.work_centre.code if operation.work_centre_id else ""),
+        "completed": _exact(operation.quantity_completed()),
+        "planned_finish": to_date(operation.planned_finish) if operation.planned_finish else None,
+    } for operation in operations]
+    if run.status == "closed":
+        reached = "Closed"
+    elif run.status == "draft":
+        reached = "Not released"
+    else:
+        counted = [stage for stage in stages if stage["completed"] > 0]
+        reached = f"{counted[-1]['sequence']} {counted[-1]['name']}" if counted else "Not started"
+    expected, source = _expected(run, operations)
+    return {
+        "run": run.number or f"Draft {run.pk}", "id": run.pk, "status": run.status,
+        "item": run.item.sku, "ordered": _exact(run.quantity_ordered), "uom": run.uom.code,
+        "made": _exact(run.quantity_produced()), "stage": reached, "stages": stages,
+        "expected": expected, "expected_from": source,
+    }
+
+
+def open_jobs(customer=None, sales_order=None):
+    """
+    Every confirmed order with a line still owed, each line with its runs' progress. A draft order is promised to
+    nobody, a cancelled one to nobody any more, and a line shipped in full or closed short owes nothing.
+    """
+    from apps.sales.models import OrderStatus, SalesOrderLine, not_shipped_in_full
+
+    lines = SalesOrderLine.objects.filter(item__isnull=False, order__status=OrderStatus.CONFIRMED).select_related(
+        "item", "uom", "order__customer")
+    if customer is not None:
+        lines = lines.filter(order__customer=customer)
+    if sales_order is not None:
+        lines = lines.filter(order=sales_order)
+    orders = {}
+    for line in not_shipped_in_full(lines).order_by("order__order_date", "order_id", "id"):
+        if line.quantity_open() <= 0:
+            continue
+        covered = coverage(line)
+        promised = line.promised_date()
+        runs = []
+        for run in sorted(covered["runs"], key=lambda run: (run.number or "", run.pk)):
+            progress = run_progress(run)
+            progress["late"] = bool(progress["expected"] and promised and progress["expected"] > promised
+                                    and run.status != "closed")
+            runs.append(progress)
+        order = line.order
+        entry = orders.setdefault(order.pk, {
+            "id": order.pk, "number": order.number, "customer": order.customer.name, "order_date": order.order_date,
+            "lines": [], "late": False})
+        entry["lines"].append({
+            "id": line.pk, "item": line.item.sku, "item_name": line.item.name, "uom": line.item.uom.code,
+            "promised": promised, "ordered": _exact(covered["ordered"]),
+            "on_runs": _exact(covered["on_work_orders"]), "made": _exact(covered["made"]),
+            "shipped": _exact(covered["shipped"]), "uncovered": _exact(covered["uncovered"]), "runs": runs,
+        })
+        entry["late"] = entry["late"] or any(run["late"] for run in runs)
+    return list(orders.values())
+
+
+def job_rows(customer=None, sales_order=None):
+    """The same, one row a run (and one a line nothing is making), for a list and its Excel copy."""
+    rows = []
+    for order in open_jobs(customer=customer, sales_order=sales_order):
+        for line in order["lines"]:
+            base = {"order": order["number"], "order_id": order["id"], "customer": order["customer"],
+                    "item": line["item"], "promised": line["promised"], "line_ordered": line["ordered"],
+                    "uncovered": line["uncovered"], "uom": line["uom"]}
+            if not line["runs"]:
+                rows.append({**base, "run": "", "run_id": None, "status": "", "run_ordered": None, "made": None,
+                             "stage": "Nothing on a run", "at_each_stage": "", "expected": None, "late": False})
+            for run in line["runs"]:
+                rows.append({**base, "run": run["run"], "run_id": run["id"], "status": run["status"],
+                             "run_ordered": run["ordered"], "made": run["made"], "stage": run["stage"],
+                             "at_each_stage": " · ".join(
+                                 f"{stage['sequence']} {stage['name']} {format(stage['completed'].normalize(), 'f')}"
+                                 for stage in run["stages"]),
+                             "expected": run["expected"], "late": run["late"]})
+    return rows

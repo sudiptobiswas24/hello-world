@@ -1668,6 +1668,20 @@ class WorkOrderViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
             for row in uncovered()
         ])
 
+    @action(detail=False, methods=["get"], url_path="open-jobs")
+    def open_jobs(self, request):
+        """
+        The WIP and sales-order job view (job_view.py): every confirmed order with a line still owed, each line's runs,
+        the stage each reached, what came off each step and when it is expected to finish. ?customer= narrows it.
+        One row a run, and one a line nothing is making.
+        """
+        from apps.core.models import Party
+
+        from .job_view import job_rows
+
+        customer = record_or_404(Party, request.query_params.get("customer"), "customer", optional=True)
+        return Response(job_rows(customer=customer))
+
     @action(detail=True, methods=["get"], url_path="variance")
     def money_variance(self, request, pk=None):
         """
