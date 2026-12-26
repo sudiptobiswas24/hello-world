@@ -1534,6 +1534,8 @@ class WorkOrderViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         "board": "manufacturing.view_workorder",
         # Every figure there but the minutes is money left in the run (O348).
         "money_variance": "inventory.view_stock_value",
+        # A change order on its recipe, so the engineer's (L27).
+        "propose_bom": "manufacturing.add_bomchangeorder",
     }
 
     @action(detail=False, methods=["get"])
@@ -1681,6 +1683,24 @@ class WorkOrderViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
         customer = record_or_404(Party, request.query_params.get("customer"), "customer", optional=True)
         return Response(job_rows(customer=customer))
+
+    @action(detail=True, methods=["post"], url_path="propose-bom")
+    def propose_bom(self, request, pk=None):
+        """{effective_from, reason}: a change order on its recipe, drafted from what this closed run used (L27)."""
+        from django.utils.dateparse import parse_date
+
+        from .bom_from_run import propose_from_run
+
+        takes_only(request.data, "effective_from", "reason")
+        run = self.get_object()
+        effective_from = parse_date(str(request.data.get("effective_from") or ""))
+        if effective_from is None:
+            raise DRFValidationError({"effective_from": ["A date, YYYY-MM-DD."]})
+        try:
+            order = propose_from_run(run, effective_from, str(request.data.get("reason") or ""), by=request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict if hasattr(exc, "error_dict") else exc.messages)
+        return Response({"change_order": order.pk, "draft": order.draft_id, "reason": order.reason}, status=201)
 
     @action(detail=True, methods=["get"], url_path="variance")
     def money_variance(self, request, pk=None):
