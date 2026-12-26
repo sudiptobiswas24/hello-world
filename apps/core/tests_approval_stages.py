@@ -372,6 +372,81 @@ class AConfirmedOrderChangedTests(StagesTestCase):
         self.assertEqual(self.again(order).total_in_base(), Decimal("540000.00"))
 
 
+class AConfirmedOrdersHeaderChangedTests(StagesTestCase):
+    """
+    O870: a confirmed order's header change that moves its total in the base currency is asked the stages as a line's
+    is. A EUR order, 4,000 x 100.00 = 4,00,000.00 EUR: at 1.20 (from 1 March) 4,80,000.00 in the base, under stage 2's
+    5,00,000.00; at 1.30 (from 15 March) 5,20,000.00, over it. calc_w3-portal/part3_scenarios.py.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import Currency, ExchangeRate
+
+        self.eur = Currency.objects.create(code="EUR", name="Euro")
+        ExchangeRate.objects.create(currency=self.eur, rate=Decimal("1.20"), valid_from=datetime.date(2026, 3, 1))
+        ExchangeRate.objects.create(currency=self.eur, rate=Decimal("1.30"), valid_from=datetime.date(2026, 3, 15))
+
+    def confirmed_eur(self):
+        self.stages(first_from="0.00")
+        order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 2), currency=self.eur)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("4000"),
+                                      unit_price=Decimal("100.00"), revenue_account=self.revenue)
+        order = self.again(order)
+        self.assertEqual(order.total_in_base(), Decimal("480000.00"))
+        order.approve(by=self.manager)
+        self.again(order).confirm()
+        return self.again(order)
+
+    def test_a_new_date_whose_rate_crosses_stage_two_is_refused(self):
+        order = self.confirmed_eur()
+        order.order_date = datetime.date(2026, 3, 16)
+        with self.assertRaises(PolicyRefusal) as refused:
+            order.save()
+        self.assertIn("Stage 2, Credit (AR Manager) (from 5,00,000.00 USD) is asked of it now, and has not approved it.",
+                      refused.exception.messages[0])
+        order = self.again(order)
+        self.assertEqual((order.order_date, order.total_in_base(), order.status),
+                         (datetime.date(2026, 3, 2), Decimal("480000.00"), "confirmed"))
+
+    def test_a_new_date_under_the_same_rate_stands(self):
+        order = self.confirmed_eur()
+        order.order_date = datetime.date(2026, 3, 10)
+        order.save()
+        order = self.again(order)
+        self.assertEqual((order.order_date, order.total_in_base()), (datetime.date(2026, 3, 10), Decimal("480000.00")))
+
+
+class AnOrderConfirmedBeforeAStageTests(StagesTestCase):
+    """
+    O871: an order confirmed before a stage from an amount was set up, and over that amount, read "Awaiting
+    approval". Order B, 50,000 x 12.00 = 6,00,000.00, confirmed with no stage; stage 1 (every order) and stage 2 from
+    5,00,000.00 set up after.
+    """
+
+    def test_it_reads_as_needing_none_and_awaits_no_stage(self):
+        order = self.draft(50000)
+        order.confirm()
+        self.stages()
+        order = self.again(order)
+        self.assertEqual(order.approval_status(), "not_required")
+        self.assertEqual(progress(order), [])
+        self.assertEqual(order.approval_reasons(), [])
+        # A draft of the same amount awaits both, as before: stage 1 names no amount, so it asks of every order.
+        draft = self.draft(50000)
+        self.assertEqual(draft.approval_status(), "pending")
+        self.assertEqual([row["name"] for row in progress(draft)], ["Sales head", "Credit"])
+
+    def test_a_confirmed_order_keeps_the_stages_it_was_given(self):
+        self.stages(first_from="0.00")
+        order = self.draft(25000)
+        order.approve(by=self.manager)
+        self.again(order).confirm()
+        order = self.again(order)
+        self.assertEqual(order.approval_status(), "approved")
+        self.assertEqual([(row["name"], row["approved_by"]) for row in progress(order)], [("Sales head", "sm")])
+
+
 class APurchaseOrderChangedTests(PurchasingLifecycleTestCase):
     """Review F2 on the purchasing side, the same path: a stage from 5,000.00; an order of 4,000.00 raised to 6,000.00."""
 
