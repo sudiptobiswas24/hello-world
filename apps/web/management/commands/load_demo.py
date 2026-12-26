@@ -1094,7 +1094,8 @@ class Command(BaseCommand):
             on_its_machine(sacks, conv, stitcher)
             atta_design = M("manufacturing.PrintDesign").objects.create(
                 code="D-ATTA25", name="Atta 25 kg, wheat sheaf, 2-colour", customer=konkan, colours=2,
-                artwork_reference="KAF/ART/2026-07", approved_on=day(-40), approved_by=suresh.party)
+                artwork_reference="KAF/ART/2026-07")
+            __import__("apps.web.demo_w3fix", fromlist=["load"]).load(day, atta_design, atta)  # O822: approved in sales
             sacks.tools.add(*[Tool.objects.create(code=f"CYL-ATTA-{n}", name=f"Atta cylinder, colour {n}",
                                                   kind="cylinder", design=atta_design, work_centre=press,
                                                   life_limit=D("3000000"), life_uom=nos, acquired_on=day(-35))

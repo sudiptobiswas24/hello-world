@@ -41,7 +41,7 @@ class ToolingTestCase(RunTestCase):
         )
         self.design = PrintDesign.objects.create(
             code="UCL-50", name="Ultratech 50 kg, 2 colour",
-            customer=self.customer, colours=2, approved_on=TODAY,
+            customer=self.customer, colours=2,
         )
 
     def bag_order(self, quantity="1000"):

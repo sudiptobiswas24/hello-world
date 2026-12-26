@@ -10,8 +10,10 @@ or the artwork not approved, nobody can say when it can be printed.
 import datetime
 from decimal import Decimal
 
-from django.db import IntegrityError
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TransactionTestCase, tag
 from django.utils import timezone
 
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
@@ -27,14 +29,26 @@ def day(n):
     return TODAY + datetime.timedelta(days=n)
 
 
+def approved_artwork(customer, item, title, on=TODAY, by="R. Kulkarni"):
+    """The customer's artwork for a bag in sales, v1 sent and approved: what lets a design of it be printed (O822)."""
+    from apps.sales.artwork import Artwork, ArtworkVersion
+
+    artwork = Artwork.objects.create(customer=customer, item=item, title=title)
+    version = ArtworkVersion.objects.create(artwork=artwork, changes="As agreed")
+    version.send(on_date=on)
+    version.decide(True, by, on_date=on)
+    return artwork, version
+
+
 class CylinderTestCase(CoatingTestCase):
     def setUp(self):
         super().setUp()
         self.customer = Party.objects.create(code="ULT", name="Ultratech")
         PartyRoleAssignment.objects.create(party=self.customer, role=PartyRole.CUSTOMER)
+        self.artwork, self.approved = approved_artwork(self.customer, self.lam_bag, "Ultratech 50 kg")
         self.design = PrintDesign.objects.create(
             code="D-ULT", name="Ultratech 50 kg", customer=self.customer, colours=4,
-            approved_on=TODAY, engraving_lead_days=21)
+            artwork=self.artwork, engraving_lead_days=21)
         for n in (1, 2):
             Tool.objects.create(code=f"CYL-{n}", name="Cylinder", kind=ToolKind.CYLINDER,
                                 design=self.design)
@@ -84,8 +98,7 @@ class WhenTheSetIsThereTests(CylinderTestCase):
         self.assertEqual(self.design.readiness(TODAY)[0], TODAY)
 
     def test_artwork_nobody_approved(self):
-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
-        self.design.refresh_from_db()
+        self.approved.withdraw_decision("Taken back by their marketing head")
         self.assertEqual(self.design.readiness(TODAY),
                          (None, "D-ULT's artwork is not approved"))
 
@@ -141,7 +154,7 @@ class PlannedAfterTheSetTests(CylinderTestCase):
 
         PlanningSettings.objects.create(horizon_days=60, default_buy_lead_days=7,
                                         default_make_lead_days=2)
-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
+        self.approved.withdraw_decision("Taken back by their marketing head")
         self.lam_run.cancel()
         sale = SalesOrder.objects.create(customer=self.customer, order_date=TODAY,
                                          currency=self.usd, status="confirmed")
@@ -167,7 +180,7 @@ class OnTheBoardTests(CylinderTestCase):
     def test_one_that_cannot_be_printed_is_held(self):
         from .dispatch import build
 
-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
+        self.approved.withdraw_decision("Taken back by their marketing head")
         rows = [row for row in build(start_at=self.at(TODAY)) if row["order"] == self.lam_run]
         self.assertEqual({row["held"] for row in rows},
                          {"D-ULT's artwork is not approved; it cannot be printed."})
@@ -181,3 +194,148 @@ class OnTheBoardTests(CylinderTestCase):
                                    minutes=Decimal("30"), machine=self.k1).post()
         rows = [row for row in build(start_at=self.at(TODAY)) if row["order"] == self.lam_run]
         self.assertEqual(timezone.localtime(rows[0]["start"]).date(), TODAY)
+
+
+class TheApprovalIsTheArtworksInSalesTests(CylinderTestCase):
+    """
+    O822: a design's approval was kept on the design (approved_on, approved_by), which readiness and planning read,
+    and on sales' artwork versions, which the release gate reads. Approved on the design while the customer's v2
+    still waited in sales, it read as ready to print. Now the design names the artwork and reads its latest version
+    sent: v1 approved on 1 June, v2 sent on 3 June, and the design is not ready until v2 is approved.
+    """
+
+    def test_v2_waiting_on_the_customer_is_not_ready_to_print(self):
+        from apps.sales.artwork import ArtworkVersion
+
+        second = ArtworkVersion.objects.create(artwork=self.artwork, changes="BIS licence number changed")
+        second.send(on_date=day(2))
+        self.assertEqual((self.design.is_approved(), self.design.readiness(TODAY)),
+                         (False, (None, "D-ULT's artwork is not approved")))
+        self.assertIsNone(tooling_ready(self.lam_spec.bom, TODAY)[0])
+        # A draft v3 drawn after v2 was approved changes nothing: the customer has not been sent it.
+        second.decide(True, "R. Kulkarni", on_date=day(3))
+        ArtworkVersion.objects.create(artwork=self.artwork, changes="Batch box moved")
+        self.assertEqual((self.design.approval(), self.design.readiness(TODAY)[0]), (second, day(14)))
+
+    def test_retired_artwork_approves_nothing(self):
+        self.artwork.is_active = False
+        self.artwork.save()
+        self.assertEqual(self.design.readiness(TODAY), (None, "D-ULT's artwork is not approved"))
+
+    def test_a_design_that_names_no_artwork_says_so(self):
+        PrintDesign.objects.filter(pk=self.design.pk).update(artwork=None)
+        self.design.refresh_from_db()
+        self.assertEqual(self.design.readiness(TODAY),
+                         (None, "D-ULT names no artwork of the customer's in sales, so nothing says it is approved"))
+
+    def test_another_customers_artwork_is_refused(self):
+        other = Party.objects.create(code="ACC", name="ACC Cement")
+        PartyRoleAssignment.objects.create(party=other, role=PartyRole.CUSTOMER)
+        theirs, _version = approved_artwork(other, self.lam_bag, "ACC 50 kg")
+        self.design.artwork = theirs
+        with self.assertRaisesMessage(ValidationError, "is ACC Cement's artwork, and this design is Ultratech's."):
+            self.design.save()
+
+    def test_the_engineer_links_it_and_reads_who_approved_it_through_the_api(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        engineer = User.objects.create_user("engineer", password="x")
+        engineer.groups.add(Group.objects.get(name="Process Engineer"))
+        client = APIClient()
+        client.force_authenticate(engineer)
+        url = "/api/manufacturing/print-designs/"
+        made = client.post(url, {"code": "D-ULT2", "name": "Ultratech 50 kg, reprint", "customer": self.customer.pk,
+                                 "colours": 4, "artwork": self.artwork.pk, "approved_on": "2026-01-01"},
+                           format="json")
+        self.assertEqual(made.status_code, 201, made.data)
+        self.assertEqual((made.data["is_approved"], made.data["approved_version"], made.data["approved_on"],
+                          made.data["approved_by"], made.data["artwork_title"]),
+                         (True, 1, TODAY, "R. Kulkarni", "Ultratech 50 kg"))
+        # What it read was the artwork's: the date typed beside it was not kept anywhere.
+        self.assertEqual(self.client_reads_artwork(client), [self.artwork.pk])
+
+    def client_reads_artwork(self, client):
+        found = client.get("/api/sales/artworks/", {"customer": self.customer.pk})
+        self.assertEqual(found.status_code, 200)
+        rows = found.data["results"] if isinstance(found.data, dict) else found.data
+        return [row["id"] for row in rows]
+
+
+@tag("migration")
+class TheDesignsApprovalMovesToTheArtwork(TransactionTestCase):
+    """
+    O822's data step: Atta's design was approved on itself on 21 May 2026 by R. Kulkarni and prints one bag, with no
+    artwork in sales: one is recorded for it, v1 approved that day by him. Cement's prints a bag whose artwork stands
+    in sales with v2 waiting: it is linked to that artwork, which decides (not approved). A design printing no bag
+    is left unlinked, and one never approved is untouched. Each approved one keeps what it said in its notes.
+    """
+
+    before = [("manufacturing", "0099_photo_checks"), ("sales", "0110_credit_note_names_its_return")]
+    after = [("manufacturing", "0100_print_design_artwork")]
+
+    def test_each_approval_is_kept_on_an_artwork_or_in_the_notes(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        apps = executor.loader.project_state(self.before).apps
+        unit = apps.get_model("core", "UnitOfMeasure").objects
+        kg = unit.create(code="kg", name="kg", category="weight")
+        pcs = unit.create(code="pcs", name="pcs", category="count")
+        item = apps.get_model("inventory", "Item").objects
+        party = apps.get_model("core", "Party").objects
+        atta_co, cement_co = party.create(code="KAF", name="Konkan Atta"), party.create(code="DC", name="Deccan")
+        kulkarni = party.create(code="RK", name="R. Kulkarni")
+        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
+            code="T", tape_item=item.create(sku="T", name="T", uom=kg), denier=1000, tape_width_mm=2.5,
+            virgin_granule=item.create(sku="PP", name="PP", uom=kg))
+        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.create(
+            code="F", fabric_item=item.create(sku="F", name="F", uom=kg), warp_tape=tape, ends_per_inch=10,
+            picks_per_inch=10, lay_flat_width_cm=60, target_gsm=87.5)
+        design = apps.get_model("manufacturing", "PrintDesign").objects
+        atta = design.create(code="D-ATTA", name="Atta 25 kg", customer=atta_co, colours=2,
+                             artwork_reference="KAF/ART/7", approved_on=datetime.date(2026, 5, 21),
+                             approved_by=kulkarni)
+        cement = design.create(code="D-CEM", name="Cement 50 kg", customer=cement_co, colours=1,
+                               approved_on=datetime.date(2026, 5, 2))
+        loose = design.create(code="D-LOOSE", name="Not on a bag yet", customer=atta_co, colours=1,
+                              approved_on=datetime.date(2026, 5, 3), notes="Kept for the rabi season")
+        never = design.create(code="D-NEW", name="Never approved", customer=atta_co, colours=1)
+        bag = apps.get_model("manufacturing", "BagSpecification").objects
+        atta_bag = item.create(sku="ATTA25", name="Atta sack", uom=pcs)
+        cement_bag = item.create(sku="CEM50", name="Cement sack", uom=pcs)
+        bag.create(code="B-ATTA", fabric=fabric, bag_width_cm=50, bag_length_cm=80, bag_item=atta_bag,
+                   print_design=atta)
+        bag.create(code="B-CEM", fabric=fabric, bag_width_cm=60, bag_length_cm=100, bag_item=cement_bag,
+                   print_design=cement)
+        artwork = apps.get_model("sales", "Artwork").objects
+        version = apps.get_model("sales", "ArtworkVersion").objects
+        standing = artwork.create(customer=cement_co, item=cement_bag, title="Deccan 50 kg")
+        version.create(artwork=standing, number=1, changes="First", status="approved",
+                       sent_on=datetime.date(2026, 5, 1), decided_on=datetime.date(2026, 5, 2), decided_by="S. Rao")
+        version.create(artwork=standing, number=2, changes="New grade", status="sent",
+                       sent_on=datetime.date(2026, 5, 20))
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.after)
+        apps = executor.loader.project_state(self.after).apps
+        design = apps.get_model("manufacturing", "PrintDesign").objects
+        atta, cement = design.get(code="D-ATTA"), design.get(code="D-CEM")
+        loose, never = design.get(code="D-LOOSE"), design.get(code="D-NEW")
+        made = atta.artwork
+        self.assertEqual((made.customer_id, made.item_id, made.title), (atta_co.pk, atta_bag.pk, "Atta 25 kg"))
+        self.assertEqual([(row.number, row.status, row.sent_on, row.decided_on, row.decided_by, row.file_reference)
+                          for row in made.versions.all()],
+                         [(1, "approved", datetime.date(2026, 5, 21), datetime.date(2026, 5, 21), "R. Kulkarni",
+                           "KAF/ART/7")])
+        self.assertEqual(atta.notes, "Approved on 21 May 2026 by R. Kulkarni, as the design recorded before its "
+                                     "approval moved to the artwork in sales (O822).")
+        self.assertEqual((cement.artwork_id, standing.versions.count()), (standing.pk, 2))
+        self.assertEqual((loose.artwork_id, loose.notes),
+                         (None, "Kept for the rabi season\nApproved on 03 May 2026, as the design recorded before "
+                                "its approval moved to the artwork in sales (O822)."))
+        self.assertEqual((never.artwork_id, never.notes), (None, ""))
+        self.assertEqual(apps.get_model("sales", "Artwork").objects.count(), 2)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
