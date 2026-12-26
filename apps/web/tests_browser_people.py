@@ -37,7 +37,7 @@ class PeopleInTheBrowserTests(BrowserTestCase):
 
     def test_a_claim_from_riley_to_jordan_to_the_books(self):
         page = self.sign_in(self.riley.user, "/app/payroll/claims/new")
-        page.get_by_label("For").fill("Customer visit, Pune")
+        page.get_by_label("For", exact=True).fill("Customer visit, Pune")
         page.get_by_role("button", name="Create", exact=True).click()
         page.wait_for_url(re.compile(r"/payroll/claims/\d+$"))
         page.get_by_role("button", name="Add a line").click()

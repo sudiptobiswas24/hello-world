@@ -478,7 +478,8 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
 
     def test_every_method_field_returning_a_list_today_is_named(self):
         # Read off the demo plant's records and the getters' source (calc_g41_lines/probes/probe_o587.py): the 18
-        # method fields in apps/ that return a list, and the gate visit's papers_missing since (g97): 19. A real one
+        # method fields in apps/ that return a list, and the gate visit's papers_missing since (g97): 19; a freight
+        # debit note's released and releasable since wave 2 (d2ec3d72): 21. A real one
         # sent is refused: a party's roles.
         import importlib
 
@@ -496,7 +497,7 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
             "apps.manufacturing.complaint_views.ComplaintSerializer": ["lots", "settled"],
             "apps.manufacturing.serializers.MaintenanceJobDetailSerializer": ["labour", "spares"],
             "apps.planning.serializers.PlanningRunSerializer": ["late", "lapsed", "overloaded"],
-            "apps.purchasing.serializers.BillSerializer": ["carried"],
+            "apps.purchasing.serializers.BillSerializer": ["carried", "released", "releasable"],
             "apps.quality.serializers.CalibrationSerializer": ["suspects"],
             "apps.sales.serializers.DeliveryLineSerializer": ["lots_shipped"],
             "apps.sales.serializers.SalesOrderSerializer": ["supplied_items"],

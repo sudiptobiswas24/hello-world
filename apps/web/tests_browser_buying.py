@@ -38,7 +38,7 @@ class RfqInTheBrowserTests(BrowserTestCase):
 
     def test_put_out_quoted_compared_and_awarded(self):
         page = self.sign_in(self.person("Purchasing Clerk"), "/app/purchasing/rfqs/new")
-        page.get_by_label("For").fill("Widgets for the March run")
+        page.get_by_label("For", exact=True).fill("Widgets for the March run")
         page.get_by_label("Out on").fill("2026-01-01")
         page.get_by_role("button", name="Create", exact=True).click()
         page.wait_for_url(re.compile(r"/purchasing/rfqs/\d+$"))
