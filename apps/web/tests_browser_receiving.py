@@ -344,9 +344,21 @@ class VendorScorecardInTheBrowserTests(ReceivingCase):
         on_time = manager.locator("tbody tr", has_text=self.receipts[0].number)
         expect(on_time).to_contain_text("15,20,000.00")
         expect(on_time.locator("td").last).to_have_text("0")
+        # The manager reads bills and claims: their lists are shown, here with nothing in them.
+        expect(manager.get_by_text("Every bill at the price agreed.")).to_be_visible()
+        expect(manager.get_by_test_id("prices-withheld")).to_have_count(0)
         # Back to every vendor, the span kept.
         manager.get_by_role("link", name="Every vendor").click()
         expect(manager.locator("tbody tr", has_text="Polymer Supplier")).to_contain_text("75.00%")
+        self.assertEqual(self.problems, [])
+
+    def test_the_store_reads_the_figures_not_each_bill_and_claim(self):
+        """Review of w2-pur, finding 5: a store reads orders, not what each bill charged nor each weight claim."""
+        store = self.sign_in(self.person("Warehouse Staff"), f"/app/purchasing/vendor-scorecard/{self.supplier.pk}")
+        expect(store.get_by_label("Figures")).to_contain_text("30,40,000.00 on 2 lines, 1 open")
+        expect(store.get_by_test_id("prices-withheld")).to_have_text("Each bill is shown to whoever reads bills.")
+        expect(store.get_by_test_id("claims-withheld")).to_have_text("Each claim is shown to whoever reads weight claims.")
+        expect(store.locator("tbody tr", has_text=self.receipts[1].number)).to_contain_text("7,60,000.00")
         self.assertEqual(self.problems, [])
 
     def test_a_sales_rep_is_not_offered_it(self):
