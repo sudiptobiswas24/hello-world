@@ -22,6 +22,7 @@ export default function SalesSettingsForm() {
         { key: "broker_payable_account", label: "Brokers payable", kind: "ref", ref: ACCOUNT, hint: "What a broker's bill owes them after the tax deducted" },
         { key: "emd_deposit_account", label: "EMD deposits", kind: "ref", ref: ACCOUNT, hint: "An asset: tender deposits until refunded or forfeited" },
         { key: "emd_forfeit_account", label: "EMD forfeited", kind: "ref", ref: ACCOUNT, hint: "An expense: a deposit the customer kept" },
+        { key: "samples_account", label: "Samples", kind: "ref", ref: ACCOUNT, hint: "An expense: what samples sent cost, moved off cost of sales" },
       ]}
     />
   );

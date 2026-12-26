@@ -18,6 +18,7 @@ from .terms_api import ItemSalesTermsViewSet
 from .settings_api import SalesSettingsViewSet
 from .brokers_api import BrokerBillViewSet, BrokerCommissionViewSet, BrokerSchemeViewSet
 from .tenders_api import EmdMovementViewSet, TenderBidViewSet, TenderLineViewSet, TenderViewSet
+from .artwork_api import ArtworkVersionViewSet, ArtworkViewSet
 from .views import (
     SalesTargetViewSet,
     SalesTeamViewSet,
@@ -89,6 +90,8 @@ router.register("tenders", TenderViewSet)
 router.register("tender-lines", TenderLineViewSet)
 router.register("tender-bids", TenderBidViewSet)
 router.register("emd-movements", EmdMovementViewSet)
+router.register("artworks", ArtworkViewSet)
+router.register("artwork-versions", ArtworkVersionViewSet)
 router.register("campaigns", CampaignViewSet)
 router.register("pending-orders", PendingOrdersViewSet, basename="pending-orders")
 router.register("return-inspections", ReturnInspectionViewSet)
