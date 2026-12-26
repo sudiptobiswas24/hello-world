@@ -1,3 +1,4 @@
+import copy
 import datetime
 from collections import defaultdict
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
@@ -2299,10 +2300,28 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         return reasons
 
     def policy_figures(self):
-        """What the policy weighs, as the order stands: the total, each line's value and its price a unit."""
+        """
+        What the policy weighs, as the order stands: the total and each line's value at the most they may come to
+        with each line's receiving tolerance (O733), and each line's price a unit.
+        """
         lines = list(self.lines.all())
-        return {"total": self.total_in_base(), "lines": {line.pk: self.in_base(line.total()) for line in lines},
+        return {"total": self.in_base(self.total_at_its_most(lines)),
+                "lines": {line.pk: self.in_base(line.at_its_most().total()) for line in lines},
                 "prices": {line.pk: net_unit_price(line) for line in lines}}
+
+    def total_at_its_most(self, lines=None):
+        """
+        What this order may come to: its total, and on each line what its receiving tolerance lets be received and
+        billed over its quantity (O733), its taxes with it. What the approval policy and its tiers weigh: an approver
+        is shown what may be billed, not only what was typed.
+        """
+        def owed(line):  # as the document's total counts a line: tax the company pays itself left out
+            return line.net_amount() + sum((amount for tax, amount in line.tax_amounts() if not tax.reverse_charge),
+                                           Decimal("0"))
+
+        lines = list(self.lines.all()) if lines is None else lines
+        return self.total() + sum((owed(line.at_its_most()) - owed(line) for line in lines
+                                   if line.at_its_most() is not line), Decimal("0"))
 
     def in_base(self, amount):
         """
@@ -2329,19 +2348,28 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         policy = PurchaseApprovalPolicy.active()
         if policy is None:
             return []
+        from apps.core.api import plain
+
         breaches = []
-        total = self.total_in_base()
+        lines = list(self.lines.all())
+        # At the most each line may come to with its receiving tolerance (O733), said so where it is more.
+        total = self.in_base(self.total_at_its_most(lines))
+        widened = " with its receiving tolerance" if total != self.total_in_base() else ""
         if policy.max_order_value is not None and total is not None and total > policy.max_order_value:
             breaches.append((("total",), total, False,
-                             f"The order is {total}{in_the_base(self)}, above the {policy.max_order_value} limit."))
-        lines = list(self.lines.all())
+                             f"The order {'may come to' if widened else 'is'} {total}{in_the_base(self)}{widened}, "
+                             f"above the {policy.max_order_value} limit."))
         if policy.max_line_value is not None:
             for line in lines:
-                value = self.in_base(line.total())
+                most = line.at_its_most()
+                value = self.in_base(most.total())
                 if value is not None and value > policy.max_line_value:
                     breaches.append((("lines", line.pk), value, False,
-                                     f"'{line.label()}' is {value}{in_the_base(self)}, above the "
-                                     f"{policy.max_line_value} line limit."))
+                                     f"'{line.label()}' " + (f"may come to {value}{in_the_base(self)} with its "
+                                                             f"{plain(line.receiving_tolerance())}% receiving "
+                                                             "tolerance" if most is not line
+                                                             else f"is {value}{in_the_base(self)}")
+                                     + f", above the {policy.max_line_value} line limit."))
         if policy.require_approval_without_vendor_price:
             for line in lines:
                 if line.is_charge():
@@ -2375,7 +2403,8 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         policy = PurchaseApprovalPolicy.active()
         if policy is None or not policy.tiers.exists():
             return
-        total = in_base(self.total(), self.currency, self.order_date)  # the tiers' limits are base figures (O293)
+        # The tiers' limits are base figures (O293), weighed at what the order may come to with its tolerances (O733).
+        total = in_base(self.total_at_its_most(), self.currency, self.order_date)
         groups = policy.authorised_groups(total)
         if by is None:
             raise ValidationError(
@@ -2974,6 +3003,19 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         """
         over = self.quantity * (Decimal("100") + self.receiving_tolerance()) / Decimal("100")
         return over.quantize(Decimal("0.0001"), rounding=ROUND_FLOOR)
+
+    def at_its_most(self):
+        """
+        This line as it may come to: its quantity raised to most_receivable(), for figures only, never saved. What
+        the approval policy weighs (O733): a tolerance raised to 50% let half as much again be received and billed
+        past the limit that refused the same spend typed as a quantity.
+        """
+        most = self.most_receivable()
+        if most == self.quantity:
+            return self
+        raised = copy.copy(self)
+        raised.quantity = most
+        return raised
 
     def least_accepted(self):
         """Received this far, the line is met: its quantity less the tolerance short of it."""
