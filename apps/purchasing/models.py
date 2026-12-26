@@ -3501,7 +3501,19 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
 
     def is_fully_received(self):
         """Everything came, within its tolerance short of it (O733), or the rest never will (closed short)."""
-        return self.is_closed_short() or self.quantity_received() >= self.least_accepted()
+        return self.is_closed_short() or self.is_met(self.quantity_received())
+
+    def is_met(self, received):
+        """
+        `received` meets this line: its quantity less the tolerance short of it came (O733). What is still awaited
+        (quantity_open) and what may be billed (ordered_limit) both ask this, so a line cannot stop being awaited and
+        go on being billed for the rest.
+        """
+        return received >= self.least_accepted()
+
+    def is_met_short(self, received):
+        """Met within its tolerance, short of its quantity: the rest is not coming, as if closed short."""
+        return self.is_met(received) and received < self.quantity
 
     def is_closed_short(self):
         return self.closed_short_at is not None
@@ -3516,7 +3528,7 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
             return Decimal("0")
         received = self.quantity_received()
         # Met within its tolerance (O733): the last half per cent of a polymer order is not awaited for ever.
-        if received >= self.least_accepted():
+        if self.is_met(received):
             return Decimal("0")
         return max(self.quantity - received, Decimal("0"))
 
@@ -3605,7 +3617,11 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         as ordered went on billing goods that would never come.
         """
         received = self.quantity_received()
-        if self.is_closed_short():
+        # Met short within its tolerance, the rest is no more awaited than once closed short (O733), so it is not
+        # billed either: 9,960 of 10,000 at 0.5% met the line, and a bill for 10,000 left 3,800.00 in GRNI for 40 kg
+        # nothing awaits. A bill posted for the whole before the goods came stands, and billed_not_held() asks
+        # for the debit note.
+        if self.is_closed_short() or self.is_met_short(received):
             return received
         # What came over the quantity, within the tolerance the receipt held it to, is billed (O733).
         return max(self.quantity, received)
@@ -5336,7 +5352,9 @@ class Bill(Extensible, PostedTaxDocumentMixin, TaxesTakenUnder, TaxedDocumentMix
             going[order_line.pk] += line.quantity
             limit = order_line.bill_limit()
             if already + going[order_line.pk] > limit:
-                what = "received quantity of a line closed short" if order_line.is_closed_short() else "ordered quantity"
+                what = ("received quantity of a line closed short" if order_line.is_closed_short()
+                        else "received quantity of a line met within its tolerance"
+                        if order_line.is_met_short(order_line.quantity_received()) else "ordered quantity")
                 if order_line.quantity_on_consignment():
                     what += f" less the {plain(order_line.quantity_on_consignment())} that came on consignment"
                 raise ValidationError(
