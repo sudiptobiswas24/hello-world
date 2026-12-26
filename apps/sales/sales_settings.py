@@ -26,6 +26,13 @@ class SalesSettings(AuditModel):
     broker_payable_account = models.ForeignKey(
         "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="What a broker's bill owes them, after the tax deducted; paid by a payment against it.")
+    # Tenders (tenders.py): the earnest money deposit sits with the customer until refunded or forfeited.
+    emd_deposit_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An asset: the deposits paid with tenders, until each is refunded or forfeited.")
+    emd_forfeit_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="An expense: a deposit the customer kept.")
 
     class Meta:
         verbose_name = "sales settings"
@@ -44,7 +51,7 @@ class SalesSettings(AuditModel):
         return the_one(cls)
 
     NAMES = {"brokerage_expense": "brokerage expense", "brokerage_accrued": "brokerage accrued",
-             "broker_payable": "broker payable"}
+             "broker_payable": "broker payable", "emd_deposit": "EMD deposits", "emd_forfeit": "EMD forfeited"}
 
     @classmethod
     def account(cls, name, why):

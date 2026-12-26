@@ -40,6 +40,10 @@ class SalesConfig(AppConfig):
         from .tcs import tcs_challans_paid
 
         register_bank_movements(tcs_challans_paid)
+        from .tenders import emd_banked
+
+        # A tender's deposit paid from a bank and refunded into one, without a Payment (w2-sal, tenders).
+        register_bank_movements(emd_banked)
         from apps.accounting.challans import register_challan_model
 
         from .tcs import TcsChallan

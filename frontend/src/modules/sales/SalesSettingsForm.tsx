@@ -20,6 +20,8 @@ export default function SalesSettingsForm() {
         { key: "brokerage_expense_account", label: "Brokerage expense", kind: "ref", ref: ACCOUNT, hint: "Debited with the commission each invoice accrues" },
         { key: "brokerage_accrued_account", label: "Brokerage accrued", kind: "ref", ref: ACCOUNT, hint: "Credited as it accrues, cleared as the broker bills" },
         { key: "broker_payable_account", label: "Brokers payable", kind: "ref", ref: ACCOUNT, hint: "What a broker's bill owes them after the tax deducted" },
+        { key: "emd_deposit_account", label: "EMD deposits", kind: "ref", ref: ACCOUNT, hint: "An asset: tender deposits until refunded or forfeited" },
+        { key: "emd_forfeit_account", label: "EMD forfeited", kind: "ref", ref: ACCOUNT, hint: "An expense: a deposit the customer kept" },
       ]}
     />
   );

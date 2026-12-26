@@ -206,3 +206,95 @@ class BrokersInTheBrowserTests(BrowserTestCase):
         self.assertEqual(bill.commissions.count(), 0)
         expect(accounts.get_by_label("Voided because")).to_contain_text("Their bill came twice")
         self.assertEqual(self.problems, [])
+
+
+class TendersInTheBrowserTests(BrowserTestCase):
+    """
+    A tender (calc_w2-sal/part2_scenarios.py, TENDER): a rep prepares it with an EMD of 50,000.00 and a bid of
+    20,000 sacks at 9.85, 197,000.00; accounts pay the deposit from the bank; the rep submits, enters Rival A at L2
+    and us at L1, records it won and makes the order at 9.85; then takes the order back and undoes the result,
+    and accounts undo the deposit. A rep is offered no Pay EMD.
+    """
+
+    def setUp(self):
+        super().setUp()
+        settings = SalesSettings.get()
+        settings.emd_deposit_account = Account.objects.create(code="1450", name="EMD deposits",
+                                                              account_type=AccountType.ASSET)
+        settings.emd_forfeit_account = Account.objects.create(code="5650", name="EMD forfeited",
+                                                              account_type=AccountType.EXPENSE)
+        settings.save()
+
+    def test_prepared_paid_ranked_won_ordered_and_each_taken_back(self):
+        from apps.sales.models import Tender
+
+        rep = self.sign_in(self.person("Sales Rep"), "/app/sales/tenders/new")
+        rep.get_by_role("combobox", name="Customer").fill("Acme")
+        rep.get_by_role("option", name=re.compile("Acme")).click()
+        rep.get_by_label("Their tender").fill("BSNL/2026/114")
+        rep.get_by_label("For", exact=True).fill("HDPE sacks, 50 kg")
+        rep.get_by_label("Bids due").fill((timezone.localdate() + datetime.timedelta(days=1)).isoformat())
+        rep.get_by_label("EMD asked").fill("50000")
+        rep.get_by_role("button", name="Create", exact=True).click()
+        rep.wait_for_url(re.compile(r"/sales/tenders/\d+$"))
+        tender = Tender.objects.get(reference="BSNL/2026/114")
+        rep.get_by_role("button", name="Add a line").click()
+        form = rep.get_by_role("form", name="Add a line")
+        form.get_by_role("combobox", name="Item").fill(self.item.sku)
+        rep.get_by_role("option", name=re.compile(self.item.sku)).click()
+        form.get_by_label("Quantity").fill("20000")
+        form.get_by_label("Rate").fill("9.85")
+        form.get_by_role("button", name="Add a line").click()
+        expect(rep.get_by_label("Our bid", exact=True)).to_have_text("1,97,000.00")
+        expect(rep.get_by_role("button", name="Submit", exact=True)).to_be_visible()
+        expect(rep.get_by_role("button", name="Pay EMD")).to_have_count(0)
+
+        accounts = self.sign_in(self.person("AR Manager"), f"/app/sales/tenders/{tender.pk}", page=self.new_page())
+        accounts.get_by_role("button", name="Pay EMD", exact=True).click()
+        form = accounts.get_by_role("form", name="Pay EMD")
+        form.get_by_label("Paid from").select_option(label="1010 · Bank")
+        form.get_by_role("button", name="Pay EMD", exact=True).click()
+        self.toast(accounts, "EMD paid")
+        expect(accounts.get_by_label("EMD", exact=True)).to_have_text("Paid, with the customer")
+        self.assertEqual(self.balance(self.bank), Decimal("-50000.00"))
+
+        rep.reload()
+        rep.get_by_role("button", name="Submit", exact=True).click()
+        rep.get_by_role("form", name="Submit").get_by_role("button", name="Submit", exact=True).click()
+        self.toast(rep, f"{tender.number} submitted")
+        rep.get_by_role("button", name="Enter a bid").click()
+        form = rep.get_by_role("form", name="Enter a bid")
+        form.get_by_label("Bidder").fill("Rival A")
+        form.get_by_label("Amount").fill("199400")
+        form.get_by_label("Rank").fill("2")
+        form.get_by_role("button", name="Enter a bid").click()
+        expect(rep.locator("tbody", has_text="Rival A").first).to_contain_text("1,99,400.00")
+        rep.get_by_label("Our rank").fill("1")
+        rep.get_by_role("button", name="Save", exact=True).click()
+        self.toast(rep, "Saved")
+        rep.get_by_role("button", name="Won", exact=True).click()
+        rep.get_by_role("form", name="Won").get_by_role("button", name="Won", exact=True).click()
+        self.toast(rep, f"{tender.number} won")
+        rep.get_by_role("button", name="Make order", exact=True).click()
+        rep.wait_for_url(re.compile(r"/sales/orders/\d+$"))
+        tender.refresh_from_db()
+        line = tender.sales_order.lines.get()
+        self.assertEqual((line.quantity, line.unit_price), (Decimal("20000.0000"), Decimal("9.85")))
+        expect(rep.locator(".lines tbody tr").first).to_contain_text("1,97,000.00")
+
+        # Each step back: the draft order taken back, the result undone, the deposit undone.
+        rep.goto(f"{self.live_server_url}/app/sales/tenders/{tender.pk}")
+        rep.get_by_role("button", name="Take back", exact=True).click()
+        self.toast(rep, "what it made is taken back")
+        rep.get_by_role("button", name="Undo result", exact=True).click()
+        self.toast(rep, "back to submitted")
+        tender.refresh_from_db()
+        self.assertEqual((tender.status, tender.sales_order), ("submitted", None))
+        accounts.reload()
+        accounts.get_by_role("button", name="Undo EMD", exact=True).click()
+        form = accounts.get_by_role("form", name="Undo EMD")
+        form.get_by_label("Why").fill("Paid against the wrong tender")
+        form.get_by_role("button", name="Undo EMD", exact=True).click()
+        self.toast(accounts, "EMD movement undone")
+        self.assertEqual(self.balance(self.bank), Decimal("0.00"))
+        self.assertEqual(self.problems, [])
