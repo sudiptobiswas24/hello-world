@@ -160,3 +160,53 @@ class ScorecardByValueTests(ScorecardCase, TestCase):
         rep = self.as_("Sales Rep")
         self.assertEqual(rep.get("/api/purchasing/purchasing-reports/vendor-performance-records/",
                                  {"vendor": self.vendor.pk}).status_code, 403)
+
+
+class ScorecardReviewTests(ScorecardCase, TestCase):
+    """
+    Review of w2-pur (findings 5 and 6). Figures in /home/user/work/calc_w2-pur/review_scenarios.py (F5/F6): a receipt
+    of 9,940 against 10,000 invoiced is 60 short, 50 allowed: a claim of 60 x 95 = 5,700.00; a bill at 97 against 95
+    on 9,940 is 19,880.00 over the price.
+    """
+
+    def test_a_claim_against_the_transporter_is_not_the_vendors_failure(self):
+        from apps.core.models import PartyRole, PartyRoleAssignment
+
+        PartyRoleAssignment.objects.get_or_create(party=self.transporter, role=PartyRole.VENDOR)
+        lorry = self.receipt(self.order("10000"), "9940", self.weighing())
+        claim = self.raise_claim(lorry, against="transporter", transporter=self.transporter.pk)
+        self.assertEqual(claim["value"], "5700.00")
+        [row] = [row for row in vendor_performance() if row["vendor"] == self.vendor]
+        self.assertEqual((row["weight_claims"], row["value_claimed"]), (0, D("0.00")))
+        self.assertEqual(vendor_performance_records(self.vendor)["records"]["claims"], [])
+        # Against the supplier, the same shortage is the vendor's.
+        short = self.receipt(self.order("10000"), "9940", self.weighing())
+        self.raise_claim(short, against="supplier")
+        [row] = [row for row in vendor_performance() if row["vendor"] == self.vendor]
+        self.assertEqual((row["weight_claims"], row["value_claimed"]), (1, D("5700.00")))
+
+    def test_the_records_name_bills_and_claims_only_to_whoever_reads_them(self):
+        from apps.accounting.models import Account, AccountType
+        from apps.core.models import Company
+
+        line = self.order("10000")
+        receipt = self.receipt(line, "9940", self.weighing())
+        self.raise_claim(receipt, against="supplier")
+        ppv = Account.objects.create(code="5101", name="Price variance", account_type=AccountType.EXPENSE)
+        Company.objects.update(purchase_price_tolerance_percent=D("5"), purchase_price_variance_account=ppv)
+        self.bill(line, "9940", price="97")
+        url = "/api/purchasing/purchasing-reports/vendor-performance-records/"
+        for role in ("Warehouse Staff", "Production Planner"):
+            who = self.as_(role)
+            self.assertEqual(who.get("/api/purchasing/bills/").status_code, 403)
+            self.assertEqual(who.get("/api/purchasing/weight-claims/").status_code, 403)
+            found = who.get(url, {"vendor": self.vendor.pk})
+            self.assertEqual(found.status_code, 200, found.content)
+            records = found.json()["records"]
+            self.assertEqual((records["prices"], records["claims"]), (None, None), role)
+            self.assertEqual(len(records["receipts"]), 1)
+        manager = self.as_("Purchase Manager")
+        records = manager.get(url, {"vendor": self.vendor.pk}).json()["records"]
+        self.assertEqual([(r["number"], r["billed"], r["variance"]) for r in records["prices"]],
+                         [("BILL-2026-00001", "97.00", "19880.00")])
+        self.assertEqual([(r["value"], r["status"]) for r in records["claims"]], [("5700.00", "Open")])
