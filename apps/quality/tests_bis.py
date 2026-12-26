@@ -21,7 +21,7 @@ from rest_framework.test import APIClient
 from apps.core.models import Party, UnitOfMeasure, UnitOfMeasureCategory
 from apps.inventory.models import Item, Lot, MovementType, StockMovement, TrackingMode, Warehouse
 
-from .bis import BisLicence, BisTest, Frequency, IsiMarking, due, records
+from .bis import LOT_OUTPUT, BisLicence, BisTest, Frequency, IsiMarking, due, made, records, register_lot_output
 from .models import Characteristic, CharacteristicKind, Inspection, InspectionPlan, PlanLine, Reading
 
 D = datetime.date
@@ -63,6 +63,12 @@ class BisTestCase(TestCase):
                                          frequency=Frequency.DAYS, every=90, before_marking=False),
         }
         self.lots = {}
+        # What production made into each lot. Manufacturing registers its entries (orders.output_into, tested on the
+        # real path in manufacturing/tests_isi_register.py); here a stand-in says the same of each fixture lot.
+        self.output = {}
+        provider = lambda lot: self.output.get(lot.pk, [])  # noqa: E731
+        register_lot_output(provider)
+        self.addCleanup(LOT_OUTPUT.remove, provider)
 
     def lot(self, code, day, bags, item=None):
         item = item or self.sack
@@ -71,6 +77,7 @@ class BisTestCase(TestCase):
             item=item, lot=lot, warehouse=self.store, movement_type=MovementType.RECEIPT, uom=item.uom,
             quantity=Decimal(bags), unit_cost=Decimal("9"), value=Decimal(bags) * 9, booked_on=day,
             occurred_at=timezone.make_aware(datetime.datetime.combine(day, datetime.time(14))))
+        self.output[lot.pk] = [(day, Decimal(bags))]
         self.lots[code] = lot
         return lot
 
@@ -113,6 +120,22 @@ class AMarkingIsRefusedTests(BisTestCase):
         with self.assertRaisesMessage(ValidationError, "Lot L1 has 20,000 bags and 20,000 are marked already; "
                                                        "1 more is 1 too many."):
             self.mark("L1", 1)
+
+    def test_bags_a_customer_sent_back_are_not_made_a_second_time(self):
+        # Review of L29 (probe calc_review_w2-mfg/probe_bis.py): L1's 20,000 marked and shipped, 2,000 come back on a
+        # customer return, which sales writes as a receipt on the lot they left from. Counted off the receipts, L1
+        # had made 22,000 and those 2,000 could be marked a second time in the register a BIS inspection reads.
+        self.mark("L1", 20000)
+        for kind, bags, day in ((MovementType.ISSUE, "-20000", D(2026, 6, 4)), (MovementType.RECEIPT, "2000",
+                                                                              D(2026, 6, 8))):
+            StockMovement.objects.create(
+                item=self.sack, lot=self.lots["L1"], warehouse=self.store, movement_type=kind, uom=self.sack.uom,
+                quantity=Decimal(bags), unit_cost=Decimal("9"), value=Decimal(bags) * 9, booked_on=day,
+                occurred_at=timezone.make_aware(datetime.datetime.combine(day, datetime.time(10))))
+        self.assertEqual(made(self.lots["L1"]), Decimal("20000"))
+        with self.assertRaisesMessage(ValidationError, "Lot L1 has 20,000 bags and 20,000 are marked already; "
+                                                       "2,000 more is 2,000 too many."):
+            self.mark("L1", 2000, day=D(2026, 6, 10))
 
     def test_a_lot_whose_mass_failed(self):
         with self.assertRaisesMessage(ValidationError, "MASS failed on lot L4"):
