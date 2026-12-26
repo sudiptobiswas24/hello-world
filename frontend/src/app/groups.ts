@@ -9,7 +9,7 @@
  */
 export const GROUPS: Record<string, [string, string[]][]> = {
   sales: [
-    ["Orders", ["quotations", "orders", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
+    ["Orders", ["tenders", "quotations", "orders", "pending-orders", "deliveries", "unacknowledged", "releases", "call-offs", "supplied-items"]],
     ["Invoicing", ["invoices", "receipts", "recurring", "variation-bills", "reminders", "claims", "bad-debts"]],
     ["Customers", ["customers", "leads", "opportunities", "pipeline", "board", "activities", "campaigns"]],
     ["Pricing", ["price-lists", "price-indices", "price-clauses", "item-terms"]],

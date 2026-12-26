@@ -7790,3 +7790,4 @@ asks_its_policy_when_taxes_change(SalesOrderLine)
 from .returns import ReturnInspection  # noqa: E402,F401
 from .sales_settings import SalesSettings  # noqa: E402,F401
 from .brokers import BrokerBill, BrokerCommission, BrokerScheme  # noqa: E402,F401
+from .tenders import EmdMovement, Tender, TenderBid, TenderLine  # noqa: E402,F401
