@@ -32,6 +32,13 @@ from .tests_station_tape import ON, TapeTestCase, build_tape_line
 MAY = datetime.date(2026, 5, 1)
 
 
+def on_the_day(day):
+    """The plant's today is `day` (timezone.localdate), for what is entered on it."""
+    from unittest import mock
+
+    return mock.patch("django.utils.timezone.localdate", return_value=day)
+
+
 class TargetTestCase(TapeTestCase):
     def setUp(self):
         super(TapeTestCase, self).setUp()
@@ -39,15 +46,17 @@ class TargetTestCase(TapeTestCase):
                         regrind_item=self.regrind, regrind_percent=Decimal("10"))
         self.night_operator = self.employee("EMP-0200", "Night operator")
         ScrapReason.objects.create(code="BREAK", name="Tape breaks")
-        self.ext_target = ProductionTarget.objects.create(
-            work_centre=self.extruder, quantity=Decimal("120"), uom=self.kg, valid_from=MAY)
-        ProductionTarget.objects.create(work_centre=self.centre, machine=self.l17, shift=self.day,
-                                        quantity=Decimal("100"), uom=self.kg, valid_from=MAY)
-        ProductionTarget.objects.create(work_centre=self.centre, quantity=Decimal("90"), uom=self.kg,
-                                        valid_from=MAY)
-        # Raised from the 2nd: not what the 1st is read against.
-        ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("150"), uom=self.kg,
-                                        valid_from=TODAY + datetime.timedelta(days=1))
+        # Entered on 1 May, the day they took effect: a target is never entered from a day gone by (O817).
+        with on_the_day(MAY):
+            self.ext_target = ProductionTarget.objects.create(
+                work_centre=self.extruder, quantity=Decimal("120"), uom=self.kg, valid_from=MAY)
+            ProductionTarget.objects.create(work_centre=self.centre, machine=self.l17, shift=self.day,
+                                            quantity=Decimal("100"), uom=self.kg, valid_from=MAY)
+            ProductionTarget.objects.create(work_centre=self.centre, quantity=Decimal("90"), uom=self.kg,
+                                            valid_from=MAY)
+            # Raised from the 2nd: not what the 1st is read against.
+            ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("150"), uom=self.kg,
+                                            valid_from=TODAY + datetime.timedelta(days=1))
 
     def the_day(self):
         record_tape(self.tx, self.operator, self.e1, "60.0", 8, self.bobbin, ON, at=at(TODAY, 10))
@@ -64,7 +73,7 @@ class ATargetIsDatedAndNeverRewrittenTests(TargetTestCase):
     def test_a_target_of_nothing_is_refused(self):
         from django.db import IntegrityError, transaction
 
-        with transaction.atomic(), self.assertRaises(IntegrityError):
+        with transaction.atomic(), self.assertRaises(IntegrityError), on_the_day(MAY):
             ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("0"), uom=self.kg,
                                             valid_from=MAY + datetime.timedelta(days=3))
 
@@ -84,6 +93,22 @@ class ATargetIsDatedAndNeverRewrittenTests(TargetTestCase):
             self.ext_target.save()
         with self.assertRaisesMessage(ValidationError, "Supersede it"):
             self.ext_target.delete()
+
+    def test_one_from_a_day_gone_by_is_refused(self):
+        # O817: entered on 1 June from 2 May, it would re-read 2 to 31 May against 130 where they were read against
+        # 120. The edit is refused; so is the insert that would do what the edit did. From the 1st itself it stands.
+        with on_the_day(TODAY):
+            with self.assertRaisesMessage(ValidationError, "From 02 May 2026 it would re-read every day since "
+                                                           "against itself"):
+                ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("130"), uom=self.kg,
+                                                valid_from=MAY + datetime.timedelta(days=1))
+            today = ProductionTarget.objects.create(work_centre=self.extruder, machine=self.e1,
+                                                    quantity=Decimal("130"), uom=self.kg, valid_from=TODAY)
+        self.assertEqual(ProductionTarget.answering(self.e1, self.day, TODAY, list(ProductionTarget.objects.all())),
+                         today)
+        self.assertEqual(
+            ProductionTarget.answering(self.e1, self.day, TODAY - datetime.timedelta(days=1),
+                                       list(ProductionTarget.objects.all())).quantity, Decimal("120"))
 
     def test_one_not_yet_in_force_can_be_deleted(self):
         from django.utils import timezone
@@ -333,6 +358,11 @@ class TargetsAndTheReportsOverTheApiTests(TargetTestCase):
         wrong = planner.post(self.URL, body | {"machine": self.l17.pk, "valid_from": str(MAY)}, format="json")
         self.assertEqual(wrong.status_code, 400)
         self.assertIn("belongs to WEAVE", str(wrong.json()))
+        # O817: and from a day gone by, beside the date it names.
+        past = str(timezone.localdate() - datetime.timedelta(days=1))
+        backdated = planner.post(self.URL, body | {"shift": self.day.pk, "valid_from": past}, format="json")
+        self.assertEqual(backdated.status_code, 400)
+        self.assertIn("it would re-read every day since against itself", str(backdated.json()["valid_from"]))
         self.assertEqual(floor.delete(f"{self.URL}{made.json()['id']}/").status_code, 403)
         self.assertEqual(planner.delete(f"{self.URL}{made.json()['id']}/").status_code, 204)
         standing = planner.delete(f"{self.URL}{self.ext_target.pk}/")
