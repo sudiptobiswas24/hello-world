@@ -15,7 +15,9 @@ from rest_framework.test import APIClient
 
 from apps.accounting.models import Account, AccountType, ChargeType, Tax
 
-from .freight import SalesFreightTerms, borne_by_the_plant
+from apps.accounting.trade_terms import FreightTerms
+
+from .freight import borne_by_the_plant
 from .models import (Delivery, DeliveryLine, Invoice, InvoiceLine, InvoicePolicy, SalesOrder, SalesOrderLine,
                      SalesSettings)
 from .tests_base import SalesTestCase
@@ -61,44 +63,44 @@ class FreightTestCase(SalesTestCase):
 
 class TermsThatBillNoFreightTests(FreightTestCase):
     def test_a_freight_line_on_a_for_destination_order_is_refused(self):
-        order = self.order(SalesFreightTerms.FOR_DESTINATION)
+        order = self.order(FreightTerms.FOR_DESTINATION)
         with self.assertRaisesMessage(ValidationError, "FOR destination: the freight is in the price"):
             self.freight_line(order)
 
     def test_ex_works_and_to_pay_refuse_it_too_each_saying_why(self):
         with self.assertRaisesMessage(ValidationError, "ex works: the customer collects the goods"):
-            self.freight_line(self.order(SalesFreightTerms.EX_WORKS))
+            self.freight_line(self.order(FreightTerms.EX_WORKS))
         with self.assertRaisesMessage(ValidationError, "to pay: the customer pays the transporter"):
-            self.freight_line(self.order(SalesFreightTerms.TO_PAY))
+            self.freight_line(self.order(FreightTerms.TO_PAY))
 
     def test_a_freight_line_typed_on_an_invoice_of_a_for_order_is_refused(self):
-        order = self.order(SalesFreightTerms.FOR_DESTINATION, confirm=True)
+        order = self.order(FreightTerms.FOR_DESTINATION, confirm=True)
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
-        self.assertEqual(invoice.freight_terms, SalesFreightTerms.FOR_DESTINATION)
+        self.assertEqual(invoice.freight_terms, FreightTerms.FOR_DESTINATION)
         with self.assertRaisesMessage(ValidationError, "the freight is in the price"):
             self.freight_line(invoice)
 
     def test_a_draft_cannot_move_to_terms_that_bill_none_while_it_carries_freight(self):
-        order = self.order(SalesFreightTerms.PAID)
+        order = self.order(FreightTerms.PAID)
         self.freight_line(order)
-        order.freight_terms = SalesFreightTerms.FOR_DESTINATION
+        order.freight_terms = FreightTerms.FOR_DESTINATION
         with self.assertRaisesMessage(ValidationError, "Take the freight line off"):
             order.save()
         order.lines.filter(charge=self.freight).delete()
         order.save()  # the line off first, the terms move
-        self.assertEqual(SalesOrder.objects.get(pk=order.pk).freight_terms, SalesFreightTerms.FOR_DESTINATION)
+        self.assertEqual(SalesOrder.objects.get(pk=order.pk).freight_terms, FreightTerms.FOR_DESTINATION)
 
     def test_an_invoice_of_an_order_bills_on_the_orders_terms(self):
-        order = self.order(SalesFreightTerms.FOR_DESTINATION, confirm=True)
+        order = self.order(FreightTerms.FOR_DESTINATION, confirm=True)
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
-        invoice.freight_terms = SalesFreightTerms.PAID
+        invoice.freight_terms = FreightTerms.PAID
         with self.assertRaisesMessage(ValidationError, "was agreed on FOR destination"):
             invoice.save()
 
 
 class PaidTermsBillTheFreightTests(FreightTestCase):
     def test_the_freight_line_takes_the_goods_tax_and_the_invoice_comes_to_11760(self):
-        order = self.order(SalesFreightTerms.PAID)
+        order = self.order(FreightTerms.PAID)
         line = self.freight_line(order)
         self.assertEqual(list(line.taxes.all()), [self.gst5])  # the goods', not the transporter's 18%
         order.confirm()
@@ -110,7 +112,7 @@ class PaidTermsBillTheFreightTests(FreightTestCase):
         self.assertEqual(self.balance(self.revenue), Decimal("-10000.00"))
 
     def test_a_paid_invoice_without_its_freight_is_refused(self):
-        order = self.order(SalesFreightTerms.PAID, confirm=True)
+        order = self.order(FreightTerms.PAID, confirm=True)
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
         with self.assertRaisesMessage(ValidationError, "is on 'paid' freight terms: the plant pays the transporter"):
             invoice.post()
@@ -119,7 +121,7 @@ class PaidTermsBillTheFreightTests(FreightTestCase):
         self.assertEqual(invoice.total(), Decimal("11760.00"))
 
     def test_freight_taxed_at_the_transporters_rate_is_refused_as_it_posts(self):
-        order = self.order(SalesFreightTerms.PAID, confirm=True)
+        order = self.order(FreightTerms.PAID, confirm=True)
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
         self.freight_line(invoice, given_taxes=[self.gst18])
         with self.assertRaisesMessage(ValidationError, "bears their tax: GST 5%, as WDG-1 - Widget. The freight "
@@ -127,7 +129,7 @@ class PaidTermsBillTheFreightTests(FreightTestCase):
             invoice.post()
 
     def test_goods_at_two_rates_the_freight_bears_the_larger_lines(self):
-        order = self.order(SalesFreightTerms.PAID, quantity="600")
+        order = self.order(FreightTerms.PAID, quantity="600")
         other = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("400"),
                                               unit_price=Decimal("10"), revenue_account=self.revenue,
                                               given_taxes=[self.gst12])
@@ -137,13 +139,13 @@ class PaidTermsBillTheFreightTests(FreightTestCase):
 
     def test_paid_terms_with_no_freight_charge_named_are_refused_saying_where(self):
         SalesSettings.objects.update(freight_charge=None)
-        order = self.order(SalesFreightTerms.PAID, confirm=True)
+        order = self.order(FreightTerms.PAID, confirm=True)
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
         with self.assertRaisesMessage(ValidationError, "the sales settings name no freight charge"):
             invoice.post()
 
     def test_a_credit_note_gives_the_freight_back_at_the_tax_it_was_billed(self):
-        order = self.order(SalesFreightTerms.PAID)
+        order = self.order(FreightTerms.PAID)
         self.freight_line(order)
         order.confirm()
         invoice = order.create_invoice(self.ar, invoice_date=MARCH)
@@ -172,14 +174,14 @@ class PaidFreightBilledOnceForTheOrderTests(FreightTestCase):
 
     def order_billed_by_the_lorry(self):
         order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd,
-                                          freight_terms=SalesFreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
+                                          freight_terms=FreightTerms.PAID, invoice_policy=InvoicePolicy.DELIVERED)
         SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("400"),
                                       unit_price=Decimal("10"), revenue_account=self.revenue)
         return order
 
     def test_a_hand_invoice_naming_no_order_still_bills_its_freight(self):
         invoice = Invoice.objects.create(customer=self.customer, invoice_date=MARCH, receivable_account=self.ar,
-                                         currency=self.usd, freight_terms=SalesFreightTerms.PAID)
+                                         currency=self.usd, freight_terms=FreightTerms.PAID)
         InvoiceLine.objects.create(invoice=invoice, item=self.item, quantity=Decimal("10"), unit_price=Decimal("10"),
                                    revenue_account=self.revenue)
         with self.assertRaisesMessage(ValidationError, "Add the freight line"):
@@ -234,7 +236,7 @@ class WhoBearsTheTransportersBillTests(FreightTestCase):
     def test_the_delivery_says_so(self):
         from django.contrib.auth import get_user_model
 
-        order = self.order(SalesFreightTerms.TO_PAY, quantity="10", confirm=True)
+        order = self.order(FreightTerms.TO_PAY, quantity="10", confirm=True)
         delivery = Delivery.objects.create(sales_order=order, delivery_date=MARCH)
         DeliveryLine.objects.create(delivery=delivery, order_line=order.lines.get(), warehouse=self.warehouse,
                                     quantity_shipped=Decimal("10"))

@@ -11,6 +11,9 @@ class FreightTerms(models.TextChoices):
     EX_WORKS = "ex_works", "Ex works: the buyer collects"
     FOR_DESTINATION = "for_destination", "FOR destination: the seller delivers, freight paid"
     TO_PAY = "to_pay", "To pay: the seller sends, the buyer pays the transporter"
+    # The seller pays the transporter and bills the freight on its invoice (a sale's 'paid' terms, sales/freight.py;
+    # on a purchase, the vendor's bill carries the freight). One list for both sides (O853).
+    PAID = "paid", "Paid: the seller pays the transporter and bills the freight on the invoice"
 
 
 class Incoterm(models.TextChoices):
