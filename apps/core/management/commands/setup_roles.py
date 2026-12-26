@@ -69,6 +69,10 @@ ROLES = {
         *crud("assets", "depreciationentry", actions=("view",)),
         # deliberately NOT assets.dispose_fixedasset: writing an asset off
         # the books is a Controller decision.
+        # Keys in the days each machine worked double or triple shift, from the shift record, before the month's
+        # depreciation run (Schedule II); reads the lives it is charged at.
+        *crud("assets", "shiftworking"),
+        *view("assets", "usefullifeclass", "usefullife", "categorylife"),
         *crud("accounting", "bankstatement", actions=("add", "change", "view")),
         *crud("accounting", "bankstatementline", actions=("add", "change", "view")),
         # What was outstanding at a bank's cut-off, listed as the statements are keyed in (O615).
@@ -235,6 +239,8 @@ ROLES = {
         *crud("assets", "fixedasset"),
         *crud("assets", "depreciationentry", actions=("view",)),
         "assets.dispose_fixedasset",
+        # Schedule II: Part C's lives, each category's life and its changes, and the shift record.
+        *full("assets", "usefullifeclass", "usefullife", "categorylife", "shiftworking"),
         *crud("accounting", "bankstatement"),
         *crud("accounting", "bankstatementline"),
         *crud("accounting", "bankcutoffitem"),
