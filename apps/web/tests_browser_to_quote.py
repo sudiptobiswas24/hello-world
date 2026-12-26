@@ -46,6 +46,8 @@ class ToQuoteInTheBrowserTests(BrowserTestCase):
         order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=timezone.localdate())
         PurchaseOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("100"),
                                          unit_price=Decimal("5"))
+        # Placed: the scorecard counts confirmed orders only since O725 (bf48a2d6); a draft was never sent.
+        order.confirm()
 
     def test_asking_for_quotes_and_reading_the_scorecard(self):
         page = self.sign_in(self.person("Purchasing Clerk"), "/app/purchasing/to-quote")
@@ -66,5 +68,6 @@ class ToQuoteInTheBrowserTests(BrowserTestCase):
         expect(page.get_by_role("heading", name="Vendor scorecard")).to_be_visible()
         row = page.locator("tbody tr").first
         expect(row).to_contain_text("Granule House")
-        expect(row).to_contain_text("100")
+        # Ordered is a value since O725: 100 at 5.00 in the base currency (the fixture's USD), 500.00.
+        expect(row).to_contain_text("500.00")
         self.assertEqual(self.problems, [])

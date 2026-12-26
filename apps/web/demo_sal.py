@@ -75,7 +75,7 @@ def load_part2(today=None):
         due_on=today + datetime.timedelta(days=10), emd_amount=D("20000"))
     M("sales.TenderLine").objects.create(tender=tender, item=fert, quantity=D("100000"), rate=D("9.72"))
     tender.submit(on_date=today)
-    for bidder, amount, rank in (("Gujarat Polysacks", "960000", 1), ("Deccan Woven", "985000", 3)):
+    for bidder, amount, rank in (("Gujarat Polysacks", "960000", 1), ("Narmada Woven", "985000", 3)):
         M("sales.TenderBid").objects.create(tender=tender, bidder=bidder, amount=D(amount), rank=rank)
     tender.our_rank = 2  # 100,000 at 9.72: 9,72,000.00
     tender.save()

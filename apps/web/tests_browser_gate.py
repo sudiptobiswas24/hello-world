@@ -30,7 +30,7 @@ class TheGateInTheBrowserTests(BrowserMixin, GateTestCase, StaticLiveServerTestC
         page = self.sign_in(self.person("Security Guard"), "/app/stores/gate/new")
         page.get_by_label("Vehicle").fill("MH 12 AB 1234")
         page.get_by_label("Driver", exact=True).fill("Ramesh")
-        page.get_by_label("For").select_option(label="In, against a purchase order")
+        page.get_by_label("For", exact=True).select_option(label="In, against a purchase order")
         page.get_by_label("Papers").fill("PO-2026-00001")
         page.get_by_role("button", name="Create").click()
         expect(page.locator("main")).to_contain_text("MH12AB1234")
