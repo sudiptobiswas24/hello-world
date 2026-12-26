@@ -8,10 +8,14 @@ their steps' bookings and the schedule as they stand: nothing here is kept.
 
     came off a step      what the step's own record says came off it: for the last step the run's output (rolls
                          weighed, production entries), for an earlier one the floor's step counts (OperationReport,
-                         the stations and the "Step counts" screen), for an outside one what came back; or, where
-                         the shift counted more on its time bookings, that. Two claims about one flow, so the larger
-                         and never the two added. Read off bookings alone, a run weighing rolls read "Not started"
-                         with 0 at every step beside its output.
+                         the stations and the "Step counts" screen), for an outside one what came back. Only a step
+                         that keeps no record of its own is read off the counts typed on its time bookings. The
+                         step's own record is the one the flow is held to (scrap.py: what a step passed on bounds
+                         what the next may take), so it is the one that counts (O820); a booking's count is the
+                         shift's claim for its hours, read for speed (oee.py). Taken as the larger of the two, 600
+                         booked beside 400 counted read 600, which neither record said came off; added, a flow
+                         recorded both ways read twice. Read off bookings alone, a run weighing rolls read
+                         "Not started" with 0 at every step beside its output.
     stage reached        the last step, in routing order, that anybody counted anything off; "Not started" where
                          none has, "Closed" once the run is closed
     expected completion  the committed schedule's finish of the run's last step; the run's own scheduled end where
@@ -46,16 +50,17 @@ def _expected(run, operations):
 
 
 def _came_off(run, operation, last):
-    """What came off one step, in the run's unit (see the module's note)."""
-    booked = operation.quantity_completed()  # an outside step's is what came back
+    """What came off one step, in the run's unit: its own record, else its bookings' counts (the module's note)."""
     if operation.is_outside:
-        own = Decimal("0")
-    elif operation.pk == last.pk:
+        return operation.quantity_completed()  # what came back
+    if operation.pk == last.pk:
+        kept = run.posted_entries().exists()
         own = run.quantity_produced()
     else:
-        own = operation.reports.filter(voided_at__isnull=True).aggregate(
-            total=Sum("quantity_good"))["total"] or Decimal("0")
-    return max(booked, own)
+        counts = operation.reports.filter(voided_at__isnull=True)
+        kept = counts.exists()
+        own = counts.aggregate(total=Sum("quantity_good"))["total"] or Decimal("0")
+    return own if kept else operation.quantity_completed()
 
 
 def run_progress(run):
