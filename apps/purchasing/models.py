@@ -7061,6 +7061,26 @@ def orders_to_receive(orders):
         if line.quantity_open() > 0})
 
 
+def _drop_ship_cost_by_delivery(parts):
+    """
+    {sales delivery: {cost of sales account: amount}}: what a drop-ship receipt's return took back from cost of sales
+    for the goods each sales delivery gives back (O845). `parts` is {receipt line: [(sales delivery, quantity)]}, its
+    cost split by what each delivery takes: each part at the line's frozen unit cost, the last taking what is left
+    of drop_ship_cost(), so the parts add to the paisa the receipt's entry booked.
+    """
+    split = defaultdict(lambda: defaultdict(Decimal))
+    for line, given in parts.items():
+        item = line.order_line.item
+        if not item.track_inventory:
+            continue
+        whole, used = line.drop_ship_cost(), Decimal("0")
+        for index, (delivery, taken) in enumerate(given):
+            share = whole - used if index == len(given) - 1 else round_money(taken * line.accrued_unit_cost)
+            used += share
+            split[delivery][cogs_account_for(item)] += share
+    return {delivery: dict(accounts) for delivery, accounts in split.items()}
+
+
 def drop_ship_awaited(sales_line_ids, excluding=None):
     """
     {sales order line pk: what open drop-ship lines are still to deliver
@@ -8711,6 +8731,7 @@ class GoodsReceipt(AuditModel):
             # nothing at all.
             made_by = self.reverses.number
             taking = defaultdict(dict)
+            parts = defaultdict(list)  # each receipt line's (delivery, quantity) it gives back: its cost follows (O845)
             for line in sales_lines:
                 remaining = line.quantity_received
                 shipped = DeliveryLine.objects.filter(
@@ -8728,9 +8749,11 @@ class GoodsReceipt(AuditModel):
                         continue
                     taken = min(left, remaining)
                     taking[row.delivery][row] = taking[row.delivery].get(row, Decimal("0")) + taken
+                    parts[line].append((row.delivery, taken))
                     remaining -= taken
+            cost = _drop_ship_cost_by_delivery(parts)
             for delivery, quantities in taking.items():
-                delivery.create_return(credit_invoices=False, quantities=quantities)
+                delivery.create_return(credit_invoices=False, quantities=quantities, drop_ship_cost=cost.get(delivery))
         elif sales_lines:
             delivery = Delivery.objects.create(
                 sales_order=self.purchase_order.drop_ship_for,
@@ -8743,7 +8766,13 @@ class GoodsReceipt(AuditModel):
                     delivery=delivery, order_line=line.order_line.sales_order_line,
                     warehouse=line.warehouse, quantity_shipped=line.quantity_received,
                 )
-            delivery.post()
+            # What this receipt booked to cost of sales for the goods, which a sample's cost moves from (O845): the
+            # delivery's own entry books nothing for a drop-ship.
+            cost = defaultdict(Decimal)
+            for line in sales_lines:
+                if line.order_line.item.track_inventory:
+                    cost[cogs_account_for(line.order_line.item)] += line.drop_ship_cost()
+            delivery.post(drop_ship_cost=dict(cost))
 
         self.posted = True
         self.posted_at = timezone.now()
