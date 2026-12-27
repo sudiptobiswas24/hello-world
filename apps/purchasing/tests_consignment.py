@@ -278,3 +278,88 @@ class DrawTests(ConsignmentTestCase):
             self.payable, on_date=datetime.date(2026, 2, 1),
         )
         self.assertEqual(self.item.available_at(self.warehouse), Decimal("30"))
+
+
+class PutBackOnConsignmentTests(ConsignmentTestCase):
+    """
+    O828: draw_consignment's reverse. 1,000 kg stand in the vendor's bay; 500 drawn in error at 80.00 raise an
+    order and a bill of 40,000.00. 200 go back: a receipt return takes them off our shelf at what removing them costs
+    (80.00 a kg, 16,000.00), its debit note takes 16,000.00 off the bill, and the bay holds them again off the books
+    (700). The other 300 later: 24,000.00 more; nothing is owed and nothing of the draw is ours. Refusals first:
+    an order that drew from no bay, a bay no longer the vendor's, more than is still held. Over the API as AP.
+    """
+
+    def drawn(self):
+        self.deliver("1000")
+        order, bill = draw_consignment(self.item, self.store, self.warehouse, Decimal("500"), self.payable,
+                                       unit_price=Decimal("80.00"), on_date=datetime.date(2026, 2, 2))
+        self.assertEqual((bill.total(), self.balance(self.payable)), (Decimal("40000.00"), Decimal("-40000.00")))
+        return order
+
+    def test_what_is_put_back_stands_in_the_bay_again_and_the_bill_is_debited(self):
+        from .models import put_back_on_consignment
+
+        order = self.drawn()
+        # An order that drew from no bay (received nothing: deliver() would put 10 more in the vendor's bay).
+        ordinary = PurchaseOrder.objects.create(vendor=self.vendor, order_date=datetime.date(2026, 2, 2))
+        with self.assertRaisesMessage(ValidationError, "did not draw goods from a vendor's consignment bay"):
+            put_back_on_consignment(ordinary, Decimal("1"))
+        with self.assertRaisesMessage(ValidationError, "Only 500 of WDG-1 - Widget drawn on"):
+            put_back_on_consignment(order, Decimal("501"))
+        returned = put_back_on_consignment(order, Decimal("200"), on_date=datetime.date(2026, 2, 3))
+        self.assertEqual([note.total() for note in returned.debit_notes_created], [Decimal("16000.00")])
+        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(self.store)),
+                         (Decimal("300"), Decimal("700")))
+        self.assertEqual((self.balance(self.inventory), self.balance(self.payable)),
+                         (Decimal("24000.00"), Decimal("-24000.00")))
+        self.assertEqual(sum((row["quantity"] for row in consignment_on_hand(vendor=self.vendor)), Decimal("0")),
+                         Decimal("700"))
+        returned = put_back_on_consignment(order, on_date=datetime.date(2026, 2, 4))
+        self.assertEqual([note.total() for note in returned.debit_notes_created], [Decimal("24000.00")])
+        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(self.store)),
+                         (Decimal("0"), Decimal("1000")))
+        self.assertEqual((self.balance(self.inventory), self.balance(self.payable)), (Decimal("0"), Decimal("0")))
+        with self.assertRaisesMessage(ValidationError, "Only 0 of WDG-1 - Widget drawn on"):
+            put_back_on_consignment(order, Decimal("1"))
+
+    def test_a_bay_no_longer_the_vendors_takes_nothing_back(self):
+        from .models import put_back_on_consignment
+
+        order = self.drawn()
+        other = Party.objects.create(code="V-OTHER", name="Other consignor")
+        PartyRoleAssignment.objects.create(party=other, role=PartyRole.VENDOR)
+        # The bay cannot change hands once stock has moved through it (Warehouse.save), which is what the put-back
+        # relies on; planted past that rule, the put-back refuses rather than give the vendor's goods to another.
+        self.store.consignment_vendor = other
+        with self.assertRaisesMessage(ValidationError, "whose it holds cannot change"):
+            self.store.save()
+        Warehouse.objects.filter(pk=self.store.pk).update(consignment_vendor=other)
+        with self.assertRaisesMessage(ValidationError, "no longer holds"):
+            put_back_on_consignment(PurchaseOrder.objects.get(pk=order.pk), Decimal("100"))
+        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("500"))
+
+    def test_over_the_api_ap_puts_back_and_a_clerk_may_not(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        order = self.drawn()
+
+        def client(name, role):
+            user = User.objects.create_user(name)
+            user.groups.add(Group.objects.get(name=role))
+            api = APIClient()
+            api.force_authenticate(User.objects.get(pk=user.pk))
+            return api
+
+        url = "/api/purchasing/purchasing-reports/put-back-on-consignment/"
+        clerk = client("pc", "Purchasing Clerk")
+        self.assertEqual(clerk.post(url, {"order": order.pk, "quantity": "200"}, format="json").status_code, 403)
+        ap = client("apm", "AP Manager")
+        refused = ap.post(url, {"order": order.pk, "quantity": "501"}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        made = ap.post(url, {"order": order.pk, "quantity": "200", "on_date": "2026-02-03"}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual([note["total"] for note in made.json()["debit_notes"]], ["16000.00"])
+        self.assertEqual(self.item.on_hand_at(self.store), Decimal("700"))

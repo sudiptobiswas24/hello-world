@@ -2155,6 +2155,11 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         help_text="Where components sit while the subcontractor holds them. Still the "
                   "company's stock — it has only moved, not been sold.",
     )
+    drawn_from = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="The vendor's consignment bay this order drew its goods from, when it is a consignment draw "
+                  "(draw_consignment): where put_back_on_consignment returns them. Set by the draw alone.",
+    )
     bill_policy = models.CharField(
         max_length=16, choices=BillPolicy.choices, default=BillPolicy.RECEIVED,
         help_text="Accept a bill for the whole order, or only for what has actually arrived.",
@@ -6737,6 +6742,7 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
     order = PurchaseOrder.objects.create(
         vendor=vendor, order_date=on_date,
         reference=f"Consignment draw from {from_warehouse.code}",
+        drawn_from=from_warehouse,
     )
     order_line = PurchaseOrderLine.objects.create(
         order=order, item=item, uom=item.uom, quantity=quantity, unit_price=price,
@@ -6766,6 +6772,52 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
     bill = order.create_bill(payable_account, bill_date=on_date)
     bill.post()
     return order, bill
+
+
+@transaction.atomic
+def put_back_on_consignment(order, quantity=None, on_date=None):
+    """
+    The reverse of draw_consignment (O828): goods drawn in error go back on consignment in the vendor's bay they still
+    stand in, and the bill for them is debited. Drawing 500 kg in error from a vendor's bay left only a receipt return
+    and a debit note, which sent the goods to the vendor instead of putting them back where they sat.
+
+    Each step is the draw's own reverse, so each asks what it asks: the receipt is returned (the goods leave our
+    warehouse at what removing them costs, cost_of_removing, the difference to price variance, and the bill is
+    debited for them by the return's own debit note), and the bay takes them back off the books, as the draw took
+    them off at nothing. `quantity` is the stocking unit, all of what is still held unless given; dated
+    `on_date` (correction_date: not before the draw, nor a day still to come).
+
+    A part may go back, and the rest later. What is drawn again afterwards is a new draw.
+    """
+    bay = order.drawn_from
+    if bay is None:
+        raise ValidationError(f"{order.number or order} did not draw goods from a vendor's consignment bay.")
+    if bay.consignment_vendor_id != order.vendor_id:
+        raise ValidationError(f"{bay} no longer holds {order.vendor}'s consignment stock: the goods cannot go back "
+                              "on consignment there.")
+    receipt = order.goods_receipts.filter(posted=True, reverses__isnull=True).order_by("pk").first()
+    if receipt is None:
+        raise ValidationError(f"{order.number} received nothing to put back.")
+    line = receipt.lines.select_related("order_line__item").get()
+    held = line.quantity_returnable()
+    quantity = held if quantity in (None, "") else Decimal(quantity)
+    if quantity <= 0:
+        raise ValidationError("Put back a positive quantity.")
+    if quantity > held:
+        raise ValidationError(f"Only {format(held.normalize(), 'f')} of {line.order_line.item} drawn on {order.number} "
+                              f"is still held; {format(quantity.normalize(), 'f')} cannot go back.")
+    item = line.order_line.item
+    # The bay's position held with the return's own shelves, in the one order the draw took them in: taken after
+    # them, the bay's row could come before one already held (apps.core.lock_order).
+    returned = receipt.create_return(quantities={line: quantity}, on_date=on_date, also_holding=((item, bay),))
+    # Back on the vendor's shelf, off the books as it stood before the draw: nothing is booked for it.
+    StockMovement.objects.create(
+        item=item, warehouse=bay, movement_type=MovementType.RECEIPT,
+        uom=item.uom, quantity=quantity, unit_cost=Decimal("0"), value=Decimal("0"),
+        reference=returned.number, occurred_at=timezone.now(), booked_on=returned.receipt_date,
+        notes=f"Put back on consignment from {order.number}",
+    )
+    return returned
 
 
 def consignment_on_hand(warehouse=None, vendor=None):
@@ -9507,11 +9559,13 @@ class GoodsReceipt(AuditModel):
     @serialised("posted", held_first="locked_before_returning")
     @takes_back
     def create_return(self, quantities=None, debit_bills=True, from_inspection=False, post_notes=True,
-                      on_date=None):
+                      on_date=None, also_holding=()):
         """
         Send goods back. By default all of them; pass `quantities` as
         {receipt_line: quantity} to send back part, which is what a
-        partial fault actually looks like.
+        partial fault actually looks like. `also_holding`: more (item, warehouse) positions the caller moves stock
+        at once with the return, held with the return's own shelves in the one lock order: put_back_on_consignment's
+        vendor bay (O828).
 
         Whole-receipt-only was the last place a correction could not be
         partial. Returning ten units to send back three, then re-receiving
@@ -9563,9 +9617,10 @@ class GoodsReceipt(AuditModel):
         # Held before the batches there are read (O650), the shelves post() holds; two returns at once read
         # each other's L-2 otherwise. A drop-ship's goods were never on a shelf of ours, and post() holds none.
         shelved = not self.purchase_order.is_drop_ship()
-        if shelved:
-            lock_positions(self._shelves((line.order_line, line.warehouse, place)
-                                         for line, parts in planned for place, _part in parts))
+        if shelved or also_holding:
+            lock_positions([*(self._shelves((line.order_line, line.warehouse, place)
+                                            for line, parts in planned for place, _part in parts) if shelved else ()),
+                            *also_holding])
 
         return_receipt = GoodsReceipt.objects.create(
             purchase_order=self.purchase_order,
