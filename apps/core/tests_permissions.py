@@ -576,6 +576,21 @@ class EveryWriteGoesThroughTheHistoryMixinTests(TestCase):
 
         self.assertEqual(Command().writes_around_the_mixin(list(OUR_APPS)), [])
 
+    def test_a_run_naming_some_apps_finds_no_other_apps_exemption_stale(self):
+        # O901: naming gst, every other app's exemption (core.PartyViewSet.perform_create, manufacturing's three
+        # creates) read as no longer replacing the write, since only gst's viewsets were read.
+        from apps.core.management.commands.audit_invariants import Command
+
+        self.assertTrue(any(key.startswith("core.") for key in Command.WRITES_AROUND_THE_MIXIN_ON_PURPOSE))
+        self.assertEqual(Command().writes_around_the_mixin(["gst"]), [])
+
+    def test_an_app_it_does_not_read_is_refused_in_words(self):
+        # O901: --app web was a KeyError in the first check that read the app's sources.
+        from django.core.management import CommandError, call_command
+
+        with self.assertRaisesMessage(CommandError, "it does not read web"):
+            call_command("audit_invariants", app=["web"])
+
     def test_a_read_only_viewset_answers_put_and_delete_with_405(self):
         # The mixin's update() and destroy() give it the routes; they called
         # a base with nothing to call, a 500.

@@ -14,7 +14,7 @@ import textwrap
 from pathlib import Path
 
 from django.apps import apps as django_apps
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import models
 
 OUR_APPS = (
@@ -244,6 +244,12 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         labels = options["apps"] or list(OUR_APPS)
+        # An app it does not read was a KeyError deep in the first check (--app web); it is refused here, in words
+        # (O901).
+        unread = [label for label in labels if label not in OUR_APPS]
+        if unread:
+            raise CommandError(f"audit_invariants reads {', '.join(OUR_APPS)}; it does not read "
+                               f"{', '.join(unread)}.")
         sources = app_sources()
         all_code = "\n".join(non_test_text(s) for s in sources.values())
         all_tests = "\n".join(test_text(s) for s in sources.values())
@@ -1257,7 +1263,10 @@ class Command(BaseCommand):
                     "no created_by/updated_by. Call super(); a model refusal is worded by the exception handler.",
                 ))
         if viewsets is None:
-            for key in sorted(set(self.WRITES_AROUND_THE_MIXIN_ON_PURPOSE) - seen):
+            # Only the apps read can show an exemption stale: a run naming gst reported core's and manufacturing's
+            # five as no longer replacing the write, each still replacing it on purpose (O901).
+            for key in sorted(key for key in set(self.WRITES_AROUND_THE_MIXIN_ON_PURPOSE) - seen
+                              if key.split(".")[0] in labels):
                 findings.append(("stale exemption",
                                  f"WRITES_AROUND_THE_MIXIN_ON_PURPOSE names {key}, which no longer replaces the mixin's write"))
         return findings
