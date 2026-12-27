@@ -24,9 +24,18 @@ Credit taken back from the input-tax-credit ledger, and given back: each a fact 
   none claimed it, goes at the same time to the blocked-credit expense (s16_4b, also in 4(D)(2): never in the
   portal's ledger, so never in 4(B)(1)); a flag set or taken off after the write-off moves it between the two.
 
+- Section 17(5)(h): goods given away as free samples (O848). A free sample's delivery books the goods' cost to
+  samples (sales/samples.py); the credit on those goods is blocked, so the review takes it back in 4(B)(1), from
+  the input tax accounts to the blocked-credit expense, and gives back the share of goods that came back (a
+  return of the sample). Worked line by line on the cost each line booked, less what its returns brought back, at
+  the goods' own GST taxes (the item's sales taxes) read when the delivery's reversal is first booked and kept on
+  it (`worked`): a later change to the item's taxes moves nothing booked, and a return is given back at the rates
+  the credit was taken back at. Reported in the first open GSTR-3B from the delivery's (or its latest return's)
+  day. The forward and reverse path are the one difference, as for the other kinds.
+
 Each event is a CreditReversal: the figures by head, the month whose GSTR-3B reports it (the first whose
-return is still open on its day: a filed return is not moved), the accounts it used and its entry. Never
-edited or deleted.
+return is still open on its day: a filed return is not moved), the accounts it used and its entry, on a purchase
+document (`bill`) or, for 17(5)(h), on the free sample's delivery (`delivery`). Never edited or deleted.
 """
 
 import datetime
@@ -54,14 +63,16 @@ KINDS = [
     ("s16_4b_reclaim", "Section 16(4): blocked tax written off, given back by a debit note"),
     ("s17_5r", "Section 17(5): blocked reverse-charge credit taken back"),
     ("s17_5r_reclaim", "Section 17(5): blocked reverse-charge credit given back"),
+    ("s17_5h", "Section 17(5)(h): credit on goods given as free samples taken back"),
+    ("s17_5h_reclaim", "Section 17(5)(h): sample goods came back, their credit given back"),
 ]
 # Where each kind is reported in GSTR-3B, and with which sign (circular 170/02/2022).
 TABLE_OF = {"rule37": ("4B2", 1), "rule37_reclaim": ("4D1", 1), "s17_5": ("4B1", 1), "s17_5_reclaim": ("4B1", -1),
             "s16_4": ("4D2", 1), "s16_4_reclaim": ("4D2", -1), "s16_4b": ("4D2", 1), "s16_4b_reclaim": ("4D2", -1),
-            "s17_5r": ("4B1", 1), "s17_5r_reclaim": ("4B1", -1)}
+            "s17_5r": ("4B1", 1), "s17_5r_reclaim": ("4B1", -1), "s17_5h": ("4B1", 1), "s17_5h_reclaim": ("4B1", -1)}
 # Where each kind's credit goes (a GstLedgers field), and the reason it is booked with.
 ACCOUNT_OF = {"rule37": "credit_on_hold", "s17_5": "blocked_credit", "s16_4": "lapsed_credit", "s16_4b": "blocked_credit",
-              "s17_5r": "blocked_credit"}
+              "s17_5r": "blocked_credit", "s17_5h": "blocked_credit"}
 
 CLAUSES = [
     ("a", "17(5)(a): motor vehicles and conveyances"),
@@ -79,10 +90,16 @@ CLAUSES = [
 
 
 class CreditReversal(AuditModel):
-    """One reversal or reclaim of a purchase document's input credit, as booked: a fact of the day."""
+    """
+    One reversal or reclaim of input credit, as booked: a fact of the day. On a purchase document, or on the delivery
+    that gave goods away as a free sample (17(5)(h)).
+    """
 
-    bill = models.ForeignKey("purchasing.Bill", on_delete=models.PROTECT, related_name="credit_reversals",
-                             editable=False)
+    bill = models.ForeignKey("purchasing.Bill", null=True, blank=True, on_delete=models.PROTECT,
+                             related_name="credit_reversals", editable=False)
+    delivery = models.ForeignKey("sales.Delivery", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="credit_reversals", editable=False,
+                                 help_text="The free sample's delivery whose goods' credit 17(5)(h) blocks (O848).")
     kind = models.CharField(max_length=16, choices=KINDS, editable=False)
     reason = models.TextField(blank=True, editable=False)
     date = models.DateField(editable=False)
@@ -97,12 +114,23 @@ class CreditReversal(AuditModel):
                                       help_text="{head: account id}: the input tax account each head moved.")
     journal_entry = models.ForeignKey("accounting.JournalEntry", on_delete=models.PROTECT, related_name="+",
                                       editable=False)
+    worked = models.JSONField(default=dict, blank=True, editable=False,
+                              help_text="What a 17(5)(h) reversal was worked from, kept: each delivery line's cost "
+                                        "and the GST rates it was taken back at.")
 
     class Meta:
         ordering = ["date", "id"]
+        constraints = [models.CheckConstraint(
+            check=(models.Q(bill__isnull=False, delivery__isnull=True)
+                   | models.Q(bill__isnull=True, delivery__isnull=False)),
+            name="credit_reversal_on_one_document")]
 
     def __str__(self):
-        return f"{self.get_kind_display()}: {self.bill} {self.total()}"
+        return f"{self.get_kind_display()}: {self.document()} {self.total()}"
+
+    def document(self):
+        """The bill (or note) whose credit it moved, or the free sample's delivery."""
+        return self.bill if self.bill_id else self.delivery
 
     def total(self):
         return sum((getattr(self, head) for head in HEADS), ZERO)
@@ -243,22 +271,30 @@ def rule37_due(bill, claim, day):
     return {head: round_money(amount * unpaid / value) for head, amount in _net_credit(bill, claim).items()}
 
 
+def _on(document):
+    """The CreditReversal field `document` is kept under: a purchase bill (or note), or a delivery (17(5)(h))."""
+    return {"delivery": document} if document._meta.label == "sales.Delivery" else {"bill": document}
+
+
 def standing(bill, reversed_kind, reclaimed_kind):
-    """{head: reversed less reclaimed} for `bill`."""
+    """{head: reversed less reclaimed} for `bill` (a bill or note, or a free sample's delivery)."""
     total = {head: ZERO for head in HEADS}
-    for row in CreditReversal.objects.filter(bill=bill, kind__in=(reversed_kind, reclaimed_kind)):
+    for row in CreditReversal.objects.filter(**_on(bill), kind__in=(reversed_kind, reclaimed_kind)):
         sign = 1 if row.kind == reversed_kind else -1
         for head in HEADS:
             total[head] += sign * getattr(row, head)
     return total
 
 
-def _book(bill, kind, figures, day, account, input_accounts, reason, period=None):
-    """Write the event and its entry: Dr `account` / Cr each input account, or the other way for a reclaim."""
+def _book(bill, kind, figures, day, account, input_accounts, reason, period=None, worked=None):
+    """
+    Write the event and its entry: Dr `account` / Cr each input account, or the other way for a reclaim. `bill` is
+    the purchase document, or the free sample's delivery (17(5)(h)); `worked`, what a 17(5)(h) reversal was worked from.
+    """
     from apps.accounting.models import JournalEntry, JournalLine
 
     back = kind.endswith("_reclaim")
-    memo = f"{dict(KINDS)[kind]}: {bill.number} ({bill.reference})"
+    memo = f"{dict(KINDS)[kind]}: {bill.number}" + (f" ({bill.reference})" if bill.reference else "")
     entry = JournalEntry.objects.create(date=day, reference=bill.number, memo=memo)
     total = sum(figures.values(), ZERO)
     JournalLine.objects.create(entry=entry, account=account, debit=ZERO if back else total,
@@ -270,20 +306,21 @@ def _book(bill, kind, figures, day, account, input_accounts, reason, period=None
                                        credit=ZERO if back else amount, description=f"{head.upper()}: {memo}")
     entry.post()
     return CreditReversal.objects.create(
-        bill=bill, kind=kind, reason=reason, date=day, period=period or open_month(day), account=account,
+        **_on(bill), kind=kind, reason=reason, date=day, period=period or open_month(day), account=account,
         input_accounts={head: input_accounts[head] for head in HEADS if figures[head]}, journal_entry=entry,
-        **figures)
+        worked=worked or {}, **figures)
 
 
 def _input_accounts(ledgers):
     return {head: getattr(ledgers, f"input_{head}_id") for head in HEADS}
 
 
-def _settle(bill, kind, due, day, ledgers, dry_run, reasons, period=None, inputs=None):
+def _settle(bill, kind, due, day, ledgers, dry_run, reasons, period=None, inputs=None, worked=None):
     """
     Book the difference between what `kind` takes back on `day` (`due`, by head, signed) and what stands
     taken back: more is taken back, less is given back. The forward and the reverse path of every kind.
-    `inputs`: {head: account id} the credit sits in, where it is not the ledger's input account.
+    `inputs`: {head: account id} the credit sits in, where it is not the ledger's input account. `worked`: what
+    the figures were worked from, kept on what is booked.
     """
     held = standing(bill, kind, f"{kind}_reclaim")
     more = {head: max(due[head] - held[head], ZERO) for head in HEADS}
@@ -294,16 +331,18 @@ def _settle(bill, kind, due, day, ledgers, dry_run, reasons, period=None, inputs
             continue
         reason = reasons[0] if this == kind else reasons[1]
         if dry_run:
-            done.append({"bill": bill.pk, "number": bill.number, "kind": this, "reason": reason, **figures})
+            on = _on(bill)
+            done.append({"bill": bill.pk if "bill" in on else None, "delivery": bill.pk if "delivery" in on else None,
+                         "number": bill.number, "kind": this, "reason": reason, **figures})
             continue
-        last = CreditReversal.objects.filter(bill=bill, kind=kind).order_by("-pk").first()
+        last = CreditReversal.objects.filter(**_on(bill), kind=kind).order_by("-pk").first()
         if this == kind or last is None:
             account, accounts = getattr(ledgers, ACCOUNT_OF[kind]), {**_input_accounts(ledgers), **(inputs or {})}
         else:
             # Given back to the accounts it was taken from (mistake 4): the last one's.
             account, accounts = last.account, {head: last.input_accounts.get(head) for head in HEADS}
             accounts = {head: accounts[head] or _input_accounts(ledgers)[head] for head in HEADS}
-        done.append(_book(bill, this, figures, day, account, accounts, reason, period=period))
+        done.append(_book(bill, this, figures, day, account, accounts, reason, period=period, worked=worked))
     return done
 
 
@@ -496,12 +535,79 @@ def _lapse_candidates(day):
     return [bill for bill in bills if not filings.claimed_before_the_ledger(bill, period_of(bill))]
 
 
+def _gst_rates(item):
+    """{head: percent} of the goods' own GST taxes: the item's sales taxes that name a GST head, by percentage."""
+    from apps.accounting.models import TaxComputation
+
+    rates = {}
+    for tax in item.sales_taxes.all() if item is not None else []:
+        if tax.gst_head in HEADS and tax.computation == TaxComputation.PERCENTAGE and tax.rate:
+            rates[tax.gst_head] = rates.get(tax.gst_head, ZERO) + tax.rate
+    return rates
+
+
+def free_sample_due(delivery):
+    """
+    Section 17(5)(h): ({head: amount} of input credit blocked on the goods `delivery` gave away as a free sample, what
+    it was worked from). Each line's cost is what it booked (its allocations), less what the delivery's posted returns
+    brought back of it; its rates are those kept on the delivery's first reversal, or the item's GST taxes until one
+    is booked. Each head is rounded once a line, on the line's whole cost (never a rate times a rounded unit cost).
+    """
+    from apps.accounting.models import round_money
+    from apps.sales.models import DeliveryAllocation
+
+    first = CreditReversal.objects.filter(delivery=delivery, kind="s17_5h").order_by("pk").first()
+    kept = (first.worked or {}).get("lines", {}) if first is not None else {}
+    costs, items = defaultdict(lambda: ZERO), {}
+    for row in (DeliveryAllocation.objects.filter(line__delivery=delivery)
+                .select_related("line__order_line__item", "movement")):
+        costs[row.line_id] += row.value()
+        items[row.line_id] = row.line.order_line.item
+    for row in (DeliveryAllocation.objects.filter(line__delivery__reverses=delivery, line__delivery__posted=True,
+                                                  line__reverses_line__isnull=False).select_related("line", "movement")):
+        costs[row.line.reverses_line_id] -= row.value()
+    figures, worked = {head: ZERO for head in HEADS}, {}
+    for line_id in sorted(costs):
+        rates = ({head: Decimal(rate) for head, rate in kept[str(line_id)]["rates"].items()}
+                 if str(line_id) in kept else _gst_rates(items.get(line_id)))
+        cost = max(costs[line_id], ZERO)
+        worked[str(line_id)] = {"cost": str(cost), "rates": {head: str(rate) for head, rate in rates.items()}}
+        for head, rate in rates.items():
+            figures[head] += round_money(cost * rate / 100)
+    return figures, {"lines": worked}
+
+
+def _free_samples():
+    """Free samples' posted deliveries (not their returns), whose goods' credit 17(5)(h) blocks."""
+    from apps.sales.models import Delivery
+    from apps.sales.samples import SampleKind
+
+    return Delivery.objects.filter(posted=True, reverses__isnull=True, sales_order__sample=SampleKind.FREE,
+                                   is_drop_ship=False).select_related("sales_order").order_by("pk")
+
+
+def _given_away(delivery, day, ledgers, dry_run):
+    """Section 17(5)(h): the credit on a free sample's goods, against what stands taken back for its delivery."""
+    from apps.sales.models import Delivery
+
+    from apps.accounting.models import round_money
+
+    due, worked = free_sample_due(delivery)
+    cost = round_money(sum((Decimal(line["cost"]) for line in worked["lines"].values()), ZERO))
+    latest = max([delivery.delivery_date, *Delivery.objects.filter(reverses=delivery, posted=True)
+                  .values_list("delivery_date", flat=True)])
+    reasons = (f"Given away as a free sample ({delivery.sales_order}): goods costing {cost} (s.17(5)(h)).",
+               f"Sample goods came back: goods costing {cost} stay given away.")
+    return _settle(delivery, "s17_5h", due, day, ledgers, dry_run, reasons, period=open_month(latest), worked=worked)
+
+
 def review(dry_run=False):
     """
     The credit review, as at the plant's today: every bill whose credit a filed GSTR-3B claimed, Rule 37 and
     section 17(5) worked again as its payments and flags stand; every bill no return claimed, section 16(4);
-    every bill with a flagged reverse-charge line, section 17(5) on the credit its challans earned; the
-    difference booked. With `dry_run`, what it would book, and nothing written (the GSTR-3B warns with it).
+    every bill with a flagged reverse-charge line, section 17(5) on the credit its challans earned; every free
+    sample shipped, section 17(5)(h) on the goods' credit, less what came back; the difference booked. With
+    `dry_run`, what it would book, and nothing written (the GSTR-3B warns with it).
     One review at a time: it holds the ledger accounts' row.
     """
     from apps.core.models import lock_rows
@@ -525,6 +631,8 @@ def review(dry_run=False):
             done.extend(_lapsed(bill, day, ledgers, dry_run))
         for bill in _reverse_charge_flagged():
             done.extend(_blocked_reverse_charge(bill, day, ledgers, dry_run))
+        for delivery in _free_samples():
+            done.extend(_given_away(delivery, day, ledgers, dry_run))
         return done
 
 
@@ -532,12 +640,14 @@ def reported(period):
     """{table: {head: amount}} and the rows: what the events reported in `period`'s GSTR-3B come to."""
     tables = defaultdict(lambda: {head: ZERO for head in HEADS})
     rows = []
-    for row in CreditReversal.objects.filter(period=period).select_related("bill"):
+    for row in CreditReversal.objects.filter(period=period).select_related("bill", "delivery"):
         table, sign = TABLE_OF[row.kind]
         for head in HEADS:
             tables[table][head] += sign * getattr(row, head)
-        rows.append({"id": row.pk, "bill": row.bill_id, "number": row.bill.number, "reference": row.bill.reference,
-                     "kind": row.kind, "table": table, "date": row.date, "reason": row.reason, **row.figures()})
+        document = row.document()
+        rows.append({"id": row.pk, "bill": row.bill_id, "delivery": row.delivery_id, "number": document.number,
+                     "reference": document.reference, "kind": row.kind, "table": table, "date": row.date,
+                     "reason": row.reason, **row.figures()})
     return {table: dict(figures) for table, figures in tables.items()}, rows
 
 
