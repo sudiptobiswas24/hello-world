@@ -291,13 +291,18 @@ def keep_unkept_due_dates(**kwargs):
     migration, because only the bill's own code works out the Act's day,
     and it reads the bill as the code stands. Nothing to do once done.
     The same for the day of acceptance the Act counts from (accepted_on).
+    Nothing either when the bills' table is not there: post_migrate is sent
+    after every migrate, `migrate purchasing zero` included, which has just
+    dropped it.
     """
-    from django.db import transaction
+    from django.db import connections, transaction
 
     from apps.core.models import lock_rows
 
     from .models import Bill
 
+    if Bill._meta.db_table not in connections[kwargs.get("using", "default")].introspection.table_names():
+        return
     unkept = Bill.objects.filter(posted=True, terms_due_date__isnull=True, due_date__isnull=False)
     if unkept.exists():
         with transaction.atomic():
