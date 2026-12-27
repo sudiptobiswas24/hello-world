@@ -134,7 +134,7 @@ from apps.accounting.settlement import (
     unapplied,
 )
 
-from .tolerance import MetWithinItsTolerance
+from apps.accounting.mixins import MetWithinItsTolerance
 from .pricing import resolve_price
 from apps.accounting.trade_terms import FreightTerms  # noqa: E402
 from .freight import goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402

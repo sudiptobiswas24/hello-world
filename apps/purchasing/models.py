@@ -127,7 +127,7 @@ from apps.inventory.valuation import (
 )
 
 from .pricing import preferred_vendor, resolve_lead_time, resolve_purchase_price
-from apps.sales.tolerance import MetWithinItsTolerance
+from apps.accounting.mixins import MetWithinItsTolerance
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
