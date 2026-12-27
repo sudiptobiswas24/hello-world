@@ -102,6 +102,33 @@ class InvoicePdfTests(SalesDocumentTestCase):
         self.assertTrue(pdf.startswith(b"%PDF-"))
         self.assertGreater(len(pdf), 1000)
 
+    def test_a_reprint_draws_the_logo_it_was_issued_with(self):
+        """
+        O841: posted with no logo, an invoice reprints with none; posted under logo A, it prints A, and once logo B is
+        uploaded its reprint still draws A, not B. The logo is kept with the rest of what was issued.
+        """
+        from unittest import mock
+
+        from apps.core import company_logo
+        from apps.core.tests_company_logo import picture
+
+        bare = self.make_invoice()
+        first = company_logo.upload(Company.get(), picture(), name="a.png")
+        under_a = self.make_invoice()
+        drawn, real = [], company_logo.drawing
+
+        def seen(logo):
+            drawn.append(logo)
+            return real(logo)
+
+        with mock.patch.object(company_logo, "drawing", side_effect=seen):
+            under_a.render_pdf()
+            second = company_logo.upload(Company.get(), picture(80, 40), name="b.png")
+            Invoice.objects.get(pk=under_a.pk).render_pdf()
+            Invoice.objects.get(pk=bare.pk).render_pdf()
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertEqual(drawn, [first.pk, first.pk, None])
+
     def test_a_draft_invoice_can_be_previewed(self):
         invoice = self.make_invoice(post=False)
         self.assertTrue(invoice.render_pdf().startswith(b"%PDF-"))

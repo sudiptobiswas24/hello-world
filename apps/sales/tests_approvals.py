@@ -18,6 +18,7 @@ from .models import (
     ApprovalStatus,
     CustomerProfile,
     OrderStatus,
+    SalesOrder,
     SalesOrderLine,
 )
 from .tests_base import SalesTestCase
@@ -761,3 +762,70 @@ class ApprovedFiguresPutInTheBaseMigrationTests(TransactionTestCase):
             window.close()
             executor = MigrationExecutor(connection)
             executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class AQuotationNeedingTwoStagesTests(SalesTestCase):
+    """
+    O842 (reports/w2-plat-fix.md F3, the sales half): stage 1 a Sales Manager, stage 2 an AR Manager from
+    5,00,000.00. A quotation of 50,000 x 12.00 = 6,00,000.00 accepted by a Sales Manager with approve gives stage 1
+    and confirmed nothing more: the order is left a draft awaiting stage 2, the quotation accepted. Confirming it
+    there refused and took the acceptance with it, so no AR Manager ever had an order to approve. The AR Manager
+    approves stage 2 and the order then confirms. Over the API, as the people who do it.
+    """
+
+    def setUp(self):
+        from django.contrib.auth.models import Group
+        from django.contrib.contenttypes.models import ContentType
+        from django.core.management import call_command
+
+        from apps.core.approval_stages import ApprovalStage
+
+        super().setUp()
+        call_command("setup_roles", verbosity=0)
+        kind = ContentType.objects.get_for_model(SalesOrder)
+        ApprovalStage.objects.create(document=kind, sequence=1, name="Sales head",
+                                     role=Group.objects.get(name="Sales Manager"))
+        ApprovalStage.objects.create(document=kind, sequence=2, name="Credit",
+                                     role=Group.objects.get(name="AR Manager"), from_amount=Decimal("500000.00"))
+
+    def tearDown(self):
+        from apps.core import approval_stages
+
+        super().tearDown()
+        approval_stages.forget_staged(known=set())
+
+    def client_as(self, name, role):
+        from django.contrib.auth.models import Group
+        from rest_framework.test import APIClient
+
+        from .tests_base import carries_every_customer
+
+        user = get_user_model().objects.create_user(name)
+        user.groups.add(Group.objects.get(name=role))
+        client = APIClient()
+        client.force_authenticate(carries_every_customer(get_user_model().objects.get(pk=user.pk)))
+        return client
+
+    def test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager(self):
+        from .models import Quotation, QuotationLine
+
+        quote = Quotation.objects.create(customer=self.customer, quotation_date=datetime.date(2026, 3, 1),
+                                         currency=self.usd)
+        QuotationLine.objects.create(quotation=quote, item=self.item, uom=self.uom, quantity=Decimal("50000"),
+                                     unit_price=Decimal("12.00"), revenue_account=self.revenue)
+        manager = self.client_as("sm", "Sales Manager")
+        accepted = manager.post(f"/api/sales/quotations/{quote.pk}/accept/",
+                                {"approve": True, "order_date": "2026-03-02"}, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        order = SalesOrder.objects.get(pk=accepted.json()["id"])
+        self.assertEqual((order.status, order.total_in_base()), ("draft", Decimal("600000.00")))
+        self.assertEqual(Quotation.objects.get(pk=quote.pk).status, "accepted")
+        from apps.core.approval_stages import progress
+
+        self.assertEqual([(row["sequence"], row["approved_by"]) for row in progress(order)], [(1, "sm"), (2, "")])
+        credit = self.client_as("arm", "AR Manager")
+        approved = credit.post(f"/api/sales/sales-orders/{order.pk}/approve/", {}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        confirmed = manager.post(f"/api/sales/sales-orders/{order.pk}/confirm/", {}, format="json")
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        self.assertEqual(SalesOrder.objects.get(pk=order.pk).status, "confirmed")
