@@ -138,6 +138,14 @@ class StraightLineTests(ScheduleIIFixture):
             self.assertEqual(asset.salvage_value, Decimal(residual))
             self.assertEqual(asset.life_months, 180)
 
+    def test_a_machine_capitalised_from_its_bill_with_no_residual_typed_takes_five_percent(self):
+        # O902 (acct review finding 9): the bill's way in passed 0 for "none typed", so 1,20,000 stood on no residual
+        # and 6,000.00 more was depreciated than Schedule II allows. One typed, 0 included, is kept.
+        line = self.bought("120000", D(2026, 4, 15))
+        self.assertEqual(line.capitalise_as_asset(self.category, name="Machine")[0].salvage_value, Decimal("6000.00"))
+        typed = self.bought("120000", D(2026, 4, 15), name="Typed nothing")
+        self.assertEqual(typed.capitalise_as_asset(self.category, salvage_value="0")[0].salvage_value, Decimal("0"))
+
     def test_a_category_off_schedule_ii_keeps_its_old_defaults(self):
         self.category.method = DepreciationMethod.STRAIGHT_LINE
         self.category.save()
@@ -492,6 +500,26 @@ class ScheduleIIApiTests(ScheduleIIFixture):
         self.assertIn("justification", refused.json())
         self.assertEqual(bookkeeper.get("/api/assets/category-lives/").status_code, 200)
         self.assertEqual(controller.delete(f"/api/assets/category-lives/{made.json()['id']}/").status_code, 204)
+
+    def test_the_controller_capitalises_a_bill_line_on_its_categorys_residual(self):
+        # O902 over the API: nothing typed takes the category's 5%, 6,000.00 of 1,20,000; 0 typed is a residual (the
+        # money reader refused it, "It must be above nothing"); one below nothing is refused beside the field.
+        controller = self.as_role("Controller")
+        line = self.bought("120000", D(2026, 4, 15))
+        made = controller.post(f"/api/purchasing/bills/{line.bill_id}/capitalise/",
+                               {"line": line.pk, "category": self.category.pk}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual(made.json()[0]["salvage_value"], "6000.00")
+        line = self.bought("120000", D(2026, 4, 15), name="Typed nothing")
+        refused = controller.post(f"/api/purchasing/bills/{line.bill_id}/capitalise/",
+                                  {"line": line.pk, "category": self.category.pk, "salvage_value": "-1"},
+                                  format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("salvage_value", refused.json())
+        made = controller.post(f"/api/purchasing/bills/{line.bill_id}/capitalise/",
+                               {"line": line.pk, "category": self.category.pk, "salvage_value": "0"}, format="json")
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual(made.json()[0]["salvage_value"], "0.00")
 
     def test_the_controller_splits_a_part_off_a_draft_and_rejoins_it(self):
         line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")

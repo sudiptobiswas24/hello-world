@@ -275,6 +275,27 @@ class AssetRegisterTests(ImportTestCase):
                                           f"stands on an asset account. Asset {loom.number}: 6100 is an expense "
                                           "account;"), detail)
 
+    @the_plants_day(datetime.date(2026, 11, 5))
+    def test_a_register_row_with_no_residual_takes_its_categorys(self):
+        # O902: a blank residual was read as 0, so under Schedule II 1,20,000 stood on no residual and 6,000.00 more
+        # was depreciated than the schedule allows. Blank takes the category's 5%; 0 typed stays 0.
+        from apps.assets.management.commands.load_schedule_ii import load
+        from apps.assets.models import DepreciationMethod
+        from apps.assets.schedule_ii import CategoryLife, UsefulLifeClass
+
+        load()
+        self.category.method = DepreciationMethod.SCHEDULE_II_SLM
+        self.category.life_class = UsefulLifeClass.objects.get(code="PM-GEN")
+        self.category.save()
+        CategoryLife.objects.create(category=self.category, applies_from=datetime.date(2012, 4, 1), life_months=180)
+        register = ("name,category,acquisition_date,in_service_date,cost,salvage_value,depreciated_to_date\n"
+                    "Loom 7,PLANT,2024-10-01,2024-10-01,120000,,0\n"
+                    "Loom 8,PLANT,2024-10-01,2024-10-01,120000,0,0\n")
+        report = run("fixed_assets", register, commit=True, date=datetime.date(2026, 9, 30))
+        self.assertTrue(report.committed, report.errors)
+        self.assertEqual(dict(FixedAsset.objects.values_list("name", "salvage_value")),
+                         {"Loom 7": Decimal("6000.00"), "Loom 8": Decimal("0.00")})
+
     def test_assets_already_in_the_opening_balances_are_not_brought_in_again(self):
         """O466: balances first, while no category named their accounts, then the register: twice the plant."""
         from apps.accounting.models import JournalEntry, OPENING_BALANCES_REFERENCE

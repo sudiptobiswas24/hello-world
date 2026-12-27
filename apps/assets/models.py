@@ -157,6 +157,16 @@ class AssetCategory(AuditModel):
     def is_schedule_ii(self):
         return self.method in (DepreciationMethod.SCHEDULE_II_SLM, DepreciationMethod.SCHEDULE_II_WDV)
 
+    def residual_for(self, cost):
+        """
+        The residual an asset of `cost` takes when none is typed: under Schedule II, residual_percent of its cost
+        to the paisa (5% unless justified); otherwise nothing. Asked by FixedAsset when it fills its own, and by the
+        go-live register before it builds one (O902), so neither way in keeps a rule of its own.
+        """
+        if not self.is_schedule_ii() or cost is None:
+            return Decimal("0")
+        return round_money(cost * self.residual_percent / 100)
+
     def life_on(self, day):
         """Its useful life in months on `day` (CategoryLife), or None where none is in force."""
         row = self.lives.filter(applies_from__lte=to_date(day)).order_by("-applies_from").first()
@@ -499,8 +509,7 @@ class FixedAsset(Extensible, AuditModel):
             return
         category = AssetCategory.objects.get(pk=self.category_id)
         if self.salvage_value is None:
-            self.salvage_value = (round_money(self.cost * category.residual_percent / 100)
-                                  if category.is_schedule_ii() and self.cost is not None else Decimal("0"))
+            self.salvage_value = category.residual_for(self.cost)
         if self.life_months is None:
             day = to_date(self.in_service_date) or to_date(self.acquisition_date) or timezone.localdate()
             self.life_months = (category.life_on(day) if category.is_schedule_ii() else None) \
