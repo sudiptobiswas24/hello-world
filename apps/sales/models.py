@@ -289,15 +289,21 @@ class PriceListItem(AuditModel):
 
 def refuse_two_agreed_prices(price_list, items=None):
     """
-    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, in one currency,
-    may not both carry an item, or which one an order took would be a matter of which was found first. Asked
-    as a contract is saved and as an item is put on one, after the write and inside its transaction.
+    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, that one order could
+    be offered (one currency, or either in none), may not both carry an item, or which one an order took would be a
+    matter of which was found first. Asked as a contract is saved and as an item is put on one, after the write and
+    inside its transaction.
     """
     if not price_list.customer_id or not price_list.is_active:
         return
     others = PriceList.objects.filter(
-        customer_id=price_list.customer_id, is_active=True, currency_id=price_list.currency_id,
+        customer_id=price_list.customer_id, is_active=True,
         valid_from__lte=price_list.valid_to, valid_to__gte=price_list.valid_from).exclude(pk=price_list.pk)
+    if price_list.currency_id is not None:
+        # A contract with no currency is in the base and offered to an order in any currency (applicable_price_lists),
+        # so it clashes with a contract in any currency, and one in a currency with those in it or in none (O852):
+        # compared exactly, one Tender.make_rate_contract made (no currency) and one in INR both priced an INR order.
+        others = others.filter(Q(currency_id=price_list.currency_id) | Q(currency__isnull=True))
     items = items if items is not None else list(price_list.entries.values_list("item_id", flat=True))
     clash = (PriceListItem.objects.filter(price_list__in=others, item_id__in=items)
              .select_related("price_list", "item").order_by("price_list__valid_from", "pk").first())
