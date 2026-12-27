@@ -1879,7 +1879,12 @@ class SalesOrderLine(MetWithinItsTolerance, TaxedLineMixin, AuditModel):
         """(over, under) as terms of this line: its own, or the customer's."""
         profile = None
         if self.over_delivery_percent is None or self.under_delivery_percent is None:
-            profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
+            # Read with the order's customer where a list selected it (the pending orders, O837), else asked.
+            customer = self.order._state.fields_cache.get("customer")
+            if customer is not None and "customer_profile" in customer._state.fields_cache:
+                profile = customer._state.fields_cache["customer_profile"]
+            else:
+                profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
         return (
             self.over_delivery_percent if self.over_delivery_percent is not None
             else (profile.over_delivery_percent if profile else Decimal("0")),
