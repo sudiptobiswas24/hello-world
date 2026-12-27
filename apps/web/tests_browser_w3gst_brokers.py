@@ -72,7 +72,8 @@ class BrokerTdsInTheBrowserTests(BrowserMixin, BrokerTdsTestCase, StaticLiveServ
         row = controller.locator("tbody tr", has_text=bill.number)
         expect(row).to_contain_text("Shah Brokers")
         expect(row).to_contain_text("6.00")
-        expect(row.get_by_role("link", name="Book")).to_have_count(0)
+        # Every anchor named Book in the row, shown or not, once the row's figures are drawn (O883).
+        expect(self.links(row, "Book")).to_have_count(0)
 
         page = self.sign_in(self.login_for("AP Manager"), path, page=self.new_page())
         row = page.locator("tbody tr", has_text=bill.number)
