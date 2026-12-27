@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounting", "0052_tds_thresholds_dated"),
+        ("accounting", "0054_tds_thresholds_dated"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

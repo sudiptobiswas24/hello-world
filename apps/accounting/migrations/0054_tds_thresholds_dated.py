@@ -22,7 +22,7 @@ def forget_them(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounting", "0051_bank_rules"),
+        ("accounting", "0053_balance_confirmations"),
     ]
 
     operations = [

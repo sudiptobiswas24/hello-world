@@ -8,9 +8,9 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounting", "0053_duedaterule_tdsfigure_tdsstatement"),
+        ("accounting", "0055_duedaterule_tdsfigure_tdsstatement"),
         ("gst", "0021_annualreturnfiled"),
-        ("purchasing", "0110_broker_bill_tds_deposit"),
+        ("purchasing", "0115_broker_bill_tds_deposit"),
         ("sales", "0110_credit_note_names_its_return"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
