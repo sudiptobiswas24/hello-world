@@ -1398,6 +1398,26 @@ export const MODULES: Module[] = [
         detail: () => import("../modules/accounts/CustomerTdsForm"),
       },
       {
+        // w3-gst part 3: Form 26AS kept and matched to the TDS customers deducted, by TAN, section and amount.
+        path: "form-26as", label: "Form 26AS", permission: "gst.view_form26as",
+        keywords: "26as traces tds credit customer deducted match tan reconcile annual tax statement",
+        load: () => import("../modules/gst/Form26as"),
+        help: {
+          what: "The year's Form 26AS from TRACES against the TDS customers deducted: matched by the deductor's TAN, the section and the tax, and what is on one side only.",
+          steps: [
+            "Download Form 26AS from TRACES as text and keep it here; a later one of the year carries the matches.",
+            "A TAN no customer has yet: match its line by hand, and the TAN register learns it.",
+            "A match wrong: Undo, saying why. The deduction is unconfirmed again and the line free.",
+          ],
+        },
+      },
+      {
+        path: "deductor-tans", label: "Deductor TANs", singular: "Deductor TAN", permission: "gst.view_deductortan",
+        create: "gst.add_deductortan",
+        keywords: "tan deductor customer 26as register", load: () => import("../modules/gst/DeductorTans"),
+        detail: () => import("../modules/gst/DeductorTanForm"),
+      },
+      {
         path: "bad-debts", label: "Bad debts", permission: "sales.view_invoicewriteoff",
         keywords: "write off bad debt recover uncollectable", load: () => import("../modules/accounts/WriteOffs"),
         detail: () => import("../modules/accounts/WriteOffForm"),

@@ -1201,3 +1201,13 @@ for _role, _extra in (
         ("Controller", [*view("gst", "annualreturnfiled")]),
         ("Payroll Officer", [*view("accounting", "duedaterule")])):
     ROLES[_role] = [*ROLES[_role], *_extra]
+
+# w3-gst part 3: Form 26AS is kept and matched, and a match undone, by the Controller, who confirms what customers
+# deducted (sales.change_customertds); the AR Manager, who records the deductions and chases the customers, reads the
+# reconciliation and keeps the TAN register (which customer a deductor's TAN is).
+for _role, _extra in (
+        ("Controller", [*crud("gst", "form26as", actions=("add", "view", "delete")),
+                        *crud("gst", "form26asmatch", actions=("add", "change", "view")), *crud("gst", "deductortan")]),
+        ("AR Manager", [*view("gst", "form26as", "form26asmatch"),
+                        *crud("gst", "deductortan", actions=("add", "change", "view"))])):
+    ROLES[_role] = [*ROLES[_role], *_extra]

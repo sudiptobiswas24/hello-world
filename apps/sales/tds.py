@@ -75,8 +75,24 @@ class CustomerTds(AsksTheRestatement, AuditModel):
 
     @serialised("reversed_entry", "confirmed_on")
     def unconfirm(self):
+        """Form 26AS was revised: no longer shown. Refused while a keeper says why (a match to Form 26AS stands)."""
+        for keeper in CONFIRMATION_KEEPERS:
+            said = keeper(self)
+            if said:
+                raise ValidationError(said)
         self.confirmed_on = None
         self.save(update_fields=["confirmed_on", "updated_at"])
+
+
+# Who may keep a deduction confirmed against an unconfirm by hand, each `keeper(deduction)` returning words or "":
+# gst.form26as, whose match to an entry of Form 26AS is undone with a reason instead. Registered from its ready(),
+# since sales may not import the module that depends on it.
+CONFIRMATION_KEEPERS = []
+
+
+def keeps_confirmations(keeper):
+    if keeper not in CONFIRMATION_KEEPERS:
+        CONFIRMATION_KEEPERS.append(keeper)
 
 
 def record(invoice, section, amount, on_date=None, certificate=""):

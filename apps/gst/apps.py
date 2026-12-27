@@ -87,3 +87,11 @@ class GstConfig(AppConfig):
 
         register_statement_tax("24Q", statement_24q)
         register_statement_tax("27EQ", statement_27eq)
+
+        # A deduction matched to Form 26AS is unconfirmed by undoing the match, never by hand: sales asks this module,
+        # which keeps the matches (gst.form26as).
+        from apps.sales.tds import keeps_confirmations
+
+        from .form26as import keeps_the_confirmation
+
+        keeps_confirmations(keeps_the_confirmation)
