@@ -709,6 +709,14 @@ class WorkOrder(AuditModel):
     )
     released_at = models.DateTimeField(null=True, blank=True, editable=False)
     closed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    cancelled_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When it was cancelled: on the floor until then, as a counter reading held through an outage "
+                  "asks (review of O813).")
+    reopened_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When it was last reopened: off the floor before then, whatever its release says, and a reopen "
+                  "clears the moment it was closed.")
     close_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
         related_name="+", editable=False,
@@ -1624,7 +1632,8 @@ class WorkOrder(AuditModel):
                 "becomes a variance."
             )
         self.status = WorkOrderStatus.CANCELLED
-        super().save(update_fields=["status", "updated_at"])
+        self.cancelled_at = timezone.now()
+        super().save(update_fields=["status", "cancelled_at", "updated_at"])
         return self
 
     @serialised("status", "close_entry")
@@ -1647,8 +1656,9 @@ class WorkOrder(AuditModel):
         self.close_entry = None
         self.status = WorkOrderStatus.RELEASED
         self.closed_at = None
+        self.reopened_at = timezone.now()
         super().save(update_fields=[
-            "status", "closed_at", "close_entry", "reopened_entry", "updated_at",
+            "status", "closed_at", "reopened_at", "close_entry", "reopened_entry", "updated_at",
         ])
         return self.reopened_entry
 
