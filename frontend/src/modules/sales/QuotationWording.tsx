@@ -17,7 +17,10 @@ const KINDS: [string, string][] = [["section", "Section heading"], ["note", "Not
 export function QuotationWording({ quotation, editable }: { quotation: number; editable: boolean }) {
   const { can } = useAccess();
   const act = useAct();
-  const texts = useRows<Text>("/api/sales/quotation-texts/", { quotation: String(quotation) });
+  // Asked only of whoever may read them: the AR Manager reads quotations and not their wording, and was refused
+  // on every quotation opened (the browser sweep).
+  const mayRead = can("sales.view_quotationtext");
+  const texts = useRows<Text>("/api/sales/quotation-texts/", { quotation: String(quotation) }, mayRead);
   const templates = useRows<Template>("/api/sales/quotation-templates/", { is_active: "true" },
     editable && can("sales.view_quotationtemplate"));
   const [kind, setKind] = useState("section");
@@ -33,6 +36,7 @@ export function QuotationWording({ quotation, editable }: { quotation: number; e
     if (outcome.ok) setText("");
   };
 
+  if (!mayRead) return null;
   return (
     <section className="related-list" aria-label="Sections and notes">
       <h2>Sections and notes</h2>
