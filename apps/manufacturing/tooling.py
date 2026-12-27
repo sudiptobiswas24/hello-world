@@ -86,7 +86,27 @@ class PrintDesign(AuditModel):
             raise ValidationError({"artwork": [
                 f"{self.artwork.title} is {self.artwork.customer.name}'s artwork, and this design is "
                 f"{self.customer.name}'s."]})
+        if self.pk is not None:
+            self.refuse_another_bags_artwork(
+                self.bag_specifications.select_related("bag_item").order_by("pk"), "artwork")
         super().save(*args, **kwargs)
+
+    def refuse_another_bags_artwork(self, specifications, field):
+        """
+        A design is approved by the artwork of the bag it prints, not another bag's of the same customer: named on
+        the laminated sack's design, the 25 kg sack's approved v1 read approved and ready while the laminated sack's
+        own v2 waited on the customer (review of O822). One rule, asked from both sides: the design naming an
+        artwork (every specification printed with it), and a specification naming the design (that one). A design
+        printing no bag yet may name any of its customer's artworks; the first specification to name it is asked.
+        """
+        if self.artwork_id is None:
+            return
+        for spec in specifications:
+            if spec.bag_item_id != self.artwork.item_id:
+                raise ValidationError({field: [
+                    f"{self.code} names {self.artwork.title}, the artwork of {self.artwork.item.sku}, and "
+                    f"{spec.code} is {spec.bag_item.sku}: a design is approved by the artwork of the bag it prints, "
+                    "not another bag's."]})
 
     def approval(self):
         """The version of its artwork the customer approved, as the release gate reads it, or None."""
