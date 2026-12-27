@@ -10,7 +10,12 @@ to, UPPER(column::text), or the planner would not use it.
 PostgreSQL only: SQLite has no such index, and on one laptop has no need
 of one. pg_trgm ships with PostgreSQL and the database owner may enable
 it; if it cannot be, the migration says so and carries on, since a slower
-search is no reason to stop the plant's server from starting.
+search is no reason to stop the plant's server from starting. Setup
+makes the extension before the first migrate (RUNBOOK.md, "The search
+extension"). Since the squash of 2026 (O879) the indexes are made by the
+special migrations of accounting, inventory, purchasing and sales, which
+carry other steps too and which web's migration follows: migrating one
+of those apps back to make them again would undo the change log as well.
 """
 
 import sys
@@ -37,8 +42,8 @@ def trigram_indexes(*columns):
                 cursor.execute("ROLLBACK TO SAVEPOINT trigram")
                 sys.stderr.write(
                     f"Search indexes not created: pg_trgm could not be enabled ({error}). "
-                    "Searches still work, more slowly. As a superuser run "
-                    "CREATE EXTENSION pg_trgm; then migrate this app back and forward.\n"
+                    "Searches still work, more slowly. A superuser makes the extension "
+                    "(CREATE EXTENSION pg_trgm); RUNBOOK.md, \"The search extension\", says what then.\n"
                 )
                 return
             for table, column in columns:
