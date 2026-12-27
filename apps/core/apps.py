@@ -1,5 +1,5 @@
 from django.apps import AppConfig
-from django.db.models.signals import m2m_changed, post_migrate, pre_delete, pre_save
+from django.db.models.signals import m2m_changed, post_migrate, pre_delete, pre_migrate, pre_save
 from django.dispatch import Signal
 
 # Sent, with the model as sender, as a bulk update takes the company's numbering row (numbering_before_an_update):
@@ -272,6 +272,14 @@ class CoreConfig(AppConfig):
         from django.conf import settings
 
         post_migrate.connect(make_the_numbering_row, sender=self, dispatch_uid="apps.core.numbering_row")
+        # A database that stopped part-way through the history the squash replaced is refused before anything runs:
+        # by the database check `manage.py migrate` runs first, and at pre_migrate for a call that skips the checks.
+        from django.core.checks import Tags, register
+
+        from .squash_guard import a_history_stopped_part_way, refuse_a_history_stopped_part_way
+
+        register(a_history_stopped_part_way, Tags.database)
+        pre_migrate.connect(refuse_a_history_stopped_part_way, sender=self, dispatch_uid="apps.core.squash_guard")
         mark_django_infrastructure()
         pre_save.connect(numbering_before_a_write, weak=False, dispatch_uid="apps.core.numbering_before_save")
         from .models import correction_stands, kept_as_made, kept_as_made_deleted

@@ -224,6 +224,60 @@ class AStoppedLaneStopsItsTestsTests(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for line in code if re.match(r"\s*timed\s\d+\s", line)), 5)
 
 
+GATELINE = pathlib.Path(__file__).resolve().parent / "gateline.py"
+FRESH_BUILD = ("apps.web.tests_fresh_build.AFreshDatabaseIsTheModelsAndWhatOnlyTheHistoryMakesTests."
+               "test_built_as_the_plant_builds_it")
+BOOKS_LOG = ("apps.web.tests_books_change_log.TheBooksLogMigrationTests."
+             "test_back_drops_the_triggers_and_keeps_the_rows_forward_makes_them_again")
+
+
+class AMigrationLaneWithoutTheFreshBuildIsRefusedTests(unittest.TestCase):
+    """
+    gateline.py, on a full gate's logs: since the squash of 2026 (O879) the mig lane tags three tests, and a lane
+    that ran none of them would pass. When web is needed, the PostgreSQL build from the history must have passed.
+    """
+
+    def logs(self, pg_only, web=2):
+        logs = pathlib.Path(tempfile.mkdtemp())
+        mig = logs / "t_mig"
+        mig.mkdir()
+        for part in "ABC":
+            (logs / f"t_pg_{part}.log").write_text("Ran 10 tests in 1.0s\n\nOK\n")
+        (logs / "t_ist.log").write_text("Ran 30 tests in 1.0s\n\nOK (skipped=2)\n")
+        (mig / "count.txt").write_text(f"core 1\nweb {web}\ntotal {1 + web}\n" if web else "core 1\ntotal 1\n")
+        (mig / "core.log").write_text("Ran 1 test in 1.0s\n\nOK\n")
+        if web:
+            (mig / "web.log").write_text(f"Ran {web} tests in 1.0s\n\nOK (skipped={web})\n")
+        (mig / "skips.txt").write_text("".join(f"{test}\n" for test in pg_only))
+        (mig / "pg.run.log").write_text(f"Ran {len(pg_only)} tests in 1.0s\n\nOK\n")
+        (logs / "gate_t.out").write_text(
+            "Tests  12 passed\nnames: clean\ngate tests: Ran 58 tests in 1.0s OK\nNo invariant findings.\n"
+            "No changes detected\nregister: 0 row(s) named and still open\n"
+            "screens: 40 screens, 0 refused, unread or stale\ndeps: 30 pins; 0 refused\n")
+        return logs
+
+    def gateline(self, logs):
+        return subprocess.run(["python3", str(GATELINE), "t"], capture_output=True, text=True,
+                              env={**os.environ, "GATE_LOGS": str(logs)})
+
+    def test_a_lane_that_built_from_the_history_passes_and_says_so(self):
+        done = self.gateline(self.logs([BOOKS_LOG, FRESH_BUILD]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("migration-tagged 3, one app at a time, the 2 PostgreSQL-only on PostgreSQL with the fresh "
+                      "build;", done.stdout)
+
+    def test_a_lane_without_the_fresh_build_is_refused(self):
+        done = self.gateline(self.logs([BOOKS_LOG], web=1))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("built no fresh database from the history on PostgreSQL", done.stderr)
+
+    def test_a_lane_whose_web_tests_were_all_deleted_is_refused(self):
+        # No web in the count at all: before, the check asked only when web was counted, and this passed.
+        done = self.gateline(self.logs([], web=0))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("built no fresh database from the history on PostgreSQL", done.stderr)
+
+
 def alive(pid):
     """Running, not a zombie nobody has reaped yet (a container's first process may never reap)."""
     try:

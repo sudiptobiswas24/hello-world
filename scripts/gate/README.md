@@ -69,8 +69,16 @@ previous one (RUNBOOK.md, "Updating to a new version").
 
 ## A mig lane in proportion
 
-The 51 migration-tagged tests take over four hours, and most pushes change
-no migration. `python3 scripts/gate/migneeded.py <base> <tip>` prints, for
+Since the squash of 2026 (O879) the history is a few migrations an app, and
+the lane is two things: on PostgreSQL, a database built from the history as
+the plant builds it (`apps/web/tests_fresh_build.py`: owner and application
+roles, post_migrate, then the models' schema compared fact by fact, the
+change log and its role, the seeded rows, the trigram indexes), and the
+step tests of migrations written after the squash. `gateline.py` refuses a
+lane that needed web and did not build the fresh database. Before the
+squash the lane's 71 step tests took about ten hours of a thirteen-hour
+gate (g135). Most pushes change no migration.
+`python3 scripts/gate/migneeded.py <base> <tip>` prints, for
 each app, `need <app>: <why>` or `skip <app>: no migration change since
 <base>`. Its docstring holds the rule. In short: a file under an app's
 `migrations/`, or a module its migrations import, runs that app and every
@@ -90,18 +98,16 @@ them all, and so does a base that cannot be read.
   for each app left out, and `<prefix>_mig/needed.txt` keeps the list.
   `gateline.py` works the list out again from the range, and refuses the
   gate unless every app it names passed on the gated commit. The Gate line
-  then reads `migration-tagged 0 of 51 needed: no migration changed since
-  <base>`, or `migration-tagged 48 of 51, apps ...; others unchanged since
+  then reads `migration-tagged 0 of N needed: no migration changed since
+  <base>`, or `migration-tagged M of N, apps ...; others unchanged since
   <base>`.
 - Without `GATE_BASE` every app runs and the line reads as it always has.
   Do that when in doubt: the rule cannot see a migration test broken by
   application code that no migration imports. That code's own tests run in
   the other lanes; the tagged tests run nowhere else.
-- The dependencies between the apps' migrations nearly form a ring
-  (purchasing on sales, assets on purchasing, inventory on assets, sales on
-  inventory), so one migration in almost any app runs almost every app:
-  g35's range needs 48 of the 51. The saving is the push with no migration
-  at all, which g36 was.
+- web's migration depends on the last migration of every app, so any
+  migration changed runs web, and with it the fresh build. The saving is
+  the push with no migration at all.
 - `python3 -m unittest scripts/gate/tests_migneeded.py` tests the rule. It
   needs git, not Django. The ui lane runs it with `tests_lane.py` (lane.sh's
   PostgreSQL start, O622) and the Gate line counts both as "gate tests".
@@ -131,9 +137,9 @@ them all, and so does a base that cannot be read.
   test that cannot run now fails instead of skipping.
 - **Keep agents off the machine during a gate.** Agents running tests,
   even at nice 19, roughly doubled lane times.
-- **The migration-tagged tests take minutes each on PostgreSQL.** The mig
-  lane runs them on SQLite, then runs on PostgreSQL only the ones SQLite
-  skips (`migcount.py --skips`): until g25 one of them had run in no gate.
+- **The migration-tagged tests run on SQLite first.** The mig lane then
+  runs on PostgreSQL only the ones SQLite skips (`migcount.py --skips`):
+  until g25 one of them had run in no gate. The fresh build is one of them.
 - **The mig lane runs one app at a time on two workers (O429).** Three
   workers outgrew the memory limit in g25: one was killed at 5.5 GB and the
   runner waited for it for good, using no CPU. Whole, the lane outran both

@@ -11,7 +11,6 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, Permission, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TransactionTestCase, tag
 from rest_framework.test import APIClient
 
 from apps.core.management.commands.setup_roles import ROLES
@@ -292,7 +291,6 @@ class AssigningRepsTests(RepTestCase):
         self.assertTrue(Group.objects.get(name="Warehouse Staff").permissions.filter(pk=every.pk).exists())
 
 
-
 class RepSideDoorTests(RepTestCase):
     """
     O84: rep A carries Acme, rep B carries Beta. Every report, history,
@@ -394,45 +392,6 @@ class ConvertedLeadTests(RepTestCase):
         rows = self.as_user(self.rep_a).get("/api/sales/leads/", {"page_size": 200}).json()
         self.assertEqual([row["company_name"] for row in rows if row["id"] == lead.pk], [])
         self.assertEqual(Lead.objects.get(pk=lead.pk).owner, self.rep_b.employee.party)
-
-
-@tag("migration")
-class EveryoneKeepsSeeingEveryCustomerMigrationTests(TransactionTestCase):
-    """Upgraded without setup_roles, nobody but a Sales Rep is limited."""
-
-    before = [("sales", "0045_opening_balance_flag")]
-    after = [("sales", "0046_customer_sales_rep")]
-
-    def test_groups_and_people_that_read_parties_are_given_it_but_the_rep(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        Group_ = apps.get_model("auth", "Group")
-        Permission_ = apps.get_model("auth", "Permission")
-        ContentType_ = apps.get_model("contenttypes", "ContentType")
-        party_type, _ = ContentType_.objects.get_or_create(app_label="core", model="party")
-        reads, _ = Permission_.objects.get_or_create(
-            content_type=party_type, codename="view_party", defaults={"name": "Can view party"})
-        for name in ("Sales Rep", "Warehouse Staff", "Station"):
-            group = Group_.objects.create(name=name)
-            if name != "Station":
-                group.permissions.add(reads)
-        clerk = apps.get_model("auth", "User").objects.create(username="clerk")
-        clerk.user_permissions.add(reads)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        every = apps.get_model("auth", "Permission").objects.get(codename="view_every_customer")
-        holders = sorted(apps.get_model("auth", "Group").objects.filter(
-            permissions=every).values_list("name", flat=True))
-        self.assertEqual(holders, ["Warehouse Staff"])
-        self.assertTrue(apps.get_model("auth", "User").objects.filter(
-            username="clerk", user_permissions=every).exists())
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class ThePlantsOwnRecordsAreKeptByWhoKeepsThemTests(RepTestCase):

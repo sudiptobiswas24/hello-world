@@ -25,7 +25,7 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 
 from apps.accounting.models import (
     Account,
@@ -504,66 +504,6 @@ class EdgesTests(StatutoryTestCase):
         (row,) = [row for row in statutory_liabilities(datetime.date(2026, 7, 31))
                   if row["account"] == self.pf_payable]
         self.assertEqual(row["due_date"], JULY_15)
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class LinesAlreadyPostedMigrate(TransactionTestCase):
-    """
-    Lines posted before the liability account was frozen on them: a
-    deduction was owed into the account it landed on, an employer
-    contribution into its component's liability account. A draft run's
-    lines owe nothing yet and are left alone.
-    """
-
-    before = [("hr", "0008_paycomponent_measure_payslipline_quantity_and_more")]
-    after = [("hr", "0009_statutory_contributions")]
-
-    def test_posted_lines_learn_what_they_were_owed_into(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        # Only payroll is taken back. What it points at is made as it stands now and pointed at by
-        # id: a party made by core's old model missed the columns core has gained since.
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        account = now.get_model("accounting", "Account")
-        wages = account.objects.create(code="6000", name="Wages", account_type="expense")
-        pf = account.objects.create(code="2310", name="PF", account_type="liability")
-        component = apps.get_model("hr", "PayComponent")
-        deduction = component.objects.create(code="PF", name="PF", kind="deduction",
-                                             liability_account_id=pf.pk)
-        employer = component.objects.create(code="PF-ER", name="PF ER", kind="employer_cost",
-                                            expense_account_id=wages.pk, liability_account_id=pf.pk)
-        party = now.get_model("core", "Party").objects.create(code="E", name="E")
-        person = apps.get_model("hr", "Employee").objects.create(
-            party_id=party.pk, employee_number="E", hire_date=datetime.date(2020, 1, 1))
-        run = apps.get_model("hr", "PayRun")
-        slip = apps.get_model("hr", "Payslip")
-        line = apps.get_model("hr", "PayslipLine")
-        for status in ("posted", "draft"):
-            made = run.objects.create(period_start=JUNE[0], period_end=JUNE[1],
-                                      pay_date=JUNE[1], status=status)
-            payslip = slip.objects.create(employee=person, run=made)
-            line.objects.create(payslip=payslip, component=deduction, kind="deduction",
-                                basis="percent", description="PF", rate=12, amount=1800,
-                                posted_account_id=pf.pk if status == "posted" else None)
-            line.objects.create(payslip=payslip, component=employer, kind="employer_cost",
-                                basis="percent", description="PF ER", rate=12, amount=1800,
-                                posted_account_id=wages.pk if status == "posted" else None)
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        line = executor.loader.project_state(self.after).apps.get_model("hr", "PayslipLine")
-        self.assertEqual(
-            sorted((row.payslip.run.status, row.kind, row.posted_liability_account_id)
-                   for row in line.objects.all()),
-            [("draft", "deduction", None), ("draft", "employer_cost", None),
-             ("posted", "deduction", pf.pk), ("posted", "employer_cost", pf.pk)])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class SlabBandsDoNotOverlapTests(StatutoryTestCase):

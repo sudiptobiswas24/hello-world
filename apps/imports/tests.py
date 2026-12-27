@@ -718,7 +718,8 @@ class GoLiveCheckTests(ImportTestCase):
             return False, out.getvalue() + str(error)
 
     def unconfirmed_customs_defaults(self):
-        """As migration 0087 loads them; made here, since a run without migrations has none."""
+        """As purchasing 0002_squashed_2026_special (once 0087) loads them; made here, as a run without
+        migrations has none."""
         from apps.purchasing.imports import CustomsValuationDefault
 
         CustomsValuationDefault.objects.get_or_create(valid_from=datetime.date(2017, 9, 26), defaults={

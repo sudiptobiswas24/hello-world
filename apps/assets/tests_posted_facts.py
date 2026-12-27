@@ -13,14 +13,11 @@ The lathe: 12,000 from a bill dated 1 January 2026, twelve months at
 1,000, in service from 1 January.
 """
 
-import contextlib
 import datetime
-import io
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import connection
-from django.test import SimpleTestCase, TransactionTestCase, tag
+from django.test import SimpleTestCase
 
 from apps.accounting.models import Account, AccountType
 
@@ -219,107 +216,3 @@ class TheAuditAsksItTests(SimpleTestCase):
     def test_the_asset_as_it_stands_is_not(self):
         self.assertEqual(self.findings("entries_kept_past_the_edit_guard") + self.findings("kept_settings_read_live"),
                          [])
-
-# Slow: it unwinds the later migrations and replays them.
-@tag("migration")
-class AssetsAlreadyOnTheBooksMigrationTests(TransactionTestCase):
-    """
-    Upgraded, an asset already on the books keeps what it stands on: the
-    asset account its capitalisation debited, and the accumulated account
-    its charges credited, even where its category has moved since; straight
-    line where it has charges, though its category now says not depreciated;
-    otherwise its category's, as every entry of it read until now. A draft
-    from a bill keeps its asset account; one typed in keeps nothing until it
-    goes into service. What the books cannot tell is printed for the keeper.
-    """
-
-    before = [("assets", "0006_disposal_in_error_reinstated")]
-    after = [("assets", "0007_what_each_asset_stands_on")]
-
-    def test_each_keeps_what_it_stands_on(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        # Only assets is taken back; the accounts and entries are made as they stand now, by id.
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        account = now.get_model("accounting", "Account")
-        old_plant, new_plant, accumulated, expense, purchases = (
-            account.objects.create(code=code, name=code, account_type=kind) for code, kind in (
-                ("1500", "asset"), ("1510", "asset"), ("1590", "asset"), ("6100", "expense"),
-                ("5000", "expense")))
-        category = apps.get_model("assets", "AssetCategory").objects.create(
-            code="PLANT", name="Plant", asset_account_id=new_plant.pk, accumulated_account_id=accumulated.pk,
-            expense_account_id=expense.pk, method="straight_line")
-        entry = now.get_model("accounting", "JournalEntry").objects.create(date=datetime.date(2026, 1, 1))
-        line = now.get_model("accounting", "JournalLine")
-        line.objects.create(entry=entry, account=old_plant, debit=Decimal("12000"))
-        line.objects.create(entry=entry, account=purchases, credit=Decimal("12000"))
-        draft_entry = now.get_model("accounting", "JournalEntry").objects.create(date=datetime.date(2026, 1, 1))
-        line.objects.create(entry=draft_entry, account=old_plant, debit=Decimal("500"))
-        line.objects.create(entry=draft_entry, account=purchases, credit=Decimal("500"))
-        asset = apps.get_model("assets", "FixedAsset")
-
-        def made(name, status, capitalisation=None):
-            return asset.objects.create(name=name, category=category, status=status, cost=Decimal("12000"),
-                                        acquisition_date=datetime.date(2026, 1, 1), life_months=12,
-                                        capitalisation_entry_id=capitalisation)
-
-        made("From a bill", "in_service", entry.pk)
-        made("Typed in", "in_service")
-        made("Drafted from a bill", "draft", draft_entry.pk)
-        made("Drafted by hand", "draft")
-
-        # A category moved before the upgrade: to 1595, and to not depreciated. The lathe was
-        # charged January to March onto 1590; read off the category it was kept on 1595, and its
-        # disposal would have left 1590 holding 3,000, with the lathe stopped mid-life.
-        moved_accumulated = account.objects.create(code="1595", name="1595", account_type="asset")
-        moved = apps.get_model("assets", "AssetCategory").objects.create(
-            code="MOVED", name="Moved", asset_account_id=new_plant.pk, accumulated_account_id=moved_accumulated.pk,
-            expense_account_id=expense.pk, method="none")
-        charge = apps.get_model("assets", "DepreciationEntry")
-
-        def charged(fixed, month, onto):
-            day = datetime.date(2026, month + 1, 1) - datetime.timedelta(days=1)
-            posted = now.get_model("accounting", "JournalEntry").objects.create(date=day)
-            line.objects.create(entry=posted, account=expense, debit=Decimal("1000"))
-            line.objects.create(entry=posted, account=onto, credit=Decimal("1000"))
-            charge.objects.create(asset=fixed, period_end=day, amount=Decimal("1000"), journal_entry_id=posted.pk)
-
-        def numbered(name, number, **more):
-            return asset.objects.create(name=name, number=number, category=moved, status="in_service",
-                                        cost=Decimal("12000"), acquisition_date=datetime.date(2026, 1, 1),
-                                        in_service_date=datetime.date(2026, 1, 1), life_months=12, **more)
-
-        lathe = numbered("Moved lathe", "FA-2026-00010")
-        for month in (1, 2, 3):
-            charged(lathe, month, accumulated)
-        split = numbered("Split lathe", "FA-2026-00011")
-        charged(split, 1, accumulated)
-        charged(split, 2, moved_accumulated)
-        numbered("Old loom", "FA-2026-00012", opening_depreciation=Decimal("3000"),
-                 depreciated_before=datetime.date(2026, 1, 31))
-        numbered("Land", "FA-2026-00013")
-
-        printed = io.StringIO()
-        executor = MigrationExecutor(connection)
-        with contextlib.redirect_stdout(printed):
-            executor.migrate(self.after)
-        asset = executor.loader.project_state(self.after).apps.get_model("assets", "FixedAsset")
-        self.assertEqual(
-            sorted(asset.objects.values_list("name", "asset_account_id", "accumulated_account_id", "method")),
-            [("Drafted by hand", None, None, ""), ("Drafted from a bill", old_plant.pk, None, ""),
-             ("From a bill", old_plant.pk, accumulated.pk, "straight_line"),
-             ("Land", new_plant.pk, moved_accumulated.pk, "none"),
-             ("Moved lathe", new_plant.pk, accumulated.pk, "straight_line"),
-             ("Old loom", new_plant.pk, moved_accumulated.pk, "none"),
-             ("Split lathe", new_plant.pk, moved_accumulated.pk, "straight_line"),
-             ("Typed in", new_plant.pk, accumulated.pk, "straight_line")])
-        told = printed.getvalue()
-        self.assertIn("FA-2026-00011 Split lathe: its charges were credited to 1590, 1595; it is kept on 1595", told)
-        self.assertIn("FA-2026-00012 Old loom: its category says not depreciated", told)
-        self.assertNotIn("FA-2026-00010", told)
-        self.assertNotIn("FA-2026-00013", told)
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

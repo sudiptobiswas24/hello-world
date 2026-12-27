@@ -7,7 +7,9 @@ Print each app holding migration-tagged tests, with its count, and the total:
 The skips are decided when a class is imported (skipUnless on the vendor),
 so they can be read without running anything. On SQLite they are the
 PostgreSQL-only migration tests, which the mig lane then runs on PostgreSQL:
-before g25 one had never run in any gate.
+before g25 one had never run in any gate. Since the squash of 2026 (O879)
+they include the fresh build of the history (apps/web/tests_fresh_build.py),
+which gateline.py requires whenever web is needed.
 
 The mig lane runs one app at a time from this list, and gateline.py checks
 the apps' logs add up to the total, so an app that gains its first migration

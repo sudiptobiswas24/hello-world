@@ -4,9 +4,12 @@ Say which apps' migration-tagged tests a range of commits needs, and why:
     python3 scripts/gate/migneeded.py <base> <tip>     # run in the tree, or set GATE_TREE
 
 One line an app, "need <app>: <why>" or "skip <app>: no migration change
-since <base>", after a "range <base>..<tip>" line. The mig lane takes over
-four hours for 51 tests and most pushes change no migration. <base> must be
-a commit a whole gate has passed on (the pushed base): the skip rests on it.
+since <base>", after a "range <base>..<tip>" line. Most pushes change no
+migration. Since the squash of 2026 (O879) the lane is a fresh build of the
+history on PostgreSQL (web, tests_fresh_build) and the step tests of the
+migrations written after it; web's migration depends on every app's, so any
+migration changed runs web, and with it the fresh build. <base> must be a
+commit a whole gate has passed on (the pushed base): the skip rests on it.
 
 An app needs its run when the range
   - adds, changes or removes a file under apps/<app>/migrations/;
@@ -43,7 +46,8 @@ ALL_PATHS = ("apps/core/lock_order.py", "apps/core/apps.py", "requirements.txt",
 ALL_DIRS = ("config/", "scripts/gate/")
 # A changed line of apps/core/models.py, or the function it sits in, that is the locking code.
 LOCKING = re.compile(r"lock|sentinel|serialis|atomic|select_for_update|transaction", re.I)
-TAGGED = r"tag\(\s*[\"']migration[\"']"
+# @tag("migration") on a class, or tags = {"migration"} in its body: both put a test in the lane.
+TAGGED = r"tag\(\s*[\"']migration[\"']|tags\s*=\s*\{[^}]*[\"']migration[\"']"
 
 
 def app_of(path):

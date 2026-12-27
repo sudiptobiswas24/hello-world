@@ -1,8 +1,8 @@
 """Review probes for O257 (numbering behind one row). Probes assert what SHOULD be true."""
 import datetime
 
-from django.db import connection, transaction
-from django.test import TransactionTestCase, tag
+from django.db import transaction
+from django.test import TransactionTestCase
 
 from apps.core.models import DocumentNumbering, DocumentSequence, DocumentSequenceYear
 
@@ -109,37 +109,3 @@ class NumberingProbes(TransactionTestCase):
         with transaction.atomic():
             self.assertEqual(DocumentSequence.next_for("t.a", datetime.date(2026, 5, 1)), "A-2026-00001")
         self.assertEqual(DocumentNumbering.objects.count(), 1)
-
-
-@tag("migration")
-class Migration0042Probes(TransactionTestCase):
-    before = [("core", "0041_secondfactor_sealed_secret")]
-    after = [("core", "0042_documentnumbering")]
-
-    def test_forward_back_forward(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        def at(targets):
-            executor = MigrationExecutor(connection)
-            executor.migrate(targets)
-            return MigrationExecutor(connection)
-
-        try:
-            ex = at(self.before)
-            self.assertNotIn("core_documentnumbering", connection.introspection.table_names())
-            ex = at(self.after)
-            rows = ex.loader.project_state(self.after).apps.get_model("core", "DocumentNumbering")
-            self.assertEqual(list(rows.objects.values_list("pk", flat=True)), [1])
-            ex = at(self.before)
-            self.assertNotIn("core_documentnumbering", connection.introspection.table_names())
-            ex = at(self.after)
-            rows = ex.loader.project_state(self.after).apps.get_model("core", "DocumentNumbering")
-            self.assertEqual(list(rows.objects.values_list("pk", flat=True)), [1])
-            # forward again over a row already there (a database that had the table and was migrated twice)
-            ex.loader.project_state(self.after).apps.get_model("core", "DocumentNumbering").objects.get_or_create(pk=1)
-        finally:
-            executor = MigrationExecutor(connection)
-            executor.migrate(executor.loader.graph.leaf_nodes())
-        # and with the leaf applied, a number comes out (post_migrate row)
-        with transaction.atomic():
-            DocumentSequence.next_for("t.m", datetime.date(2026, 5, 1), name="M", prefix="M-")

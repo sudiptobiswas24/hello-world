@@ -11,7 +11,7 @@ import datetime
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.db import connection
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 
 from apps.core.history import RecordEvent
 from apps.core.sealed import FERNET_MARK, SealedValueLookup, Unreadable
@@ -90,48 +90,3 @@ class APersonsParticularsAreSealedTests(TestCase):
             self.assertEqual(EmployeePayDetails.objects.get(pk=self.details.pk).pan, "ABCPP1234K")
         with self.settings(FIELD_KEYS=[OLD_KEY]), self.assertRaises(Unreadable):
             EmployeePayDetails.objects.get(pk=details.pk)
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class WhatIsThereIsSealedTests(TransactionTestCase):
-    before = [("hr", "0044_alter_statutoryfigure_kind_pfmonthcharge")]
-    after = [("hr", "0045_seal_a_persons_particulars")]
-
-    def test_plain_rows_are_sealed_their_log_scrubbed_and_opened_again_going_back(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
-        old = executor.loader.project_state(self.before).apps
-        party = now.get_model("core", "Party").objects.create(code="E", name="E")
-        person = old.get_model("hr", "Employee").objects.create(
-            party_id=party.pk, employee_number="E", hire_date=datetime.date(2020, 1, 1), uan="100200300400")
-        details = old.get_model("hr", "EmployeePayDetails").objects.create(
-            employee=person, account_holder="E", account_number="30012345678", ifsc="SBIN0000300", pan="ABCPP1234K",
-            date_of_birth=datetime.date(1990, 5, 1))
-        kind = now.get_model("contenttypes", "ContentType").objects.get_or_create(app_label="hr",
-                                                                                 model="employeepaydetails")[0]
-        logged = now.get_model("core", "RecordEvent").objects.create(
-            content_type_id=kind.pk, object_id=details.pk, kind="updated",
-            changes={"pan": {"from": "ABCPP0000A", "to": "ABCPP1234K"}, "ifsc": {"from": "", "to": "SBIN0000300"}})
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        self.assertTrue(column(EmployeePayDetails, "pan", details.pk).startswith(FERNET_MARK))
-        self.assertTrue(column(EmployeePayDetails, "date_of_birth", details.pk).startswith(FERNET_MARK))
-        self.assertTrue(column(Employee, "uan", person.pk).startswith(FERNET_MARK))
-        sealed = executor.loader.project_state(self.after).apps.get_model("hr", "EmployeePayDetails")
-        row = sealed.objects.get(pk=details.pk)
-        self.assertEqual((row.pan, row.account_number, row.date_of_birth),
-                         ("ABCPP1234K", "30012345678", datetime.date(1990, 5, 1)))
-        scrubbed = RecordEvent.objects.get(pk=logged.pk).changes
-        self.assertEqual(scrubbed, {"pan": {"changed": True}, "ifsc": {"from": "", "to": "SBIN0000300"}})
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        self.assertEqual(column(EmployeePayDetails, "pan", details.pk), "ABCPP1234K")
-        self.assertEqual(str(column(EmployeePayDetails, "date_of_birth", details.pk)), "1990-05-01")
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

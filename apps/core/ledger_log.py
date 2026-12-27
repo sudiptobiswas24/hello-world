@@ -11,12 +11,12 @@ an edit log of each change, which cannot be disabled.
   (set_config(..., true), which is SET LOCAL), as "<user id>|<through>" (apps.core.history.acting). A change made
   with none set (psql, a script on its own connection) is recorded as through "unattributed"; the health check
   counts those, and names a books table that has lost its trigger.
-- Two roles (migration web 0002, grant_app()): the owner, which migrations, backup and restore connect as, owns
+- Two roles (grant_app(), in web's migration): the owner, which migrations, backup and restore connect as, owns
   the tables, the triggers, the log and the trigger function, which writes the log as the owner (SECURITY
   DEFINER, fixed search_path). The application's role (settings.DATABASE_APP_ROLE) owns nothing: rows of the
   product tables to read and write, the sequences, the log to read only; no ALTER, TRUNCATE or TRIGGER, so it
   cannot disable a trigger or touch the log. Tables a later migration makes are granted by default privileges.
-- Made by migration web 0001 (create(), idempotent; its reverse drop() removes the triggers and functions, and
+- Made by web's migration (create(), idempotent; its reverse drop() removes the triggers and functions, and
   the log table only while it holds no row). SQLite has no such layer.
 
 The table is not a Django-managed one, so a test's flush (TRUNCATE of every managed table) leaves it be.
@@ -247,7 +247,7 @@ def grant_after_migrate(sender, using="default", **kwargs):
 
     connection = connections[using]
     if not present(connection):
-        return  # migrated to before web 0001 (a test migrating back): this state has no log to keep
+        return  # migrated to before web's migration (a test migrating back): this state has no log to keep
     create(connection)
     grant_app(connections[using], getattr(settings, "DATABASE_APP_ROLE", ""),
               getattr(settings, "DATABASE_APP_PASSWORD", ""))

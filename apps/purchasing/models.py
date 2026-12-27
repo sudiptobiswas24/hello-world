@@ -3822,7 +3822,7 @@ def supplier_note_key(number, day):
     "cn-9" are one), within the supplier's financial year, since a supplier
     may begin its numbering again each April (O159). Separators are not
     folded (O178): joining digit runs made "X/1/12" and "X/11/2", two notes,
-    one, and refused the second. Migration 0079 keeps a frozen copy.
+    one, and refused the second.
     """
     from apps.accounting.tds import financial_year
 
@@ -3847,7 +3847,7 @@ def vendor_invoice_key(number, day):
     written), within the vendor's financial year, since a GST invoice number
     is unique per supplier per year and a supplier begins again each April.
     "INV-77", "inv-77" and "INV‐77" are one invoice; "INV-77", "INV/77" and
-    "INV77" three (O95, the g22 decision). Migration 0079 keeps a frozen copy.
+    "INV77" three (O95, the g22 decision).
     """
     from apps.accounting.gst import document_number
     from apps.accounting.tds import financial_year

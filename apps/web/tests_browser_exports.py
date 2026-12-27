@@ -71,7 +71,7 @@ class ExportBrowserCase(BrowserTestCase):
         settings = SalesSettings.get()
         settings.export_igst_refund_account = self.refund
         settings.save()
-        # Loaded by migration 0112; the fast test settings build the tables without running it.
+        # Loaded by sales 0002_squashed_2026_special; the fast test settings build the tables without running it.
         RealisationPeriod.objects.get_or_create(shipped_from=FEMA_NINE_MONTHS["shipped_from"],
                                                 defaults=FEMA_NINE_MONTHS)
 

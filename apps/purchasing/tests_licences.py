@@ -13,7 +13,6 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.test import TransactionTestCase, tag
 
 from apps.accounting.models import Account, AccountType, PartyTaxProfile
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
@@ -36,7 +35,8 @@ BE_DAY = datetime.date(2026, 10, 6)
 class LicenceTestCase(ImportPlantTestCase):
     def setUp(self):
         super().setUp()
-        # Loaded by migration 0111; the fast test settings build the tables without running it.
+        # Loaded by purchasing 0002_squashed_2026_special; the fast test settings build the tables without running
+        # it.
         for rule in RULES:
             ObligationRule.objects.get_or_create(kind=rule["kind"], valid_from=rule["valid_from"], defaults=rule)
         self.ar = Account.objects.create(code="1100", name="Debtors", account_type=AccountType.ASSET)
@@ -540,32 +540,3 @@ class LicenceApiTests(LicenceTestCase):
         shown = posted.json()
         self.assertEqual((shown["licence_number"], shown["foregone_total"], shown["duty_bill"]),
                          ("Advance Authorisation 0310123456", "1214364.00", None))
-
-
-@tag("migration")
-class ObligationRulesLoadedMigrationTests(TransactionTestCase):
-    """Migration 0111 loads the two obligation rules, unconfirmed, and takes them out again."""
-
-    before = [("purchasing", "0110_licences")]
-    after = [("purchasing", "0111_obligation_rules_loaded")]
-
-    def test_loaded_once_and_unloaded(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        try:
-            executor = MigrationExecutor(connection)
-            executor.migrate(self.after)
-            Rule = executor.loader.project_state(self.after[0]).apps.get_model("purchasing", "ObligationRule")
-            self.assertEqual(sorted(Rule.objects.values_list("kind", "valid_from", "months", "multiple",
-                                                             "first_block_months", "first_block_percent",
-                                                             "confirmed")),
-                             [("advance", datetime.date(2023, 4, 1), 18, None, None, None, False),
-                              ("epcg", datetime.date(2023, 4, 1), 72, D("6.00"), 48, D("50.00"), False)])
-            MigrationExecutor(connection).migrate(self.before)
-            self.assertEqual(Rule.objects.count(), 0)
-        finally:
-            executor = MigrationExecutor(connection)
-            executor.migrate(executor.loader.graph.leaf_nodes())

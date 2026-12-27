@@ -10,7 +10,7 @@ number. Entering March's documents in April is every year end.
 
 import datetime
 
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 
 from .models import DocumentSequence
 
@@ -44,35 +44,6 @@ class EachYearCountsOnItsOwnTests(TestCase):
                           sequence.next_value(datetime.date(2026, 1, 1)),
                           sequence.next_value(datetime.date(2025, 1, 1))],
                          ["P-00001", "P-00002", "P-00003"])
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class CountersCarryAcrossTests(TransactionTestCase):
-    before = [("core", "0016_company_net_pay_account")]
-    after = [("core", "0017_sequence_counter_per_year")]
-
-    def test_the_current_year_keeps_its_place(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        sequence = apps.get_model("core", "DocumentSequence")
-        sequence.objects.create(code="x.yearly", name="Y", current_year=2026, next_number=42)
-        sequence.objects.create(code="x.unused", name="U", current_year=None, next_number=1)
-        sequence.objects.create(code="x.plain", name="P", reset_yearly=False, next_number=9)
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        year = executor.loader.project_state(self.after).apps.get_model(
-            "core", "DocumentSequenceYear")
-        self.assertEqual([(row.sequence.code, row.year, row.next_number)
-                          for row in year.objects.filter(sequence__code__startswith="x.")],
-                         [("x.yearly", 2026, 42)])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class TheFirstYearStartsWhereTheSequenceSaysTests(TestCase):

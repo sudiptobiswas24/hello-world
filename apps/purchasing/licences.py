@@ -58,8 +58,8 @@ class LicenceKind(models.TextChoices):
 # -- The period and the multiple, as dated data -------------------------------------------------------------------
 
 
-# The rules loaded with the tables (migration 0111 keeps its own frozen copy); unconfirmed until the accountant or the
-# DGFT consultant confirms each.
+# The rules loaded with the tables (purchasing 0002_squashed_2026_special keeps its own frozen copy); unconfirmed
+# until the accountant or the DGFT consultant confirms each.
 RULES = [
     {"kind": "advance", "valid_from": "2023-04-01", "months": 18, "multiple": None, "first_block_months": None,
      "first_block_percent": None, "confirmed": False,

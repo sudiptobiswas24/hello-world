@@ -21,7 +21,7 @@ def events_of(model, pk):
 class ApplicationLayerProbes(TestCase):
     def test_p01_a_migrations_historical_model_write_leaves_an_event(self):
         from django.db.migrations.executor import MigrationExecutor
-        state = MigrationExecutor(connection).loader.project_state([("core", "0043_edit_log")]).apps
+        state = MigrationExecutor(connection).loader.project_state().apps
         hist = state.get_model("core", "Currency")
         hist.objects.create(code="ZZZ", name="Zed")
         hist.objects.filter(code="ZZZ").update(name="Zed2")

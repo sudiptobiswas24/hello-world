@@ -11,9 +11,7 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase, tag
+from django.db import IntegrityError
 from django.utils import timezone
 
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
@@ -325,80 +323,3 @@ class ADesignIsApprovedByItsOwnBagsArtworkTests(CylinderTestCase):
         self.assertIn("the artwork of SACK-25", " ".join(str(text) for text in refused.data["artwork"]))
         self.design.refresh_from_db()
         self.assertEqual(self.design.artwork, self.artwork)
-
-
-@tag("migration")
-class TheDesignsApprovalMovesToTheArtwork(TransactionTestCase):
-    """
-    O822's data step: Atta's design was approved on itself on 21 May 2026 by R. Kulkarni and prints one bag, with no
-    artwork in sales: one is recorded for it, v1 approved that day by him. Cement's prints a bag whose artwork stands
-    in sales with v2 waiting: it is linked to that artwork, which decides (not approved). A design printing no bag
-    is left unlinked, and one never approved is untouched. Each approved one keeps what it said in its notes.
-    """
-
-    before = [("manufacturing", "0099_photo_checks"), ("sales", "0110_credit_note_names_its_return")]
-    after = [("manufacturing", "0100_print_design_artwork")]
-
-    def test_each_approval_is_kept_on_an_artwork_or_in_the_notes(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        unit = apps.get_model("core", "UnitOfMeasure").objects
-        kg = unit.create(code="kg", name="kg", category="weight")
-        pcs = unit.create(code="pcs", name="pcs", category="count")
-        item = apps.get_model("inventory", "Item").objects
-        party = apps.get_model("core", "Party").objects
-        atta_co, cement_co = party.create(code="KAF", name="Konkan Atta"), party.create(code="DC", name="Deccan")
-        kulkarni = party.create(code="RK", name="R. Kulkarni")
-        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
-            code="T", tape_item=item.create(sku="T", name="T", uom=kg), denier=1000, tape_width_mm=2.5,
-            virgin_granule=item.create(sku="PP", name="PP", uom=kg))
-        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.create(
-            code="F", fabric_item=item.create(sku="F", name="F", uom=kg), warp_tape=tape, ends_per_inch=10,
-            picks_per_inch=10, lay_flat_width_cm=60, target_gsm=87.5)
-        design = apps.get_model("manufacturing", "PrintDesign").objects
-        atta = design.create(code="D-ATTA", name="Atta 25 kg", customer=atta_co, colours=2,
-                             artwork_reference="KAF/ART/7", approved_on=datetime.date(2026, 5, 21),
-                             approved_by=kulkarni)
-        cement = design.create(code="D-CEM", name="Cement 50 kg", customer=cement_co, colours=1,
-                               approved_on=datetime.date(2026, 5, 2))
-        loose = design.create(code="D-LOOSE", name="Not on a bag yet", customer=atta_co, colours=1,
-                              approved_on=datetime.date(2026, 5, 3), notes="Kept for the rabi season")
-        never = design.create(code="D-NEW", name="Never approved", customer=atta_co, colours=1)
-        bag = apps.get_model("manufacturing", "BagSpecification").objects
-        atta_bag = item.create(sku="ATTA25", name="Atta sack", uom=pcs)
-        cement_bag = item.create(sku="CEM50", name="Cement sack", uom=pcs)
-        bag.create(code="B-ATTA", fabric=fabric, bag_width_cm=50, bag_length_cm=80, bag_item=atta_bag,
-                   print_design=atta)
-        bag.create(code="B-CEM", fabric=fabric, bag_width_cm=60, bag_length_cm=100, bag_item=cement_bag,
-                   print_design=cement)
-        artwork = apps.get_model("sales", "Artwork").objects
-        version = apps.get_model("sales", "ArtworkVersion").objects
-        standing = artwork.create(customer=cement_co, item=cement_bag, title="Deccan 50 kg")
-        version.create(artwork=standing, number=1, changes="First", status="approved",
-                       sent_on=datetime.date(2026, 5, 1), decided_on=datetime.date(2026, 5, 2), decided_by="S. Rao")
-        version.create(artwork=standing, number=2, changes="New grade", status="sent",
-                       sent_on=datetime.date(2026, 5, 20))
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        design = apps.get_model("manufacturing", "PrintDesign").objects
-        atta, cement = design.get(code="D-ATTA"), design.get(code="D-CEM")
-        loose, never = design.get(code="D-LOOSE"), design.get(code="D-NEW")
-        made = atta.artwork
-        self.assertEqual((made.customer_id, made.item_id, made.title), (atta_co.pk, atta_bag.pk, "Atta 25 kg"))
-        self.assertEqual([(row.number, row.status, row.sent_on, row.decided_on, row.decided_by, row.file_reference)
-                          for row in made.versions.all()],
-                         [(1, "approved", datetime.date(2026, 5, 21), datetime.date(2026, 5, 21), "R. Kulkarni",
-                           "KAF/ART/7")])
-        self.assertEqual(atta.notes, "Approved on 21 May 2026 by R. Kulkarni, as the design recorded before its "
-                                     "approval moved to the artwork in sales (O822).")
-        self.assertEqual((cement.artwork_id, standing.versions.count()), (standing.pk, 2))
-        self.assertEqual((loose.artwork_id, loose.notes),
-                         (None, "Kept for the rabi season\nApproved on 03 May 2026, as the design recorded before "
-                                "its approval moved to the artwork in sales (O822)."))
-        self.assertEqual((never.artwork_id, never.notes), (None, ""))
-        self.assertEqual(apps.get_model("sales", "Artwork").objects.count(), 2)
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

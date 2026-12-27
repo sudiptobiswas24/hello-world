@@ -13,7 +13,6 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TransactionTestCase, tag
 from rest_framework.test import APIClient
 
 from .counters import CounterReading, counted_for, last_readings, post_reading, reset
@@ -345,47 +344,3 @@ class AHeldReadingIsReadOnTheRunOnTheLoomWhenItWasTakenTests(CounterTestCase):
         held = self.held(("1020000", (9, 30)))[0]
         self.assertEqual((held.running, held.work_order, held.kg), (a, a, Decimal("5.333335")))
         self.assertEqual(counted_for(a)["kg"], Decimal("5.333"))
-
-
-@tag("migration")
-class AKeptReadingWasReadOnTheRunItCountedForTests(TransactionTestCase):
-    """
-    O813's upgrade: a reading already kept whose movement went to a run is taken to have been read on that run, so the
-    first reading after the upgrade counts on it as before. One that counted for no run knew none.
-    """
-
-    before = [("manufacturing", "0100_print_design_artwork")]
-    after = [("manufacturing", "0101_counter_reading_taken_and_running")]
-
-    def test_the_run_it_counted_for_is_the_run_it_was_read_on(self):
-        import datetime
-
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-        from django.utils import timezone
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        kg = apps.get_model("core", "UnitOfMeasure").objects.create(code="kg", name="kg", category="weight")
-        fabric = apps.get_model("inventory", "Item").objects.create(sku="F-60", name="Fabric", uom=kg)
-        bom = apps.get_model("manufacturing", "BillOfMaterials").objects.create(
-            item=fabric, quantity_produced=Decimal("100"), uom=kg)
-        plant = apps.get_model("inventory", "Warehouse").objects.create(code="P", name="P")
-        run = apps.get_model("manufacturing", "WorkOrder").objects.create(
-            item=fabric, bom=bom, quantity_ordered=Decimal("10"), uom=kg, warehouse=plant, status="released")
-        weave = apps.get_model("manufacturing", "WorkCentre").objects.create(code="WEAVE", name="Weaving")
-        loom = apps.get_model("manufacturing", "Machine").objects.create(work_centre=weave, code="L-17")
-        Reading = apps.get_model("manufacturing", "CounterReading")
-        moment = timezone.make_aware(datetime.datetime(2026, 6, 1, 9, 0))
-        first = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1000000"), read_at=moment,
-                                       no_run="The counter's first reading: it starts the count.")
-        second = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1050000"), read_at=moment,
-                                        previous=first, moved=Decimal("50000"), work_order=run)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        kept = dict(apps.get_model("manufacturing", "CounterReading").objects.values_list("pk", "running_id"))
-        self.assertEqual(kept, {first.pk: None, second.pk: run.pk})
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

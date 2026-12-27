@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 from django.utils import timezone
 
 from apps.core.models import (
@@ -484,58 +484,6 @@ class RealisedOnTheAllocationsDayTests(FxSettlementTestCase):
         self.assertEqual(response.json()["date"], timezone.localdate().isoformat())
 
 
-@tag("migration")
-class AllocationsDatedAsTheyWereMigrationTests(TransactionTestCase):
-    """Allocations made before they kept a day realised theirs on the payment's: that is their day."""
-
-    # Accounting is named too: left at its newest, its table kept a column the models built from this state do
-    # not know, and since 0046 one is required (paid_to_particulars), so the payment below could not be written.
-    # 0045 is the newest it can stand at here (it needs no sales or purchasing past these); the test's last step
-    # applies 0046 again.
-    before = [("sales", "0062_allocation_keeps_its_cost"), ("purchasing", "0059_landed_cost_keeps_each_shelf"),
-              ("accounting", "0045_one_party_per_gstin")]
-    after = [("sales", "0063_allocation_dated_on_its_own_day"),
-             ("purchasing", "0060_allocation_dated_on_its_own_day")]
-
-    def test_each_is_dated_on_its_payments_day(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        model = apps.get_model
-        party = model("core", "Party").objects.create(code="P", name="P")
-        account = model("accounting", "Account")
-        bank = account.objects.create(code="1010", name="Bank", account_type="asset", holds_money=True)
-        ar = account.objects.create(code="1100", name="AR", account_type="asset")
-        ap = account.objects.create(code="2000", name="AP", account_type="liability")
-
-        def paid(direction, day, counterpart):
-            return model("accounting", "Payment").objects.create(
-                party=party, direction=direction, payment_date=day, amount=Decimal("10"), bank_account=bank,
-                counterpart_account=counterpart, posted=True)
-
-        invoice = model("sales", "Invoice").objects.create(customer=party, invoice_date=datetime.date(2026, 1, 1),
-                                                           receivable_account=ar)
-        bill = model("purchasing", "Bill").objects.create(vendor=party, bill_date=datetime.date(2026, 1, 1),
-                                                          payable_account=ap)
-        model("sales", "InvoicePayment").objects.create(
-            invoice=invoice, payment=paid("receipt", datetime.date(2026, 2, 15), ar), amount=Decimal("10"))
-        model("purchasing", "BillPayment").objects.create(
-            bill=bill, payment=paid("disbursement", datetime.date(2026, 2, 16), ap), amount=Decimal("10"))
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        self.assertEqual(
-            (list(apps.get_model("sales", "InvoicePayment").objects.values_list("date", flat=True)),
-             list(apps.get_model("purchasing", "BillPayment").objects.values_list("date", flat=True))),
-            ([datetime.date(2026, 2, 15)], [datetime.date(2026, 2, 16)]))
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
-
-
 class EachSidesBookedBaseTests(FxSettlementTestCase):
     """
     O49, O51 (FxResidueProbe). 100.09 EUR booked at 1.12345 (112.45) and
@@ -975,7 +923,6 @@ class BillSettlementDiscountTests(FxSettlementTestCase):
         bill.take_settlement_discount(payment=pay)
         self.assertEqual((bill.amount_due(), self.balance(self.ap), self.balance(received)),
                          (D("0.00"), D("0"), D("-2.25")), "(due, AP, discount received)")
-
 
 
 class NoteCountedAtWhatItBookedTests(FxSettlementTestCase):

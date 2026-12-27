@@ -3,8 +3,9 @@ Wave 3, GST part 1, on the demo (w3-gst), called by its own one-line step in loa
 
 - L14: the rate the law sets for the plant's polyethylene granule (HSN 3901, 18% since 1 July 2017) as a dated GST
   rate row, confirmed by the Controller as she confirms the TDS rates; and the figures the GST set-off works at
-  (interest, the late fee and its ceilings, the e-invoice window), as migration gst 0019 carries them, read once so
-  a demo built without migrations shows them too. The TDS rates carry their thresholds from statutory/tds_rates.csv.
+  (interest, the late fee and its ceilings, the e-invoice window), as gst 0003_squashed_2026_special carries them,
+  read once so a demo built without migrations shows them too. The TDS rates carry their thresholds from
+  statutory/tds_rates.csv.
 - The GSP: nothing is sent and nothing is recorded as registered. The demo's e-invoice and e-way bill wait for the
   portals, by hand, or through the GSP once the settings name one (GSP = {"provider": "fake"} for a rehearsal).
 
