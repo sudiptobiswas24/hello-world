@@ -4058,6 +4058,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                     )
         if not selected:
             raise ValidationError("Nothing to credit.")
+        if settles_return is not None:
+            refuse_settling_the_return(settles_return, selected)
 
         # Never before the invoice it takes back, nor on a day still to come (correction_date).
         on_date = correction_date(on_date, self.invoice_date, f"{self.number} is not credited on",
@@ -6307,6 +6309,12 @@ class Delivery(AuditModel):
             if not into.is_active or not into.nobody_picks_from():
                 raise ValidationError({"into": [f"{into} is a shelf anybody picks from; returned goods wait where "
                                                 "nobody does until they are inspected."]})
+            # The company's own inspection bay, and nothing else nobody picks from (O851): in transit, out for repair,
+            # a vendor's consignment bay or a customer's held bay the stock rules read as goods on the move or as
+            # someone else's, and returned company stock put there left the books' own shelves.
+            if not into.is_quarantine or into.is_transit or into.is_out_for_repair or into.holds_others_goods():
+                raise ValidationError({"into": [f"{into} is not an inspection bay: returned goods wait in a quarantine "
+                                                "bay of the company's own until they are inspected."]})
             return into
         return line.warehouse.quality_warehouse
 
@@ -6318,6 +6326,37 @@ class Delivery(AuditModel):
         neither credited nor replaced.
         """
         return self.credited or self.credit_notes_settling.exists()
+
+    def _refuse_replacing_what_was_credited_by_hand(self):
+        """
+        A replacement sends again, free, goods the customer was billed for and sent back (O836). Credited by hand
+        from the invoice, naming no return, they were given back in money too: is_credited reads only the notes that
+        name the return, so the customer kept both the credit and the goods. A line credited by quantity on a note
+        naming no return, and billed, after that credit, for less than it would have shipped with the replacement,
+        is refused, naming the note. A claim (a credit by amount) moves no goods and does not count; a note that
+        names this return is the rule above.
+        """
+        from apps.core.api import plain
+
+        for line in self.lines.select_related("order_line__item").order_by("pk"):
+            order_line = line.order_line
+            # Posted or waiting as a draft, as is_credited counts a note naming the return.
+            by_hand = list(Invoice.objects.filter(
+                credits__isnull=False, settles_return__isnull=True, claim_reason="",
+                lines__order_line=order_line).distinct().order_by("pk"))
+            if not by_hand:
+                continue
+            billed = order_line.quantity_invoiced() - sum(
+                (row.quantity for row in InvoiceLine.objects.filter(order_line=order_line, invoice__posted=False,
+                                                                    invoice__credits__isnull=False)), Decimal("0"))
+            shipped = order_line.quantity_shipped() + line.quantity_shipped
+            if billed < shipped:
+                raise ValidationError(
+                    f"{', '.join(note.number or 'A draft credit note' for note in by_hand)} credited "
+                    f"{order_line.item or order_line} by hand, and sent again {self.number}'s goods would be billed "
+                    f"for {plain(billed)} of {plain(shipped)} shipped: what is credited is not sent again free. "
+                    "If the note credits these goods, nothing is sent; if it credits others, ship them on the order "
+                    "as a delivery, which is billed.")
 
     @transaction.atomic
     def draft_replacement(self):
@@ -6339,6 +6378,7 @@ class Delivery(AuditModel):
                                   "delete it to replace the goods instead.")
         if self.replacements.exists():
             raise ValidationError(f"{self.number} is being replaced already.")
+        self._refuse_replacing_what_was_credited_by_hand()
         replacement = Delivery.objects.create(
             sales_order=self.sales_order, delivery_date=max(timezone.localdate(), self.delivery_date),
             reference=self.reference, shipping_address=self.shipping_address, replaces=self)
@@ -6348,6 +6388,38 @@ class Delivery(AuditModel):
                                         warehouse=first.warehouse if first else line.warehouse,
                                         quantity_shipped=line.quantity_shipped)
         return replacement
+
+
+def refuse_settling_the_return(customer_return, selected):
+    """
+    A credit note raised for a customer return (Invoice.settles_return), by the return itself or by hand from its
+    invoice (O836), credits only what that return brought back: a posted customer return, not replaced, and on each
+    order line no more than came back on it, counting the notes already naming it. `selected` is
+    [(invoice line, quantity)].
+    """
+    from apps.core.api import plain
+
+    if not customer_return.is_return() or not customer_return.posted:
+        raise ValidationError({"settles_return": [f"{customer_return} is not a posted customer return."]})
+    if customer_return.replacements.exists():
+        raise ValidationError({"settles_return": [
+            f"{customer_return.number} is being replaced: what is sent again is not credited too."]})
+    came_back = defaultdict(Decimal)
+    for line in customer_return.lines.all():
+        came_back[line.order_line_id] += line.quantity_shipped
+    credited = defaultdict(Decimal)
+    for row in InvoiceLine.objects.filter(invoice__settles_return=customer_return, invoice__credits__isnull=False,
+                                          order_line__isnull=False):
+        credited[row.order_line_id] += row.quantity
+    for line, quantity in selected:
+        if line.order_line_id not in came_back:
+            raise ValidationError({"settles_return": [
+                f"{customer_return.number} brought back none of '{line}'."]})
+        credited[line.order_line_id] += quantity
+        if credited[line.order_line_id] > came_back[line.order_line_id]:
+            raise ValidationError({"settles_return": [
+                f"{customer_return.number} brought back {plain(came_back[line.order_line_id])} of '{line}'; "
+                f"crediting {plain(credited[line.order_line_id])} for it is more than came back."]})
 
 
 def pick_list_for(deliveries, warehouse=None):
