@@ -36,6 +36,7 @@ class PortalWayMixin(serializers.Serializer):
 class EInvoiceSerializer(PortalWayMixin, ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
     warnings = serializers.SerializerMethodField()
+    awaiting_books = serializers.SerializerMethodField()
 
     class Meta:
         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
@@ -43,12 +44,18 @@ class EInvoiceSerializer(PortalWayMixin, ModelSerializer):
         model = EInvoice
         fields = ["id", "invoice", "invoice_number", "payload", "irn", "ack_number",
                   "ack_date", "signed_qr", "cancel_reason", "cancel_remarks", "cancel_payload",
-                  "cancelled_at", "cancellation_note", "warnings", "way", "gsp", "exchanges", "created_at",
-                  "updated_at"]
+                  "cancelled_at", "cancellation_note", "awaiting_books", "warnings", "way", "gsp", "exchanges",
+                  "created_at", "updated_at"]
         read_only_fields = fields
 
     def get_warnings(self, obj):
         return obj.warnings()
+
+    def get_awaiting_books(self, obj) -> bool:
+        """The portal cancelled the IRN through the GSP and the credit note is still to be posted."""
+        from .portal import awaiting_the_books
+
+        return awaiting_the_books(obj)
 
 
 class EwayBillSerializer(PortalWayMixin, ModelSerializer):

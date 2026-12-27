@@ -185,9 +185,11 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
     """
     POST {invoice} builds the payload to register (again, until the portal
     has answered). Through the GSP (gst.portal): register/ sends it and keeps
-    the answer, cancel-on-portal/ cancels the IRN and posts the credit note.
-    By hand: record/ keeps the portal's answer, checked against it; cancel/
-    builds the cancellation and record_cancellation/ keeps its answer.
+    the answer; cancel-on-portal/ cancels the IRN (the GST Officer's, as
+    cancel/ is), and follow-cancellation/ posts the credit note that follows
+    it (whoever posts invoices, as record_cancellation/ is). By hand:
+    record/ keeps the portal's answer, checked against it; cancel/ builds the
+    cancellation and record_cancellation/ keeps its answer.
     """
 
     queryset = einvoice.EInvoice.objects.select_related("invoice")
@@ -195,10 +197,12 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
     filter_fields = ["invoice"]
     search_fields = ["invoice__number", "irn", "ack_number"]
     # Recording the portal's cancellation posts a full credit note: whoever posts invoices does it,
-    # not the officer who files the return and books nothing (review F8). Through the GSP the same.
+    # not the officer who files the return and books nothing (review F8). Through the GSP the same two
+    # steps: the officer cancels the IRN, whoever posts invoices follows it in the books (review of w3-gst:
+    # one call checking only the right to post let the AR Manager cancel an IRN alone).
     action_permission_map = {"record": "gst.change_einvoice", "cancel": "gst.change_einvoice",
                              "record_cancellation": "sales.post_invoice", "register": "gst.change_einvoice",
-                             "cancel_on_portal": "sales.post_invoice"}
+                             "cancel_on_portal": "gst.change_einvoice", "follow_cancellation": "sales.post_invoice"}
 
     @action(detail=True, methods=["post"])
     def register(self, request, pk=None):
@@ -211,17 +215,30 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
     @action(detail=True, methods=["post"], url_path="cancel-on-portal")
     def cancel_on_portal(self, request, pk=None):
         """
-        {reason, remarks}: cancel the IRN through the GSP, within 24 hours, and post the full credit note that
-        follows it. Needs the right to post invoices and to read e-invoices, as recording one by hand does.
+        {reason, remarks}: cancel the IRN through the GSP, within 24 hours. The GST Officer's, as building the
+        cancellation by hand is. The books follow it by the full credit note in the same call only for someone who
+        may post invoices too; otherwise whoever posts invoices follows it (follow-cancellation/).
         """
         from .portal import cancel_einvoice
 
-        if not request.user.has_perm("gst.view_einvoice"):
-            raise PermissionDenied("Cancelling an IRN needs the e-invoices as well as the right to post.")
         takes_only(request.data, "reason", "remarks")
         record = cancel_einvoice(self.get_object(), str(request.data.get("reason", "")),
-                                 str(request.data.get("remarks", "")))
+                                 str(request.data.get("remarks", "")),
+                                 follow=request.user.has_perm("sales.post_invoice"))
         return Response(EInvoiceSerializer(record).data)
+
+    @action(detail=True, methods=["post"], url_path="follow-cancellation")
+    def follow_cancellation(self, request, pk=None):
+        """
+        {}: the books follow the cancellation the portal made through the GSP, by the full credit note. Needs the
+        right to post invoices and to read e-invoices, as recording one by hand does.
+        """
+        from .portal import follow_einvoice_cancellation
+
+        if not request.user.has_perm("gst.view_einvoice"):
+            raise PermissionDenied("Following a cancellation needs the e-invoices as well as the right to post.")
+        takes_only(request.data)
+        return Response(EInvoiceSerializer(follow_einvoice_cancellation(self.get_object())).data)
 
     def create(self, request):
         from apps.sales.models import Invoice
