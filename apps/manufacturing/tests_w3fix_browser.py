@@ -3,7 +3,7 @@ Wave 3's fixes to manufacturing and stores, driven in the browser as the people 
 
 - O822: the process engineer records a print design naming the customer's artwork in sales; its approval is read
   off the version the customer was last sent (v1, approved by R. Kulkarni on 01 Jun 2026). The supervisor reads
-  designs and is offered no New.
+  designs and is offered no New. Its artwork picker offers the artwork of the bag it prints, not another's (O951).
 - O818, O819: two runs released on one weaving bank with no loom named, so no station can tell whose a photo is. The
   supervisor takes both of the first run's checks on its page, naming EMP-0142, voids one ("The wrong roll") and
   takes it again; the run's checks then read taken. The process engineer is offered no way to take one.
@@ -26,7 +26,7 @@ from apps.web.tests_browser import BrowserMixin
 
 from .photo_checks import PhotoCheck, checks_untaken
 from .routing import RoutingOperation
-from .tests_cylinders import approved_artwork
+from .tests_cylinders import CylinderTestCase, approved_artwork
 from .tests_photo_checks import FIRST, SELVEDGE, png_bytes
 from .tests_station import StationTestCase
 from .tests_tape_loads import TapeLoadTestCase
@@ -67,6 +67,19 @@ class APrintDesignNamesTheCustomersArtworkTests(BrowserMixin, ToolingTestCase, S
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="erp-photo-office-browser-"))
+class ThePickerOffersTheArtworkOfTheBagItPrintsTests(BrowserMixin, CylinderTestCase, StaticLiveServerTestCase):
+    def test_the_engineer_is_offered_only_the_artwork_of_the_bag_it_prints(self):
+        # O951: D-ULT prints the laminated sack; Ultratech's 25 kg sack has its own artwork, which the server refuses
+        # beside the field (review of O822). The picker offered both; it asks for the laminated sack's only.
+        small = self.lam_bag.__class__.objects.create(sku="SACK-25", name="Ultratech 25 kg", uom=self.lam_bag.uom)
+        approved_artwork(self.customer, small, "Ultratech 25 kg")
+        page = self.sign_in(self.person("Process Engineer"), f"/app/making/designs/{self.design.pk}")
+        expect(page.get_by_role("heading", name="D-ULT · Ultratech 50 kg")).to_be_visible()
+        page.get_by_role("combobox", name="Customer's artwork").fill("Ultratech")
+        expect(page.get_by_role("option")).to_have_text([re.compile("^Ultratech 50 kg")])
+        self.assertEqual(self.problems, [])
+
+
 class APhotoNoStationCanTakeTests(BrowserMixin, StationTestCase, StaticLiveServerTestCase):
     def two_runs_on_one_bank(self):
         step = RoutingOperation.objects.get(routing__code="R-WEAVE", sequence=10)
