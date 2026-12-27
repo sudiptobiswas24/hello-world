@@ -28,9 +28,10 @@ Credit taken back from the input-tax-credit ledger, and given back: each a fact 
   samples (sales/samples.py); the credit on those goods is blocked, so the review takes it back in 4(B)(1), from
   the input tax accounts to the blocked-credit expense, and gives back the share of goods that came back (a
   return of the sample). Worked line by line on the cost each line booked, less what its returns brought back, at
-  the goods' own GST taxes (the item's sales taxes) read when the delivery's reversal is first booked and kept on
-  it (`worked`): a later change to the item's taxes moves nothing booked, and a return is given back at the rates
-  the credit was taken back at. Reported in the first open GSTR-3B from the delivery's (or its latest return's)
+  the input tax the purchase that brought the goods in claimed, in the heads it claimed it in (IGST stays IGST),
+  read when the delivery's reversal is first booked and kept on it (`worked`); goods no purchase bill brought in
+  (made here) take the item's own GST taxes. A later bill or change to the item's taxes moves nothing booked, and
+  a return is given back at the rates the credit was taken back at. Reported in the first open GSTR-3B from the delivery's (or its latest return's)
   day. The forward and reverse path are the one difference, as for the other kinds.
 
 Each event is a CreditReversal: the figures by head, the month whose GSTR-3B reports it (the first whose
@@ -546,18 +547,69 @@ def _gst_rates(item):
     return rates
 
 
+def _claimed_rates(bill_line):
+    """
+    {head: percent} of the input tax a purchase bill line claimed, in the heads it claimed it in, as the bill recorded
+    them when it posted: IGST on goods bought from another state, CGST and SGST on goods bought within it, nothing on
+    goods bought without GST. Reverse-charge tax is not in it (its credit is the challan's, reverse_charge.py).
+    """
+    rates = {}
+    for row in bill_line.recorded_taxes.all():
+        if row.gst_head in HEADS and not row.reverse_charge and row.rate:
+            rates[row.gst_head] = rates.get(row.gst_head, ZERO) + row.rate
+    return rates
+
+
+def _bought_in(item, day):
+    """
+    The purchase bill line that last brought `item` in on or before `day`: posted, its taxes recorded, not a debit
+    note or an opening balance. None where none did (made here, or on the shelf before the books opened).
+    """
+    from apps.purchasing.models import BillLine
+
+    if item is None:
+        return None
+    return (BillLine.objects.filter(item=item, bill__posted=True, bill__taxes_recorded=True,
+                                    bill__debits__isnull=True, bill__is_opening_balance=False,
+                                    bill__bill_date__lte=day)
+            .select_related("bill").prefetch_related("recorded_taxes")
+            .order_by("-bill__bill_date", "-bill_id", "-pk").first())
+
+
+def _rates_of_stock(item, day):
+    """
+    (rates, where they came from) for goods given away off the shelf: the input tax the purchase that last brought
+    them in claimed, by its heads (review of w3-gst: credit claimed as IGST is taken back as IGST, never as CGST and
+    SGST from accounts that never held it). Goods no bill brought in take the item's own GST taxes.
+    """
+    bought = _bought_in(item, day)
+    if bought is None:
+        return _gst_rates(item), "the item's GST taxes: no purchase bill brought it in"
+    return _claimed_rates(bought), f"{bought.bill.number}, bought on {bought.bill.bill_date:%d %b %Y}"
+
+
+def _kept_rates(delivery):
+    """{line key: worked} kept on the delivery's 17(5)(h) reversals: each line's as first booked with its rates known."""
+    kept = {}
+    for row in CreditReversal.objects.filter(delivery=delivery, kind="s17_5h").order_by("pk"):
+        for key, worked in (row.worked or {}).get("lines", {}).items():
+            if key not in kept or kept[key].get("awaiting"):
+                kept[key] = worked
+    return kept
+
+
 def free_sample_due(delivery):
     """
     Section 17(5)(h): ({head: amount} of input credit blocked on the goods `delivery` gave away as a free sample, what
     it was worked from). Each line's cost is what it booked (its allocations), less what the delivery's posted returns
-    brought back of it; its rates are those kept on the delivery's first reversal, or the item's GST taxes until one
-    is booked. Each head is rounded once a line, on the line's whole cost (never a rate times a rounded unit cost).
+    brought back of it. Its rates are the input tax the purchase that brought the goods in claimed, in its own heads
+    (_rates_of_stock); once a reversal is booked, those it kept. Each head is rounded once a line, on the line's
+    whole cost (never a rate times a rounded unit cost).
     """
     from apps.accounting.models import round_money
     from apps.sales.models import DeliveryAllocation
 
-    first = CreditReversal.objects.filter(delivery=delivery, kind="s17_5h").order_by("pk").first()
-    kept = (first.worked or {}).get("lines", {}) if first is not None else {}
+    kept = _kept_rates(delivery)
     costs, items = defaultdict(lambda: ZERO), {}
     for row in (DeliveryAllocation.objects.filter(line__delivery=delivery)
                 .select_related("line__order_line__item", "movement")):
@@ -568,10 +620,14 @@ def free_sample_due(delivery):
         costs[row.line.reverses_line_id] -= row.value()
     figures, worked = {head: ZERO for head in HEADS}, {}
     for line_id in sorted(costs):
-        rates = ({head: Decimal(rate) for head, rate in kept[str(line_id)]["rates"].items()}
-                 if str(line_id) in kept else _gst_rates(items.get(line_id)))
+        if str(line_id) in kept and not kept[str(line_id)].get("awaiting"):
+            rates = {head: Decimal(rate) for head, rate in kept[str(line_id)]["rates"].items()}
+            source = kept[str(line_id)].get("from", "")
+        else:
+            rates, source = _rates_of_stock(items.get(line_id), delivery.delivery_date)
         cost = max(costs[line_id], ZERO)
-        worked[str(line_id)] = {"cost": str(cost), "rates": {head: str(rate) for head, rate in rates.items()}}
+        worked[str(line_id)] = {"cost": str(cost), "rates": {head: str(rate) for head, rate in rates.items()},
+                                "from": source}
         for head, rate in rates.items():
             figures[head] += round_money(cost * rate / 100)
     return figures, {"lines": worked}
