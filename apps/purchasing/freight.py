@@ -14,6 +14,7 @@ from django.db import models, transaction
 from django.db.models import Exists, OuterRef
 
 from apps.core.models import AuditModel, lock_rows
+from apps.sales.freight import CUSTOMER_PAYS_THE_TRANSPORTER, borne_by_the_plant
 
 
 class FreightDelivery(AuditModel):
@@ -78,6 +79,13 @@ def carry(bill, delivery):
             raise ValidationError("A debit note corrects the freight bill; name the deliveries on the bill.")
         if delivery.transporter_id and delivery.transporter_id != bill.vendor_id:
             raise ValidationError(f"{delivery.number} went with {delivery.transporter}, not {bill.vendor}.")
+        order = delivery.sales_order
+        if not borne_by_the_plant(order.freight_terms):
+            # O832: the customer pays the transporter (or collected): carried here, the plant paid it as well.
+            raise ValidationError(
+                f"{delivery.number} went on {order.number}'s "
+                f"{order.get_freight_terms_display().split(':')[0].lower()} terms: the "
+                "customer pays the transporter, so it is not carried on the plant's freight bill.")
         taken = standing_charge(delivery)
         if taken:
             waiting = FreightRelease.objects.filter(charge=taken).select_related("debit_note").first()
@@ -163,12 +171,14 @@ def take_back_the_rest_of_a_bill_debited_whole(debit_note):
 
 
 def unbilled_freight(transporter=None, search=""):
-    """Posted deliveries out, with a transporter, that no freight bill charges for now."""
+    """Posted deliveries out, with a transporter, that no freight bill charges for now and whose freight is the plant's."""
     from apps.sales.models import Delivery
 
     charged = standing(FreightDelivery.objects.filter(delivery=OuterRef("pk")))
+    # Sent ex works or to pay, the customer pays the transporter: never the plant's to bill (O832).
     rows = Delivery.objects.filter(posted=True, reverses__isnull=True, transporter__isnull=False).filter(
-        ~Exists(charged)).select_related("transporter", "sales_order__customer")
+        ~Exists(charged)).exclude(sales_order__freight_terms__in=CUSTOMER_PAYS_THE_TRANSPORTER).select_related(
+        "transporter", "sales_order__customer")
     if transporter is not None:
         rows = rows.filter(transporter=transporter)
     if search:
