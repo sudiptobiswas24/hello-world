@@ -166,6 +166,11 @@ def _one_call_at_a_time(on):
             (lambda self, name=None: self.connection.cursor(factory=OneCallAtATime)) if on else _PLAIN_CURSOR)
 
 
+def slowdown():
+    """GATE_BROWSER_SLOWDOWN as a number, 1 where it is unset: how many times slower each browser runs (O628)."""
+    return float(os.environ.get("GATE_BROWSER_SLOWDOWN") or 1)
+
+
 # In a gate lane (GATE_BROWSERS=1, scripts/gate/lane.sh) a browser test that cannot run fails: skipped, it
 # left the lane OK with none of them run (g27: 159 skipped, unseen). Elsewhere it skips, saying why.
 GATE_BROWSERS = os.environ.get("GATE_BROWSERS") == "1"
@@ -223,7 +228,10 @@ class BrowserMixin:
         # an idle machine. The gate runs its three suites side by side, and
         # a page rendering slowly under that load is not a defect; one that
         # never shows what it should still fails, fifteen seconds later.
-        expect.set_options(timeout=15_000)
+        # At GATE_BROWSER_SLOWDOWN=4 each browser runs at a quarter of its
+        # speed, so it waits four times as long (O889: a second person's
+        # sign-in timed out at slowdown 4 still showing "Opening...").
+        expect.set_options(timeout=15_000 * slowdown())
         executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None
         try:
             cls.browser = cls.playwright.chromium.launch(executable_path=executable)
@@ -267,9 +275,8 @@ class BrowserMixin:
         page = context.new_page()
         # A test the machine's speed can decide is a defect. GATE_BROWSER_SLOWDOWN=4 runs each browser at a quarter of
         # its speed, which shows one in a single run instead of in one gate of many (O628).
-        slowdown = os.environ.get("GATE_BROWSER_SLOWDOWN")
-        if slowdown:
-            context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": float(slowdown)})
+        if slowdown() != 1:
+            context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slowdown()})
         page.on("console", lambda message: message.type == "error" and self.problems.append(message.text))
         page.on("pageerror", lambda error: self.problems.append(str(error)))
         # A refusal, a missing page or a server fault, with its address:
