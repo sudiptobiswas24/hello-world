@@ -14,11 +14,12 @@ takes exactly the permission of reading what it is a download of, through one pa
 
 And it compares what it was sent with what it read (O855): the About sheet says "Read from" the list and
 "Downloaded by" the person, and wrote both over rows typed into the request. A list is read whole, every row its
-narrowing finds, and the screen sends each row's id: the rows must be exactly the list's, and every figure, day,
-moment or yes-or-no in a row must be one that row holds. Words are the screen's own ("Draft"), and are not
-compared. A report's rows are worked out on its screen (a margin, a total of a group), so a report's figures are
+narrowing finds, and the screen sends each row's id and each column's field: the rows must be exactly the list's,
+and every figure, day, moment or yes-or-no in a column must be what that row holds in that column's own field, not
+somewhere else in the row (a row's id in its Total column). A list's foot is worked out of its rows, so each figure in
+it must be its column's total over the rows. Words are the screen's own ("Draft"), and are not compared. A report's rows are worked out on its screen (a margin, a total of a group), so a report's figures are
 looked for in its answer, and the columns holding any it does not hold are named on the About sheet as worked out
-on the screen, not read.
+on the screen, not read; so is a total in its foot that is neither in the answer nor its column's total.
 
 A figure is written as the exact text it arrived as (apps/core/xlsx.py), never through a float: an amount is a
 number in Excel at its own places, a day is a date it sorts and filters by, a code that looks like a number
@@ -173,10 +174,44 @@ def _shown(value):
     return str(value)
 
 
-def compare_with_the_list(request, endpoint, query, ids, rows):
+def _in_its_field(value):
+    """What a row's own field holds, as compared: its value, and a moment's day as a day column shows it."""
+    found = set()
+    same = _comparable(value)
+    if same is not None:
+        found.add(same)
+    if isinstance(value, str) and len(value) > 10 and DAY.match(value[:10]):
+        try:
+            found.add(("d", datetime.date.fromisoformat(value[:10])))
+        except ValueError:
+            pass
+    return found
+
+
+def _column_totals(rows, foot, labels):
+    """
+    The foot's figures that are not their column's total over the rows, by column: [(label, figure sent, total)].
+    A cell the foot leaves empty or gives in words is the screen's own; a day, a moment or a yes-or-no is no total.
+    """
+    wrong = []
+    for line in foot:
+        for index, value in enumerate(line):
+            same = _sent(value)
+            if same is None:
+                continue
+            figures = [row[index] for row in rows if index < len(row) and (_sent(row[index]) or ("",))[0] == "n"]
+            total = sum((_comparable(figure)[1] for figure in figures), Decimal(0))
+            if same[0] != "n" or same[1] != total:
+                wrong.append((labels[index], value, total))
+    return wrong
+
+
+def compare_with_the_list(request, endpoint, query, ids, rows, keys=None, foot=(), labels=()):
     """
     Refuse rows that are not the list's: the ids the screen sent must be exactly the rows the list finds with its
-    narrowing, read as the person, and every figure, day, moment or yes-or-no in a row one that row holds.
+    narrowing, read as the person, and every figure, day, moment or yes-or-no in a column what that row holds in the
+    column's own field (`keys`, the screen's columns' fields). A figure anywhere in the row was taken: a row's id
+    sent in its Total column, or two columns swapped. And each figure in the foot its column's total over the rows.
     """
     listed = every_row(request, endpoint, query)
     again = "The list may have changed since the screen read it: download again."
@@ -194,21 +229,37 @@ def compare_with_the_list(request, endpoint, query, ids, rows):
         theirs = [by_text[str(pk)] for pk in ids]
     else:
         theirs = listed
+    keys = list(keys or [])
     for number, (cells, row) in enumerate(zip(rows, theirs), start=1):
-        held = _held(row)
-        for value in cells:
+        for index, value in enumerate(cells):
             same = _sent(value)
-            if same is not None and same not in held:
-                _refused("rows", f"Row {number}: {_shown(value)} is not what {endpoint} holds for that row. " + again)
+            if same is None:
+                continue
+            key = keys[index] if index < len(keys) else None
+            if not isinstance(key, str) or not key:
+                _refused("columns", f"Column {index + 1} holds figures, days or moments but names no field of "
+                                    f"{endpoint}'s rows: send each column's field as its key.")
+            if not isinstance(row, dict) or same not in _in_its_field(row.get(key)):
+                _refused("rows", f"Row {number}: {_shown(value)} is not what {endpoint} holds for that row in "
+                                 f"{key}. " + again)
+    for label, value, total in _column_totals(rows, foot, labels):
+        _refused("foot", f"The foot's {_shown(value)} under {label} is not its column's total over the rows "
+                         f"({_shown(total)}): a list's foot is worked out of the rows it reads.")
 
 
-def worked_out_on_the_screen(answer, rows, labels):
-    """The columns of a report holding a figure, day or moment its answer does not hold: the screen worked them out."""
+def worked_out_on_the_screen(answer, rows, labels, foot=()):
+    """
+    The columns of a report holding a figure, day or moment its answer does not hold: the screen worked them out. And
+    a total in its foot that is neither in the answer nor its column's total over the rows, named as the column's.
+    """
     held = _held(answer)
     worked = []
     for index, label in enumerate(labels):
         if any(index < len(row) and (same := _sent(row[index])) is not None and same not in held for row in rows):
             worked.append(label)
+    for label, value, _total in _column_totals(rows, foot, labels):
+        if _sent(value) not in held and f"{label} (total)" not in worked:
+            worked.append(f"{label} (total)")
     return worked
 
 
@@ -307,7 +358,7 @@ def workbook(request, body):
     columns = body.get("columns")
     if not isinstance(columns, list) or not columns or len(columns) > MOST_COLUMNS or not all(
             isinstance(column, dict) and isinstance(column.get("label"), str)
-            and column.get("kind", "text") in KINDS for column in columns):
+            and isinstance(column.get("key", ""), str) and column.get("kind", "text") in KINDS for column in columns):
         _refused("columns", f"The columns: 1 to {MOST_COLUMNS}, each with its label and what it holds "
                             f"({', '.join(KINDS)}).")
     reads, answer = read_as(request, body.get("endpoint"), body.get("query") or {})
@@ -318,9 +369,10 @@ def workbook(request, body):
     labels = [column["label"][:255] or f"Column {index + 1}" for index, column in enumerate(columns)]
     worked = []
     if reads == "list":
-        compare_with_the_list(request, body["endpoint"], body.get("query") or {}, body.get("ids"), rows)
+        compare_with_the_list(request, body["endpoint"], body.get("query") or {}, body.get("ids"), rows,
+                              keys=[column.get("key") for column in columns], foot=foot, labels=labels)
     else:
-        worked = worked_out_on_the_screen(answer, rows, labels)
+        worked = worked_out_on_the_screen(answer, rows, labels, foot)
     data = xlsx.Sheet(title, [[xlsx.Bold(label) for label in labels], *rows,
                               *[[xlsx.Bold(value) for value in line] for line in foot]],
                       widths=[_width(column.get("kind", "text"), label, rows, index)

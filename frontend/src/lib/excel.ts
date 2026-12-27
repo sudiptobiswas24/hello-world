@@ -18,6 +18,8 @@ export type ExcelKind = "text" | "status" | "money" | "quantity" | "number" | "d
 export interface ExcelColumn {
   label: string;
   kind: ExcelKind;
+  /** The field of the list's rows the column shows: the server compares each cell with that field (O855). */
+  key?: string;
 }
 
 /** A screen's column, as ListView and ReportView declare them. */
@@ -143,12 +145,12 @@ export function footCell(text: string | null | undefined): ExcelCell {
 export function sheetOf<T>(columns: ShownColumn<T>[], rows: T[]): { columns: ExcelColumn[]; rows: ExcelCell[][]; notes: string[]; kept: ShownColumn<T>[] } {
   const kept = columns.filter((column) => !column.key.startsWith("_"));
   const cells = rows.map((row) => kept.map((column) => excelCell(column, row)));
-  const sheet = kept.map((column) => ({ label: column.label || column.key, kind: kindOf(column.kind) }));
+  const sheet = kept.map((column) => ({ label: column.label || column.key, kind: kindOf(column.kind), key: column.key }));
   const foreign = kept.some((column) => column.kind === "money")
     && rows.some((row) => Boolean((row as Record<string, unknown>).foreign_currency));
   if (!foreign) return { columns: sheet, rows: cells, notes: [], kept };
   return {
-    columns: [...sheet, { label: "Currency", kind: "text" }],
+    columns: [...sheet, { label: "Currency", kind: "text", key: "foreign_currency" }],
     rows: cells.map((line, index) => [...line, ((rows[index] as Record<string, unknown>).foreign_currency as string) || null]),
     notes: ["Amounts are in the company's own currency, except on rows whose Currency column names another."],
     kept,
