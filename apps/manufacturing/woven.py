@@ -2093,6 +2093,7 @@ class BagSpecification(SpecificationMixin, SpecificationWindow, AuditModel):
                     f"which is {self.print_design.colours}. One cylinder a colour: the "
                     "set and the sack must agree."
                 )
+            self.print_design.refuse_another_bags_artwork([self], "print_design")
         if (self.liner_micron or self.liner_grams_per_bag) and self.liner_item_id is None:
             raise ValidationError(
                 f"{code}: the sack has a liner and the specification does not say "
