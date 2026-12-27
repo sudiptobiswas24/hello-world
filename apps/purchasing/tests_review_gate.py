@@ -288,11 +288,18 @@ class RoleProbes(WeighedReceiptTestCase, TestCase):
         root = {u: "/" + u for u in set(walk(get_resolver().url_patterns)) if u.startswith("api/") and "format" not in u}
         _seen, leaks, readable = 0, [], []
         re.compile(r"(price|cost|value|amount|rate|total|balance|credit_limit|salary)", re.I)
+        from django.urls import resolve
+        from rest_framework.routers import APIRootView
+
         for name, url in root.items():
             r = g.get(url)
             if r.status_code != 200 or not hasattr(r, "data"):
                 continue
             readable.append(name)
+            if issubclass(getattr(resolve(url).func, "cls", object), APIRootView):
+                # A router's directory: each endpoint's name and address, no record. gst's lists "rates" (its dated
+                # GST rates) and read as money; the endpoint itself is walked and asked here like every other.
+                continue
             rows = r.data.get("results", r.data) if hasattr(r.data, "get") else r.data
             blob = str(rows)[:20000]
             hits = set(m.group(1).lower() for m in re.finditer(r"'([a-z_]*(?:price|cost|value|amount|rate|total|balance|salary)[a-z_]*)'", blob))
