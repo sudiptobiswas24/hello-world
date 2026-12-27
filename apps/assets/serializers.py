@@ -47,11 +47,11 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
                   "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
                   "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
-                  "life_class", "life_class_name", "split_off"]
+                  "life_class", "life_class_name", "split_off", "residual_justification"]
         read_only_fields = ["number", "bill_line", "status", "disposed_on",
                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
-                            "buyer", "proceeds_account", "retired_by", "life_class"]
+                            "buyer", "proceeds_account", "retired_by", "life_class", "residual_justification"]
 
     def get_life_class_name(self, obj):
         """Its Schedule II Part C class: kept as it went into service, its category's while a draft."""
