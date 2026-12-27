@@ -475,7 +475,7 @@ class EwayBillViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
 # What a change on the road takes (gst.ewaybill vehicle_request, extension_request): every key read, any other refused.
 VEHICLE_TAKES = ("vehicle_number", "reason", "remarks", "from_place", "from_state", "mode", "transport_doc_number",
                  "transport_doc_date")
-EXTENSION_TAKES = ("reason", "remarks", "remaining_km", "from_place", "from_state", "from_pin", "vehicle_number",
+EXTENSION_TAKES = ("reason", "remarks", "remaining_km", "from_place", "from_state", "from_pincode", "vehicle_number",
                    "mode", "transport_doc_number", "transport_doc_date")
 
 

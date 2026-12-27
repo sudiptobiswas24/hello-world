@@ -42,7 +42,7 @@ const EXTENSION: FieldDef[] = [
   { key: "remarks", label: "What happened" },
   { key: "remaining_km", label: "Distance still to go (km)", kind: "integer" },
   ...WHERE,
-  { key: "from_pin", label: "Its PIN" },
+  { key: "from_pincode", label: "Its PIN" },
   { key: "vehicle_number", label: "Vehicle", hint: "Left empty, the one it moves on now" },
 ];
 const AT: FieldDef = { key: "at", label: "When the portal made it", hint: "YYYY-MM-DDTHH:MM" };

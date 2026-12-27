@@ -78,7 +78,7 @@ class EwayBillSerializer(PortalWayMixin, ModelSerializer):
     def get_updates(self, bill) -> list:
         return [{"id": update.pk, "kind": update.kind, "kind_label": update.get_kind_display(),
                  "vehicle_number": update.vehicle_number, "from_place": update.from_place,
-                 "from_state": update.from_state, "from_pin": update.from_pin, "reason": update.reason,
+                 "from_state": update.from_state, "from_pincode": update.from_pincode, "reason": update.reason,
                  "reason_label": update.reason_label(), "remarks": update.remarks,
                  "remaining_km": update.remaining_km, "valid_until": update.valid_until, "at": update.at,
                  "through_gsp": update.exchange_id is not None}
