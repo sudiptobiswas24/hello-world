@@ -479,8 +479,10 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
     def test_every_method_field_returning_a_list_today_is_named(self):
         # Read off the demo plant's records and the getters' source (calc_g41_lines/probes/probe_o587.py): the 18
         # method fields in apps/ that return a list, and the gate visit's papers_missing since (g97): 19; a freight
-        # debit note's released and releasable since wave 2 (d2ec3d72): 21. A real one
-        # sent is refused: a party's roles.
+        # debit note's released and releasable since wave 2 (d2ec3d72): 21; the GSP's exchanges on an e-invoice and
+        # an e-way bill, and an e-way bill's updates (Part B, extensions, cancellations) since wave 3: 24, each built
+        # from the rows the GSP's answers kept (O882). A real one sent is refused: a party's roles, an e-way bill's
+        # updates.
         import importlib
 
         from apps.core.management.commands.audit_invariants import OUR_APPS, Command
@@ -491,7 +493,8 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
             "apps.core.history_api.EditLogSerializer": ["changes"],
             "apps.core.serializers.PartySerializer": ["roles"],
             "apps.core.customfields.CustomFieldSerializer": ["choice_list"],
-            "apps.gst.serializers.EInvoiceSerializer": ["warnings"],
+            "apps.gst.serializers.EInvoiceSerializer": ["warnings", "exchanges"],
+            "apps.gst.serializers.EwayBillSerializer": ["exchanges", "updates"],
             "apps.hr.payroll_views.SlabSerializer": ["schedule_bands"],
             "apps.inventory.gate_api.GateVisitSerializer": ["passes", "papers_missing"],
             "apps.manufacturing.complaint_views.ComplaintSerializer": ["lots", "settled"],
@@ -509,6 +512,12 @@ class EverySerializerRefusesWhatItReadsBackOnlyTests(TestCase):
         sent = PartySerializer(data={"code": "C-1", "name": "Buyer", "roles": ["customer"]})
         self.assertFalse(sent.is_valid())
         self.assertEqual(list(sent.errors), ["roles"])
+        from apps.gst.serializers import EwayBillSerializer
+
+        sent = EwayBillSerializer(data={"updates": [{"kind": "vehicle", "vehicle_number": "KA01AB1234"}]})
+        self.assertFalse(sent.is_valid())
+        self.assertEqual(sent.errors["updates"],
+                         ["`updates` is what the record reads back, and nothing sent in it is kept: leave it out."])
 
     def test_a_planted_serializer_off_the_base_is_reported_and_one_on_it_is_not(self):
         from apps.core.management.commands.audit_invariants import Command
