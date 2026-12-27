@@ -228,6 +228,7 @@ class Licence(AuditModel):
                 if (stored.kind, stored.issued_on) != (self.kind, self.issued_on) and self.recorded_under():
                     raise ValidationError({"issued_on": f"Imports or exports are recorded under {self}: its kind and "
                                                         "date of issue stand."})
+                self._refuse_under_what_is_recorded(stored)
             if stored is None or (stored.kind, stored.issued_on) != (self.kind, self.issued_on) or not self.eo_ends:
                 rule = ObligationRule.on(self.kind, self.issued_on)
                 if rule is None:
@@ -250,6 +251,27 @@ class Licence(AuditModel):
 
     def recorded_under(self):
         return self.entries.exists() or self.exports.exists()
+
+    def _refuse_under_what_is_recorded(self, stored):
+        """
+        The edit holds what the paths under it hold. Quantities already counted in its units are not read in others;
+        exports recorded with (or without) a quantity keep an obligation that counts one (or none), as LicenceExport
+        asks of each; and the caps on inputs are not set below what bills of entry cleared, the check a bill of entry
+        is refused by as it posts (refuse_past_its_inputs). The obligation's value and quantity may fall below what is
+        discharged: an export past the obligation is allowed as it is recorded, so the edit allows it too.
+        """
+        if not self.recorded_under():
+            return
+        for unit in ("import_unit", "eo_unit"):
+            if getattr(stored, f"{unit}_id") != getattr(self, f"{unit}_id"):
+                raise ValidationError({unit: f"Imports or exports are recorded under {self}, counted in its units: "
+                                             "they stand."})
+        if (stored.eo_quantity is None) != (self.eo_quantity is None) and self.exports.exists():
+            raise ValidationError({"eo_quantity": f"Exports are recorded under {self} "
+                                                  f"{'with' if stored.eo_quantity is not None else 'without'} a "
+                                                  "quantity: whether its obligation counts one stands."})
+        if (stored.import_cif, stored.import_quantity) != (self.import_cif, self.import_quantity):
+            self.refuse_past_its_inputs()
 
     def delete(self, *args, **kwargs):
         if self.recorded_under():
