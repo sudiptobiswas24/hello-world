@@ -13,6 +13,7 @@ Not listed: a draft, a cancelled order, a line met in full, one closed short, on
 import datetime
 from decimal import Decimal
 from io import BytesIO
+from unittest import mock
 from zipfile import ZipFile
 
 from django.contrib.auth.models import Group, User
@@ -26,6 +27,14 @@ from .models import CustomerProfile, Delivery, DeliveryLine, InvoicePolicy, Sale
 from .tests_base import SalesTestCase, carries_every_customer
 
 AS_OF = "2026-03-20"
+
+
+def on_the(day):
+    """The clock at ten in the morning of `day`, for what dates itself now (closing a line short)."""
+    from django.utils import timezone
+
+    moment = timezone.make_aware(datetime.datetime.combine(day, datetime.time(10)))
+    return mock.patch("django.utils.timezone.now", return_value=moment)
 
 
 class PendingOrdersTests(SalesTestCase):
@@ -54,7 +63,9 @@ class PendingOrdersTests(SalesTestCase):
         self.order(self.customer, datetime.date(2026, 3, 1), "70", confirm=False)  # a draft
         self.order(self.customer, datetime.date(2026, 3, 1), "80").cancel()
         self.deliver(self.order(self.customer, datetime.date(2026, 3, 1), "20"), "20")  # met in full
-        self.order(self.customer, datetime.date(2026, 3, 1), "90").lines.get().close_short("Customer took no more")
+        self.closed = self.order(self.customer, datetime.date(2026, 3, 1), "90").lines.get()
+        with on_the(datetime.date(2026, 3, 4)):
+            self.closed.close_short("Customer took no more")
         tolerant = self.order(self.customer, datetime.date(2026, 3, 1), "50")
         SalesOrderLine.objects.filter(order=tolerant).update(under_delivery_percent=Decimal("2"))
         self.deliver(tolerant, "49")
@@ -114,8 +125,51 @@ class PendingOrdersTests(SalesTestCase):
         self.assertEqual(reply.status_code, 200)
         self.assertIn("pending-orders-20260320.xlsx", reply["Content-Disposition"])
         sheet = ZipFile(BytesIO(reply.content)).read("xl/worksheets/sheet1.xml").decode()
-        for text in ("Pending orders as of 20-03-2026", self.so1.number, "Acme", "<v>1000.00</v>", "<v>400.00</v>",
-                     "<v>600.00</v>",
-                     "10-03-2026", "<v>10</v>"):
+        # Through the shared writer (O839): each quantity at its own places, not the money style's 1000.00, and the
+        # due day a date (Excel's day 46091 is 10 March 2026), not text.
+        for text in ("Pending orders as of 20-03-2026", self.so1.number, "Acme", "<v>1000</v>", "<v>400</v>",
+                     "<v>600</v>", "<v>46091</v>", "<v>10</v>"):
             self.assertIn(text, sheet)
+        self.assertNotIn("1000.00", sheet)
         self.assertNotIn(self.so2.number, sheet)
+
+    def test_as_of_a_past_day_the_report_is_that_days(self):
+        """
+        O838: as of 2 March, before SO-1's delivery and invoice (3 Mar), SO-1 had delivered and invoiced nothing and
+        owed all 1,000; SO-3 (placed 20 Mar) was not yet placed; the line closed short on 4 March was still owed its
+        90. As of 20 March, the figures above.
+        """
+        reply = self.manager.get("/api/sales/pending-orders/", {"as_of": "2026-03-02"})
+        rows = {row["id"]: row for row in reply.json()}
+        so1 = self.so1.lines.get()
+        self.assertEqual((rows[so1.pk]["delivered"], rows[so1.pk]["invoiced"], rows[so1.pk]["due"]),
+                         ("0.0000", "0.0000", "1000.0000"))
+        self.assertNotIn(self.so3.lines.get().pk, rows)
+        self.assertEqual(rows[self.closed.pk]["due"], "90.0000")
+        self.assertNotIn(self.closed.pk, [row["id"] for row in self.manager.get(
+            "/api/sales/pending-orders/", {"as_of": AS_OF}).json()])
+
+    def test_the_figures_are_read_once_not_three_queries_a_line(self):
+        """O837: ten more open lines cost no more queries than none."""
+        def queries():
+            from django.db import connection
+            from django.test.utils import CaptureQueriesContext
+
+            with CaptureQueriesContext(connection) as asked:
+                self.read(self.manager)
+            return len(asked)
+
+        from django.utils import timezone
+
+        from apps.inventory.models import MovementType, StockMovement
+
+        queries()  # the first read fills the permission and content-type caches
+        before = queries()
+        StockMovement.objects.create(item=self.item, warehouse=self.warehouse, movement_type=MovementType.RECEIPT,
+                                     uom=self.item.uom, quantity=Decimal("100"), unit_cost=Decimal("4"),
+                                     occurred_at=timezone.now())
+        for n in range(10):
+            order = self.order(self.customer, datetime.date(2026, 3, 5), "100")
+            self.deliver(order, "10")
+        self.assertEqual(len(self.read(self.manager)), 13)
+        self.assertEqual(queries(), before)

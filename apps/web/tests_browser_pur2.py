@@ -75,8 +75,10 @@ class PendingOrderLinesInTheBrowserTests(ReceivingCase):
             "xl/worksheets/sheet1.xml").decode()
         self.assertIn(self.order_.number, sheet)
         self.assertIn("Mohan Buyer", sheet)
-        self.assertIn("<v>600.00</v>", sheet)
-        self.assertNotIn("<v>200.00</v>", sheet)  # not yet due: the workbook took the screen's "Overdue only"
+        # Each quantity at its own places, not in the money style (O839): 600 kg reads 600, not 600.00.
+        self.assertIn("<v>600</v>", sheet)
+        self.assertNotIn("<v>600.00</v>", sheet)
+        self.assertNotIn("<v>200</v>", sheet)  # not yet due: the workbook took the screen's "Overdue only"
 
         # The edit: handed to another buyer once confirmed, and the report lists it under them, not Mohan.
         clerk.goto(self.url(f"/purchasing/orders/{self.order_.pk}"))
