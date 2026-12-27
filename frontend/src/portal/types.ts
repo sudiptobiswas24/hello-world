@@ -7,8 +7,8 @@ export interface SummaryData {
   company: string;
   base_currency: string;
   amount_due: string;
-  statement_currency: string;
-  overdue: string;
+  /** What is overdue in each currency the account is in (a statement adds up one at a time). */
+  overdue: { currency: string; amount: string }[];
   open_orders: number;
   open_complaints: number;
   artwork_waiting: number;
@@ -46,6 +46,8 @@ export interface Order {
   lines: OrderLine[];
   deliveries: { id: number; number: string; date: string; is_return: boolean }[];
   invoices: { id: number; number: string; date: string }[];
+  /** The papers it prints as (apps/portal/api.py refused_paper): none of a cancelled order. */
+  papers: ("acknowledgement" | "proforma")[];
 }
 
 export interface Delivery {
@@ -84,6 +86,8 @@ export interface Invoice {
 
 export interface StatementData {
   currency: string;
+  /** Every currency the account is in; the statement reads one at a time. */
+  currencies: string[];
   as_of: string;
   since: string | null;
   opening_balance: string;
