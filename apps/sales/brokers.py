@@ -23,8 +23,8 @@ moves nothing already agreed. Freight and other charges billed beside the goods 
   next bill. Refused once paid (the payable no longer holds its net), and while a later bill of the year stands
   (that bill's deduction counted this one: void the later first).
 
-What is still to come here: the deductions are listed for 26Q and paid over by challan in purchasing, which knows
-only its own bills; until it reads broker_tds_rows (left in the w2-sal report) a 194H challan pays only bills'.
+The deduction is worked at the thresholds of the section's rate row standing on the bill's day (L14). It is listed
+in 26Q, paid over by the month's 194H challan and charged interest when deposited late in purchasing/tds.py (O833).
 """
 
 from decimal import Decimal
@@ -413,7 +413,10 @@ class BrokerBill(AuditModel):
             if amount > 0:
                 section, rate, pan, rate_row = deduction_terms(broker, section, bill_date)
                 year_before = year.aggregate(total=Sum("amount"))["total"] or ZERO
-                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO))
+                # At the thresholds of the rate row standing on the bill's day (L14), never the section's template:
+                # the next budget's row is a data entry for brokers as for vendors.
+                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO),
+                                                    thresholds=section.thresholds_on(bill_date))
             else:
                 # More taken back than accrued, after the broker billed it: a recovery (a debit note to the broker).
                 # Left on brokerage accrued, the debit could be cleared only by a later bill large enough to net it,
@@ -491,18 +494,6 @@ class BrokerBill(AuditModel):
             BrokerCommission.objects.filter(broker_bill=self).update(broker_bill=None)
             BrokerBill.objects.filter(caught_up_by=self).update(caught_up_by=None)
         return self
-
-
-def broker_tds_rows(start, end):
-    """The quarter's 194H deductions on broker bills, as the TDS return lists them (for purchasing's tds_return)."""
-    start, end = to_date(start), to_date(end)
-    rows = []
-    for bill in BrokerBill.objects.filter(bill_date__gte=start, bill_date__lte=end, tds_amount__gt=0).filter(
-            Q(voided_on__isnull=True) | Q(voided_on__gt=end)).select_related("broker", "section"):
-        rows.append({"bill": bill.number, "date": bill.bill_date, "section": bill.section.code,
-                     "vendor": bill.broker.name, "pan": bill.pan or "PANNOTAVBL", "base": bill.tds_base,
-                     "rate_percent": bill.tds_rate, "amount": bill.tds_amount})
-    return rows
 
 
 def brokers_owed(as_of=None):

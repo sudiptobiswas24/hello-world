@@ -135,17 +135,18 @@ class TdsSection(AuditModel):
             return self.single_threshold, self.annual_threshold
         return row.single_threshold, row.annual_threshold
 
-    def owed(self, rate, this, year_before, untaxed_before, thresholds=None):
+    def owed(self, rate, this, year_before, untaxed_before, *, thresholds):
         """
         (base, tax, caught up) on a bill of `this`, with `year_before` already
         billed by the party this year and `untaxed_before` of it never taxed.
         `caught up`: the base takes in those earlier bills, which are then
         covered by this deduction. `thresholds`, (one bill, the year), are the
-        bill's day's (thresholds_on); not given, the section's own, which a
-        caller still to pass its day's reads (L14: sales.brokers).
+        bill's day's (thresholds_on), and must be given: the section's own are a
+        template a broker's bill read in their place, so the next budget's row
+        changed vendors' deductions and not brokers' (L14, review of w3-gst).
         """
         this, year_before = Decimal(this), Decimal(year_before)
-        single, annual = thresholds if thresholds is not None else (self.single_threshold, self.annual_threshold)
+        single, annual = thresholds
         if self.mode == ThresholdMode.EXCESS:
             if annual is None:
                 raise ValidationError(f"{self.code} taxes what the year passes its threshold by, and its rate row "
