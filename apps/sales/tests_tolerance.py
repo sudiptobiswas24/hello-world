@@ -14,6 +14,9 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TransactionTestCase, tag
+from django.utils import timezone
+
+from apps.inventory.models import MovementType, StockMovement
 
 from apps.planning.mrp import sales_demand
 
@@ -122,6 +125,59 @@ class MetInsideTheToleranceTests(ToleranceTestCase):
         self.assertEqual(row.quantity, Decimal("6"))
         self.assertEqual(self.ship_it(order, "1").shortfall(), {})
         self.assertEqual(order.lines.get().quantity_open(), Decimal("0"))
+
+
+class MetShortBillsWhatShippedTests(ToleranceTestCase):
+    """
+    O834: 10,000 kg at 2% under, 9,850 shipped (9,800 is met). Nothing more is owed, so nothing more is billed: the
+    line comes to 9,850, as purchasing's met-short line comes to what came (MetWithinItsTolerance). On the ordered
+    policy the invoice is for 9,850 (98,500.00 at 10.00), and 10,000 is refused; on the delivered policy, once 9,850
+    is invoiced the line reads nothing uninvoiced, not 150 for ever. Just short of it (9,790), the line still comes
+    to 10,000 and owes 210.
+    """
+
+    def big(self, policy):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=DAY, currency=self.usd,
+                                          invoice_policy=policy)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10000"),
+                                      unit_price=Decimal("10"), revenue_account=self.revenue,
+                                      warehouse=self.warehouse, under_delivery_percent=Decimal("2"),
+                                      over_delivery_percent=Decimal("0"))
+        StockMovement.objects.create(item=self.item, warehouse=self.warehouse, movement_type=MovementType.RECEIPT,
+                                     uom=self.item.uom, quantity=Decimal("10000"), unit_cost=Decimal("4"),
+                                     occurred_at=timezone.now())
+        order.confirm()
+        return order
+
+    def test_on_the_ordered_policy_only_what_shipped_is_billed(self):
+        order = self.big(InvoicePolicy.ORDERED)
+        self.ship_it(order, "9850")
+        line = order.lines.get()
+        self.assertEqual((line.quantity_open(), line.invoice_limit(), line.quantity_uninvoiced()),
+                         (Decimal("0"), Decimal("9850"), Decimal("9850")))
+        invoice = order.create_invoice(self.ar, invoice_date=DAY)
+        self.assertEqual((invoice.lines.get().quantity, invoice.subtotal()), (Decimal("9850.0000"), Decimal("98500.00")))
+        invoice.lines.update(quantity=Decimal("10000"))
+        with self.assertRaisesMessage(ValidationError, "would exceed the shipped quantity of a line met within its "
+                                                       "under-delivery tolerance (9850; 0 already invoiced)"):
+            invoice.post()
+        invoice.lines.update(quantity=Decimal("9850"))
+        invoice.post()
+        self.assertTrue(order.lines.get().is_fully_invoiced())
+
+    def test_on_the_delivered_policy_nothing_waits_uninvoiced(self):
+        order = self.big(InvoicePolicy.DELIVERED)
+        self.ship_it(order, "9850")
+        order.create_invoice(self.ar, invoice_date=DAY).post()
+        line = order.lines.get()
+        self.assertEqual((line.quantity_invoiced(), line.quantity_uninvoiced()), (Decimal("9850"), Decimal("0")))
+        self.assertTrue(line.is_fully_invoiced())
+
+    def test_short_of_the_tolerance_the_order_is_still_billed_whole(self):
+        order = self.big(InvoicePolicy.ORDERED)
+        self.ship_it(order, "9790")
+        line = order.lines.get()
+        self.assertEqual((line.quantity_open(), line.invoice_limit()), (Decimal("210"), Decimal("10000")))
 
 
 class ClosedShortTests(ToleranceTestCase):
