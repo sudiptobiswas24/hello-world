@@ -66,7 +66,6 @@ class APrintDesignNamesTheCustomersArtworkTests(BrowserMixin, ToolingTestCase, S
         self.assertEqual(self.problems, [])
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="erp-photo-office-browser-"))
 class ThePickerOffersTheArtworkOfTheBagItPrintsTests(BrowserMixin, CylinderTestCase, StaticLiveServerTestCase):
     def test_the_engineer_is_offered_only_the_artwork_of_the_bag_it_prints(self):
         # O951: D-ULT prints the laminated sack; Ultratech's 25 kg sack has its own artwork, which the server refuses
@@ -80,6 +79,7 @@ class ThePickerOffersTheArtworkOfTheBagItPrintsTests(BrowserMixin, CylinderTestC
         self.assertEqual(self.problems, [])
 
 
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="erp-photo-office-browser-"))
 class APhotoNoStationCanTakeTests(BrowserMixin, StationTestCase, StaticLiveServerTestCase):
     def two_runs_on_one_bank(self):
         step = RoutingOperation.objects.get(routing__code="R-WEAVE", sequence=10)
