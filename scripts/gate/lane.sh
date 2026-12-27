@@ -188,7 +188,7 @@ pg-b)
     ;;
 pg-c)
     # Split from pg-b in g25: 4,471 tests at two workers ran past the two-hour limit beside one other lane.
-    pg_half C erp3 apps.quality apps.assets apps.imports apps.e2e apps.web
+    pg_half C erp3 apps.quality apps.assets apps.imports apps.portal apps.e2e apps.web
     ;;
 mig)
     # One app at a time on two workers (O429). Whole, the lane took about four hours: past the two-hour job
