@@ -19,7 +19,8 @@ from apps.accounting.models import (Account, AccountType, FiscalPosition, Fiscal
                                     PartyTaxProfile, Tax)
 from apps.inventory.models import Item, MovementType, StockMovement
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
-from apps.purchasing.models import Bill, BillLine
+from apps.purchasing.models import Bill, BillLine, GoodsReceipt
+from apps.purchasing.tests_drop_ship import DropShipTestCase
 from apps.sales.models import Delivery, DeliveryLine, SalesOrder, SalesOrderLine
 from apps.sales.samples import SampleKind
 from apps.sales.tests_samples import SHIPPED, SampleTestCase
@@ -28,7 +29,7 @@ from apps.sales.tests_tenders import person
 from .models import GstLedgers
 from .returns import gstr3b, month
 from .tests import gstin
-from .reversals import CreditReversal, review
+from .reversals import CreditReversal, free_sample_due, review
 
 D = Decimal
 ZERO = D("0")
@@ -313,3 +314,130 @@ class TakenBackInTheHeadsClaimedTests(FreeSampleCreditTestCase):
         self.assertEqual((row.igst, row.cgst, row.sgst), (ZERO, D("72.00"), D("72.00")))
         self.assertEqual(row.worked["lines"][str(delivery.lines.get().pk)]["from"],
                          "the item's GST taxes: no purchase bill brought it in")
+
+
+class DropShippedFreeSampleTests(DropShipTestCase):
+    """
+    Review of w3-gst, probe A (calc_w3-gst/review_fix.py F1): a free sample the vendor ships straight to the customer.
+    Ten widgets at 6.00 = 60.00 booked to cost of sales by the vendor's receipt; the vendor's bill claims CGST 9% and
+    SGST 9% on them, 5.40 each, and 17(5)(h) takes it back. Nothing is due until that bill is posted.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.sales.sales_settings import SalesSettings
+
+        def account(code, kind):
+            return Account.objects.create(code=code, name=code, account_type=kind)
+
+        def tax(code, rate, head, out, into):
+            return Tax.objects.create(code=code, name=code, rate=D(rate), gst_head=head,
+                                      collected_account=account(out, AccountType.LIABILITY),
+                                      paid_account=account(into, AccountType.ASSET))
+
+        settings = SalesSettings.get()
+        settings.samples_account = account("5700", AccountType.EXPENSE)
+        settings.save()
+        self.cgst = tax("CGST9", "9", "cgst", "2201", "1311")
+        self.sgst = tax("SGST9", "9", "sgst", "2202", "1312")
+        self.igst = tax("IGST18", "18", "igst", "2203", "1313")
+        self.item.sales_taxes.set([self.cgst, self.sgst])
+        inter = FiscalPosition.objects.create(code="INTER", name="Inter-state")
+        FiscalPositionTaxMapping.objects.create(fiscal_position=inter, source_tax=self.cgst, target_tax=self.igst)
+        FiscalPositionTaxMapping.objects.create(fiscal_position=inter, source_tax=self.sgst, target_tax=None)
+        GstSettings.objects.create(gstin=gstin("27AABCD1234E1Z"), interstate_position=inter)
+        PartyTaxProfile.objects.create(party=self.customer, gstin=gstin("27AABCA1234F1Z"), gst_registration="regular")
+        self.ledgers = GstLedgers.objects.create(
+            input_igst=self.igst.paid_account, input_cgst=self.cgst.paid_account, input_sgst=self.sgst.paid_account,
+            output_igst=self.igst.collected_account, output_cgst=self.cgst.collected_account,
+            output_sgst=self.sgst.collected_account, cash_ledger=account("1395", AccountType.ASSET),
+            credit_on_hold=account("1396", AccountType.ASSET), blocked_credit=account("5810", AccountType.EXPENSE),
+            lapsed_credit=account("5811", AccountType.EXPENSE), interest=account("5820", AccountType.EXPENSE),
+            late_fee=account("5821", AccountType.EXPENSE))
+
+    def shipped_free(self, state="27"):
+        from apps.purchasing.models import PurchaseOrder
+
+        PartyTaxProfile.objects.create(party=self.vendor, gstin=gstin(f"{state}AABCV1234F1Z"),
+                                       gst_registration="regular")
+        sale = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 1, 1),
+                                         currency=self.usd, sample=SampleKind.FREE)
+        SalesOrderLine.objects.create(order=sale, item=self.item, uom=self.uom, quantity=D("10"), unit_price=ZERO,
+                                      revenue_account=self.revenue)
+        sale.confirm()
+        order = PurchaseOrder.create_for_drop_ship(sale, self.vendor, order_date=datetime.date(2026, 1, 2))
+        order.confirm()
+        receipt = self.receive(order, "10")
+        return Delivery.objects.get(sales_order=sale, reverses__isnull=True), order, receipt
+
+    def billed(self, order, taxes):
+        bill = order.create_bill(self.payable, bill_date=datetime.date(2026, 1, 15), reference="INV/2601")
+        for line in bill.lines.all():
+            line.taxes.set(taxes)
+        bill.post()
+        return Bill.objects.get(pk=bill.pk)
+
+    def test_nothing_is_due_until_the_vendor_bills_it(self):
+        delivery, order, _receipt = self.shipped_free()
+        self.assertTrue(delivery.is_drop_ship and delivery.posted)
+        due, worked = free_sample_due(delivery)
+        self.assertEqual((due, worked["lines"][str(delivery.lines.get().pk)]["awaiting"]),
+                         ({head: ZERO for head in ("igst", "cgst", "sgst", "cess")}, True))
+        with on(datetime.date(2026, 1, 20)):
+            self.assertEqual(review(dry_run=True), [])
+
+    def test_a_drop_shipped_free_sample_takes_the_vendor_bill_s_credit_back(self):
+        delivery, order, _receipt = self.shipped_free()
+        bill = self.billed(order, [self.cgst, self.sgst])
+        with on(datetime.date(2026, 1, 20)):
+            self.assertEqual([(row["delivery"], row["kind"], row["igst"], row["cgst"], row["sgst"])
+                              for row in review(dry_run=True)],
+                             [(delivery.pk, "s17_5h", ZERO, D("5.40"), D("5.40"))])
+            (row,) = review()
+            january = gstr3b(*month("2026-01"))
+        worked = row.worked["lines"][str(delivery.lines.get().pk)]
+        self.assertEqual((row.period, D(worked["cost"]), {head: D(rate) for head, rate in worked["rates"].items()},
+                          worked["from"]),
+                         ("2026-01", D("60.00"), {"cgst": D("9"), "sgst": D("9")}, f"{bill.number}, the vendor's bill"))
+        self.assertIn("costing 60.00", row.reason)
+        self.assertEqual(january["4B1"], {"igst": ZERO, "cgst": D("5.40"), "sgst": D("5.40"), "cess": ZERO})
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("10.80"))
+        self.assertEqual((self.balance(self.cgst.paid_account), self.balance(self.sgst.paid_account)), (ZERO, ZERO))
+        with on(datetime.date(2026, 1, 20)):
+            self.assertEqual(review(), [])
+
+    def test_billed_as_igst_from_another_state_it_is_taken_back_as_igst(self):
+        delivery, order, _receipt = self.shipped_free(state="29")
+        self.billed(order, [self.igst])
+        with on(datetime.date(2026, 1, 20)):
+            (row,) = review()
+        self.assertEqual((row.delivery, row.igst, row.cgst, row.sgst), (delivery, D("10.80"), ZERO, ZERO))
+        self.assertEqual(self.balance(self.igst.paid_account), ZERO)
+
+    def test_goods_the_customer_sends_back_to_the_vendor_give_their_share_back(self):
+        delivery, order, receipt = self.shipped_free()
+        self.billed(order, [self.cgst, self.sgst])
+        with on(datetime.date(2026, 1, 20)):
+            review()
+        with on(datetime.date(2026, 1, 25)):
+            GoodsReceipt.objects.get(pk=receipt.pk).create_return(quantities={receipt.lines.get(): D("4")},
+                                                                  debit_bills=False)
+        with on(datetime.date(2026, 1, 31)):
+            (back,) = review()
+        self.assertEqual((back.delivery, back.kind, back.cgst, back.sgst), (delivery, "s17_5h_reclaim", D("2.16"),
+                                                                             D("2.16")))
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("6.48"))
+
+    def test_a_billed_sample_drop_shipped_takes_nothing_back(self):
+        PartyTaxProfile.objects.create(party=self.vendor, gstin=gstin("27AABCV1234F1Z"), gst_registration="regular")
+        sale = self.sales_order("10", "10")
+        sale.sample = SampleKind.BILLED
+        sale.save()
+        from apps.purchasing.models import PurchaseOrder
+
+        order = PurchaseOrder.create_for_drop_ship(sale, self.vendor, order_date=datetime.date(2026, 1, 2))
+        order.confirm()
+        self.receive(order, "10")
+        self.billed(order, [self.cgst, self.sgst])
+        with on(datetime.date(2026, 1, 20)):
+            self.assertEqual(review(dry_run=True), [])
