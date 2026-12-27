@@ -131,3 +131,31 @@ class SamplesOverTheApiTests(SampleTestCase):
         self.assertEqual(SalesOrder.objects.get(pk=made.json()["id"]).sample, SampleKind.FREE)
         refused = rep.patch(f"/api/sales/sales-orders/{made.json()['id']}/", {"sample": "given away"}, format="json")
         self.assertEqual(refused.status_code, 400)
+
+
+class TheChallanSaysTheGoodsGoFreeTests(SampleTestCase):
+    """
+    O849: a free sample leaves on the delivery challan alone, and the challan says so: free of cost, no
+    consideration, no tax invoice, moved under rule 55(1)(c). A billed sample's challan and an ordinary one say
+    nothing of it, nor does the challan of free goods coming back.
+    """
+
+    def printed(self, delivery):
+        from apps.core.documents import printed_text
+
+        from .documents import render_delivery_pdf
+
+        with printed_text() as seen:
+            self.assertTrue(render_delivery_pdf(delivery).startswith(b"%PDF-"))
+        return "\n".join(seen)
+
+    def test_a_free_samples_challan_says_the_goods_go_free(self):
+        delivery = self.ship(self.sample_order(SampleKind.FREE), "50")
+        text = self.printed(delivery)
+        self.assertIn("Free sample: no consideration", text)
+        self.assertIn("Goods sent free of cost as samples, not for sale", text)
+        self.assertIn("rule 55(1)(c) of the CGST Rules, 2017", text)
+        back = delivery.create_return(quantities={delivery.lines.get(): Decimal("10")})
+        self.assertNotIn("free of cost", self.printed(back))
+        billed = self.ship(self.sample_order(SampleKind.BILLED, price="12"), "50")
+        self.assertNotIn("free of cost", self.printed(billed))
