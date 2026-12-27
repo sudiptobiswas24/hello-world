@@ -759,9 +759,26 @@ def tds_deposited(period):
 
 # A deduction at a party's own rate is worked at its day's thresholds without naming the row (L14): registered with
 # the rate rows so their thresholds stand once something was worked at them.
+def broker_bills_at_its_thresholds(row):
+    """
+    Whether a standing broker's bill (sales.brokers.BrokerBill) fell in `row`'s days under its section: worked at the
+    row's thresholds (L14), at the section's rate or the broker's own, so the row's figures are a fact for it as for a
+    deduction. A bill names its rate row only at the section's rate, and the row's deductions are none of a broker's.
+    """
+    from apps.sales.brokers import BrokerBill
+
+    later = row.section.rates.filter(applies_from__gt=row.applies_from).order_by("applies_from").first()
+    within = BrokerBill.objects.filter(section=row.section, bill_date__gte=row.applies_from, amount__gt=0,
+                                       voided_on__isnull=True)
+    if later is not None:
+        within = within.filter(bill_date__lt=later.applies_from)
+    return within.exists()
+
+
 from apps.accounting.tds import register_threshold_use  # noqa: E402
 
 register_threshold_use(worked_at_its_thresholds)
+register_threshold_use(broker_bills_at_its_thresholds)
 
 
 # ---------------------------------------------------------------------------------------------------------------
