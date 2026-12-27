@@ -5,9 +5,9 @@ A printed bag carries the customer's artwork: their brand, the grade, the BIS ma
 a new version, sent to the customer and approved (or rejected) by them, saying who approved it and when. Only the
 latest version counts: a bag with artwork on record is made only to its latest version, approved.
 
-refuse_unapproved_artwork(item, customer) is the gate, for whatever releases a production order for a printed bag
-(manufacturing's WorkOrder.release; wiring it there is left to its owner: the w2-sal report). Asked at release,
-when the answer can first matter: an order may be taken before the artwork is settled, a loom may not run on it.
+refuse_unapproved_artwork(item, customer) is the gate, for whatever releases a production order for a printed bag:
+manufacturing's WorkOrder.release asks it (O821; a stock run names no customer). Asked at release, when the answer
+can first matter: an order may be taken before the artwork is settled, a loom may not run on it.
 
 Reverse paths: a version sent is withdrawn back to draft; an approval or a rejection is withdrawn, saying why
 (the customer took it back), which closes the gate again; a draft version is deleted, a sent one never is. An
