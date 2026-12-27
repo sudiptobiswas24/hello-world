@@ -465,6 +465,64 @@ class ScripPaysDutyTests(LicenceTestCase):
                          (D("1214364.00"), D("3180.00"), D("-1214364.00")))
         BillOfEntry.objects.get(pk=entry.pk).void(on_date=datetime.date(2026, 10, 7), reason="Re-assessed")
 
+    def duty_bill_for_a_customs_house_in_dollars(self):
+        """A customs party carrying a foreign default currency, as O966 found possible: its entry posted on 6 Oct."""
+        self.customs.default_currency = self.usd
+        self.customs.save()
+        self.import_order()
+        entry = self.entry()
+        entry.post()
+        return Bill.objects.get(pk=entry.duty_bill_id)
+
+    def test_a_duty_bill_is_in_rupees_and_no_restatement_refuses_it(self):
+        """
+        O966: the duty bill is raised in rupees, rate 1, whatever the customs party's default, so a restatement of
+        8 Oct (the overseas supplier's dollars open) leaves the scrip's payment and its take-back of 7 Oct alone (the
+        review, F2): 2,000.00 paid and taken back, the bill owing 12,14,364.00 again and the scrip 3,180.00.
+        """
+        from apps.accounting.restatement import Restatement
+
+        duty_bill = self.duty_bill_for_a_customs_house_in_dollars()
+        self.assertEqual((duty_bill.currency, duty_bill.exchange_rate, duty_bill.amount_due()),
+                         (self.inr, D("1"), D("1214364.00")))
+        Restatement.make(datetime.date(2026, 10, 8))
+        paid = pay_duty_with_scrip(duty_bill, self.scrip, D("2000.00"), on_date=datetime.date(2026, 10, 7))
+        self.assertEqual((Bill.objects.get(pk=duty_bill.pk).amount_due(), self.scrip.balance()),
+                         (D("1212364.00"), D("1180.00")))
+        paid.reverse(on_date=datetime.date(2026, 10, 7))
+        self.assertEqual((Bill.objects.get(pk=duty_bill.pk).amount_due(), self.scrip.balance()),
+                         (D("1214364.00"), D("3180.00")))
+
+    def test_a_dollar_duty_bill_raised_before_o966_is_paid_and_taken_back_after_the_restatement(self):
+        """
+        O881, the review's F2: a duty bill posted before O966's fix in a customs party's dollars stays as posted, and
+        a restatement of 8 Oct valued it. The scrip pays none of it on 7 Oct, and the payment of 6 Oct is not taken
+        back on 7 Oct: nothing reversed, the bill and the scrip as they were. Taken back on 9 Oct, it is.
+        """
+        from apps.accounting.restatement import Restatement
+
+        duty_bill = self.duty_bill_for_a_customs_house_in_dollars()
+        Bill.objects.filter(pk=duty_bill.pk).update(currency=self.usd)  # as raised before O966's fix
+        paid = pay_duty_with_scrip(duty_bill, self.scrip, D("2000.00"), on_date=BE_DAY)
+        restated = Restatement.make(datetime.date(2026, 10, 8))
+        refused = "restated the foreign balances as they stood on 08-10-2026"
+        owed = Bill.objects.get(pk=duty_bill.pk).amount_due()
+
+        def as_it_was():
+            self.assertEqual((Bill.objects.get(pk=duty_bill.pk).amount_due(), self.scrip.balance(),
+                              BillScripPayment.objects.count()), (owed, D("1180.00"), 1))
+            self.assertIsNone(BillScripPayment.objects.get(pk=paid.pk).use.reversed_entry_id)
+
+        with self.assertRaisesMessage(ValidationError, refused):
+            pay_duty_with_scrip(duty_bill, self.scrip, D("500.00"), on_date=datetime.date(2026, 10, 7))
+        as_it_was()
+        with self.assertRaisesMessage(ValidationError, f"is not taken back on 2026-10-07: {restated.number} {refused}"):
+            BillScripPayment.objects.get(pk=paid.pk).reverse(on_date=datetime.date(2026, 10, 7))
+        as_it_was()
+        BillScripPayment.objects.get(pk=paid.pk).reverse(on_date=datetime.date(2026, 10, 9))
+        self.assertEqual((Bill.objects.get(pk=duty_bill.pk).amount_due(), self.scrip.balance()),
+                         (owed + D("2000.00"), D("3180.00")))
+
     def test_a_scrip_pays_no_igst(self):
         """G7: under an AA not exempting IGST, the duty bill is IGST alone and no scrip pays it."""
         self.import_order()
