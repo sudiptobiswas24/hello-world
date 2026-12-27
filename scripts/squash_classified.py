@@ -44,9 +44,22 @@ OPERATIONS = {
     "accounting/0035_tcs_declaration_form_follows_its_date#1": (DROP, "re-names existing declarations' form; save() "
                                                                 "sets it on every new row"),
     "accounting/0039_bank_rate#0": (REGENERATED, "BankRate's base DatedRate (a table only: it seeds nothing)"),
+    "accounting/0054_tds_thresholds_dated#4": (DROP, "copies each existing TDS rate row's thresholds from its "
+                                               "section (L14); " + _EMPTY + ", and TdsRate.save() gives a new "
+                                               "row its section's"),
+    "accounting/0055_duedaterule_tdsfigure_tdsstatement#0": (REGENERATED, "DueDateRule's base DatedRate (a table "
+                                                             "only: its rows come from statutory/due_dates.csv when "
+                                                             "first read)"),
+    "accounting/0055_duedaterule_tdsfigure_tdsstatement#1": (REGENERATED, "TdsFigure's base DatedRate (a table "
+                                                             "only: its rows come from statutory/tds_figures.csv "
+                                                             "when first read)"),
     "assets/0007_what_each_asset_stands_on#3": (DROP, "freezes accounts and method on existing assets; " + _EMPTY),
     "assets/0008_tax_depreciation_by_block#4": (REGENERATED, "a model based on DatedRate (rows come from "
                                                 "load_tax_depreciation_rates)"),
+    "assets/0011_residual_justification_kept#1": (DROP, "keeps the category's residual justification on existing "
+                                                  "assets in service or disposed of; " + _EMPTY + ", and a "
+                                                  "draft keeps one as it goes into service "
+                                                  "(FixedAsset._settle_schedule_ii)"),
     "core/0017_sequence_counter_per_year#1": (DROP, "copies existing yearly counters; " + _EMPTY),
     "core/0023_attachments#0": (REGENERATED, "upload_to=apps.core.attachments._path"),
     "core/0033_kept_credentials_digested#1": (DROP, "digests existing kept passwords; no migration makes a User"),
@@ -60,8 +73,17 @@ OPERATIONS = {
                              "web carry's"),
     "core/0055_guarded_rights_added#0": (CARRY_SEED, "4 more GuardedRight rows; with 0038's, "
                                          "setup_roles.SECOND_FACTOR's 17"),
+    "core/0063_one_unread_notification_a_key#0": (DROP, "puts away all but the newest of a person's unread "
+                                                  "notifications under a key before the constraint (O856); "
+                                                  + _EMPTY + ", and the constraint is in Meta"),
     "gst/0012_kept_as_issued#4": (DROP, "fills existing self-invoices and vouchers from the day's settings; "
                                   + _EMPTY),
+    "gst/0019_dated_figures_and_rates#0": (REGENERATED, "GstFigure's base DatedRate"),
+    "gst/0019_dated_figures_and_rates#1": (REGENERATED, "GstRate's base DatedRate (a table only: it seeds nothing)"),
+    "gst/0019_dated_figures_and_rates#2": (CARRY_SEED, "the 13 dated GST figures the set-off and the e-invoice held "
+                                           "in their code until L14, confirmed on the day of the build; frozen in "
+                                           "the migration, so a later edit of statutory/gst_figures.csv changes no "
+                                           "database"),
     "hr/0009_statutory_contributions#12": (DROP, "posted_liability_account on lines of posted pay runs; " + _EMPTY),
     "hr/0019_claims_paid_from_hold_money#0": (DROP, "marks holds_money on accounts existing claims were paid from"),
     "hr/0021_a_claim_keeps_every_entry_it_posted#1": (DROP, "links existing claims to their entries; " + _EMPTY),
@@ -106,6 +128,11 @@ OPERATIONS = {
     "manufacturing/0090_work_centre_rate_positive#0": (DROP, "pre-check on existing work centres; the constraint is "
                                                        "in Meta"),
     "manufacturing/0099_photo_checks#4": (REGENERATED, "upload_to=apps.manufacturing.photo_checks._path"),
+    "manufacturing/0100_print_design_artwork#1": (DROP, "moves the approval of existing print designs to the "
+                                                  "customer's artwork in sales (O822), making an artwork where none "
+                                                  "stood; " + _EMPTY),
+    "manufacturing/0101_counter_reading_taken_and_running#2": (DROP, "the run on the machine on existing counter "
+                                                               "readings (O813); " + _EMPTY),
     "purchasing/0044_list_indexes#3": (CARRY_SCHEMA, "pg_trgm and 6 GIN trigram indexes behind ?search=; no model "
                                        "Meta declares them"),
     "purchasing/0058_challans_paid_from_hold_money#0": (DROP, "marks holds_money on accounts existing challans were "
@@ -130,6 +157,13 @@ OPERATIONS = {
     "purchasing/0098_deduction_at_a_nil_rate#3": (DROP, "reversed_on on existing deductions; " + _EMPTY),
     "purchasing/0098_deduction_at_a_nil_rate#5": (DROP, "forward a noop; its backward refusal has nothing to guard "
                                                   "in a fresh history"),
+    "purchasing/0111_obligation_rules_loaded#0": (CARRY_SEED, "the two export obligation rules of the Foreign Trade "
+                                                  "Policy 2023 (advance, EPCG), unconfirmed: nothing else makes "
+                                                  "them, and a licence is issued under the rule on its day"),
+    "purchasing/0112_purchase_order_keeps_its_rate#1": (DROP, "the exchange rate on existing confirmed orders "
+                                                        "(O825); " + _EMPTY + ", and confirm() keeps it"),
+    "purchasing/0113_purchase_order_remembers_its_bay#1": (DROP, "the consignment bay on existing draws (O828); "
+                                                           + _EMPTY + ", and the draw keeps it"),
     "sales/0032_return_allocations#0": (DROP, "allocations for existing posted returns; " + _EMPTY),
     "sales/0037_order_line_tolerance#7": (DROP, "tolerance 0 on existing order lines; " + _EMPTY),
     "sales/0043_list_indexes#4": (CARRY_SCHEMA, "pg_trgm and 8 GIN trigram indexes behind ?search=; no model Meta "
@@ -152,6 +186,10 @@ OPERATIONS = {
     "sales/0088_what_a_note_undid_of_each_discount#4": (DROP, "undone_amount on existing write-offs; " + _EMPTY),
     "sales/0103_returns_made_before_replacements_count_as_credited#0": (DROP, "credited on existing posted returns; "
                                                                         + _EMPTY),
+    "sales/0111_export_papers#7": (REGENERATED, "ExportIgst's base apps.accounting.restatement.AsksTheRestatement, a "
+                                   "mixin the fresh history leaves out"),
+    "sales/0112_realisation_period_loaded#0": (CARRY_SEED, "the realisation period of FEMA 23(R)/2015-RB, nine "
+                                               "months from 12 January 2016, unconfirmed: nothing else makes it"),
     "web/0001_books_change_log#0": (CARRY_SCHEMA, "the books' change log: core_ledgerchange, its functions and guard "
                                     "triggers, a trigger on the books tables (apps/core/ledger_log.py)"),
     "web/0002_books_log_two_roles#0": (CARRY_SCHEMA, "the trigger function as SECURITY DEFINER and the application's "
@@ -169,8 +207,12 @@ FILES = {
     "accounting/0035_tcs_declaration_form_follows_its_date":
         "bf5bae2c591210a75484f4be0087deb340680404a02ea3d3d81f6289f33de5bb",
     "accounting/0039_bank_rate": "c528495b9d0f6e3397b9321d67d87358b060fa4b52e5279a0101a2b6e9ae6c87",
+    "accounting/0054_tds_thresholds_dated": "10f7e96e38efe33265225f35469cd1c5745831a442a29e7cb6ee9897b7f6aad8",
+    "accounting/0055_duedaterule_tdsfigure_tdsstatement":
+        "5967add3f296592f85892c3a4d13af50e7b75df774959853590c7f5d0a85195c",
     "assets/0007_what_each_asset_stands_on": "c0c97a0f08fcb9b5916c9f6ce3d74faa6002bca22ffadce64ba07091d0637df2",
     "assets/0008_tax_depreciation_by_block": "fa0f74818391ae7ca0bfb196d013128e878d051f95ed4cf2d4c8881d74e7c428",
+    "assets/0011_residual_justification_kept": "6383161b5fc63213afbff964ba4af089ea67cf308ab52e0354c000f15e216d8a",
     "core/0017_sequence_counter_per_year": "8b30f64f2888388b221165e0cc23169a7e321c1600a7700d1eb6cc8bdc91cc46",
     "core/0023_attachments": "3bdeb1bf86ff18023b34706d242a1341f3aa6f85eecf8b74b62ba5281c065c7c",
     "core/0033_kept_credentials_digested": "356f090bbcda04280d7b726a27d00547bc149c4f8ea22922e8e6e08f561dd785",
@@ -180,7 +222,9 @@ FILES = {
     "core/0042_documentnumbering": "74450db0474ecaa088b10c029c1d87bfe85c5f0945a128aacbc03ce3f664a687",
     "core/0043_edit_log": "ff7bcd30bcce2517756191d43d88e3841477db10d8b45a33b8e3db0ad7871e42",
     "core/0055_guarded_rights_added": "f1a74dc5c8562b24731b1a6d9520b7728a3578485f50c2c7c189c0eeb6cd8f4e",
+    "core/0063_one_unread_notification_a_key": "33a9658eff81543902ee157d34001d5efc8c2d0ec0bf266d1a91aa033f5a1223",
     "gst/0012_kept_as_issued": "1e38701dffe94d465df700329b4be2dc43343d21cdfbef50421630af1459706c",
+    "gst/0019_dated_figures_and_rates": "aaeb9203a1cb96fc741b959a1f437f84396a1b477eaf695b4091ea70142437a6",
     "hr/0009_statutory_contributions": "d6b058173e438568ee3375f68794d5268ea59ba1cd44b6650718111bad1ae18e",
     "hr/0019_claims_paid_from_hold_money": "38a17c03927e983bad6795aba9205634134aefd21139809965d929828bc5cae0",
     "hr/0021_a_claim_keeps_every_entry_it_posted": "eb896e8d4615ad5ea6a4df4b51f843f07b8a97e2747425202520ca70a89ae8eb",
@@ -214,6 +258,9 @@ FILES = {
     "manufacturing/0090_work_centre_rate_positive":
         "e3d094625196477b7141e917945120ca05520979bbdea6f0cd4007d6295979b9",
     "manufacturing/0099_photo_checks": "9a6a9faa8620dd49821e3ac1ea06178bc8e287cab988a4955378a687476f4cb0",
+    "manufacturing/0100_print_design_artwork": "edaed023ab80a0cb040914dfe06ec92dd791d9ca73b0f1e28dfc08be4af94656",
+    "manufacturing/0101_counter_reading_taken_and_running":
+        "7ba6f87a98c01b7b67d7cef4e6218498edade1072720f3bb16c104072535a1f1",
     "purchasing/0044_list_indexes": "fe917b34e543c0eb59f7825683b0085d36b154ad5bb041ac74db70e039ea97c1",
     "purchasing/0058_challans_paid_from_hold_money":
         "930c8d120209a78b4b933dfa830b2c2cbda364631acb3f306ca162e1c289d938",
@@ -239,6 +286,11 @@ FILES = {
     "purchasing/0095_what_a_note_undid_of_each_discount":
         "5048ba05974027c57c3d61683ba0db9806bba9d41bc0a44525a4d8c112350cc4",
     "purchasing/0098_deduction_at_a_nil_rate": "14a3ea2da67981d373dacf3b015dbddb34d2aba4c6ac6b4af330d4b335bfee8f",
+    "purchasing/0111_obligation_rules_loaded": "072781a10466f38eac3cce88f3813c6cab76abda3784ca31de77fe36db863f46",
+    "purchasing/0112_purchase_order_keeps_its_rate":
+        "2dd7e29f85f2db9bf20d6c8eaa01321e3a7e99fc6be30e80a8af91f0311d2a48",
+    "purchasing/0113_purchase_order_remembers_its_bay":
+        "b5f2a17d5b66b2d4590a39b0dd4fe53a8a12267af2a83424d0645310fa9e0457",
     "sales/0032_return_allocations": "c21e15d7e50ed0b37203594fc513bfee6aa151d33eef1837f2bc5e69b77e67b8",
     "sales/0037_order_line_tolerance": "1f375def811f5383bdfd320ef8fd16d519930549bbf17142bbd3ed8339f01741",
     "sales/0043_list_indexes": "1de80258a8c3242136b22e188e8de81a975ac56533768c7f6463d16c1e46d02c",
@@ -258,6 +310,8 @@ FILES = {
         "526ad376a855de0157859febbb157e9e93bb36f081158f681304c3feeef44a67",
     "sales/0103_returns_made_before_replacements_count_as_credited":
         "78add12d4629fe4fb4ca14b4b8cd7cdba746015946e66b1e4aab2295ad363315",
+    "sales/0111_export_papers": "93709ef445a9e272d8bef706ca149c9948ed6ef2346e1e34921dfedb3ec00e3a",
+    "sales/0112_realisation_period_loaded": "c03e3f2c571efede9fcba85fd49a83a88b0e51463746d1509fc3b5d6ec0c56bd",
     "web/0001_books_change_log": "75f20e7cf8b7ab5cb10db50c0befc8a125a408ab5b448e58e7ce3ed4364a3c71",
     "web/0002_books_log_two_roles": "412df861b195dbda566b064262d1a27b00b7f264149bb2498ee1a5676aca9597",
     "web/0003_every_table_logged": "17aa04076bed4937545dca936c4fd2c144750b7fde6a041f14ccebce6cfa3495",
@@ -285,7 +339,7 @@ HOOKS = {
 
 # Migrations shaped beyond a plain Migration (scripts/squash_migrations.py, shape_problems), keyed
 # "app/migration:what" (class <Name>, Migration base, Migration.<name>, run_before, atomic, replaces), with why the
-# fresh history may do without it. The file is pinned in FILES like an operation's. The history to 57248f7c has none.
+# fresh history may do without it. The file is pinned in FILES like an operation's. The history to e27f4937 has none.
 SHAPES = {}
 
 # Project code the fresh history names, and why it may: each is imported by every build from nothing, so renaming
@@ -417,6 +471,81 @@ def unseed(apps, schema_editor):
         migrations.RunPython(seed, unseed),
     ]""",
     },
+    "gst": {
+        "carries": ["gst/0019_dated_figures_and_rates#2"],
+        "needs": [],
+        "doc": """
+The squash of 2026 (O879): what makemigrations cannot write from the models, carried from the history it replaced.
+
+- The GST figures the set-off and the e-invoice held in their code until L14 (gst 0019), each from the day its
+  source sets, confirmed on the day of the build: the plant has paid at them. Frozen here as gst 0019 froze them,
+  so a later edit of statutory/gst_figures.csv changes no database; a kind with no row here is read from that file
+  when first asked (gst/figures.py).
+""",
+        "body": '''from decimal import Decimal
+
+from django.db import migrations
+from django.utils import timezone
+
+# The figures the set-off and the e-invoice held in their code until L14, as they stood (statutory/gst_figures.csv on
+# the day this was written): frozen here, so a later edit of the file changes no database this has run on.
+CARRIED = [
+    ("interest_percent", "2017-07-01", "18",
+     "s.50(1) CGST Act 2017 read with Notification 13/2017-CT dated 28 June 2017: 18% a year on tax paid late, from "
+     "the day after the due date. The figure the set-off held in its code until L14."),
+    ("late_fee_per_day", "2017-07-01", "25",
+     "s.47(1) CGST Act 2017 as waived by Notification 76/2018-CT dated 31 December 2018 (GSTR-3B): 25 a day under "
+     "each of CGST and SGST. The figure the set-off held in its code until L14."),
+    ("nil_late_fee_per_day", "2017-07-01", "10",
+     "Notification 76/2018-CT dated 31 December 2018: 10 a day under each of CGST and SGST where the tax payable in "
+     "the return is nil. The figure the code held until L14."),
+    ("late_fee_ceiling_1_5", "2017-07-01", "5000",
+     "s.47(1) CGST Act 2017: at most 5,000 under each Act. Read at the return's due date."),
+    ("late_fee_ceiling_1_5", "2021-07-01", "1000",
+     "Notification 19/2021-CT dated 1 June 2021: aggregate turnover up to 1.5 crore, 1,000 under each Act, for "
+     "periods from June 2021 (due 20 July 2021, the first due date on or after this row's day)."),
+    ("late_fee_ceiling_5", "2017-07-01", "5000",
+     "s.47(1) CGST Act 2017: at most 5,000 under each Act. Read at the return's due date."),
+    ("late_fee_ceiling_5", "2021-07-01", "2500",
+     "Notification 19/2021-CT dated 1 June 2021: aggregate turnover above 1.5 crore up to 5 crore, 2,500 under each "
+     "Act, for periods from June 2021 (due 20 July 2021)."),
+    ("late_fee_ceiling_above", "2017-07-01", "5000",
+     "s.47(1) CGST Act 2017 and Notification 19/2021-CT dated 1 June 2021: aggregate turnover above 5 crore, 5,000 "
+     "under each Act."),
+    ("nil_late_fee_ceiling", "2017-07-01", "5000",
+     "s.47(1) CGST Act 2017: at most 5,000 under each Act. Read at the return's due date."),
+    ("nil_late_fee_ceiling", "2021-07-01", "250",
+     "Notification 19/2021-CT dated 1 June 2021: a nil return, 250 under each Act, for periods from June 2021 (due "
+     "20 July 2021)."),
+    ("einvoice_report_days", "2023-11-01", "30",
+     "GSTN advisory of 13 September 2023: from 1 November 2023 a taxpayer at or above the turnover below cannot "
+     "report an invoice on the IRP more than 30 days after its date."),
+    ("einvoice_report_turnover", "2023-11-01", "1000000000",
+     "GSTN advisory of 13 September 2023: the 30-day limit applies to aggregate turnover of 100 crore or more, from "
+     "1 November 2023."),
+    ("einvoice_report_turnover", "2025-04-01", "100000000",
+     "GSTN advisory of 5 November 2024: the 30-day limit applies to aggregate turnover of 10 crore or more, from 1 "
+     "April 2025."),
+]
+
+
+def carry_todays_figures(apps, schema_editor):
+    """Each figure from the day its source sets, confirmed on the day of the build, unless that row is there."""
+    GstFigure = apps.get_model("gst", "GstFigure")
+    today = timezone.localdate()
+    for kind, applies_from, value, source in CARRIED:
+        if not GstFigure.objects.filter(kind=kind, applies_from=applies_from).exists():
+            GstFigure.objects.create(kind=kind, applies_from=applies_from, value=Decimal(value),
+                                     authority=source[:255], confirmed_on=today)
+
+
+def forget_them(apps, schema_editor):
+    GstFigure = apps.get_model("gst", "GstFigure")
+    for kind, applies_from, _value, source in CARRIED:
+        GstFigure.objects.filter(kind=kind, applies_from=applies_from, authority=source[:255]).delete()
+''',
+        "operations": "[migrations.RunPython(carry_todays_figures, forget_them)]",
+    },
     "inventory": {
         "carries": ["inventory/0033_list_indexes#3"],
         "needs": [],
@@ -431,7 +560,8 @@ def unseed(apps, schema_editor):
     ]""",
     },
     "purchasing": {
-        "carries": ["purchasing/0044_list_indexes#3", "purchasing/0087_customs_valuation_defaults#0"],
+        "carries": ["purchasing/0044_list_indexes#3", "purchasing/0087_customs_valuation_defaults#0",
+                    "purchasing/0111_obligation_rules_loaded#0"],
         "needs": [],
         "doc": """
 The squash of 2026 (O879): what makemigrations cannot write from the models, carried from the history it replaced.
@@ -440,6 +570,9 @@ The squash of 2026 (O879): what makemigrations cannot write from the models, car
   SQLite: nothing.
 - The customs valuation default of 26 September 2017 (purchasing 0087), unconfirmed: nothing else makes it, and
   CustomsValuationDefault.on() refuses a bill of entry without a row.
+- The export obligation rules of the Foreign Trade Policy 2023 (purchasing 0111), advance and EPCG, unconfirmed
+  until the accountant or the DGFT consultant confirms each: nothing else makes them, and a licence is issued under
+  the rule standing on its day (ObligationRule.on).
 """,
         "body": '''import datetime
 from decimal import Decimal
@@ -462,6 +595,35 @@ def load(apps, schema_editor):
 def unload(apps, schema_editor):
     apps.get_model("purchasing", "CustomsValuationDefault").objects.filter(
         valid_from=datetime.date(2017, 9, 26), citation=CITATION).delete()
+
+
+# How long a licence has to export, and an EPCG licence's multiple of the duty saved and its first block, for licences
+# issued from 1 April 2023 (Foreign Trade Policy 2023). A frozen copy of purchasing.licences.RULES: unconfirmed until
+# the accountant or the DGFT consultant confirms each; a later rule is a row from its day.
+RULES = [
+    {"kind": "advance", "valid_from": datetime.date(2023, 4, 1), "months": 18, "multiple": None,
+     "first_block_months": None, "first_block_percent": None, "confirmed": False,
+     "citation": "Foreign Trade Policy 2023, chapter 4 and its Handbook of Procedures: an Advance Authorisation's "
+                 "export obligation fulfilled within 18 months from its date of issue (paragraph to be confirmed)"},
+    {"kind": "epcg", "valid_from": datetime.date(2023, 4, 1), "months": 72, "multiple": Decimal("6"),
+     "first_block_months": 48, "first_block_percent": Decimal("50"), "confirmed": False,
+     "citation": "Foreign Trade Policy 2023, para 5.01(c): six times the duties, taxes and cess saved, within six "
+                 "years from the date of issue; block-wise, at least half in years one to four (Handbook of "
+                 "Procedures, paragraph to be confirmed)"},
+]
+
+
+def load_rules(apps, schema_editor):
+    Rule = apps.get_model("purchasing", "ObligationRule")
+    for row in RULES:
+        row = dict(row)
+        Rule.objects.get_or_create(kind=row.pop("kind"), valid_from=row.pop("valid_from"), defaults=row)
+
+
+def unload_rules(apps, schema_editor):
+    Rule = apps.get_model("purchasing", "ObligationRule")
+    for row in RULES:
+        Rule.objects.filter(kind=row["kind"], valid_from=row["valid_from"], citation=row["citation"]).delete()
 ''',
         "operations": """[
         trigram_indexes(
@@ -473,13 +635,42 @@ def unload(apps, schema_editor):
             ("purchasing_goodsreceipt", "reference"),
         ),
         migrations.RunPython(load, unload),
+        migrations.RunPython(load_rules, unload_rules),
     ]""",
     },
     "sales": {
-        "carries": ["sales/0043_list_indexes#4"],
+        "carries": ["sales/0043_list_indexes#4", "sales/0112_realisation_period_loaded#0"],
         "needs": [],
-        "doc": _TRIGRAM_DOC.format(source="sales 0043_list_indexes"),
-        "body": "from django.db import migrations\n\nfrom apps.core.trigram import trigram_indexes\n",
+        "doc": """
+The squash of 2026 (O879): what makemigrations cannot write from the models, carried from the history it replaced.
+
+- The trigram indexes behind ?search= on PostgreSQL (apps/core/trigram.py), from sales 0043_list_indexes; SQLite:
+  nothing.
+- The realisation period of an export (sales 0112), nine months from 12 January 2016, unconfirmed until the
+  accountant confirms it: nothing else makes it, and an export's realisation is due by the period on its day
+  (RealisationPeriod.on).
+""",
+        "body": '''import datetime
+
+from django.db import migrations
+
+from apps.core.trigram import trigram_indexes
+
+# The period the full value of goods exported is to be realised and brought home in, from the date of export.
+# Unconfirmed until the accountant confirms it: a later period the Reserve Bank allows is a row from its day.
+CITATION = ("Foreign Exchange Management (Export of Goods & Services) Regulations, 2015 (FEMA 23(R)/2015-RB), "
+            "regulation 9(1): nine months from the date of export, in force from 12 January 2016")
+FROM = datetime.date(2016, 1, 12)
+
+
+def load_period(apps, schema_editor):
+    Period = apps.get_model("sales", "RealisationPeriod")
+    Period.objects.get_or_create(shipped_from=FROM, defaults={"months": 9, "citation": CITATION, "confirmed": False})
+
+
+def unload_period(apps, schema_editor):
+    apps.get_model("sales", "RealisationPeriod").objects.filter(shipped_from=FROM, citation=CITATION).delete()
+''',
         "operations": """[
         trigram_indexes(
             ("sales_invoice", "number"),
@@ -491,6 +682,7 @@ def unload(apps, schema_editor):
             ("sales_quotation", "number"),
             ("sales_quotation", "reference"),
         ),
+        migrations.RunPython(load_period, unload_period),
     ]""",
     },
     "web": {
