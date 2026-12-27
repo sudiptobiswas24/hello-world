@@ -39,8 +39,8 @@ from django.utils import timezone
 
 from apps.accounting.models import Account, round_money
 from apps.core.models import (
-    AuditModel, DocumentSequence, Party, correction_date, lock_rows, numbering_first, serialised, takes_back,
-    to_date,
+    AuditModel, Company, DocumentSequence, Party, correction_date, lock_rows, numbering_first, serialised,
+    takes_back, to_date,
 )
 
 ZERO = Decimal("0")
@@ -353,9 +353,12 @@ class BillOfEntry(AuditModel):
                 self.supersedes.void(on_date=self.be_date, reason=f"Re-assessed on BE {self.be_number}",
                                      superseded=True)
             return self
+        # In rupees whatever the customs party's default currency (O966): duty and the IGST on an import are
+        # assessed and paid in the base currency, and a bill taking a foreign default would read those figures as
+        # dollars, revalue them, and restate them.
         bill = Bill.objects.create(
             created_by=by, updated_by=by, vendor=self.customs_party, bill_date=self.be_date,
-            reference=self._bill_reference(), payable_account=self.payable_account)
+            reference=self._bill_reference(), payable_account=self.payable_account, currency=Company.get().currency())
         duty = totals["bcd"] + totals["sws"]
         if duty:
             BillLine.objects.create(

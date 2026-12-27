@@ -541,8 +541,9 @@ class BillScripPayment(AsksTheRestatement, AuditModel):
     Which duty bill a scrip's use paid: the bill counts it settled while the use stands.
 
     It changes what the bill has open on its day, so it asks the restatement as every settlement does (O881): made,
-    on its date (AsksTheRestatement), and taken back, on the day its use is reversed (reverse()). A duty bill takes
-    the customs house's currency, rupees in practice, when the ask answers at once; nothing refuses another (O966).
+    on its date (AsksTheRestatement), and taken back, on the day its use is reversed (reverse()). A duty bill is
+    raised in rupees (O966), and neither ask refuses one raised since; both refuse for a duty bill raised before that
+    in a customs party's foreign default currency, which stays as posted.
     """
 
     RESTATES = ("bill",)
