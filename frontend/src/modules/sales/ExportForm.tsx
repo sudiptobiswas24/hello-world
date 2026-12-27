@@ -48,7 +48,7 @@ export default function ExportForm() {
         { key: "total", label: "Invoice total", kind: "money", readOnly: true },
         { key: "igst", label: "IGST on it", kind: "money", readOnly: true, hint: "Paid by the plant and claimed back from customs" },
         { key: "igst_on_buyer", label: "IGST still on the buyer", kind: "money", readOnly: true,
-          hint: "Posted before a refund account was named: Claim IGST back moves it" },
+          hint: "Posted before a refund account was named: Claim IGST back moves it. A supplementary debit note's stays: no shipping bill covers it" },
         { key: "billed", label: "Billed to the buyer", kind: "money", readOnly: true },
         { key: "realised", label: "Realised", kind: "money", readOnly: true },
         { key: "outstanding", label: "Still owed", kind: "money", readOnly: true },
@@ -68,7 +68,8 @@ export default function ExportForm() {
       ]}
       actions={[
         { label: "Claim IGST back", url: () => "/api/sales/export-igst/claim/", path: "claim", permission: "sales.add_exportigst",
-          when: (row) => aboveZero(String(row.igst_on_buyer ?? "0")),
+          // A supplementary debit note's IGST stays on the buyer: the server refuses to claim it (no shipping bill).
+          when: (row) => aboveZero(String(row.igst_on_buyer ?? "0")) && !row.debits,
           fields: [{ key: "date", label: "Booked on", kind: "date" }],
           body: (values, row) => ({ invoice: row.id, date: values.date || null }),
           done: "IGST moved to the refund customs owe" },

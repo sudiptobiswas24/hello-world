@@ -16,7 +16,8 @@ name: Dr IGST refund receivable / Cr receivable, at the base the invoice booked 
 the price alone, settled as a customer's TDS settles an invoice, and in its own currency. A credit note gives its
 share back first (Dr receivable / Cr IGST refund receivable), so it never owes the buyer IGST they never paid. With
 no refund account named when the invoice posts, it posts as it always did and the export lists say so;
-claim_back() moves it once the account is named.
+claim_back() moves it once the account is named. A supplementary debit note's IGST is never moved: no shipping bill
+covers a note, so no claim here could carry it; it stays on the buyer's account, shown so.
 
 **Export proceeds to realisation.** What the buyer owes in the invoice's currency is realised as money is applied
 to it (InvoicePayment: the existing settlement path books the exchange difference on the day applied). The bank's
@@ -310,6 +311,14 @@ def _refund_account():
     return settings.export_igst_refund_account if settings is not None else None
 
 
+# A supplementary debit note's IGST is not claimed here. Rule 96(1) makes the shipping bill the refund claim, and no
+# shipping bill covers a note (ShippingBill refuses one), so no claim line could carry it: moved to the refund
+# receivable, it sat there for good, asked of neither the buyer nor customs. It stays on the buyer's account, where
+# the export lists show it, until the route for it is settled (the question is with the tax adviser).
+_NOTE_STAYS = ("{name} is a supplementary debit note: no shipping bill covers it, and customs refund on the shipping "
+               "bill alone (CGST rule 96), so its IGST is not claimed back here. It stays on {customer}'s account.")
+
+
 @transaction.atomic
 def claim_back(invoice, on_date=None, by=None):
     """
@@ -322,6 +331,8 @@ def claim_back(invoice, on_date=None, by=None):
         raise ValidationError(f"{name} is a draft: its IGST is claimed back as it posts.")
     if invoice.credits_id:
         raise ValidationError(f"{name} is a credit note: it gives IGST back, it does not claim it.")
+    if invoice.debits_id:
+        raise ValidationError(_NOTE_STAYS.format(name=name, customer=invoice.customer))
     if not is_export(invoice) or invoice.is_opening_balance:
         raise ValidationError(f"{name} is not an export: its buyer owes the IGST it charged.")
     if invoice.export_igst.filter(note__isnull=True).exists():
@@ -366,9 +377,9 @@ def claim_as_it_posts(invoice):
     """
     Asked by Invoice.post() (which holds the invoice): an export on payment of IGST claims it back the day it is
     invoiced, when the refund receivable is named. Without one it posts as it always did, the IGST on the buyer,
-    and the export lists say so until claim_back() moves it.
+    and the export lists say so until claim_back() moves it. A supplementary debit note claims nothing (_NOTE_STAYS).
     """
-    if not is_export(invoice) or invoice.is_opening_balance or _refund_account() is None:
+    if not is_export(invoice) or invoice.is_opening_balance or _refund_account() is None or invoice.debits_id:
         return None
     if not igst_booked(invoice)[0]:
         return None
