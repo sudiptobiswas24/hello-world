@@ -10,6 +10,8 @@ the challan is voided; a Purchasing Clerk opens neither. Figures from calc_w3-gs
 import datetime
 import re
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 
@@ -26,6 +28,8 @@ from .tests_browser import BrowserMixin
 from .tests_browser_excel import downloaded
 
 D = datetime.date
+# The day the calendar is read on, as apps/gst/tests_duedates.py reads it: October's TDS deposit was due on 7 November.
+READ_ON = D(2026, 11, 12)
 
 
 class AnnualReturnInTheBrowserTests(BrowserMixin, AnnualCase, StaticLiveServerTestCase):
@@ -88,6 +92,12 @@ class AnnualReturnInTheBrowserTests(BrowserMixin, AnnualCase, StaticLiveServerTe
 
 class CalendarInTheBrowserTests(BrowserMixin, ChargesCase, StaticLiveServerTestCase):
     def test_the_ap_manager_sees_what_is_unpaid_pays_it_and_sees_a_void(self):
+        # The calendar answers as on the plant's day (CalendarView asks timezone.localdate() and takes no day), and
+        # October's deposit reads "Late" only after 7 November: unpinned, the day the test ran decided it (O895). The
+        # live server answers in this process, so the view reads the day given here.
+        read_on = mock.patch("apps.gst.annual_api.timezone", SimpleNamespace(localdate=lambda: READ_ON))
+        read_on.start()
+        self.addCleanup(read_on.stop)
         deduction = self.deducted("1000", D(2026, 10, 15))
         page = self.sign_in(self.login_for("AP Manager"), "/app/accounts/statutory-calendar?start=2026-11-01&end=2026-11-30")
         tds = page.locator("tbody tr", has_text="TDS deposit")
