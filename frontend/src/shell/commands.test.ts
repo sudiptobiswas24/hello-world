@@ -25,16 +25,20 @@ describe("the palette's New entry", () => {
     const made = modules.flatMap((module) => module.screens
       .filter((screen) => screen.detail && screen.create)
       .map((screen) => ({ name: screen.label, typed: `new ${screen.label.toLowerCase()}`, href: `${screenUrl(module, screen)}/new` })));
+    // Each list's "new <name>" ranked once, before anything is compared: asked inside the comparison, it was ranked
+    // again for each list of the same name and once more for each one missed (O888).
+    const ranked = new Map(made.map(({ typed }) => [typed, first(typed)]));
     // Two lists of one name (Budgets in Purchasing and in Accounts) are told apart by the module typed after it.
     const missed = made
-      .filter(({ name, typed }) => !made.some((other) => other.name === name && other.href === first(typed)))
-      .map(({ typed, href }) => `${typed} -> ${first(typed) ?? "nothing"} (not ${href})`);
+      .filter(({ name, typed }) => !made.some((other) => other.name === name && other.href === ranked.get(typed)))
+      .map(({ typed, href }) => `${typed} -> ${ranked.get(typed) ?? "nothing"} (not ${href})`);
     expect(missed).toEqual([]);
     expect(first("new budgets accounts")).toBe("/accounts/budgets/new");
     expect(first("new budgets purchasing")).toBe("/purchasing/budgets/new");
-    // Every list a record is made on, each ranked against every command: about 2 s alone, and past vitest's 5 s
-    // default with the whole run beside it on a loaded machine (w3-portal: timed out twice there, passed alone). The
-    // machine's speed decided it; the work is real, so it has the time it takes.
+    // Every list a record is made on, each ranked once against every command: about 1 s alone, and past vitest's 5 s
+    // default with the whole run beside it on a loaded machine (w3-portal: timed out twice there, passed alone; O888 in
+    // three more areas). The machine's speed decided it; the work grows with each list and each command, so it has
+    // the time it takes.
   }, 60_000);
 
   it("is a list's own before one whose name only shares a word of it", () => {
