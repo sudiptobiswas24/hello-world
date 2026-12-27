@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .annual_api import AnnualReturnFiledViewSet, CalendarView, Gstr9cView, Gstr9JsonView, Gstr9View
 from .dated_api import GstFigureViewSet, GstRateViewSet
+from .form26as_api import DeductorTanViewSet, Form26ASMatchViewSet, Form26ASViewSet
 from .statutory_api import DueDateRuleViewSet, TdsChargeViewSet, TdsFigureViewSet, TdsStatementViewSet
 from .views import (
     BlockedCreditViewSet,
@@ -41,6 +42,9 @@ router.register("tds-figures", TdsFigureViewSet)
 router.register("tds-statements", TdsStatementViewSet)
 router.register("tds-charges", TdsChargeViewSet)
 router.register("annual-returns", AnnualReturnFiledViewSet)
+router.register("form26as", Form26ASViewSet)
+router.register("form26as-matches", Form26ASMatchViewSet)
+router.register("deductor-tans", DeductorTanViewSet)
 
 urlpatterns = [
     path("gstr1/", Gstr1View.as_view()),

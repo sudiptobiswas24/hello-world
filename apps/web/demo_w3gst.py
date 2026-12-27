@@ -13,6 +13,10 @@ Part 2: the due dates the law sets (statutory/due_dates.csv) and the figures it 
 due-date screen and the TDS charges read them at once. No annual return is recorded filed: the demo has no year of
 filed monthly returns, so GSTR-9 compiles 2025-26 from the books and says, month by month, that none was filed.
 
+Part 3: the TAN register names Sahyadri Cement Works' TAN, so the Form 26AS screen pairs its lines with Sahyadri's
+deductions once a 26AS from TRACES is kept. No 26AS is kept: the demo's customers deducted no TDS, and a made-up
+TRACES file would read as the plant's own.
+
 No sales line is given a rate row: the sack's rate (HSN 6305) is a question for the tax adviser (the w3-gst report),
 and a row that disagreed with the demo's invoices would refuse their e-invoices.
 """
@@ -46,3 +50,8 @@ def load(controller):
         due_date_rows(obligation)
     for kind in TdsFigureKind.values:
         tds_figure_rows(kind)
+
+    # Part 3: one deductor's TAN, the customer it is.
+    sahyadri = M("core.Party").objects.filter(code="C-SAHY").first()
+    if sahyadri is not None:
+        M("gst.DeductorTan").objects.create(tan="PNES04410C", customer=sahyadri, name="SAHYADRI CEMENT WORKS")
