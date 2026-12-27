@@ -257,20 +257,59 @@ class Licence(AuditModel):
         return super().delete(*args, **kwargs)
 
     # -- figures --------------------------------------------------------
-    def imported_lines(self):
+    def imported_lines(self, replacing=None):
+        """The posted bills of entry's lines under it; less those of the entry `replacing` names (a re-assessment
+        being posted supersedes it, so it is not counted beside the one that replaces it)."""
         from .imports import BillOfEntryLine, EntryStatus
 
-        return BillOfEntryLine.objects.filter(entry__licence=self, entry__status=EntryStatus.POSTED)
+        lines = BillOfEntryLine.objects.filter(entry__licence=self, entry__status=EntryStatus.POSTED)
+        return lines.exclude(entry_id=replacing) if replacing else lines
 
-    def imported(self):
-        """{cif, quantity, duty_saved} over the posted bills of entry under it."""
-        rows = list(self.imported_lines())
+    def imported(self, replacing=None):
+        """{cif, quantity, duty_saved} over the posted bills of entry under it (less the one `replacing` names)."""
+        rows = list(self.imported_lines(replacing))
         return {
             "cif": sum((row.assessable_value for row in rows), ZERO),
             "quantity": sum((row.quantity for row in rows), ZERO),
             "duty_saved": sum((row.bcd_foregone + row.sws_foregone + row.igst_foregone for row in rows), ZERO),
             "entries": len({row.entry_id for row in rows}),
         }
+
+    def refuse_past_its_inputs(self, lines=(), cif=ZERO, replacing=None):
+        """
+        The one check of an Advance Authorisation's inputs against its caps (CIF value, and quantity in its unit),
+        asked by a bill of entry as it posts (its `lines` and their `cif`; the entry it re-assesses, `replacing`, not
+        counted beside it) and by the licence itself as its caps are edited (nothing added: what is cleared under
+        it already, against the caps as they now read). The licence is held by the caller.
+        """
+        counted = self.imported_lines(replacing)
+        if self.import_quantity is not None:
+            for line in lines:
+                if line.receipt_line.order_line.uom_id != self.import_unit_id:
+                    raise ValidationError(f"{line} is in {line.receipt_line.order_line.uom.code}; {self} counts "
+                                          f"its inputs in {self.import_unit.code}.")
+            stray = counted.exclude(receipt_line__order_line__uom_id=self.import_unit_id).select_related(
+                "entry", "receipt_line__order_line__uom").first()
+            if stray is not None:
+                raise ValidationError({"import_quantity": f"{stray.entry} cleared goods under {self} in "
+                                                          f"{stray.receipt_line.order_line.uom.code}: its inputs are "
+                                                          f"not counted in {self.import_unit.code}."})
+        before = self.imported(replacing)
+        quantity = sum((line.quantity for line in lines), ZERO)
+        if self.import_cif is not None and before["cif"] + cif > self.import_cif:
+            if lines:
+                raise ValidationError(f"{self} allows inputs of {self.import_cif} CIF; {before['cif']} is cleared "
+                                      f"under it, and this bill of entry's {cif} would take it past.")
+            raise ValidationError({"import_cif": f"{before['cif']} CIF is cleared under {self} already: its cap is "
+                                                 "not set below it."})
+        if self.import_quantity is not None and before["quantity"] + quantity > self.import_quantity:
+            if lines:
+                raise ValidationError(f"{self} allows {self.import_quantity.normalize():f} {self.import_unit.code} "
+                                      f"of inputs; {before['quantity'].normalize():f} is cleared under it, and this "
+                                      f"bill of entry's {quantity.normalize():f} would take it past.")
+            raise ValidationError({"import_quantity": f"{before['quantity'].normalize():f} "
+                                                      f"{self.import_unit.code} of inputs is cleared under {self} "
+                                                      "already: its cap is not set below it."})
 
     def obligation_value(self, imported=None):
         """In rupees FOB: an Advance Authorisation's value; EPCG's multiple of the duty its imports saved."""
