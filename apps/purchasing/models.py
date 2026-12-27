@@ -2134,6 +2134,12 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                                   help_text="The order's number in the old books, when it came in at go-live.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=8, null=True, blank=True, editable=False,
+        help_text="The rate to the base currency on the order's day, as the rate table stood when it was "
+                  "confirmed (O825): a fact of the order, which its later readers (the scorecard) take, so a "
+                  "rate corrected afterwards does not re-value it. 1 in the base currency; blank on a draft.",
+    )
     shipping_note = models.CharField(
         max_length=255, blank=True,
         help_text="Where the vendor should deliver, when it is not to the company.",
@@ -2480,7 +2486,10 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                 "purchasing.order", self.order_date, name="Purchase Orders", prefix="PO-"
             )
         self.status = OrderStatus.CONFIRMED
-        self.save(update_fields=["number", "status", "updated_at"])
+        # The rate it was weighed at, kept (O825): asked above, so a foreign order has one by here.
+        self.exchange_rate = (Decimal("1") if not self.currency_id or self.currency.is_base
+                              else self.currency.rate_on(self.order_date))
+        self.save(update_fields=["number", "status", "exchange_rate", "updated_at"])
 
     def delete(self, *args, **kwargs):
         """
@@ -7101,7 +7110,8 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         lines = lines.filter(order__order_date__lte=end)
 
     facts = list(lines.order_by("pk").values(
-        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency", "item__sku",
+        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency",
+        "order__exchange_rate", "item__sku",
         "item__name", "uom__code", "quantity", "unit_price", "discount_percent", "expected_date",
         "receiving_tolerance_percent", "closed_short_at"))
     by_pk = {row["pk"]: row for row in facts}
@@ -7121,6 +7131,10 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         currency = currencies.get(row["order__currency"])
         if currency is None or currency.is_base:
             rates[row["pk"]] = Decimal("1")
+            continue
+        if row["order__exchange_rate"]:
+            # The rate the order kept when it was confirmed (O825), not the table as it stands now.
+            rates[row["pk"]] = row["order__exchange_rate"]
             continue
         key = (currency.pk, row["order__order_date"])
         if key not in asked:
