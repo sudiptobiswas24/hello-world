@@ -628,6 +628,9 @@ def refuse_voiding_a_bill_paid_over(sender, instance, update_fields=None, **kwar
     if challan is not None:
         raise ValidationError(f"Challan {challan} has paid {instance}'s TDS of {instance.tds_amount} over; void the "
                               "challan first.")
+    # Interest booked on it was worked from its tax: taken back first, as a deduction's is (review of w3-gst).
+    if instance.tds_charges.filter(reversed_on__isnull=True).exists():
+        raise ValidationError(f"Interest is booked on {instance}'s TDS; reverse it first.")
 
 
 from django.db.models.signals import pre_save  # noqa: E402
@@ -816,6 +819,10 @@ class TdsCharge(AuditModel):
     deduction = models.ForeignKey(TdsDeduction, null=True, blank=True, on_delete=models.PROTECT,
                                   related_name="charges", editable=False,
                                   help_text="The deduction interest is worked on; empty on a fee.")
+    broker_bill = models.ForeignKey("sales.BrokerBill", null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="tds_charges", editable=False,
+                                    help_text="The broker's bill whose 194H interest is worked on, in place of a "
+                                              "deduction (review of w3-gst); empty on a fee.")
     form = models.CharField(max_length=4, blank=True, editable=False, help_text="The statement a fee is for.")
     quarter_start = models.DateField(null=True, blank=True, editable=False)
     worked_from = models.DateField(editable=False, help_text="Interest: the day it began to run. A fee: the due "
@@ -855,9 +862,11 @@ class TdsCharge(AuditModel):
         constraints = [
             models.CheckConstraint(check=Q(amount__gt=0), name="tds_charge_positive"),
             models.CheckConstraint(
-                check=(Q(kind="late_filing", deduction__isnull=True, quarter_start__isnull=False) & ~Q(form=""))
-                | (Q(kind__in=("late_deduction", "late_deposit"), deduction__isnull=False, quarter_start__isnull=True,
-                     form="")),
+                check=(Q(kind="late_filing", deduction__isnull=True, broker_bill__isnull=True,
+                         quarter_start__isnull=False) & ~Q(form=""))
+                | (Q(kind__in=("late_deduction", "late_deposit"), quarter_start__isnull=True, form="")
+                   & (Q(deduction__isnull=False, broker_bill__isnull=True)
+                      | Q(deduction__isnull=True, broker_bill__isnull=False))),
                 name="tds_charge_names_what_it_is_on"),
             models.CheckConstraint(
                 check=Q(reversed_on__isnull=True, reversed_entry__isnull=True)
@@ -867,7 +876,7 @@ class TdsCharge(AuditModel):
 
     def __str__(self):
         on = f"Form {self.form} {self.quarter_start:%b %Y}" if self.kind == ChargeKind.LATE_FILING else str(
-            self.deduction)
+            self.deduction if self.deduction_id else self.broker_bill)
         return f"{self.get_kind_display()} {self.amount} on {on}"
 
     def is_paid_over(self):
@@ -914,50 +923,79 @@ def _paid_on(deduction):
     return deduction.challan.date if deduction.is_paid_over() else None
 
 
+def _interest_rows(on, tax, credited, deducted, paid, as_of, charges):
+    """
+    The s.201(1A) rows on tax deducted on `deducted` for a sum credited on `credited` and paid over on `paid` (None:
+    not yet): (i) deducted late, from the credit to the deduction; (ii) deposited late, from the deduction to the
+    day paid, past its deposit day. Unpaid past its deposit day, the interest still runs: shown to `as_of`, not
+    booked until it is paid. `on`: what each row names (the deduction or the broker's bill); `charges`: what is
+    booked on it. The one working for a purchase bill's deduction and a broker's bill (review of w3-gst).
+    """
+    spans = []
+    if deducted > credited:
+        spans.append((ChargeKind.LATE_DEDUCTION, credited, deducted, credited, True, ""))
+    due = deposit_due(deducted)
+    if paid is not None and paid > due:
+        spans.append((ChargeKind.LATE_DEPOSIT, deducted, paid, due, True, ""))
+    elif paid is None and as_of > due:
+        spans.append((ChargeKind.LATE_DEPOSIT, deducted, as_of, due, False,
+                      f"Not deposited: interest runs from {deducted:%d %b %Y} until it is paid, and is booked "
+                      "once the challan is."))
+    rows = []
+    for kind, start, end, due_day, bookable, why in spans:
+        figure = tds_figure_on(FIGURE_OF[kind], start)
+        months = months_or_part(start, end)
+        worked = interest_on(tax, figure.value, months)
+        booked = _booked(charges.filter(kind=kind))
+        traces = calendar_months(start, end)
+        rows.append({
+            "kind": kind, "kind_label": ChargeKind(kind).label, **on, "tax": tax, "worked_from": start,
+            "worked_to": end, "due_on": due_day, "months": months, "calendar_months": traces, "rate": figure.value,
+            "base": interest_base(tax), "worked": worked, "booked": booked,
+            "to_book": worked - booked if bookable else Decimal("0"), "bookable": bookable, "why": why,
+            "figure": figure.pk,
+            # TRACES counts calendar months (the w3-gst report): said where it would ask more, so nobody is surprised.
+            "traces": interest_on(tax, figure.value, traces) if traces != months else None,
+        })
+    return rows
+
+
 def interest_owed(deduction, as_of=None):
     """
     What s.201(1A) charges on `deduction`, a row each for (i) deducted late and (ii) deposited late where either
     ran: {kind, worked_from, worked_to, months, calendar_months, rate, base, worked, booked, to_book, bookable, why,
     due_on, figure}. Deducted late: credited on the bill's day (the bill posts to the vendor's account) and deducted
     on a later day, at its payment. Deposited late: paid past its deposit day, from the day deducted to the day a
-    live challan paid it. Unpaid past its deposit day, the interest still runs: shown to `as_of`, not booked until
-    it is paid. A deduction reversed or at nothing owes none.
+    live challan paid it. A deduction reversed or at nothing owes none.
     """
     from django.utils import timezone
 
     as_of = to_date(as_of) or timezone.localdate()
-    rows = []
     if deduction.reversed_on or deduction.amount <= 0:
-        return rows
-    credited, deducted = to_date(deduction.bill.bill_date), to_date(deduction.date)
-    spans = []
-    if deducted > credited:
-        spans.append((ChargeKind.LATE_DEDUCTION, credited, deducted, credited, None, True, ""))
-    due = deposit_due(deducted)
-    paid = _paid_on(deduction)
-    if paid is not None and paid > due:
-        spans.append((ChargeKind.LATE_DEPOSIT, deducted, paid, due, "tds_deposit", True, ""))
-    elif paid is None and as_of > due:
-        spans.append((ChargeKind.LATE_DEPOSIT, deducted, as_of, due, "tds_deposit", False,
-                      f"Not deposited: interest runs from {deducted:%d %b %Y} until it is paid, and is booked "
-                      "once the challan is."))
-    for kind, start, end, due_day, _obligation, bookable, why in spans:
-        figure = tds_figure_on(FIGURE_OF[kind], start)
-        months = months_or_part(start, end)
-        worked = interest_on(deduction.amount, figure.value, months)
-        booked = _booked(deduction.charges.filter(kind=kind))
-        traces = calendar_months(start, end)
-        rows.append({
-            "kind": kind, "kind_label": ChargeKind(kind).label, "deduction": deduction.pk, "section": deduction.section_id,
-            "section_code": deduction.section.code, "vendor": deduction.bill.vendor.name, "bill": deduction.bill.number,
-            "tax": deduction.amount, "worked_from": start, "worked_to": end, "due_on": due_day, "months": months,
-            "calendar_months": traces, "rate": figure.value, "base": interest_base(deduction.amount),
-            "worked": worked, "booked": booked, "to_book": worked - booked if bookable else Decimal("0"),
-            "bookable": bookable, "why": why, "figure": figure.pk,
-            # TRACES counts calendar months (the w3-gst report): said where it would ask more, so nobody is surprised.
-            "traces": interest_on(deduction.amount, figure.value, traces) if traces != months else None,
-        })
-    return rows
+        return []
+    on = {"deduction": deduction.pk, "broker_bill": None, "section": deduction.section_id,
+          "section_code": deduction.section.code, "vendor": deduction.bill.vendor.name, "bill": deduction.bill.number}
+    return _interest_rows(on, deduction.amount, to_date(deduction.bill.bill_date), to_date(deduction.date),
+                          _paid_on(deduction), as_of, deduction.charges)
+
+
+def broker_interest_owed(bill, as_of=None):
+    """
+    What s.201(1A) charges on the 194H deducted on a broker's bill (sales.brokers.BrokerBill), as interest_owed on a
+    deduction (review of w3-gst: interest on a broker's TDS paid over late was never listed, booked or paid). The
+    tax is deducted as the bill credits the broker, so it is never deducted late; it is deposited late when the
+    month's 194H challan paid it past its deposit day. A bill voided, or deducting nothing, owes none.
+    """
+    from django.utils import timezone
+
+    as_of = to_date(as_of) or timezone.localdate()
+    if bill.voided_on or bill.tds_amount <= 0:
+        return []
+    challan = broker_bill_paid_by(bill)
+    on = {"deduction": None, "broker_bill": bill.pk, "section": bill.section_id, "section_code": bill.section.code,
+          "vendor": bill.broker.name, "bill": bill.number}
+    return _interest_rows(on, bill.tds_amount, bill.bill_date, bill.bill_date,
+                          challan.date if challan is not None else None, as_of, bill.tds_charges)
 
 
 def fee_owed(form, quarter_start, as_of=None):
@@ -1030,20 +1068,27 @@ def _book_tds_charge(kind, section, worked_row, expense_account, on_date, memo, 
         expense_account=expense_account, posted_account=account, journal_entry=entry, **on)
 
 
-def book_interest(deduction, kind, expense_account, on_date=None):
-    """Book what s.201(1A) charges on `deduction` under `kind` and is not booked yet; refused where nothing is."""
+def book_interest(on, kind, expense_account, on_date=None):
+    """
+    Book what s.201(1A) charges under `kind` and is not booked yet on `on`: a deduction from a purchase bill, or a
+    broker's bill (its 194H). Refused where nothing is.
+    """
+    from apps.sales.brokers import BrokerBill
+
+    broker = isinstance(on, BrokerBill)
     with transaction.atomic():
-        lock_rows(deduction)
-        found = [row for row in interest_owed(deduction, on_date) if row["kind"] == kind]
+        lock_rows(on)
+        owed = broker_interest_owed(on, on_date) if broker else interest_owed(on, on_date)
+        found = [row for row in owed if row["kind"] == kind]
         if not found:
-            raise ValidationError(f"Nothing is owed on {deduction} as {ChargeKind(kind).label.lower()}: "
+            raise ValidationError(f"Nothing is owed on {on} as {ChargeKind(kind).label.lower()}: "
                                   + ("it was deposited by its due date." if kind == ChargeKind.LATE_DEPOSIT else
                                      "it was deducted on the day it was credited."))
         if not found[0]["bookable"]:
             raise ValidationError(found[0]["why"])
-        return _book_tds_charge(kind, deduction.section, found[0], expense_account, on_date,
-                     f"{ChargeKind(kind).label} on {deduction.bill.number}, {deduction.section.code}",
-                     deduction=deduction)
+        return _book_tds_charge(kind, on.section, found[0], expense_account, on_date,
+                                f"{ChargeKind(kind).label} on {found[0]['bill']}, {found[0]['section_code']}",
+                                **({"broker_bill": on} if broker else {"deduction": on}))
 
 
 def book_fee(form, quarter_start, section, expense_account, on_date=None):
@@ -1059,8 +1104,9 @@ def book_fee(form, quarter_start, section, expense_account, on_date=None):
 
 def charges_owed(as_of=None):
     """
-    Every interest and fee the TDS kept here owes to `as_of`: each standing deduction that ran late (paid or not),
-    and each quarter's 26Q from the first deduction kept, filed or past its due date. What the screen lists.
+    Every interest and fee the TDS kept here owes to `as_of`: each standing deduction and broker's bill whose tax
+    ran late (paid or not), and each quarter's 26Q from the first deduction kept, filed or past its due date. What
+    the screen lists.
     """
     from django.utils import timezone
 
@@ -1069,8 +1115,13 @@ def charges_owed(as_of=None):
     for deduction in _live(TdsDeduction.objects.filter(amount__gt=0)).select_related(
             "bill__vendor", "section", "challan").order_by("date", "pk"):
         interest.extend(interest_owed(deduction, as_of))
-    fees = []
     from apps.sales.brokers import BrokerBill
+
+    # And the 194H deducted on brokers' bills (review of w3-gst), standing ones.
+    for bill in BrokerBill.objects.filter(tds_amount__gt=0, voided_on__isnull=True).select_related(
+            "broker", "section").order_by("bill_date", "pk"):
+        interest.extend(broker_interest_owed(bill, as_of))
+    fees = []
 
     # The first quarter a 26Q was owed for: the first deduction kept, from a purchase bill or a broker's (O833).
     first = min(filter(None, [TdsDeduction.objects.order_by("date").values_list("date", flat=True).first(),

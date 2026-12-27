@@ -23,7 +23,7 @@ from apps.sales.models import SalesOrder, SalesOrderLine
 from apps.sales.tests_brokers import BrokerTestCase
 
 from .models import Bill, BillLine
-from .tds import BrokerBillDeposit, TdsChallan, charges_owed, tds_return
+from .tds import BrokerBillDeposit, ChargeKind, TdsChallan, TdsCharge, book_interest, charges_owed, tds_return
 
 JUNE = datetime.date(2026, 6, 1)
 PAID = datetime.date(2026, 7, 5)
@@ -289,3 +289,100 @@ class BrokerTdsAtTheDatedThresholdsTests(BrokerTdsTestCase):
         self.row.annual_threshold = Decimal("30000")
         self.row.save()
         self.assertEqual(self.section.thresholds_on(datetime.date(2027, 5, 10)), (None, Decimal("30000")))
+
+
+class BrokerTdsInterestTests(BrokerTdsTestCase):
+    """
+    s.201(1A) on the 194H deducted on a broker's bill (review of w3-gst, probe B; calc_w3-gst/review_fix.py F2):
+    22,000 billed on 10 June 2026 deducts 440.00, due by 7 July. Paid on 8 July it owes 1.5% a month or part from
+    10 June to 8 July, one month, on 440 rounded down to 400 (rule 119A): 6.00, booked and paid over by challan as the
+    deductions' interest is.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.interest = Account.objects.create(code="5891", name="Interest on TDS", account_type=AccountType.EXPENSE)
+
+    def paid_on(self, day, number="00001"):
+        return TdsChallan.pay(self.section, JUNE, day, self.bank, number, "0510001")
+
+    def owed(self, bill, as_of):
+        return [row for row in charges_owed(as_of=as_of)["interest"] if row["broker_bill"] == bill.pk]
+
+    def test_paid_on_its_due_day_owes_nothing(self):
+        bill = self.broker_bill()
+        self.paid_on(datetime.date(2026, 7, 7))
+        self.assertEqual(self.owed(bill, datetime.date(2026, 7, 10)), [])
+        with self.assertRaisesMessage(ValidationError, "it was deposited by its due date"):
+            book_interest(bill, ChargeKind.LATE_DEPOSIT, self.interest, on_date=datetime.date(2026, 7, 10))
+
+    def test_never_deducted_late_it_is_deducted_as_it_is_credited(self):
+        bill = self.broker_bill()
+        self.paid_on(datetime.date(2026, 7, 8))
+        with self.assertRaisesMessage(ValidationError, "it was deducted on the day it was credited"):
+            book_interest(bill, ChargeKind.LATE_DEDUCTION, self.interest, on_date=datetime.date(2026, 7, 10))
+
+    def test_unpaid_it_runs_and_is_shown_but_not_booked(self):
+        bill = self.broker_bill()
+        [row] = self.owed(bill, datetime.date(2026, 7, 10))
+        self.assertEqual((row["kind"], row["worked_to"], row["worked"], row["bookable"], row["to_book"]),
+                         (ChargeKind.LATE_DEPOSIT, datetime.date(2026, 7, 10), Decimal("6.00"), False, Decimal("0")))
+        with self.assertRaisesMessage(ValidationError, "Not deposited: interest runs from 10 Jun 2026"):
+            book_interest(bill, ChargeKind.LATE_DEPOSIT, self.interest, on_date=datetime.date(2026, 7, 10))
+
+    def test_the_probe_paid_a_day_late_owes_6_booked_and_paid_over(self):
+        bill = self.broker_bill()
+        self.paid_on(datetime.date(2026, 7, 8))
+        [row] = self.owed(bill, datetime.date(2026, 7, 10))
+        self.assertEqual((row["kind"], row["deduction"], row["section_code"], row["vendor"], row["bill"],
+                          row["worked_from"], row["worked_to"], row["due_on"], row["months"], row["base"],
+                          row["worked"], row["to_book"]),
+                         (ChargeKind.LATE_DEPOSIT, None, "194H", "Shah Brokers", bill.number,
+                          datetime.date(2026, 6, 10), datetime.date(2026, 7, 8), datetime.date(2026, 7, 7), 1,
+                          Decimal("400"), Decimal("6.00"), Decimal("6.00")))
+        charge = book_interest(bill, ChargeKind.LATE_DEPOSIT, self.interest, on_date=datetime.date(2026, 7, 10))
+        self.assertEqual((charge.broker_bill, charge.deduction, charge.amount, charge.months, charge.base),
+                         (bill, None, Decimal("6.00"), 1, Decimal("400.00")))
+        self.assertEqual(self.held(self.tds_payable), Decimal("6.00"))
+        [row] = self.owed(bill, datetime.date(2026, 7, 10))
+        self.assertEqual((row["booked"], row["to_book"]), (Decimal("6.00"), Decimal("0.00")))
+        with self.assertRaisesMessage(ValidationError, "Nothing more is owed"):
+            book_interest(bill, ChargeKind.LATE_DEPOSIT, self.interest, on_date=datetime.date(2026, 7, 10))
+        challan = TdsChallan.pay_charges(self.section, datetime.date(2026, 7, 12), self.bank, "00002", "0510001",
+                                         amount=Decimal("6.00"))
+        self.assertEqual((challan.amount, TdsCharge.objects.get(pk=charge.pk).challan), (Decimal("6.00"), challan))
+        self.assertEqual(self.held(self.tds_payable), Decimal("0.00"))
+
+    def test_the_bill_is_not_voided_while_interest_booked_on_it_stands(self):
+        bill = self.broker_bill()
+        tax = self.paid_on(datetime.date(2026, 7, 8))
+        charge = book_interest(bill, ChargeKind.LATE_DEPOSIT, self.interest, on_date=datetime.date(2026, 7, 10))
+        tax.void(on_date=datetime.date(2026, 7, 10))
+        with self.assertRaisesMessage(ValidationError, "Interest is booked on"):
+            BrokerBill.objects.get(pk=bill.pk).void(reason="Billed twice", on_date=datetime.date(2026, 7, 10))
+        charge.reverse(on_date=datetime.date(2026, 7, 10))
+        BrokerBill.objects.get(pk=bill.pk).void(reason="Billed twice", on_date=datetime.date(2026, 7, 10))
+        self.assertEqual(self.owed(bill, datetime.date(2026, 7, 10)), [])
+
+    def test_the_ap_manager_books_it_over_the_api_and_a_sales_rep_may_not(self):
+        bill = self.broker_bill()
+        self.paid_on(datetime.date(2026, 7, 8))
+        ap = BrokerTdsOverTheApiTests.as_(self, "AP Manager", "ravi")
+        owed = ap.get("/api/gst/tds-charges/owed/", {"as_of": "2026-07-10"})
+        self.assertEqual(owed.status_code, 200, owed.content[:400])
+        self.assertEqual([(row["broker_bill"], Decimal(row["worked"])) for row in owed.json()["interest"]],
+                         [(bill.pk, Decimal("6.00"))])
+        both = ap.post("/api/gst/tds-charges/book/", {
+            "kind": "late_deposit", "broker_bill": bill.pk, "deduction": 1, "expense_account": self.interest.pk,
+            "date": "2026-07-10"}, format="json")
+        self.assertEqual(both.status_code, 400, both.content[:400])
+        rep = BrokerTdsOverTheApiTests.as_(self, "Sales Rep", "rita")
+        self.assertEqual(rep.post("/api/gst/tds-charges/book/", {
+            "kind": "late_deposit", "broker_bill": bill.pk, "expense_account": self.interest.pk,
+            "date": "2026-07-10"}, format="json").status_code, 403)
+        booked = ap.post("/api/gst/tds-charges/book/", {
+            "kind": "late_deposit", "broker_bill": bill.pk, "expense_account": self.interest.pk,
+            "date": "2026-07-10"}, format="json")
+        self.assertEqual(booked.status_code, 201, booked.content[:400])
+        self.assertEqual((booked.json()["broker_bill"], booked.json()["deduction"], booked.json()["amount"],
+                          booked.json()["on"]), (bill.pk, None, "6.00", f"{bill.number}, Shah Brokers"))

@@ -13,6 +13,12 @@ const DEDUCTION = {
   query: { reversed_on__isnull: "true" },
   label: (row: Record<string, unknown>) => `${String(row.bill_number)} · ${String(row.vendor_name)} · ${String(row.section_code)} ${String(row.amount)}`,
 };
+/** A broker's bill, whose 194H is charged interest as a deduction is (sales.brokers). */
+const BROKER_BILL = {
+  endpoint: "/api/sales/broker-bills/", permission: "sales.view_brokerbill",
+  query: { voided_entry__isnull: "true" },
+  label: (row: Record<string, unknown>) => `${String(row.number)} · ${String(row.broker_name)} · ${String(row.section_code)} ${String(row.tds_amount)}`,
+};
 
 /**
  * One charge booked: what the law charges to the day, less what is booked already. Interest on a deposit is booked
@@ -24,6 +30,7 @@ export default function TdsChargeForm() {
   const [search] = useSearchParams();
   const kind = search.get("kind") ?? undefined;
   const deduction = search.get("deduction") ? Number(search.get("deduction")) : undefined;
+  const brokerBill = search.get("broker_bill") ? Number(search.get("broker_bill")) : undefined;
   // A new form's blank is built before any value is chosen: until a charge is picked, the one the link named decides
   // which fields it has, so a fee opened from the owed report comes with its statement and quarter filled in.
   const isFee = (row: Record<string, unknown>) => (row.kind ?? kind) === "late_filing";
@@ -40,9 +47,13 @@ export default function TdsChargeForm() {
       permissions={{ add: "purchasing.add_tdscharge" }}
       fields={(row) => [
         { key: "kind", label: "Charge", kind: "choice", choices: KINDS, initial: kind, show: (record) => String(record.kind_label ?? "") },
-        ...(isFee(row) ? [] : [
+        // Interest is on one deduction or one broker's bill: the one the owed report's Book named, or the other left out.
+        ...(isFee(row) || brokerBill ? [] : [
           { key: "deduction", label: "Deduction", kind: "ref" as const, ref: DEDUCTION, createOnly: true, initial: deduction,
             hint: "Interest is worked on one deduction" }]),
+        ...(isFee(row) || !brokerBill ? [] : [
+          { key: "broker_bill", label: "Broker's bill", kind: "ref" as const, ref: BROKER_BILL, createOnly: true,
+            initial: brokerBill, hint: "Interest is worked on the 194H deducted on it" }]),
         ...(isFee(row) ? [
           { key: "form", label: "Statement", kind: "choice" as const, choices: FORMS, createOnly: true,
             initial: search.get("form") ?? undefined },

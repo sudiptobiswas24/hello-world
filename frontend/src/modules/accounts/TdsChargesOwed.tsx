@@ -13,7 +13,10 @@ function rows(data: Owed): Row[] {
   const interest = data.interest.map((row) => ({
     ...row, what: row.kind_label, on: `${String(row.bill)}, ${String(row.vendor)} (${String(row.section_code)})`,
     span: `${String(row.months)} month(s)`,
-    book: row.bookable && !nothing(row.to_book) ? `/accounts/tds-charges/new?kind=${String(row.kind)}&deduction=${String(row.deduction)}` : "",
+    // On a purchase bill's deduction, or on a broker's bill (its 194H): the form is opened on the one the row is on.
+    book: row.bookable && !nothing(row.to_book)
+      ? `/accounts/tds-charges/new?kind=${String(row.kind)}&${row.broker_bill
+        ? `broker_bill=${String(row.broker_bill)}` : `deduction=${String(row.deduction)}`}` : "",
   }));
   const fees = data.fees.map((row) => ({
     ...row, what: "Fee: statement filed late (s.234E)", on: `Form ${String(row.form)} from ${String(row.quarter_start)}`,
@@ -25,7 +28,8 @@ function rows(data: Owed): Row[] {
 }
 
 /**
- * What the law charges on the TDS kept here, to a day: interest on each deduction made or paid over late, and the
+ * What the law charges on the TDS kept here, to a day: interest on each deduction (a purchase bill's, or a broker's
+ * bill's 194H) made or paid over late, and the
  * fee on each quarter's statement filed late, with what is booked of it and what is left. The rule's own reading of
  * "a month or part" is booked; where TRACES counts calendar months and would ask more, it is said beside it.
  */
