@@ -130,7 +130,8 @@ class TdsChargeSerializer(ModelSerializer):
 
     class Meta:
         model = TdsCharge
-        fields = ["id", "kind", "kind_label", "section", "section_code", "deduction", "form", "quarter_start", "on",
+        fields = ["id", "kind", "kind_label", "section", "section_code", "deduction", "broker_bill", "form",
+                  "quarter_start", "on",
                   "worked_from", "worked_to", "due_on", "due_rule", "months", "days", "figure", "rate", "base",
                   "worked", "amount", "date", "expense_account", "posted_account", "journal_entry", "reversed_entry",
                   "reversed_on", "reversed", "challan", "challan_label"]
@@ -140,6 +141,8 @@ class TdsChargeSerializer(ModelSerializer):
         if row.kind == ChargeKind.LATE_FILING:
             end = quarter_of(row.quarter_start)[1]
             return f"Form {row.form}, {row.quarter_start:%b %Y} to {end:%b %Y}"
+        if row.broker_bill_id:
+            return f"{row.broker_bill.number}, {row.broker_bill.broker.name}"
         return f"{row.deduction.bill.number}, {row.deduction.bill.vendor.name}"
 
     def get_challan_label(self, row) -> str:
@@ -155,10 +158,11 @@ class TdsChargeViewSet(viewsets.ReadOnlyModelViewSet):
     books what is owed and not booked, reverse takes one back while unpaid, pay/ pays what is booked by challan.
     """
 
-    queryset = TdsCharge.objects.select_related("section", "deduction__bill__vendor", "challan")
+    queryset = TdsCharge.objects.select_related("section", "deduction__bill__vendor", "broker_bill__broker", "challan")
     serializer_class = TdsChargeSerializer
-    filter_fields = ["kind", "section", "deduction", "form", "challan", "reversed_on__isnull"]
-    search_fields = ["form", "deduction__bill__number", "deduction__bill__vendor__name"]
+    filter_fields = ["kind", "section", "deduction", "broker_bill", "form", "challan", "reversed_on__isnull"]
+    search_fields = ["form", "deduction__bill__number", "deduction__bill__vendor__name", "broker_bill__number",
+                     "broker_bill__broker__name"]
     date_field = "date"
     # Booked and paid by whoever pays TDS over; taken back by whoever may take a deduction back (O128).
     action_permission_map = {"owed": "purchasing.view_tdscharge", "book": "purchasing.add_tdscharge",
@@ -173,10 +177,11 @@ class TdsChargeViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=["post"])
     def book(self, request):
         """
-        {kind, expense_account, date} and, for interest, {deduction}; for the s.234E fee, {form, quarter_start,
-        section}: what is owed to the day and not booked yet, booked.
+        {kind, expense_account, date} and, for interest, {deduction} or {broker_bill} (its 194H); for the s.234E
+        fee, {form, quarter_start, section}: what is owed to the day and not booked yet, booked.
         """
-        takes_only(request.data, "kind", "expense_account", "date", "deduction", "form", "quarter_start", "section")
+        takes_only(request.data, "kind", "expense_account", "date", "deduction", "broker_bill", "form",
+                   "quarter_start", "section")
         data = request.data
         required(data, "kind", "expense_account")
         kind = data["kind"]
@@ -194,9 +199,16 @@ class TdsChargeViewSet(viewsets.ReadOnlyModelViewSet):
                 raise DRFValidationError({"quarter_start": ["Give the quarter's first day."]})
             charge = book_fee(data["form"], start, section, account, on_date=day)
         else:
-            required(data, "deduction")
-            deduction = record_or_404(TdsDeduction, data.get("deduction"), "deduction")
-            charge = book_interest(deduction, kind, account, on_date=day)
+            if bool(data.get("deduction")) == bool(data.get("broker_bill")):
+                raise DRFValidationError({"deduction": ["Interest is worked on one deduction or one broker's bill: "
+                                                        "name one of them."]})
+            if data.get("broker_bill"):
+                from apps.sales.brokers import BrokerBill
+
+                on = record_or_404(BrokerBill, data.get("broker_bill"), "broker_bill")
+            else:
+                on = record_or_404(TdsDeduction, data.get("deduction"), "deduction")
+            charge = book_interest(on, kind, account, on_date=day)
         return Response(self.get_serializer(charge).data, status=201)
 
     @action(detail=True, methods=["post"])
