@@ -31,8 +31,11 @@ Credit taken back from the input-tax-credit ledger, and given back: each a fact 
   the input tax the purchase that brought the goods in claimed, in the heads it claimed it in (IGST stays IGST),
   read when the delivery's reversal is first booked and kept on it (`worked`); goods no purchase bill brought in
   (made here) take the item's own GST taxes. A later bill or change to the item's taxes moves nothing booked, and
-  a return is given back at the rates the credit was taken back at. Reported in the first open GSTR-3B from the delivery's (or its latest return's)
-  day. The forward and reverse path are the one difference, as for the other kinds.
+  a return is given back at the rates the credit was taken back at. A drop-shipped free sample is worked the same
+  way from the vendor's receipt that booked its cost (less the vendor's returns of it) and the vendor's bill that
+  claimed its credit: nothing is due until that bill is posted. Reported in the first open GSTR-3B from the
+  delivery's (or its latest return's) day. The forward and reverse path are the one difference, as for the other
+  kinds.
 
 Each event is a CreditReversal: the figures by head, the month whose GSTR-3B reports it (the first whose
 return is still open on its day: a filed return is not moved), the accounts it used and its entry, on a purchase
@@ -588,6 +591,59 @@ def _rates_of_stock(item, day):
     return _claimed_rates(bought), f"{bought.bill.number}, bought on {bought.bill.bill_date:%d %b %Y}"
 
 
+def _made_by(delivery):
+    """
+    {delivery line id: the receipt line that made it} for a drop-ship delivery: the vendor's receipt it was posted from
+    (its reference), line for line in the order both were made. Nothing came off a shelf here: the vendor's receipt
+    booked the goods' cost to cost of sales (GoodsReceiptLine.drop_ship_cost), and the vendor's bill claimed their
+    credit.
+    """
+    from apps.purchasing.models import GoodsReceiptLine
+
+    waiting = list(GoodsReceiptLine.objects.filter(
+        receipt__number=delivery.reference, receipt__posted=True, receipt__reverses__isnull=True,
+        receipt__purchase_order__drop_ship_for=delivery.sales_order_id,
+        order_line__sales_order_line__isnull=False).select_related("order_line__item").order_by("pk"))
+    made = {}
+    for line in delivery.lines.order_by("pk"):
+        for receipt_line in waiting:
+            if receipt_line.order_line.sales_order_line_id == line.order_line_id:
+                made[line.pk] = receipt_line
+                waiting.remove(receipt_line)
+                break
+    return made
+
+
+def _drop_ship_cost(receipt_line):
+    """What a drop-ship receipt line booked to cost of sales, less what the vendor's posted returns of it took back."""
+    from apps.purchasing.models import GoodsReceiptLine
+
+    if receipt_line.accrued_unit_cost is None:
+        return ZERO  # an unstocked item: the receipt booked no cost (GoodsReceipt._post_drop_ship)
+    cost = receipt_line.drop_ship_cost()
+    for back in GoodsReceiptLine.objects.filter(reverses_line=receipt_line, receipt__posted=True):
+        if back.accrued_unit_cost is not None:
+            cost -= back.drop_ship_cost()
+    return cost
+
+
+def _rates_of_drop_ship(receipt_line):
+    """
+    (rates, where they came from, awaiting) for goods the vendor shipped straight to the customer: the input tax the
+    vendor's posted bill for that order line claimed, in its heads. Not billed yet, no credit was claimed and there
+    is nothing to take back until it is (`awaiting`: the next review reads the bill).
+    """
+    from apps.purchasing.models import BillLine
+
+    billed = (BillLine.objects.filter(order_line=receipt_line.order_line, bill__posted=True, bill__taxes_recorded=True,
+                                      bill__debits__isnull=True)
+              .select_related("bill").prefetch_related("recorded_taxes")
+              .order_by("-bill__bill_date", "-bill_id", "-pk").first())
+    if billed is None:
+        return {}, f"{receipt_line.order_line.order}: the vendor's bill is not posted yet", True
+    return _claimed_rates(billed), f"{billed.bill.number}, the vendor's bill", False
+
+
 def _kept_rates(delivery):
     """{line key: worked} kept on the delivery's 17(5)(h) reversals: each line's as first booked with its rates known."""
     kept = {}
@@ -610,6 +666,8 @@ def free_sample_due(delivery):
     from apps.sales.models import DeliveryAllocation
 
     kept = _kept_rates(delivery)
+    if delivery.is_drop_ship:
+        return _drop_shipped_due(delivery, kept)
     costs, items = defaultdict(lambda: ZERO), {}
     for row in (DeliveryAllocation.objects.filter(line__delivery=delivery)
                 .select_related("line__order_line__item", "movement")):
@@ -633,13 +691,40 @@ def free_sample_due(delivery):
     return figures, {"lines": worked}
 
 
+def _drop_shipped_due(delivery, kept):
+    """
+    free_sample_due for a drop-shipped free sample (review of w3-gst): each line's cost is what the vendor's receipt
+    booked for it, less what the vendor's posted returns took back; its rates are those the vendor's bill claimed.
+    """
+    from apps.accounting.models import round_money
+
+    figures, worked = {head: ZERO for head in HEADS}, {}
+    for line_id, receipt_line in sorted(_made_by(delivery).items()):
+        key = str(line_id)
+        if key in kept and not kept[key].get("awaiting"):
+            rates = {head: Decimal(rate) for head, rate in kept[key]["rates"].items()}
+            source, awaiting = kept[key].get("from", ""), False
+        else:
+            rates, source, awaiting = _rates_of_drop_ship(receipt_line)
+        cost = max(_drop_ship_cost(receipt_line), ZERO)
+        worked[key] = {"cost": str(cost), "rates": {head: str(rate) for head, rate in rates.items()}, "from": source}
+        if awaiting:
+            worked[key]["awaiting"] = True
+        for head, rate in rates.items():
+            figures[head] += round_money(cost * rate / 100)
+    return figures, {"lines": worked}
+
+
 def _free_samples():
-    """Free samples' posted deliveries (not their returns), whose goods' credit 17(5)(h) blocks."""
+    """
+    Free samples' posted deliveries (not their returns), whose goods' credit 17(5)(h) blocks: off the shelf or
+    drop-shipped by the vendor (review of w3-gst: the vendor's bill claimed the credit all the same).
+    """
     from apps.sales.models import Delivery
     from apps.sales.samples import SampleKind
 
-    return Delivery.objects.filter(posted=True, reverses__isnull=True, sales_order__sample=SampleKind.FREE,
-                                   is_drop_ship=False).select_related("sales_order").order_by("pk")
+    return Delivery.objects.filter(posted=True, reverses__isnull=True, sales_order__sample=SampleKind.FREE
+                                   ).select_related("sales_order").order_by("pk")
 
 
 def _given_away(delivery, day, ledgers, dry_run):
