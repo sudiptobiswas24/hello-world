@@ -304,6 +304,10 @@ class FixedAsset(Extensible, AuditModel):
         "assets.UsefulLifeClass", null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
         help_text="Its Schedule II Part C class: its category's when it went into service. Whether it earns extra "
                   "shift depreciation is read from this, not from what the category says by then.")
+    residual_justification = models.TextField(
+        blank=True, editable=False,
+        help_text="Why its residual is above 5% of cost: its category's justification when it went into service, "
+                  "which the notes print for the years it is charged. Empty for a residual within 5%.")
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="components",
         help_text="The machine it is a component of (Schedule II Part A (4)): a significant part with a life of its "
@@ -385,8 +389,9 @@ class FixedAsset(Extensible, AuditModel):
     # Read through the category, these are what the next asset gets, not
     # what this one stands on; `manage.py audit_invariants` refuses that read.
     KEPT_FROM = {"category": STANDS_ON}
-    # The category's own Part C class, read for the category's own rows: the life a category dates and what the
-    # notes print beside it are the category's as it stands. An asset's class is its own (life_class_of).
+    # The category's own Part C class, read for the category's own rows: the life a category dates is measured
+    # against the category's class as it stands. An asset's class is its own (life_class_of), and the notes print
+    # the classes its assets kept (notes.disclosure).
     KEPT_BY = ("statutory_class", "statutory_months")
 
     # In a transaction of its own: a correction of the go-live figures holds the row (below).
@@ -769,7 +774,8 @@ class FixedAsset(Extensible, AuditModel):
         if opened is not None:
             self.capitalisation_entry = opened
         self.save(update_fields=["number", "in_service_date", "status", "capitalisation_entry",
-                                 "depreciated_before", "opening_depreciation", "life_months", "updated_at"])
+                                 "depreciated_before", "opening_depreciation", "life_months",
+                                 "residual_justification", "updated_at"])
         # Its parts go into service with it, each its own asset with its own charges.
         for part in self.components.filter(status=AssetStatus.DRAFT).order_by("pk"):
             part.place_in_service(on_date=in_service, _with_its_machine=True)
@@ -853,6 +859,7 @@ class FixedAsset(Extensible, AuditModel):
         """
         method = self.stands_on("method")
         if method not in schedule_ii.SCHEDULE_II_METHODS:
+            self.residual_justification = ""  # none asked: not one kept from a capitalisation undone since
             return
         category = self.category
         if self.parent_id is None:
@@ -868,6 +875,9 @@ class FixedAsset(Extensible, AuditModel):
             raise ValidationError({"salvage_value": [
                 f"A residual of {residual} is above 5% of its cost ({limit}): Schedule II allows that only with a "
                 f"justification the notes disclose, set on {category}."]})
+        # Kept as it goes into service, as its method and class are: the notes print the justification its residual
+        # was allowed on, for every year it is charged, whatever the category says for assets to come.
+        self.residual_justification = category.residual_justification if residual > limit else ""
         if method == DepreciationMethod.SCHEDULE_II_WDV and residual <= 0:
             raise ValidationError({"salvage_value": [
                 "A written-down value runs down to a residual: with none, the rate would be every rupee at once."]})
