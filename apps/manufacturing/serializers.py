@@ -664,13 +664,21 @@ class PrintDesignSerializer(ModelSerializer):
     approved_version = serializers.SerializerMethodField()
     approved_on = serializers.SerializerMethodField()
     approved_by = serializers.SerializerMethodField()
+    # The bag its specifications print, which the artwork it names must be of (refuse_another_bags_artwork): the
+    # screen's picker asks for that bag's artworks only (O951). None while it prints no bag, when any of its
+    # customer's artworks may be named, or bags of more than one item, when none can.
+    prints_item = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintDesign
         fields = ["id", "code", "name", "customer", "colours",
                   "artwork_reference", "artwork", "engraving_lead_days",
                   "is_active", "notes", "is_approved", "cylinders_short_by", "ready_on", "customer_name",
-                  "artwork_title", "approved_version", "approved_on", "approved_by"]
+                  "artwork_title", "approved_version", "approved_on", "approved_by", "prints_item"]
+
+    def get_prints_item(self, obj):
+        items = {spec.bag_item_id for spec in obj.bag_specifications.all()}
+        return items.pop() if len(items) == 1 else None
 
     def get_approved_version(self, obj):
         version = obj.approval()

@@ -28,7 +28,9 @@ export default function PrintDesignForm() {
         { key: "artwork", label: "Customer's artwork", kind: "pick", hint: "Its approval is read off the version the customer was last sent",
           show: (row) => String(row.artwork_title || "—"),
           pick: { endpoint: "/api/sales/artworks/", permission: "sales.view_artwork",
-            query: value.customer ? { customer: String(value.customer), is_active: "true" } : { is_active: "true" },
+            // Of the bag its specifications print, where it prints one (O951): another bag's is refused beside the box.
+            query: { ...(value.customer ? { customer: String(value.customer) } : {}),
+              ...(value.prints_item ? { item: String(value.prints_item) } : {}), is_active: "true" },
             label: (row: Row) => String(row.title) } },
         { key: "artwork_reference", label: "Artwork reference", hint: "Where the approved file lives" },
         { key: "engraving_lead_days", label: "Engraving lead days", kind: "integer", hint: "Days from ordering a cylinder to having it at the press" },
