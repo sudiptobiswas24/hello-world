@@ -194,6 +194,44 @@ class UnderTheLicenceTests(LicenceTestCase):
         self.assertEqual(BillOfEntry.objects.get(pk=entry.pk).status, EntryStatus.DRAFT)
         self.assertEqual(self.balance(self.duty_payable), D("0"))
 
+    def reassessment(self, old, licence, rate="84.1000"):
+        """Customs re-assess BE 4417823 (the number stays): the same two receipts, at `rate`."""
+        new = BillOfEntry.objects.create(
+            be_number=old.be_number, be_date=old.be_date, port_code="INCCU1", currency=self.usd,
+            customs_rate=D(rate), freight=D("1500.00"), insurance=None, bcd_rate=D("7.5"),
+            customs_party=self.customs, payable_account=self.duty_payable, duty_account=self.duty,
+            igst_account=self.igst_in, licence=licence, supersedes=old)
+        new.clear_receipt(self.receipt_a, self.bill)
+        new.clear_receipt(self.receipt_b, self.bill)
+        return new
+
+    def test_a_reassessment_is_not_counted_beside_what_it_replaces(self):
+        """
+        Review A: the AA allows 60,00,000.00 CIF and 52,000 kg. BE 4417823 cleared 43,78,456.25 and 43,000 kg; its
+        re-assessment clears the same goods, so the licence has 0 cleared beside it: 0 + 43,78,456.25 and 0 + 43,000
+        are inside both caps. Posted, the old BE is superseded and the licence counts the goods once. Counting the
+        old one too (43,78,456.25 + 43,78,456.25 = 87,56,912.50) refused it, and every BE above half a cap.
+        """
+        self.import_order()
+        licence = self.advance()
+        old = self.entry(licence)
+        old.post()
+        # Refused still past the cap on its own: re-assessed at 120.0000, USD 52,062.50 is 62,47,500.00; nothing else
+        # is cleared under the licence beside it.
+        too_high = self.reassessment(old, licence, rate="120.0000")
+        with self.assertRaisesMessage(ValidationError, "allows inputs of 6000000.00 CIF; 0 is cleared under it, and "
+                                                       "this bill of entry's 6247500.00 would take it past"):
+            too_high.post()
+        self.assertEqual(BillOfEntry.objects.get(pk=old.pk).status, EntryStatus.POSTED)
+        BillOfEntry.objects.get(pk=too_high.pk).delete()
+        new = self.reassessment(old, licence)
+        new.post()
+        self.assertEqual((BillOfEntry.objects.get(pk=old.pk).status, BillOfEntry.objects.get(pk=new.pk).status),
+                         (EntryStatus.SUPERSEDED, EntryStatus.POSTED))
+        imported = Licence.objects.get(pk=licence.pk).imported()
+        self.assertEqual((imported["cif"], imported["quantity"], imported["entries"]),
+                         (D("4378456.25"), D("43000"), 1))
+
 
 class DischargedTests(LicenceTestCase):
     def test_the_exports_that_discharge_it(self):
