@@ -521,3 +521,169 @@ class ThroughTheApiTests(WhatsAppTestCase):
             "purpose": "Dispatched", "name": "dispatched", "language": "en",
             "body": "Your goods left on {{1}} under e-way bill {{2}}."}, format="json")
         self.assertEqual((templates.status_code, templates.json()["places"]), (201, 2))
+
+
+class WhatsAppReviewTests(WhatsAppTestCase):
+    """The review of w3-portal: a contact who left, a template given a place its rule does not fill, the settings."""
+
+    def test_a_failed_message_is_not_sent_again_to_a_contact_who_has_left(self):
+        # Sanjay's first message was refused by the provider; he is then marked as no longer at Acme, and a rule
+        # would write to nobody. Send again still wrote to him, with the invoice's number, amount and due date.
+        from apps.core.whatsapp import standing_opt_ins
+
+        self.agree()
+        self.rule()
+        Fake.refuse_next.append("Refused by WhatsApp (131026): Message undeliverable.")
+        self.post_invoice()
+        message = WhatsAppMessage.objects.get()
+        self.assertEqual((message.status, len(Fake.outbox)), ("failed", 0))
+        client = self.api(self.manager)
+        listed = client.get("/api/core/whatsapp-messages/", {"status": "failed"}).json()
+        self.assertEqual([row["may_resend"] for row in listed], [True])
+        self.sanjay.is_active = False
+        self.sanjay.save()
+        self.assertEqual(standing_opt_ins(self.customer), [])
+        listed = client.get("/api/core/whatsapp-messages/", {"status": "failed"}).json()
+        self.assertEqual([row["may_resend"] for row in listed], [False])
+        with self.assertRaisesMessage(ValidationError, "Sanjay Patil is no longer an active contact of Acme: it is not "
+                                                       "sent again."):
+            with self.captureOnCommitCallbacks(execute=True):
+                message.resend(by=self.manager)
+        self.assertEqual((WhatsAppMessage.objects.count(), len(Fake.outbox)), (1, 0))
+        # Switched off, the template is not sent again either, and the screen does not offer it.
+        self.sanjay.is_active = True
+        self.sanjay.save()
+        self.template.active = False
+        self.template.save()
+        self.assertEqual([row["may_resend"] for row in client.get("/api/core/whatsapp-messages/").json()], [False])
+
+    def test_a_template_a_rule_sends_keeps_its_places(self):
+        # The rule fills 3 places (number, total, due_date); the template, not yet sent, was given a fourth.
+        self.agree()
+        rule = self.rule()
+        self.template.body = BODY + " Ref {{4}}."
+        with self.assertRaisesMessage(ValidationError, "Invoices sent on WhatsApp fills 3 places of Invoice sent "
+                                                       "(invoice_sent, en); a body with 4 would leave it sending nothing."):
+            self.template.save()
+        # Its words may change while its places stay as the rule fills them.
+        self.template.body = "Dear customer, invoice {{1}} of Rs {{2}} falls due on {{3}}."
+        self.template.save()
+        # A mismatch that reaches a run all the same (a body changed in the database) is kept on the rule's runs:
+        # it raised in the on_commit callback, which swallowed it, and nothing was kept or sent.
+        WhatsAppTemplate.objects.filter(pk=self.template.pk).update(body=BODY + " Ref {{4}}.")
+        self.post_invoice()
+        self.assertEqual(list(RuleRun.objects.filter(rule=rule).values_list("done", "words")), [
+            (False, "Not sent: invoice_sent has 4 places and the rule fills 3; say what fills each in the rule.")])
+        self.assertEqual((WhatsAppMessage.objects.count(), len(Fake.outbox)), (0, 0))
+
+    def test_whatsapp_is_set_up_from_the_environment(self):
+        # A server set up through its environment: config/settings.py read none of these, so nothing was ever sent.
+        import importlib.util
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from django.conf import settings as django_settings
+
+        given = {"WHATSAPP_PROVIDER": "meta", "WHATSAPP_TOKEN": "a-token", "WHATSAPP_PHONE_NUMBER_ID": "1234567890",
+                 "WHATSAPP_APP_SECRET": "a-secret", "WHATSAPP_VERIFY_TOKEN": "verify-me"}
+        path = Path(django_settings.BASE_DIR) / "config" / "settings.py"
+        with mock.patch.dict(os.environ, given):
+            spec = importlib.util.spec_from_file_location("settings_as_deployed", path)
+            deployed = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(deployed)
+        self.assertEqual({name: getattr(deployed, name, None) for name in given}, given)
+        with mock.patch.dict(os.environ, {name: "" for name in given}):
+            spec.loader.exec_module(deployed)
+        self.assertEqual({getattr(deployed, name) for name in given}, {""})
+
+
+def _perm(label):
+    from django.contrib.auth.models import Permission
+
+    app, codename = label.split(".")
+    return Permission.objects.get(content_type__app_label=app, codename=codename)
+
+
+class RuleMakerReviewTests(WhatsAppTestCase):
+    """The review of w3-portal: what is asked of a rule's maker at save is asked at every run, and a maker who left."""
+
+    def maker(self, name, *perms):
+        user = User.objects.create_user(name)
+        user.user_permissions.add(*[_perm(label) for label in perms])
+        return User.objects.get(pk=user.pk)
+
+    def keeper(self):
+        # The Controller keeps the plant's rules (setup_roles: core.rule in full) and reads the invoices they watch: a
+        # to-do goes only to someone who can open the rule (O869).
+        keeper = User.objects.create_user("keeper")
+        keeper.groups.add(Group.objects.get(name="Controller"))
+        return keeper
+
+    def test_a_whatsapp_rule_stops_sending_what_its_maker_can_no_longer_read(self):
+        # vikram reads invoices, orders and parties, and sets up a rule sending each order's reference. He loses
+        # sales.view_salesorder: the rule went on sending SECRET-REF-77, though it would be refused at save.
+        self.agree()
+        vikram = self.maker("vikram", "sales.view_invoice", "sales.view_salesorder", "core.view_party",
+                            "core.add_rule", "core.view_rule")
+        rule = Rule.objects.create(name="Invoices sent on WhatsApp", model=kind(Invoice), event="posted",
+                                   action="whatsapp", whatsapp_template=self.template, whatsapp_to="customer",
+                                   whatsapp_params=["number", "sales_order__reference", "due_date"],
+                                   created_by=vikram, updated_by=vikram)
+        vikram.user_permissions.remove(_perm("sales.view_salesorder"))
+        order = self.make_order()
+        SalesOrder.objects.filter(pk=order.pk).update(reference="SECRET-REF-77")
+        order.refresh_from_db()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.bill(order, on=datetime.date(2026, 3, 2))
+        said = "vikram may not read sales orders; a rule sends only what whoever sets it up may read."
+        self.assertEqual(list(RuleRun.objects.filter(rule=rule).values_list("done", "words")), [(False, "Refused: " + said)])
+        self.assertEqual((WhatsAppMessage.objects.count(), len(Fake.outbox)), (0, 0))
+        rule.updated_by = User.objects.get(pk=vikram.pk)
+        with self.assertRaisesMessage(ValidationError, said):
+            rule.save()
+
+    def test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told(self):
+        # anita reads invoices and sets up "Tell AR of posted invoices". She leaves: every run said "Refused: anita may
+        # not read invoices", though her roles still let her, and nobody was told the rule had stopped.
+        from apps.core.chatter import FollowUp
+        from apps.core.notifications import Notification
+
+        keeper = self.keeper()
+        anita = self.maker("anita", "sales.view_invoice", "core.add_rule", "core.view_rule")
+        rule = Rule.objects.create(name="Tell AR of posted invoices", model=kind(Invoice), event="posted",
+                                   action="notify", notify_role=Group.objects.get(name="AR Manager"),
+                                   message="Posted", created_by=anita, updated_by=anita)
+        self.post_invoice()
+        anita.is_active = False
+        anita.save()
+        todo = FollowUp.objects.get(assigned_to=keeper)
+        self.assertEqual((todo.summary, todo.object_id, todo.link),
+                         ("Rule 'Tell AR of posted invoices' set up by anita: take it over or switch it off", rule.pk,
+                          f"/open/core.rule/{rule.pk}"))
+        self.assertIn("anita no longer signs in. The rule still acts", todo.note)
+        before = Notification.objects.count()
+        self.post_invoice()
+        runs = list(RuleRun.objects.filter(rule=rule).order_by("pk").values_list("done", "words"))
+        self.assertEqual([done for done, _words in runs], [True, True])
+        self.assertTrue(runs[-1][1].startswith("Told 1 in AR Manager: Posted: INV-2026-00002"), runs[-1][1])
+        self.assertEqual(Notification.objects.count() - before, 1)
+        # Saved again, she is told of once: one to-do a rule and keeper while it is open.
+        anita.save()
+        self.assertEqual(FollowUp.objects.filter(assigned_to=keeper).count(), 1)
+
+    def test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told(self):
+        from apps.core.chatter import FollowUp
+
+        keeper = self.keeper()
+        anita = self.maker("anita", "sales.view_invoice", "core.add_rule", "core.view_rule")
+        rule = Rule.objects.create(name="Tell AR of posted invoices", model=kind(Invoice), event="posted",
+                                   action="notify", notify_role=Group.objects.get(name="AR Manager"),
+                                   message="Posted", created_by=anita, updated_by=anita)
+        anita.user_permissions.remove(_perm("sales.view_invoice"))
+        said = ("anita may not read invoices; a rule tells whoever sets it up which of them it ran on, and so what "
+                "its conditions found in them.")
+        todo = FollowUp.objects.get(assigned_to=keeper)
+        self.assertEqual((todo.object_id, todo.note), (rule.pk, "It no longer acts: " + said))
+        self.post_invoice()
+        self.assertEqual(list(RuleRun.objects.filter(rule=rule).values_list("done", "words")), [(False, "Refused: " + said)])
