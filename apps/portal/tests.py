@@ -605,3 +605,41 @@ class ReviewOfThePortalTests(PortalTestCase):
         refused = ravi.get(PORTAL + "statement/?currency=GBP")
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(refused.json(), {"currency": ["Your account has nothing in GBP; it is in USD, EUR."]})
+
+
+class ThePortalRefusesPapersAsTheOfficeDoesTests(PortalTestCase):
+    """
+    O935: the portal's refused_paper was a copy of SalesOrder.email_to_customer's checks, worded and ordered its
+    own way (mistake 5). Each paper of each state answers the office's own refusal, word for word.
+    """
+
+    def office_refuses(self, order, kind):
+        try:
+            order.email_to_customer(to="buyer@acme.example", proforma=kind == "proforma")
+        except ValidationError as refusal:
+            return " ".join(refusal.messages)
+        return ""
+
+    def test_each_state_is_refused_in_the_offices_words(self):
+        from .api import refused_paper
+
+        empty = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd)
+        empty_cancelled = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd)
+        empty_cancelled.cancel()
+        draft = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=self.usd)
+        SalesOrderLine.objects.create(order=draft, item=self.item, uom=self.uom, quantity=Decimal("4"),
+                                      unit_price=Decimal("100"), revenue_account=self.revenue)
+        cancelled = self.order_for(self.customer, "4", "100")
+        cancelled.cancel()
+        expected = {
+            (empty, "acknowledgement"): "The order has no lines yet; there is nothing to send.",
+            (empty_cancelled, "proforma"): "The order has no lines yet; there is nothing to send.",
+            (draft, "acknowledgement"): "An order is acknowledged once it is confirmed. Send a proforma before that.",
+            (cancelled, "proforma"): "This order is cancelled; nothing of it is sent.",
+        }
+        for (order, kind), words in expected.items():
+            with self.subTest(order=order.pk, kind=kind):
+                self.assertEqual(self.office_refuses(order, kind), words)
+                self.assertEqual(refused_paper(order, kind), words)
+        # A draft's proforma goes, from either place.
+        self.assertEqual(refused_paper(draft, "proforma"), "")
