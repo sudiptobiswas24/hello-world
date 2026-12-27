@@ -84,6 +84,24 @@ services:
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
       # Mailed when a request fails on the server; needs EMAIL_HOST.
       DJANGO_ADMINS: ${DJANGO_ADMINS:-}
+      # WhatsApp to customers (apps/core/whatsapp.py; RUNBOOK.md, "WhatsApp"): empty sends nothing.
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-}
+      # The e-invoice and e-way bill through a GST service provider (apps/gst/gsp.py; RUNBOOK.md, "GST service
+      # provider"): empty, both are uploaded by hand.
+      ERP_GSP_PROVIDER: ${ERP_GSP_PROVIDER:-}
+      ERP_GSP_BASE_URL: ${ERP_GSP_BASE_URL:-}
+      ERP_GSP_USERNAME: ${ERP_GSP_USERNAME:-}
+      ERP_GSP_PASSWORD: ${ERP_GSP_PASSWORD:-}
+      ERP_GSP_CLIENT_ID: ${ERP_GSP_CLIENT_ID:-}
+      ERP_GSP_CLIENT_SECRET: ${ERP_GSP_CLIENT_SECRET:-}
+      ERP_GSP_GSTIN: ${ERP_GSP_GSTIN:-}
+      ERP_GSP_TIMEOUT: ${ERP_GSP_TIMEOUT:-}
       # Where the backup container writes, read here for their age.
       BACKUP_DIR: /backups
       # yes once the offsite service below runs: the Health screen then asks that its copy arrived.

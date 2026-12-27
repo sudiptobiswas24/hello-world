@@ -4,6 +4,7 @@ whole file became unreadable: `docker compose up` would have refused to start an
 """
 
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -121,3 +122,34 @@ class TheDatabaseArchivesItsWalTests(SimpleTestCase):
         self.assertEqual(self.services["backup"]["environment"]["ERP_WAL_ARCHIVE"], "yes")
         self.assertEqual(self.services["backup"]["environment"]["BASE_KEEP"], "${BASE_KEEP:-7}")
         self.assertEqual(self.services["offsite"]["environment"]["OFFSITE_WAL_EVERY"], "${OFFSITE_WAL_EVERY:-300}")
+
+
+class TheChannelsSettingsReachTheServerTests(SimpleTestCase):
+    """
+    O936: config/settings.py reads WhatsApp's keys and apps/gst/gsp.py the GSP's, but docker-compose.yml passed
+    neither into the container, and .env.example and RUNBOOK.md named none of them: set in .env, they never
+    reached the server, and both channels stayed off on the plant's machine. Every key either reads is passed on
+    empty unless set, and named where the mail settings are.
+    """
+
+    def keys(self):
+        from apps.gst.gsp import SETTINGS_KEYS
+
+        settings_py = (Path(settings.BASE_DIR) / "config" / "settings.py").read_text()
+        whatsapp = sorted(set(re.findall(r"os\.environ\.get\(\"(WHATSAPP_\w+)\"", settings_py)))
+        self.assertIn("WHATSAPP_TOKEN", whatsapp)
+        return whatsapp + [f"ERP_GSP_{key.upper()}" for key in SETTINGS_KEYS]
+
+    def test_the_container_is_given_every_key(self):
+        environment = yaml.safe_load(COMPOSE.read_text())["services"]["web"]["environment"]
+        for key in self.keys():
+            with self.subTest(key=key):
+                self.assertEqual(environment.get(key), "${%s:-}" % key)
+
+    def test_the_example_and_the_runbook_name_every_key(self):
+        example = (Path(settings.BASE_DIR) / ".env.example").read_text().splitlines()
+        runbook = (Path(settings.BASE_DIR) / "RUNBOOK.md").read_text()
+        for key in self.keys():
+            with self.subTest(key=key):
+                self.assertIn(f"{key}=", example)
+                self.assertRegex(runbook, rf"(?m)^{key}=")

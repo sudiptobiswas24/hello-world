@@ -402,6 +402,39 @@ EMAIL_HOST_PASSWORD=<an app password, not the mailbox password>
 DEFAULT_FROM_EMAIL=accounts@deccanpolysacks.in
 ```
 
+## WhatsApp
+
+Customers who opted in are told of their orders, deliveries and invoices on WhatsApp (apps/core/whatsapp.py).
+Until a provider is named nothing is sent: each message is kept as failed, saying so, and the webhook refuses.
+To turn it on, add to `.env` and run `docker compose up -d`:
+
+```
+WHATSAPP_PROVIDER=meta             # Meta's WhatsApp Cloud API; empty sends nothing
+WHATSAPP_TOKEN=                    # the WhatsApp Business account's access token
+WHATSAPP_PHONE_NUMBER_ID=          # the id of the number the messages go from
+WHATSAPP_APP_SECRET=               # the app's secret, which signs every receipt Meta sends back
+WHATSAPP_VERIFY_TOKEN=             # any text, typed again in Meta's webhook setup: its handshake must match it
+WHATSAPP_API_BASE=                 # empty: Meta's own address
+WHATSAPP_API_VERSION=              # empty: the Graph API version the code was written against
+```
+
+## GST service provider
+
+The e-invoice (IRN) and the e-way bill go to the portal through the plant's GST service provider (apps/gst/gsp.py).
+Until one is named both are uploaded by hand, as before. To turn it on, add to `.env` and run
+`docker compose up -d`; the paths and codes the adapter reads are not yet confirmed with any GSP (docs/RISKS.md):
+
+```
+ERP_GSP_PROVIDER=nic_json          # the NIC JSON shapes through the GSP; empty, by hand
+ERP_GSP_BASE_URL=                  # the GSP's address, https://...
+ERP_GSP_USERNAME=                  # the plant's e-invoice and e-way bill API user on the portal
+ERP_GSP_PASSWORD=                  # that user's password
+ERP_GSP_CLIENT_ID=                 # the client id the GSP issued the plant
+ERP_GSP_CLIENT_SECRET=             # the client secret the GSP issued with it
+ERP_GSP_GSTIN=                     # the plant's GSTIN the documents are filed under
+ERP_GSP_TIMEOUT=                   # seconds a call waits before it is "not known"; empty, 30
+```
+
 ## Morning checks
 
 Each login's home page shows what fell due for them (maintenance and
