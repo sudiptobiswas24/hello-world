@@ -134,6 +134,7 @@ from apps.accounting.settlement import (
     unapplied,
 )
 
+from .tolerance import MetWithinItsTolerance
 from .pricing import resolve_price
 from apps.accounting.trade_terms import FreightTerms  # noqa: E402
 from .freight import goods_taxes_for, is_freight, refuse_freight_on  # noqa: E402
@@ -1770,7 +1771,7 @@ class SuppliedItem(AuditModel):
         return super().delete(*args, **kwargs)
 
 
-class SalesOrderLine(TaxedLineMixin, AuditModel):
+class SalesOrderLine(MetWithinItsTolerance, TaxedLineMixin, AuditModel):
     TAX_SIDE = "sales"  # which of an item's default taxes it takes (O395)
 
     def default_taxes(self, *args, **kwargs):
@@ -1878,7 +1879,12 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         """(over, under) as terms of this line: its own, or the customer's."""
         profile = None
         if self.over_delivery_percent is None or self.under_delivery_percent is None:
-            profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
+            # Read with the order's customer where a list selected it (the pending orders, O837), else asked.
+            customer = self.order._state.fields_cache.get("customer")
+            if customer is not None and "customer_profile" in customer._state.fields_cache:
+                profile = customer._state.fields_cache["customer_profile"]
+            else:
+                profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
         return (
             self.over_delivery_percent if self.over_delivery_percent is not None
             else (profile.over_delivery_percent if profile else Decimal("0")),
@@ -1968,12 +1974,9 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
         planning the last three per cent of an order the customer has
         already accepted.
         """
-        if self.is_charge() or self.is_closed_short():
+        if self.is_charge():
             return Decimal("0")
-        shipped = self.quantity_shipped()
-        if shipped >= self.least_accepted():
-            return Decimal("0")
-        return max(self.quantity - shipped, Decimal("0"))
+        return self.owed_after(self.quantity_shipped())
 
     def quantity_open_in_stock_units(self):
         if self.item_id is None:
@@ -2002,14 +2005,11 @@ class SalesOrderLine(TaxedLineMixin, AuditModel):
 
     def invoice_limit(self):
         """
-        The most this line may bill: what shipped where it closed short,
-        and otherwise the order or the overrun that shipped, whichever is
-        more.
+        The most this line may bill: what shipped where it closed short or was met short within its
+        under-delivery tolerance (O834), and otherwise the order or the overrun that shipped, whichever is
+        more. The rule purchasing's ordered_limit() keeps (MetWithinItsTolerance).
         """
-        shipped = self.quantity_shipped()
-        if self.is_closed_short():
-            return shipped
-        return max(self.quantity, shipped)
+        return self.comes_to(self.quantity_shipped())
 
     @serialised("closed_short_at", held_first=True)
     def close_short(self, reason):

@@ -127,6 +127,7 @@ from apps.inventory.valuation import (
 )
 
 from .pricing import preferred_vendor, resolve_lead_time, resolve_purchase_price
+from apps.sales.tolerance import MetWithinItsTolerance
 
 
 from apps.core.models import takes_back  # noqa: E402  (O354: a correction step)
@@ -2024,11 +2025,18 @@ class ReorderRule(AuditModel):
         and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
         hand too (apps/planning/mrp.py). A shelf nobody may pick from holds nothing here, as available_at says.
         """
+        return self.on_hand() + self.on_order() + self.requisitioned() - self.committed()
+
+    def on_hand(self):
+        """
+        The shelf projected() starts from, and what the reorder screen and the night's requisition note show
+        beside it (O830): on hand, not available. Shown net of reservations beside Committed, reserved stock was
+        taken off twice on the screen, and On hand + On order + Requisitioned - Committed did not come to the
+        Projected shown.
+        """
         if self.warehouse.nobody_picks_from():
-            shelf = Decimal("0")
-        else:
-            shelf = Decimal(self.item.on_hand_at(self.warehouse))
-        return shelf + self.on_order() + self.requisitioned() - self.committed()
+            return Decimal("0")
+        return Decimal(self.item.on_hand_at(self.warehouse))
 
     def shortfall(self):
         projected = self.projected()
@@ -2133,6 +2141,12 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                                   help_text="The order's number in the old books, when it came in at go-live.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=8, null=True, blank=True, editable=False,
+        help_text="The rate to the base currency on the order's day, as the rate table stood when it was "
+                  "confirmed (O825): a fact of the order, which its later readers (the scorecard) take, so a "
+                  "rate corrected afterwards does not re-value it. 1 in the base currency; blank on a draft.",
+    )
     shipping_note = models.CharField(
         max_length=255, blank=True,
         help_text="Where the vendor should deliver, when it is not to the company.",
@@ -2246,6 +2260,7 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         if self._state.adding:
             self._default_buyer()
         self._check_vendor()
+        before = None
         if self._state.adding and self.vendor_id:
             if not self.currency_id:
                 self.currency = self.vendor.default_currency
@@ -2271,6 +2286,26 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                 # Goods have travelled, and been paid for in the freight, on the terms the order printed.
                 raise ValidationError(f"{self} has goods in; its freight terms and Incoterm cannot change now.")
         super().save(*args, **kwargs)
+        if before and before["vendor_id"] != self.vendor_id:
+            self._retake_the_tolerances(before["vendor_id"])
+
+    def _retake_the_tolerances(self, old_vendor_id):
+        """
+        A draft moved to another vendor (O826): each line whose tolerance is the one the old vendor's terms gave
+        takes the new vendor's, as a line moved to another item takes that item's. A term agreed with one supplier
+        is not a term of an order with another: 10,000 kg at a 2% agreed with A was receivable to 10,200 from B,
+        who agreed 0.5%. A tolerance that differs from the old vendor's was typed on the line, and stays.
+        Only a draft changes vendor (FROZEN_ONCE_MOVED), so no receipt has read the old figure.
+        """
+        for line in self.lines.select_related("item", "charge").order_by("pk"):
+            if line.item_id is None or line.takes_no_tolerance():
+                continue
+            if line.receiving_tolerance_percent != tolerance_for(line.item, old_vendor_id):
+                continue
+            agreed = tolerance_for(line.item, self.vendor_id)
+            if agreed != line.receiving_tolerance_percent:
+                line.receiving_tolerance_percent = agreed
+                line.save(update_fields=["receiving_tolerance_percent", "updated_at"])
 
     def approval_reasons(self):
         reasons = []
@@ -2458,7 +2493,10 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                 "purchasing.order", self.order_date, name="Purchase Orders", prefix="PO-"
             )
         self.status = OrderStatus.CONFIRMED
-        self.save(update_fields=["number", "status", "updated_at"])
+        # The rate it was weighed at, kept (O825): asked above, so a foreign order has one by here.
+        self.exchange_rate = (Decimal("1") if not self.currency_id or self.currency.is_base
+                              else self.currency.rate_on(self.order_date))
+        self.save(update_fields=["number", "status", "exchange_rate", "updated_at"])
 
     def delete(self, *args, **kwargs):
         """
@@ -2477,6 +2515,23 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         """
         if self.status == OrderStatus.CANCELLED:
             return "This order is already cancelled."
+        # A draft receipt sharing a truck with another order's (O827): once any receipt on the truck posts, the net
+        # is split counting this one, which then can neither leave the truck nor be deleted, and on a cancelled
+        # order cannot post either. Cancelled first, it was stuck for good.
+        for receipt in (self.goods_receipts.filter(posted=False, reverses__isnull=True, weighing__isnull=False)
+                        .select_related("weighing").order_by("pk")):
+            others = list(GoodsReceipt.objects.filter(weighing_id=receipt.weighing_id, reverses__isnull=True)
+                          .exclude(pk=receipt.pk).order_by("pk"))
+            if not others:
+                continue
+            name = receipt.number or "The draft receipt"
+            if any(other.posted for other in others):
+                return (f"{name} sits on {receipt.weighing.number}, whose net was split counting it when "
+                        f"{next(other.number for other in others if other.posted)} posted: post it as it stands "
+                        "and return what did not come, then cancel this order.")
+            return (f"{name} shares {receipt.weighing.number} with "
+                    f"{', '.join(other.number or 'a draft' for other in others)}: take it off the truck or delete "
+                    "it before cancelling this order.")
         for line in self.lines.all():
             if line.quantity_received():
                 return ("Goods have been received against this order and it cannot be cancelled. "
@@ -2860,7 +2915,7 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         )
         return bill
 
-class PurchaseOrderLine(TaxedLineMixin, AuditModel):
+class PurchaseOrderLine(MetWithinItsTolerance, TaxedLineMixin, AuditModel):
     TAX_SIDE = "purchase"  # which of an item's default taxes it takes (O395)
     order = models.ForeignKey(PurchaseOrder, related_name="lines", on_delete=models.CASCADE)
     item = models.ForeignKey(
@@ -3545,18 +3600,6 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         """Everything came, within its tolerance short of it (O733), or the rest never will (closed short)."""
         return self.is_closed_short() or self.is_met(self.quantity_received())
 
-    def is_met(self, received):
-        """
-        `received` meets this line: its quantity less the tolerance short of it came (O733). What is still awaited
-        (quantity_open) and what may be billed (ordered_limit) both ask this, so a line cannot stop being awaited and
-        go on being billed for the rest.
-        """
-        return received >= self.least_accepted()
-
-    def is_met_short(self, received):
-        """Met within its tolerance, short of its quantity: the rest is not coming, as if closed short."""
-        return self.is_met(received) and received < self.quantity
-
     def is_closed_short(self):
         return self.closed_short_at is not None
 
@@ -3566,13 +3609,11 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
 
     def quantity_open(self):
         """What is still to come from the vendor: nothing for a charge or once closed short."""
-        if self.charge_id is not None or self.is_closed_short():
+        if self.charge_id is not None:
             return Decimal("0")
-        received = self.quantity_received()
-        # Met within its tolerance (O733): the last half per cent of a polymer order is not awaited for ever.
-        if self.is_met(received):
-            return Decimal("0")
-        return max(self.quantity - received, Decimal("0"))
+        # Met within its tolerance (O733): the last half per cent of a polymer order is not awaited for ever. The rule
+        # a sales line keeps too (MetWithinItsTolerance, O834).
+        return self.owed_after(self.quantity_received())
 
     @serialised("closed_short_at", held_first=True)
     def close_short(self, reason):
@@ -3658,15 +3699,12 @@ class PurchaseOrderLine(TaxedLineMixin, AuditModel):
         Sales' invoice_limit(); closing short promised it and nothing held to it, so a line billed
         as ordered went on billing goods that would never come.
         """
-        received = self.quantity_received()
         # Met short within its tolerance, the rest is no more awaited than once closed short (O733), so it is not
         # billed either: 9,960 of 10,000 at 0.5% met the line, and a bill for 10,000 left 3,800.00 in GRNI for 40 kg
         # nothing awaits. A bill posted for the whole before the goods came stands, and billed_not_held() asks
-        # for the debit note.
-        if self.is_closed_short() or self.is_met_short(received):
-            return received
-        # What came over the quantity, within the tolerance the receipt held it to, is billed (O733).
-        return max(self.quantity, received)
+        # for the debit note. What came over the quantity, within the tolerance the receipt held it to, is billed.
+        # The rule a sales line's invoice_limit() keeps too (MetWithinItsTolerance, O834).
+        return self.comes_to(self.quantity_received())
 
     def bill_limit(self):
         """
@@ -6782,7 +6820,7 @@ def reorder_suggestions(warehouse=None, on_date=None, rules=None):
             "rule": rule,
             "item": rule.item,
             "warehouse": rule.warehouse,
-            "on_hand": Decimal(rule.item.available_at(rule.warehouse)),
+            "on_hand": rule.on_hand(),
             "on_order": rule.on_order(),
             "requisitioned": rule.requisitioned(),
             "committed": rule.committed(),
@@ -7079,7 +7117,8 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         lines = lines.filter(order__order_date__lte=end)
 
     facts = list(lines.order_by("pk").values(
-        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency", "item__sku",
+        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency",
+        "order__exchange_rate", "item__sku",
         "item__name", "uom__code", "quantity", "unit_price", "discount_percent", "expected_date",
         "receiving_tolerance_percent", "closed_short_at"))
     by_pk = {row["pk"]: row for row in facts}
@@ -7099,6 +7138,10 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         currency = currencies.get(row["order__currency"])
         if currency is None or currency.is_base:
             rates[row["pk"]] = Decimal("1")
+            continue
+        if row["order__exchange_rate"]:
+            # The rate the order kept when it was confirmed (O825), not the table as it stands now.
+            rates[row["pk"]] = row["order__exchange_rate"]
             continue
         key = (currency.pk, row["order__order_date"])
         if key not in asked:

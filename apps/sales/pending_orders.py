@@ -6,11 +6,20 @@ and read on the screen or downloaded as a workbook.
 Open is quantity_open(): a line met within its tolerance, closed short, or a charge owes nothing and is not
 listed. Due on is the line's promised date, else its order's date ("wanted now"). Days late count from that day
 to the day asked (today in the plant, unless ?as_of= says otherwise), and are 0 until it has passed.
+
+As of a past day (O838) the report is that day's: orders placed after it are left out, what was delivered and
+invoiced counts only the deliveries, returns, invoices and credit notes dated on or before it, and a line closed
+short after it was still open then. What it cannot replay is a line's quantity edited since, or an order cancelled
+since (cancelling is refused once anything shipped, so such an order is left out with nothing delivered on it).
+
+The figures are read once for every line (O837): the lines with their deliveries and invoices prefetched, not
+three queries a line.
 """
 
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import viewsets
@@ -18,20 +27,35 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounting import xlsx
+from apps.core import xlsx
 from apps.core.api import flag
+from apps.core.models import to_date
 from apps.core.permissions import RequiredPermission
 from apps.core.scoping import scoped
 
-from .models import OrderStatus, SalesOrderLine
+from .models import DeliveryLine, InvoiceLine, OrderStatus, SalesOrderLine
+
+
+def _net(rows, quantity, dated, backwards, as_of):
+    """The posted rows dated on or before `as_of`, the ones that take back counted against the rest."""
+    return sum(((-quantity(row) if backwards(row) else quantity(row)) for row in rows
+                if dated(row) is not None and dated(row) <= as_of), Decimal("0"))
 
 
 def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, late_only=False):
-    """The open lines `user` may read, oldest due first: one dict each, quantities in the line's unit."""
-    as_of = as_of or timezone.localdate()
+    """The open lines `user` may read on `as_of`, oldest due first: one dict each, quantities in the line's unit."""
+    today = timezone.localdate()
+    as_of = as_of or today
     lines = (SalesOrderLine.objects.filter(order__status=OrderStatus.CONFIRMED, item__isnull=False,
-                                           closed_short_at__isnull=True)
-             .select_related("order", "order__customer", "order__sales_rep", "item", "uom"))
+                                           order__order_date__lte=as_of)
+             .select_related("order", "order__customer", "order__sales_rep", "item", "uom")
+             .prefetch_related(
+                 Prefetch("delivery_lines", queryset=DeliveryLine.objects.filter(delivery__posted=True)
+                          .select_related("delivery")),
+                 Prefetch("invoice_lines", queryset=InvoiceLine.objects.filter(invoice__posted=True)
+                          .select_related("invoice"))))
+    if as_of >= today:
+        lines = lines.filter(closed_short_at__isnull=True)
     lines = scoped(lines, user, path="order__customer")
     if customer:
         lines = lines.filter(order__customer_id=customer)
@@ -40,8 +64,16 @@ def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, la
     if item:
         lines = lines.filter(item_id=item)
     rows = []
-    for line in lines:
-        due = line.quantity_open()
+    for line in lines.order_by("pk"):
+        if line.closed_short_at is not None and to_date(line.closed_short_at) <= as_of:
+            continue
+        delivered = _net(line.delivery_lines.all(), lambda row: row.quantity_shipped,
+                         lambda row: row.delivery.delivery_date, lambda row: row.delivery.reverses_id is not None,
+                         as_of)
+        invoiced = _net(line.invoice_lines.all(), lambda row: row.quantity,
+                        lambda row: row.invoice.invoice_date, lambda row: row.invoice.credits_id is not None, as_of)
+        # quantity_open() at that day: met within its tolerance owes nothing (the rule both sides share, O834).
+        due = Decimal("0") if line.is_met(delivered) else max(line.quantity - delivered, Decimal("0"))
         if due <= 0:
             continue
         due_on = line.delivery_date or line.order.order_date
@@ -55,8 +87,8 @@ def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, la
             "customer": line.order.customer_id, "customer_name": line.order.customer.name,
             "rep": rep_party.pk if rep_party else None, "rep_name": rep_party.name if rep_party else "",
             "item": line.label(), "unit": line.uom.code if line.uom_id else "",
-            "ordered": _places(line.quantity), "delivered": _places(line.quantity_shipped()),
-            "invoiced": _places(line.quantity_invoiced()), "due": _places(due), "due_on": due_on, "days_late": late,
+            "ordered": _places(line.quantity), "delivered": _places(delivered),
+            "invoiced": _places(invoiced), "due": _places(due), "due_on": due_on, "days_late": late,
         })
     rows.sort(key=lambda row: (row["due_on"], row["order_number"] or "", row["id"]))
     return rows
@@ -72,9 +104,17 @@ HEADINGS = ["Order", "Order date", "Customer", "Rep", "Item", "Unit", "Ordered",
 
 
 def workbook_rows(rows, as_of):
+    """
+    Through the shared writer (O839): a date is a date, and each quantity at its own places, so 1,000 kg reads
+    1,000 and 12.3456 its four places, not every figure in the money style.
+    """
+    def shown(quantity):
+        return quantity.normalize() + 0
+
     return [[xlsx.Bold(f"Pending orders as of {as_of:%d-%m-%Y}")], [xlsx.Bold(h) for h in HEADINGS]] + [
         [row["order_number"], row["order_date"], row["customer_name"], row["rep_name"], row["item"], row["unit"],
-         row["ordered"], row["delivered"], row["invoiced"], row["due"], row["due_on"], row["days_late"]]
+         shown(row["ordered"]), shown(row["delivered"]), shown(row["invoiced"]), shown(row["due"]), row["due_on"],
+         row["days_late"]]
         for row in rows]
 
 
@@ -112,6 +152,7 @@ class PendingOrdersViewSet(viewsets.ViewSet):
         except ValidationError as exc:
             raise DRFValidationError(exc.messages)
         if params.get("download") == "xlsx":
-            return xlsx.response(f"pending-orders-{as_of:%Y%m%d}.xlsx", "Pending orders", workbook_rows(rows, as_of),
-                                 widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 11, 9])
+            return xlsx.response(f"pending-orders-{as_of:%Y%m%d}", [xlsx.Sheet(
+                "Pending orders", workbook_rows(rows, as_of), widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 11, 9],
+                header=2, filters=True)])
         return Response(rows)

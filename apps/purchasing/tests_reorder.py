@@ -125,6 +125,21 @@ class ProjectionTests(ReorderTestCase):
         self.assertEqual(rule.projected(), Decimal("10"))
         self.assertEqual(reorder_suggestions()[0]["quantity"], Decimal("90"))
 
+    def test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection(self):
+        """
+        O830: 150 on hand, 140 of it reserved for a confirmed sale. The row showed On hand 10 (available, net of the
+        reservation) beside Committed 140 and Projected 10, taking the 140 off twice: 10 + 0 + 0 - 140 is not 10.
+        On hand is 150 now, the shelf projected() starts from: 150 + 0 + 0 - 140 = 10.
+        """
+        self.test_stock_promised_to_customers_does_not_count_as_available()
+        SalesOrderLine.objects.update(warehouse=self.warehouse)
+        SalesOrder.objects.get().reserve_stock()
+        self.assertEqual(self.item.available_at(self.warehouse), Decimal("10"))
+        [row] = reorder_suggestions()
+        self.assertEqual((row["on_hand"], row["on_order"], row["requisitioned"], row["committed"], row["projected"]),
+                         (Decimal("150"), Decimal("0"), Decimal("0"), Decimal("140"), Decimal("10")))
+        self.assertEqual(row["on_hand"] + row["on_order"] + row["requisitioned"] - row["committed"], row["projected"])
+
     def test_stock_sitting_in_quarantine_does_not_cover_a_shortage(self):
         """It is owned, but it cannot be shipped and it may yet go back."""
         quarantine = Warehouse.objects.create(
