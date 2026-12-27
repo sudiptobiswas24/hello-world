@@ -84,6 +84,8 @@ class ScheduleIIInTheBrowserTests(BrowserMixin, ScheduleIIFixture, StaticLiveSer
         # It stands on its machine's capitalisation, so its machine is shown, not offered for change (the review's
         # p3: cleared here, its own undo reversed the machine's whole entry).
         expect(page.get_by_label("Component of", exact=True)).to_have_js_property("tagName", "OUTPUT")
+        # Nor is its capitalisation offered for undoing: it is the machine's, undone with the machine (O905).
+        expect(page.get_by_role("button", name="Undo the capitalisation")).to_have_count(0)
 
         # Rejoined from its machine's page, where the part is listed: the part is gone, its cost back on the machine.
         page.goto(f"{self.live_server_url}/app/accounts/assets/{line.pk}")
@@ -94,6 +96,7 @@ class ScheduleIIInTheBrowserTests(BrowserMixin, ScheduleIIFixture, StaticLiveSer
         page.reload()
         expect(page.get_by_role("heading", name=re.compile("Extrusion line"))).to_be_visible()
         expect(page.get_by_label("Cost", exact=True)).to_have_value(re.compile(r"^1,?00,?000(\.00)?$"))
+        expect(page.get_by_role("button", name="Undo the capitalisation")).to_be_visible()
         line.refresh_from_db()
         self.assertEqual((line.cost, FixedAsset.objects.filter(name="Screw and barrel").exists()),
                          (Decimal("100000.00"), False))
