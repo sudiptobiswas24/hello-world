@@ -699,8 +699,12 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
     customer_path = "sales_order__customer"
     search_fields = ["number", "reference", "sales_order__number", "sales_order__customer__code", "sales_order__customer__name",
                      "lr_number", "vehicle_number"]
+    # No freight_charge__isnull (O835): since a delivery may be charged on a freight bill more than once (purchasing
+    # 0108) it meant "ever charged", so a delivery charged in error and taken back read charged, and =false listed a
+    # twice-charged one once per charge. What a freight bill charges for now is purchasing.freight.standing; the
+    # freight bill's own picker lists what nothing charges (unbilled_freight). Asked for, it is refused in words.
     filter_fields = ["sales_order", "sales_order__customer", "posted", "reverses", "reverses__isnull", "transporter",
-                     "freight_charge__isnull", "received_on__isnull"]
+                     "received_on__isnull"]
     date_field = "delivery_date"
     ordering_fields = ["delivery_date", "number"]
 
