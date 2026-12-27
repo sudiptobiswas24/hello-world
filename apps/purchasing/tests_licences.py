@@ -233,6 +233,65 @@ class UnderTheLicenceTests(LicenceTestCase):
                          (D("4378456.25"), D("43000"), 1))
 
 
+class EditedUnderWhatIsRecordedTests(LicenceTestCase):
+    def edited(self, licence, **fields):
+        row = Licence.objects.get(pk=licence.pk)
+        for name, value in fields.items():
+            setattr(row, name, value)
+        row.save()
+        return Licence.objects.get(pk=licence.pk)
+
+    def test_its_units_caps_and_counted_quantity_stand(self):
+        """
+        Review D: BE 4417823 cleared 43,000 kg at 43,78,456.25 CIF and 1,000 kg is discharged. Its units stand (each
+        refused alone); the CIF cap not below 43,78,456.25, the quantity cap not below 43,000 kg; the obligation keeps
+        counting a quantity while an export carries one. Exactly what is cleared, and a raised cap, are kept.
+        Before, kg read as nos (43,000 nos imported) and a cap of 10,00,000.00 stood under 43,78,456.25 cleared.
+        """
+        self.import_order()
+        licence = self.advance()
+        self.entry(licence).post()
+        self.discharge(licence, self.shipped())
+        with self.assertRaisesMessage(ValidationError, "counted in its units: they stand"):
+            self.edited(licence, import_unit=self.nos)
+        with self.assertRaisesMessage(ValidationError, "counted in its units: they stand"):
+            self.edited(licence, eo_unit=self.nos)
+        with self.assertRaisesMessage(ValidationError, "4378456.25 CIF is cleared under Advance Authorisation "
+                                                       "0310123456 already: its cap is not set below it"):
+            self.edited(licence, import_cif=D("1000000.00"))
+        with self.assertRaisesMessage(ValidationError, "4378456.25 CIF is cleared"):
+            self.edited(licence, import_cif=D("4378456.24"))
+        with self.assertRaisesMessage(ValidationError, "43000 kg of inputs is cleared under"):
+            self.edited(licence, import_quantity=D("42999"))
+        with self.assertRaisesMessage(ValidationError, "with a quantity: whether its obligation counts one stands"):
+            self.edited(licence, eo_quantity=None)
+        stood = Licence.objects.get(pk=licence.pk)
+        self.assertEqual((stood.import_unit, stood.eo_unit, stood.import_cif, stood.import_quantity, stood.eo_quantity),
+                         (self.kg, self.kg, D("6000000.00"), D("52000"), D("50000")))
+        self.assertEqual((stood.position()["imported_quantity"], stood.position()["discharged_quantity"]),
+                         (D("43000"), D("1000")))
+        kept = self.edited(licence, import_cif=D("4378456.25"), import_quantity=D("43000"))
+        self.assertEqual((kept.import_cif, kept.import_quantity), (D("4378456.25"), D("43000")))
+        self.assertEqual(self.edited(licence, import_cif=D("7000000.00")).import_cif, D("7000000.00"))
+
+    def test_a_quantity_cap_added_reads_the_unit_the_goods_cleared_in(self):
+        """Inputs capped by value alone, in nos: BE 4417823's kg posted unasked; a cap on nos is then refused."""
+        self.import_order()
+        licence = self.advance(import_quantity=None, import_unit=self.nos)
+        self.entry(licence).post()
+        with self.assertRaisesMessage(ValidationError, "cleared goods under Advance Authorisation 0310123456 in kg: its "
+                                                       "inputs are not counted in nos"):
+            self.edited(licence, import_quantity=D("52000"))
+        self.assertIsNone(Licence.objects.get(pk=licence.pk).import_quantity)
+
+    def test_before_anything_is_recorded_it_is_typed_again_freely(self):
+        licence = self.advance()
+        typed = self.edited(licence, import_unit=self.nos, eo_unit=self.nos, import_cif=D("1000000.00"),
+                            eo_quantity=None)
+        self.assertEqual((typed.import_unit, typed.eo_unit, typed.import_cif, typed.eo_quantity),
+                         (self.nos, self.nos, D("1000000.00"), None))
+
+
 class DischargedTests(LicenceTestCase):
     def test_the_exports_that_discharge_it(self):
         """E: 3,40,719.00 and 3,000 kg discharged; 71,59,281.00 and 47,000 kg left; value addition -92.22%."""
@@ -464,6 +523,10 @@ class LicenceApiTests(LicenceTestCase):
         self.assertEqual(rep.get("/api/purchasing/export-obligations/").status_code, 403)
         bad = ap.get("/api/purchasing/export-obligations/?within=soon")
         self.assertEqual(bad.status_code, 400)
+        # Review D: an export is recorded under it, so its unit stands, refused beside the field.
+        unit = ap.patch(f"/api/purchasing/licences/{licence}/", {"eo_unit": self.nos.pk}, format="json")
+        self.assertEqual(unit.status_code, 400, unit.content)
+        self.assertIn("counted in its units", str(unit.json()["eo_unit"]))
 
     def test_the_bill_of_entry_names_its_licence_and_scrip_pays_its_duty_over_the_api(self):
         self.import_order()
