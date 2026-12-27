@@ -253,9 +253,12 @@ class BalanceConfirmation(AuditModel):
                 items.append({"kind": LineKind.OTHER, "reference": "",
                               "their_reference": "", "date": None, "currency_code": "", "open_in_currency": None,
                               "amount": gap})
-            count = cls.objects.filter(run=run).count()
-            made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
-                                      **audit)
+            # From a sequence, which never gives a number back: counted from the letters standing, a letter deleted
+            # unsent (its reverse) made the next one take a number already used, and every letter after it in the run
+            # was refused. A printed letter may have gone by post under the number of one deleted since.
+            number = DocumentSequence.next_for("accounting.balanceconfirmation", run.as_at,
+                                               name="Balance confirmation letters", prefix="BC-")
+            made = cls.objects.create(run=run, party=party, number=number, balance=balance, **audit)
             BalanceConfirmationLine.objects.bulk_create([BalanceConfirmationLine(
                 confirmation=made, kind=row["kind"], reference=row["reference"][:64],
                 their_reference=(row["their_reference"] or "")[:64], date=row["date"],
