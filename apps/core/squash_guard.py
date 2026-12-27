@@ -7,13 +7,21 @@ looks for the old files instead, which the squash deleted. A database built befo
 commit before it first, where the old files still are, and migrates there; then the squash runs nothing on it
 (RUNBOOK.md, "A database built before the squash").
 
-Asked twice, in the same words. As a database check (Tags.database, apps.core.apps), which `manage.py migrate` runs
-first, before it reads the history: on a copy of a database one migration short (the rehearsal's sq_partial),
-migrate otherwise stopped at rendering a state with no `sales` app in it, in words that named no cause. And at
-pre_migrate, for `call_command("migrate")`, which skips the checks unless asked.
+Asked in two places, in the same words, both before migrate reads the history:
+- the project's migrate command (apps/core/management/commands/migrate.py) asks first thing in handle(), so
+  `manage.py migrate --skip-checks`, `call_command("migrate")` (which skips checks unless asked) and the test
+  runner's own migrate are refused too;
+- a database check (Tags.database, apps.core.apps), which `manage.py migrate` runs before handle(), and
+  `manage.py check --database default` too.
+Not at pre_migrate: migrate renders the state of what is applied before it sends that signal, and a database one
+migration short in an app other apps point at (sales, hr) stops there, with a ValueError about a lazy reference
+that names no cause (the squash review's exp_guard, R4).
 """
 
 from django.core.management.base import CommandError
+
+# The last commit with the old history (scripts/squash_classified.py, SQUASH_TAG): made and pushed with the squash.
+BEFORE_THE_SQUASH = "pre-squash-2026"
 
 
 def stopped_part_way(connection):
@@ -53,9 +61,15 @@ def stopped_part_way(connection):
 
 def refusal(found):
     return (f"This database stopped part-way through the migrations the squash of 2026 replaced ({'; '.join(found)}"
-            "). Check out the last commit before the squash (the parent of the commit that added "
-            "apps/core/migrations/0001_squashed_2026.py), migrate there, and then migrate here (RUNBOOK.md, "
-            "\"A database built before the squash\").")
+            f"). Check out the tag {BEFORE_THE_SQUASH}, the last commit with the old history, migrate there, and "
+            "then migrate here (RUNBOOK.md, \"A database built before the squash\"). Nothing was migrated.")
+
+
+def refuse_a_history_stopped_part_way(connection):
+    """The migrate command's first step (apps/core/management/commands/migrate.py), whether or not checks ran."""
+    found = stopped_part_way(connection)
+    if found:
+        raise CommandError(refusal(found))
 
 
 def a_history_stopped_part_way(app_configs=None, databases=None, **kwargs):
@@ -69,12 +83,3 @@ def a_history_stopped_part_way(app_configs=None, databases=None, **kwargs):
         if found:
             errors.append(Error(refusal(found), id="core.E879"))
     return errors
-
-
-def refuse_a_history_stopped_part_way(sender, using="default", **kwargs):
-    """pre_migrate (apps.core.apps): before migrate runs anything, for a call that skipped the checks."""
-    from django.db import connections
-
-    found = stopped_part_way(connections[using])
-    if found:
-        raise CommandError(refusal(found))

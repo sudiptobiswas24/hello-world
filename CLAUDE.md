@@ -191,8 +191,14 @@ Go through it before running anything.
   guarded rights' seed, plus the step test of each migration written
   since. Each build from the history still costs most of an hour: in the
   squash rehearsal, with other agents' runs on the machine, the test
-  database took about 3,100 seconds and the fresh build about 2,700 more.
-  A new migration still gets its step test; a squash again starts from
+  database took about 3,100 seconds and the fresh build about 2,700 more
+  (O880: the cost is per operation, not per file). A new migration still
+  gets its step test. makemigrations numbers the first migration after the
+  squash 2027_...: Django reads "squashed_2026" as the last number squashed,
+  and that keeps every later name clear of the replaced ones, which a fresh
+  database records (`tests_squash_guard` checks both). A database stopped
+  part-way through the old history migrates at the tag `pre-squash-2026`
+  first (RUNBOOK.md). A squash again starts from
   `scripts/squash_migrations.py --check`.
 
 **The API**

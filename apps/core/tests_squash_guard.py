@@ -6,6 +6,9 @@ fresh migrations and stopped between two of them go on.
 The recorder is stood in for: what is under test is the decision over the names recorded, and that migrate asks it
 before anything runs. A database at the commit before the squash, and a copy of it one migration short, are proved
 by the rehearsal (reports/sq-rehearsal.md, proof c).
+
+And the fresh history leaves no later migration a replaced name: a fresh database records every one, so one taken
+again would read as applied, and the graph breaks on it (CircularDependencyError) wherever it is loaded.
 """
 
 from unittest import mock
@@ -14,14 +17,15 @@ from django.core.checks import Tags
 from django.core.checks.registry import registry
 from django.core.management import call_command
 from django.core.management.base import CommandError, SystemCheckError
-from django.core.management.sql import emit_pre_migrate_signal
+from django.core.management.commands.migrate import Command as DjangosMigrate
 from django.db import connection
+from django.db.migrations.autodetector import MigrationAutodetector
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import SimpleTestCase
 
-from .squash_guard import a_history_stopped_part_way, stopped_part_way
+from .squash_guard import BEFORE_THE_SQUASH, a_history_stopped_part_way, stopped_part_way
 
 
 def disk():
@@ -85,19 +89,23 @@ class AHistoryStoppedPartWayIsRefusedTests(SimpleTestCase):
                       "does not", found)
         self.assertFalse([line for line in found if "of them recorded" in line])
 
-    def test_the_check_and_the_pre_migrate_receiver_refuse_in_the_same_words(self):
+    def test_the_check_names_the_tag_to_migrate_at_first(self):
         every = everything()
         with recorded(every[1:]):
             errors = a_history_stopped_part_way(databases=["default"])
             self.assertEqual([error.id for error in errors], ["core.E879"])
-            self.assertIn("Check out the last commit before the squash", errors[0].msg)
-            with self.assertRaisesMessage(CommandError, errors[0].msg):
-                emit_pre_migrate_signal(0, False, "default")
+            self.assertIn(f"Check out the tag {BEFORE_THE_SQUASH}", errors[0].msg)
         with recorded(every):
             self.assertEqual(a_history_stopped_part_way(databases=["default"]), [])
-            emit_pre_migrate_signal(0, False, "default")
         self.assertIn(a_history_stopped_part_way, registry.get_checks())
         self.assertEqual(a_history_stopped_part_way.tags, (Tags.database,))
+
+
+def one_short_in(app):
+    """What a database at the commit before the squash would record, but the last migration of `app`'s first fresh
+    migration: sales 0110 or hr 0055, which other apps' fresh migrations point at."""
+    first = sorted(key for key in replaced() if key[0] == app)[0]
+    return [name for name in everything() if name != replaced()[first][-1]], replaced()[first][-1]
 
 
 class MigrateAsksBeforeItReadsTheHistoryTests(SimpleTestCase):
@@ -105,9 +113,48 @@ class MigrateAsksBeforeItReadsTheHistoryTests(SimpleTestCase):
     databases = {"default"}
 
     def test_migrate_refuses_before_it_reads_the_history(self):
-        # Without the check, a copy of a database one migration short stopped at rendering a state with no sales
-        # app in it (reports/sq-rehearsal.md, proof c), before pre_migrate.
         with recorded(everything()[1:]), mock.patch.object(
                 MigrationExecutor, "__init__", side_effect=AssertionError("migrate read the history")):
-            with self.assertRaisesMessage(SystemCheckError, "Check out the last commit before the squash"):
+            with self.assertRaisesMessage(SystemCheckError, f"Check out the tag {BEFORE_THE_SQUASH}"):
                 call_command("migrate", skip_checks=False, verbosity=0)
+
+    def test_a_migrate_that_skips_the_checks_is_refused_by_the_command_itself(self):
+        # call_command skips the checks unless asked, and so does --skip-checks. One short in sales or hr, Django's
+        # own migrate stops while rendering the state of what is applied, before pre_migrate is sent, with words
+        # that name no cause (the squash review, R4): the project's migrate asks before that.
+        for app in ("sales", "hr"):
+            names, missing = one_short_in(app)
+            with self.subTest(app=app), recorded(names):
+                with mock.patch.object(MigrationExecutor, "migrate", side_effect=AssertionError("it migrated")):
+                    with self.assertRaisesMessage(ValueError, "was declared with a lazy reference"):
+                        call_command(DjangosMigrate(), verbosity=0)
+                with mock.patch.object(MigrationExecutor, "__init__",
+                                       side_effect=AssertionError("migrate read the history")):
+                    with self.assertRaises(CommandError) as refused:
+                        call_command("migrate", verbosity=0)
+                    self.assertIn(f"not {missing[0]}.{missing[1]}", str(refused.exception))
+                    self.assertIn(f"Check out the tag {BEFORE_THE_SQUASH}", str(refused.exception))
+
+
+class NoLaterMigrationTakesAReplacedNameTests(SimpleTestCase):
+    def test_no_migration_on_disk_is_named_as_one_replaced(self):
+        # Read from disk without building the graph: a clash breaks the graph before anything else could say why.
+        loader = MigrationLoader(None, ignore_no_migrations=True, load=False)
+        loader.load_disk()
+        taken = {tuple(name): key for key, migration in loader.disk_migrations.items()
+                 for name in migration.replaces or ()}
+        self.assertTrue(taken)
+        self.assertEqual(sorted(f"{key[0]}.{key[1]} takes a name {taken[key][0]}.{taken[key][1]} replaces"
+                                for key in loader.disk_migrations if key in taken), [])
+
+    def test_makemigrations_numbers_the_next_one_past_every_replaced_name(self):
+        # Django reads a name with "_squashed_NNNN" as squashed up to NNNN, so after 0001_squashed_2026 the next
+        # migration is 2027_...: past every old number, whatever it is called. A rename of the fresh migrations
+        # that lost that would let makemigrations write an old name again (sales 0003_invoice_..., hr 0002_...).
+        loader = MigrationLoader(None, ignore_no_migrations=True)
+        for app in sorted({key[0] for key in replaced()}):
+            (leaf,) = loader.graph.leaf_nodes(app)
+            upto = max(MigrationAutodetector.parse_number(name) for key, names in replaced().items()
+                       if key[0] == app for _app, name in names)
+            with self.subTest(app=app):
+                self.assertGreater(MigrationAutodetector.parse_number(leaf[1]), upto)

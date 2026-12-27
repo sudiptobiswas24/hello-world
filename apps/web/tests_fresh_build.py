@@ -6,11 +6,15 @@ deploy/entrypoint.sh migrates as the owner (DATABASE_OWNER_URL, ERP_DATABASE_AS_
 own role named (DATABASE_URL), and post_migrate runs. This test does the same, in a database of its own beside the
 test database (its name and "_fresh"), with a role of its own, and then asks of it:
 - nothing is left to migrate;
-- every product table has the books' change log trigger, and the application's role owns nothing and may only
-  read the log (apps/core/ledger_log.py);
+- every product table has the books' change log trigger, and the application's role owns nothing, reads and
+  writes the rows of every other table and uses every sequence, only reads the log and only reads and adds to the
+  edit log, may not truncate, trigger or reference, and has the two default privileges that give it the same on
+  what a later migration makes (apps/core/ledger_log.py, grant_app);
 - before setup_roles has run, every right the setup guards is on file (g124), the numbering row is there, and the
   customs valuation default of 26 September 2017 is, unconfirmed;
-- the trigram indexes the history's trigram_indexes() name are there (apps/core/trigram.py);
+- the 22 trigram indexes the old history built, by name, are there (apps/core/trigram.py): the names are written
+  out, as read off a database built from the old history at the squash, so a carry lost from the fresh history,
+  or a change to trigram._name(), fails here rather than shrinking what is expected with it;
 - the schema is the models': every table, column (type, null, default, identity), constraint (check, unique,
   partial, foreign key and whether deferrable) and index is the one a schema built from the models alone has, in
   a schema of the same database, but for the change log's table and the trigram indexes.
@@ -54,23 +58,18 @@ FACTS = {
 }
 
 
-def trigram_names():
-    """The index names every trigram_indexes() operation in the history gives (apps.core.trigram._name)."""
-    from django.db.migrations.loader import MigrationLoader
-
-    from apps.core.trigram import _name
-
-    names = set()
-    for migration in MigrationLoader(None, ignore_no_migrations=True).disk_migrations.values():
-        for operation in migration.operations:
-            code = getattr(operation, "code", None)
-            if not getattr(code, "__qualname__", "").startswith("trigram_indexes."):
-                continue
-            for cell in code.__closure__ or ():
-                pairs = cell.cell_contents
-                if isinstance(pairs, tuple) and all(isinstance(pair, tuple) and len(pair) == 2 for pair in pairs):
-                    names |= {_name(table, column) for table, column in pairs}
-    return names
+# Read off sq_rv_old, built by migrate from the old history at 57248f7c (pg_indexes, "%_trgm"): 22. A trigram index
+# a later migration adds is added here with it.
+TRIGRAM_INDEXES = [
+    "accounting_journalentry_memo_trgm", "accounting_journalentry_reference_trgm", "accounting_payment_memo_trgm",
+    "accounting_payment_number_trgm", "accounting_payment_reference_trgm", "inventory_lot_code_trgm",
+    "inventory_lot_supplier_reference_trgm", "inventory_stockmovement_reference_trgm", "purchasing_bill_number_trgm",
+    "purchasing_bill_reference_trgm", "purchasing_goodsreceipt_number_trgm", "purchasing_goodsreceipt_reference_trgm",
+    "purchasing_purchaseorder_number_trgm", "purchasing_purchaseorder_reference_trgm", "sales_delivery_number_trgm",
+    "sales_delivery_reference_trgm", "sales_invoice_number_trgm", "sales_invoice_reference_trgm",
+    "sales_quotation_number_trgm", "sales_quotation_reference_trgm", "sales_salesorder_number_trgm",
+    "sales_salesorder_reference_trgm",
+]
 
 
 def managed_models():
@@ -133,15 +132,40 @@ class AFreshDatabaseIsTheModelsAndWhatOnlyTheHistoryMakesTests(SimpleTestCase):
         code, said = self.manage("migrate", "--check")
         self.assertEqual(code, 0, f"migrations left after a migrate: {said[-2000:]}")
 
-        # The books' change log, and the application's role (owns nothing; the log only to read).
+        # The books' change log, and the application's role: owns nothing; every table's rows to read and write
+        # and every sequence to use, but the log only to read and the edit log only to read and add to; nothing
+        # more; and the same on whatever a later migration makes (grant_app).
         self.assertTrue(ledger_log.present(self.fresh))
         self.assertEqual(ledger_log.tables_without_their_trigger(self.fresh), [])
         self.assertEqual(self.rows("""
             SELECT c.relname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = %s""",
                                    self.role), [])
+        tables = "c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')"
+        rights = {name: rights for name, rights in self.rows(f"""
+            SELECT c.relname, string_agg(p, ',' ORDER BY p) FROM pg_class c,
+                   unnest(ARRAY['DELETE', 'INSERT', 'SELECT', 'UPDATE']) p
+            WHERE {tables} AND has_table_privilege(%s, c.oid, p) GROUP BY c.relname""", self.role)}
+        every = {name for (name,) in self.rows(f"SELECT c.relname FROM pg_class c WHERE {tables}")}
+        self.assertEqual(rights.pop(ledger_log.LOG), "SELECT")
+        self.assertEqual(rights.pop("core_recordevent"), "INSERT,SELECT")
+        self.assertEqual(sorted(name for name in every - {ledger_log.LOG, "core_recordevent"}
+                                if rights.get(name) != "DELETE,INSERT,SELECT,UPDATE"), [])
+        self.assertGreater(len(rights), 400)
+        self.assertEqual(self.rows(f"""
+            SELECT c.relname FROM pg_class c WHERE {tables} AND (has_table_privilege(%s, c.oid, 'TRUNCATE')
+                OR has_table_privilege(%s, c.oid, 'TRIGGER') OR has_table_privilege(%s, c.oid, 'REFERENCES'))""",
+                                   self.role, self.role, self.role), [])
         self.assertEqual(self.rows("""
-            SELECT privilege_type FROM information_schema.role_table_grants
-            WHERE grantee = %s AND table_name = %s ORDER BY 1""", self.role, ledger_log.LOG), [("SELECT",)])
+            SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
+            AND c.relname <> %s AND NOT (has_sequence_privilege(%s, c.oid, 'USAGE')
+                AND has_sequence_privilege(%s, c.oid, 'SELECT') AND has_sequence_privilege(%s, c.oid, 'UPDATE'))""",
+                                   f"{ledger_log.LOG}_id_seq", self.role, self.role, self.role), [])
+        self.assertEqual(self.rows("""
+            SELECT d.defaclobjtype::text, a.privilege_type FROM pg_default_acl d
+            JOIN pg_namespace n ON n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+            WHERE n.nspname = 'public' AND a.grantee = (SELECT oid FROM pg_roles WHERE rolname = %s)
+            ORDER BY 1, 2""", self.role), [("S", "SELECT"), ("S", "UPDATE"), ("S", "USAGE"), ("r", "DELETE"),
+                                            ("r", "INSERT"), ("r", "SELECT"), ("r", "UPDATE")])
 
         # What only the history puts on file, before setup_roles has run.
         guarded = self.rows("""
@@ -155,9 +179,8 @@ class AFreshDatabaseIsTheModelsAndWhatOnlyTheHistoryMakesTests(SimpleTestCase):
                                           FROM purchasing_customsvaluationdefault""")],
                          [("2017-09-26", "20.000", "1.125", False)])
 
-        # The trigram indexes, by the names the history gives them.
-        expected = trigram_names()
-        self.assertTrue(expected)
+        # The trigram indexes, by the names the old history built.
+        expected = set(TRIGRAM_INDEXES)
         found = {name for (name,) in self.rows(
             "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname LIKE '%%\\_trgm'")}
         self.assertEqual(sorted(found), sorted(expected))
