@@ -58,7 +58,7 @@ class ThroughTheGspInTheBrowserTests(BrowserMixin, EInvoiceTestCase, StaticLiveS
         expect(officer.locator("main")).to_contain_text("Not yet")
         officer.get_by_role("button", name="Register through the GSP").click()
         self.toast(officer, "Buyer GSTIN is not valid (code 2172)")
-        officer.reload()
+        # The refusal is kept on the record, and its panel shows it without a reload (O884).
         panel = officer.locator("section.related", has_text="What went to the portal")
         expect(panel.locator("tbody tr")).to_have_count(1)
         expect(panel.locator("tbody tr")).to_contain_text("Refused by the portal")

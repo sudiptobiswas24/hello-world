@@ -119,7 +119,7 @@ export function useAct<R = unknown>() {
       options?.onDone?.(result);
       options?.away?.(result);
     },
-    onError: (error, { options }) => {
+    onError: async (error, { options, path }) => {
       if (error.kind === "signed-out") return;
       // Worded as it is shown: the form shows the refusal beside its boxes after this, and each box's name is kept
       // once found, so the toast does not go back to the server's key when the person corrects the box.
@@ -129,6 +129,11 @@ export function useAct<R = unknown>() {
         Object.assign(found, labelsShown(error.fields));
         return toldAs(error, { ...found, ...named });
       });
+      // Read again what the page shows, as after a success, wherever the server answered: a refusal can itself be
+      // kept on the record (a GSP exchange the portal refused, gst/gsp.py), and showed in its panel only after a
+      // reload (O884). What the person typed is kept: a draft's changes stand over what is read (useDraft). Not after
+      // no answer, where asking again only fails again.
+      if (error.kind !== "offline") await readAgainAfter(queryClient, path);
     },
   });
   return {
