@@ -184,3 +184,4 @@ from .rates import GstRate  # noqa: E402,F401
 from .ewaybill import EwayBillUpdate  # noqa: E402,F401
 from .portal import PortalExchange  # noqa: E402,F401
 from .annual import AnnualReturnFiled  # noqa: E402,F401
+from .form26as import DeductorTan, Form26AS, Form26ASEntry, Form26ASMatch  # noqa: E402,F401
