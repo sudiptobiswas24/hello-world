@@ -3,8 +3,9 @@ w3-gst: the e-invoice and the e-way bill through the GSP (the fake portal), and 
 sets from a day (L14), each driven as the person who does the work.
 
   S2: 100 kg at 150 to a Maharashtra buyer, 15,000.00 with CGST and SGST of 1,350.00 each, 17,700.00. The GST
-  Officer registers it; the portal refuses first (code 2172), said in words and kept below; registered next. The AR
-  Manager, who posts invoices, cancels it within 24 hours: a full credit note of 17,700.00. The officer cannot.
+  Officer registers it; the portal refuses first (code 2172), said in words and kept below; registered next. Within
+  24 hours the officer cancels the IRN on the portal (the AR Manager may not), and the AR Manager, who posts
+  invoices, posts the full credit note of 17,700.00 that follows it (the officer may not): two people, as by hand.
   S1's e-way bill for 300 km, generated through the GSP, given another vehicle and cancelled.
 """
 
@@ -47,7 +48,7 @@ class ThroughTheGspInTheBrowserTests(BrowserMixin, EInvoiceTestCase, StaticLiveS
         FAKE_PORTAL.reset()
         self.addCleanup(FAKE_PORTAL.reset)
 
-    def test_registered_refused_then_accepted_and_cancelled_by_whoever_posts_invoices(self):
+    def test_registered_refused_then_accepted_cancelled_by_the_officer_and_credited_by_whoever_posts_invoices(self):
         invoice = self.invoice(self.mh, [(self.sack, "100", "150", "0", self.pair)])
         record = prepare(invoice)
         FAKE_PORTAL.will("generate_irn", ("refuse", [("2172", "Buyer GSTIN is not valid")]))
@@ -68,18 +69,29 @@ class ThroughTheGspInTheBrowserTests(BrowserMixin, EInvoiceTestCase, StaticLiveS
         expect(officer.locator("main")).to_contain_text(record.irn)
         expect(officer.locator("main")).to_contain_text("Through the GSP")
         expect(panel.locator("tbody tr")).to_have_count(2)
-        # Done through the GSP: the hand path is not offered, and cancelling posts a credit note, not the officer's.
+        # Done through the GSP: the hand path is not offered.
         expect(officer.get_by_role("button", name="Record the portal's answer")).to_have_count(0)
-        expect(officer.get_by_role("button", name="Cancel the IRN through the GSP")).to_have_count(0)
 
+        # The AR Manager, who posts invoices, is not offered the portal's cancellation: it is the officer's.
         receivables = self.sign_in(self.login_for("AR Manager"), path, page=self.new_page())
         expect(receivables.locator("main")).to_contain_text(record.irn)
-        receivables.get_by_role("button", name="Cancel the IRN through the GSP").click()
-        form = receivables.get_by_role("form", name="Cancel the IRN through the GSP")
+        expect(receivables.get_by_role("button", name="Cancel the IRN through the GSP")).to_have_count(0)
+
+        officer.get_by_role("button", name="Cancel the IRN through the GSP").click()
+        form = officer.get_by_role("form", name="Cancel the IRN through the GSP")
         form.get_by_label("Why").select_option("2")
         form.get_by_label("Remarks").fill("Wrong rate")
         form.get_by_role("button", name="Cancel the IRN through the GSP").click()
+        self.toast(officer, "Cancelled on the portal")
+        expect(officer.locator("main")).to_contain_text("Cancelled on the portal")
+        # The credit note is not the officer's to post.
+        expect(officer.get_by_role("button", name="Post the credit note for the cancelled IRN")).to_have_count(0)
+        self.assertIsNone(EInvoice.objects.get(pk=record.pk).cancellation_note)
+
+        receivables.reload()
+        receivables.get_by_role("button", name="Post the credit note for the cancelled IRN").click()
         self.toast(receivables, "Cancelled; the credit note is posted")
+        expect(receivables.get_by_role("button", name="Post the credit note for the cancelled IRN")).to_have_count(0)
         expect(receivables.locator("main")).to_contain_text("Cancelled")
         record = EInvoice.objects.get(pk=record.pk)
         self.assertEqual((record.cancellation_note.total(), record.cancellation_note.invoice_date),

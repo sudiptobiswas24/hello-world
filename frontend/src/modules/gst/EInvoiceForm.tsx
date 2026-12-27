@@ -11,6 +11,8 @@ const INVOICE: FieldDef["pick"] = {
 const json = (value: unknown) => <pre className="payload">{JSON.stringify(value, null, 2)}</pre>;
 const CANCEL_REASONS: [string, string][] = [["1", "Duplicate"], ["2", "Data entry mistake"], ["3", "Order cancelled"], ["4", "Others"]];
 const registered = (row: Row) => Boolean(row.irn) && !row.cancelled_at;
+/** Cancelled on the portal through the GSP, and the credit note that follows it still to be posted. */
+const awaitingBooks = (row: Row) => Boolean(row.awaiting_books);
 
 /**
  * An invoice's registration with the GST portal. Through the plant's GSP where one is set up: sent from here, and
@@ -25,8 +27,9 @@ export default function EInvoiceForm() {
       backLabel="E-invoices"
       newTitle="New e-invoice"
       heading={(row) => String(row.invoice_number ?? "")}
-      state={(row) => (row.cancelled_at ? { label: "Cancelled", tone: "draft" } : row.irn ? { label: "Registered", tone: "done" }
-        : { label: "To register", tone: "open" })}
+      state={(row) => (row.cancelled_at ? { label: "Cancelled", tone: "draft" }
+        : awaitingBooks(row) ? { label: "Cancelled on the portal", tone: "open" }
+        : row.irn ? { label: "Registered", tone: "done" } : { label: "To register", tone: "open" })}
       permissions={{ add: "gst.add_einvoice", delete: "gst.delete_einvoice" }}
       editable={(row) => !row.irn}
       deletable={(row) => !row.irn && row.way !== "portal"}
@@ -51,12 +54,17 @@ export default function EInvoiceForm() {
             { key: "ack_date", label: "Acknowledged at", hint: "YYYY-MM-DDTHH:MM, as the portal gave it" },
             { key: "signed_qr", label: "Signed QR", kind: "textarea", wide: true },
           ] },
-        // Cancelling posts the full credit note that reverses the invoice: whoever posts invoices does it.
-        { label: "Cancel the IRN through the GSP", path: "cancel-on-portal", permission: "sales.post_invoice", danger: true,
-          when: (row) => registered(row) && row.way === "portal", done: "Cancelled; the credit note is posted", fields: [
+        // As by hand, two people: the GST Officer cancels the IRN on the portal, and whoever posts invoices posts the
+        // full credit note that follows it in the books.
+        { label: "Cancel the IRN through the GSP", path: "cancel-on-portal", permission: "gst.change_einvoice", danger: true,
+          when: (row) => registered(row) && row.way === "portal" && !awaitingBooks(row), done: "Cancelled on the portal",
+          fields: [
             { key: "reason", label: "Why", kind: "choice", choices: CANCEL_REASONS },
             { key: "remarks", label: "Remarks", wide: true, hint: "The portal asks for one, up to 100 characters" },
           ] },
+        { label: "Post the credit note for the cancelled IRN", path: "follow-cancellation", permission: "sales.post_invoice",
+          danger: true, when: (row) => registered(row) && row.way === "portal" && awaitingBooks(row),
+          done: "Cancelled; the credit note is posted" },
         { label: "Build the cancellation", path: "cancel", permission: "gst.change_einvoice", danger: true,
           when: (row) => registered(row) && row.way === "hand", done: "Built: upload it on the portal", fields: [
             { key: "reason", label: "Why", kind: "choice", choices: CANCEL_REASONS },

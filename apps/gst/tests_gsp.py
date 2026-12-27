@@ -287,16 +287,47 @@ class ThroughTheApiTests(GspTestCase):
                                               "signed_qr": "x"}, format="json")
         self.assertEqual(hand.status_code, 400)
 
-    def test_cancelling_posts_a_credit_note_so_it_is_for_whoever_posts_invoices(self):
+    def test_the_officer_cancels_the_irn_and_whoever_posts_invoices_posts_the_credit_note(self):
+        """
+        Review of w3-gst: as by hand, two people. The AR Manager, who may post invoices but not change e-invoices,
+        may not cancel an IRN at the portal; the GST Officer, who may not post, cancels it and the books wait for the
+        AR Manager's credit note.
+        """
+        invoice = self.s2()
         with at(NOON):
-            record = register_einvoice(prepare(self.s2()))
-        url = f"/api/gst/e-invoices/{record.pk}/cancel-on-portal/"
+            record = register_einvoice(prepare(invoice))
+        url = f"/api/gst/e-invoices/{record.pk}/"
+        receivables, officer = self.client_as("AR Manager"), self.client_as("GST Officer")
         with at(NOON + datetime.timedelta(hours=2)):
-            self.assertEqual(self.client_as("GST Officer").post(url, {"reason": "2", "remarks": "Wrong rate"},
-                                                                format="json").status_code, 403)
-            done = self.client_as("AR Manager").post(url, {"reason": "2", "remarks": "Wrong rate"}, format="json")
+            self.assertEqual(receivables.post(url + "cancel-on-portal/", {"reason": "2", "remarks": "Wrong rate"},
+                                              format="json").status_code, 403)
+            self.assertEqual(FAKE_PORTAL.made("cancel_irn"), [])
+            # Nothing to follow before the portal has cancelled it.
+            early = receivables.post(url + "follow-cancellation/", {}, format="json")
+            self.assertEqual(early.status_code, 400, early.content)
+            self.assertIn("The portal has not cancelled", str(early.content))
+            cancelled = officer.post(url + "cancel-on-portal/", {"reason": "2", "remarks": "Wrong rate"},
+                                     format="json")
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        self.assertEqual((cancelled.json()["cancelled_at"], cancelled.json()["cancellation_note"],
+                          cancelled.json()["awaiting_books"]), (None, None, True))
+        self.assertEqual(len(FAKE_PORTAL.made("cancel_irn")), 1)
+        self.assertFalse(Invoice.objects.filter(credits=invoice).exists())
+        with at(NOON + datetime.timedelta(hours=3)):
+            # The officer cancels again: the portal is not asked again, and the books are still not the officer's.
+            again = officer.post(url + "cancel-on-portal/", {"reason": "2", "remarks": "Wrong rate"}, format="json")
+            self.assertEqual(again.status_code, 400, again.content)
+            self.assertIn("once whoever posts invoices posts the credit note", str(again.content))
+            self.assertEqual(officer.post(url + "follow-cancellation/", {}, format="json").status_code, 403)
+            done = receivables.post(url + "follow-cancellation/", {}, format="json")
         self.assertEqual(done.status_code, 200, done.content)
-        self.assertIsNotNone(done.json()["cancellation_note"])
+        self.assertEqual((done.json()["cancelled_at"] is not None, done.json()["awaiting_books"]), (True, False))
+        note = Invoice.objects.get(pk=done.json()["cancellation_note"])
+        self.assertEqual((note.credits_id, note.total(), note.invoice_date),
+                         (invoice.pk, D("17700.00"), invoice.invoice_date))
+        self.assertEqual(len(FAKE_PORTAL.made("cancel_irn")), 1)
+        with at(NOON + datetime.timedelta(hours=3)):
+            self.assertEqual(receivables.post(url + "follow-cancellation/", {}, format="json").status_code, 400)
 
     def test_the_eway_bill_is_the_gst_officers_to_generate_and_cancel(self):
         bill = prepare_eway(self.s1(), vehicle_number="KA25AB1234", distance_km=300)
