@@ -210,6 +210,19 @@ class WhatIsRegisteredTests(EInvoiceTestCase):
                          (114.336, 114335.8, 114335.8, 0.0))
         self.assertEqual(payload["ExpDtls"], {"ForCur": "USD", "CntCode": "AE"})
 
+    def test_an_exports_shipping_bill_goes_with_it_once_recorded(self):
+        # O923: the shipping bill's number, date and port were kept on the invoice and never sent. Recorded before
+        # the IRN is asked for, the payload built again carries them; with none recorded it says only what it knows.
+        from apps.sales.exports import ShippingBill
+
+        invoice = self.export([(self.sack, "1000", "1.37", "0", [self.zero])])
+        self.assertEqual(build(invoice)["ExpDtls"], {"ForCur": "USD", "CntCode": "AE"})
+        ShippingBill.objects.create(invoice=invoice, sb_number="4471203", sb_date=invoice.invoice_date,
+                                    port_code="INNSA1")
+        self.assertEqual(build(Invoice.objects.get(pk=invoice.pk))["ExpDtls"],
+                         {"ForCur": "USD", "CntCode": "AE", "ShipBNo": "4471203",
+                          "ShipBDt": invoice.invoice_date.strftime("%d/%m/%Y"), "Port": "INNSA1"})
+
     def test_a_paisa_of_rounding_between_the_lines_and_the_total(self):
         payload = build(self.export([(self.sack, "1", "0.05", "0", [self.zero]),
                                      (self.sack, "1", "0.05", "0", [self.zero])]))

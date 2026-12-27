@@ -542,8 +542,13 @@ def build(invoice):
         country = billed_at.country
         if country is None:
             raise ValidationError(f"{buyer}'s address has no country; an export names one.")
-        payload["ExpDtls"] = {"ForCur": invoice.currency.code if invoice.currency_id else "INR",
-                              "CntCode": country.code}
+        details = {"ForCur": invoice.currency.code if invoice.currency_id else "INR", "CntCode": country.code}
+        # The shipping bill's number, date and port, where it is recorded before the IRN is asked for: the payload is
+        # built again until the portal answers. Kept in sales (exports.ShippingBill) and sent from nowhere (O923).
+        bill = getattr(invoice, "shipping_bill", None)
+        if bill is not None:
+            details.update({"ShipBNo": bill.sb_number, "ShipBDt": p.portal_date(bill.sb_date), "Port": bill.port_code})
+        payload["ExpDtls"] = details
     return payload
 
 

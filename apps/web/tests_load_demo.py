@@ -425,11 +425,15 @@ class TheStatutoryOutputsComeOutTests(SignsInAsTheDemo, TestCase):
                           payload["BuyerDtls"]["Pin"]), ("27", 410501, "29", 570016))
         self.assertEqual([payload["ValDtls"][key] for key in ("AssVal", "IgstVal", "CgstVal", "TotInvVal")],
                          [Decimal("627600"), Decimal("112968"), Decimal("0"), Decimal("740568")])
-        # Gulf Bulk at Dubai, under LUT: USD 17,100 at 83.45, no tax, and the country the goods leave for.
-        answer = accountant.post("/api/gst/e-invoices/", {"invoice": self.invoice_of("C-GULF", "17100").pk}, format="json")
+        # Gulf Bulk at Dubai, under LUT: USD 17,100 at 83.45, no tax, the country the goods leave for, and the
+        # shipping bill demo_w3trade records for it on its own day (4471203 at INNSA1), sent once recorded (O923).
+        gulf = self.invoice_of("C-GULF", "17100")
+        answer = accountant.post("/api/gst/e-invoices/", {"invoice": gulf.pk}, format="json")
         self.assertEqual(answer.status_code, 201, answer.content[:300])
         payload = json.loads(answer.content, parse_float=Decimal)["payload"]
-        self.assertEqual((payload["TranDtls"]["SupTyp"], payload["ExpDtls"]), ("EXPWOP", {"ForCur": "USD", "CntCode": "AE"}))
+        self.assertEqual((payload["TranDtls"]["SupTyp"], payload["ExpDtls"]),
+                         ("EXPWOP", {"ForCur": "USD", "CntCode": "AE", "ShipBNo": "4471203",
+                                     "ShipBDt": gulf.invoice_date.strftime("%d/%m/%Y"), "Port": "INNSA1"}))
         self.assertEqual([payload["ValDtls"][key] for key in ("AssVal", "IgstVal", "TotInvVal")],
                          [Decimal("1426995"), Decimal("0"), Decimal("1426995")])
 
