@@ -119,15 +119,29 @@ def _tcs_deposit(period_start, period_end, as_of):
     return "open", f"Collected and not paid over: {_money(total)} (credit notes may net it)", total
 
 
-def _statement(obligation, period_start, as_of):
+def _statement(obligation, period_start, period_end, as_of):
+    """
+    A quarter's TDS or TCS statement: filed, or what it would report. A form whose deductions these books do not keep
+    (27Q, payments abroad) is "not kept", as its fee is (statement_tax refuses it), and a quarter in which nothing
+    was deducted or collected owes no statement, as its deposit row reads "Nothing deducted": both read "open", and
+    then "late", every quarter (O894). Asked of the same reader that works the statement's s.234E fee.
+    """
     from apps.accounting.dated_rates import STATEMENT_FORMS
-    from apps.accounting.tds import TdsStatement
+    from apps.accounting.tds import STATEMENT_TAX, TdsStatement
 
     form = STATEMENT_FORMS[Obligation(obligation)]
     filed = TdsStatement.objects.filter(form=form, quarter_start=period_start).first()
     if filed is not None:
         return "done", f"Filed on {filed.filed_on:%d %b %Y}" + (f", receipt {filed.receipt}" if filed.receipt else ""), \
             None
+    reader = STATEMENT_TAX.get(form)
+    if reader is None:
+        return "not_kept", f"What Form {form} deducts is not kept here", None
+    if not reader(period_start, min(period_end, as_of)):
+        nothing = "Nothing collected" if obligation == "27eq" else "Nothing deducted"
+        if period_end >= as_of:
+            return "open", f"The quarter is not over; {nothing[0].lower()}{nothing[1:]} so far", None
+        return "done", nothing, None
     return "open", f"Form {form} not recorded as filed", None
 
 
@@ -231,7 +245,7 @@ def _state(obligation, period_start, period_end, as_of, liabilities, accounts, r
     if obligation == "tcs_deposit":
         return _tcs_deposit(period_start, period_end, as_of)
     if obligation in ("24q", "26q", "27q", "27eq"):
-        return _statement(obligation, period_start, as_of)
+        return _statement(obligation, period_start, period_end, as_of)
     if obligation in ("pf", "esi", "pt"):
         if not accounts[obligation]:
             return None  # no pay run has ever owed it: not the plant's obligation, or not paid through payroll

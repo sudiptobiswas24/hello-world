@@ -91,10 +91,35 @@ class NovemberTests(ChargesCase):
                          (D(2026, 12, 31), D(2025, 4, 1), "open"))
 
     def test_the_statements_of_a_quarter(self):
-        found = by_obligation(calendar(D(2026, 7, 1), D(2026, 7, 31), as_of=D(2026, 8, 3)))
+        # Nothing deducted or collected from April to June 2026: no statement is owed for the quarter, as its deposits
+        # read "Nothing deducted", and what 27Q reports is not kept here at all (its fee refuses it). Each read "open"
+        # and then "late", every quarter, with no deduction at all (O894, gst review probe C).
+        july = (D(2026, 7, 1), D(2026, 7, 31))
+        found = by_obligation(calendar(*july, as_of=D(2026, 8, 3)))
         self.assertEqual((found["26q"]["due_on"], found["26q"]["state"], found["26q"]["detail"]),
-                         (D(2026, 7, 31), "late", "Form 26Q not recorded as filed; 3 day(s) past its due date"))
-        self.assertEqual(found["27eq"]["due_on"], D(2026, 7, 15))
+                         (D(2026, 7, 31), "done", "Nothing deducted"))
+        self.assertEqual((found["27eq"]["due_on"], found["27eq"]["state"], found["27eq"]["detail"]),
+                         (D(2026, 7, 15), "done", "Nothing collected"))
+        self.assertEqual((found["27q"]["state"], found["27q"]["detail"]),
+                         ("not_kept", "What Form 27Q deducts is not kept here"))
+        self.assertEqual((found["24q"]["state"], found["24q"]["detail"]), ("done", "Nothing deducted"))
+
+        # 1,000.00 deducted on 15 June: the quarter's 26Q is owed, due 31 July, and three days late on 3 August.
+        self.deducted("1000", D(2026, 6, 15))
+        found = by_obligation(calendar(*july, as_of=D(2026, 8, 3)))
+        self.assertEqual((found["26q"]["state"], found["26q"]["detail"]),
+                         ("late", "Form 26Q not recorded as filed; 3 day(s) past its due date"))
+        TdsStatement.objects.create(form="26Q", quarter_start=D(2026, 4, 1), filed_on=D(2026, 8, 2))
+        found = by_obligation(calendar(*july, as_of=D(2026, 8, 3)))
+        self.assertEqual((found["26q"]["state"], found["26q"]["detail"]), ("done", "Filed on 02 Aug 2026"))
+
+    def test_a_statement_of_a_quarter_not_over(self):
+        # Read on 12 November, January 2027's calendar holds October to December's statements: nothing deducted yet is
+        # not nothing owed while the quarter runs.
+        found = by_obligation(calendar(D(2027, 1, 1), D(2027, 1, 31), as_of=READ_ON))
+        self.assertEqual((found["26q"]["due_on"], found["26q"]["state"], found["26q"]["detail"]),
+                         (D(2027, 1, 31), "open", "The quarter is not over; nothing deducted so far"))
+        self.assertEqual((found["27q"]["state"]), "not_kept")
 
 
 class TheApiAsTheRoleTests(ChargesCase):
