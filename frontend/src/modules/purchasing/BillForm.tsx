@@ -236,6 +236,16 @@ export default function BillForm() {
     if (outcome.ok) navigate(`/purchasing/bills/${outcome.data.id}`);
   };
 
+  // Part of a bill (O831): a draft debit note of all that is left, whose lines are cut to what goes back and, on a
+  // freight bill, the deliveries it charged in error named on it ("Deliveries taken back"), then posted as a bill is.
+  // The Debit note button debits the whole and posts at once.
+  const draftDebit = async () => {
+    const outcome = await act.run("POST", `${ENDPOINT}${bill!.id}/debit_note/`, { draft: true }, {
+      done: "Debit note drafted: cut its lines to what goes back, name the deliveries it takes back, then post it",
+    });
+    if (outcome.ok) navigate(`/purchasing/bills/${outcome.data.id}`);
+  };
+
   // A draft whose lines took the vendor's taxes under a position the vendor has since left is refused at posting
   // (O446) until they are taken again: lines typed with their own taxes are left as typed.
   const retake = () => void act.run("POST", `${ENDPOINT}${bill!.id}/retake_taxes/`, {}, {
@@ -285,6 +295,10 @@ export default function BillForm() {
         )}
         {bill?.posted && !bill.debits && can("purchasing.post_bill") && positive(minus(bill.total, bill.amount_debited)) && (
           <ActionButton pending={act.pending} onClick={() => void debit()}>Debit note</ActionButton>
+        )}
+        {bill?.posted && !bill.debits && !bill.is_prepayment && can("purchasing.post_bill") && can("purchasing.change_bill")
+          && positive(minus(bill.total, bill.amount_debited)) && (
+          <ActionButton pending={act.pending} onClick={() => void draftDebit()}>Debit part</ActionButton>
         )}
         {bill?.debits && !draft.dirty && can("purchasing.post_bill") && (
           <ActionButton pending={act.pending} onClick={() => void supplierNote()}>
