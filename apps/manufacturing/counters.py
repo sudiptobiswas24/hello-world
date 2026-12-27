@@ -10,9 +10,9 @@ machine's counter reads, a running total, as often as it likes. Each reading:
 - **becomes output on the run the machine was on throughout**: what the counter moved since the last standing
   reading, in the machine's own measure, and in kilogrammes, is a run's only where that run was on the machine
   when the counter showed the reading before and still is (O813). Each reading keeps the run on the machine when
-  the counter showed it (station.run_on, and a run released only after that moment was not on it then); a
-  movement across a change of run, a changeover or a run released while the bridge was out of touch, is no one
-  run's, and says so. The bridge says when the counter showed each figure (taken_at), so a reading it held through
+  the counter showed it: the run on it now (station.run_on), unless a run came onto the floor or left it since
+  (running_when). A movement across a change of run, a changeover, or a run released, reopened, closed or
+  cancelled while the bridge was out of touch, is no one run's, and says so. The bridge says when the counter showed each figure (taken_at), so a reading it held through
   a network outage is read for the moment it was taken, not the moment it arrived. A loom's picks are metres of tube
   at the run's fabric specification (a pick advances it one pick-spacing: 0.0254 m over picks an inch) and those
   metres kilogrammes at its weight a metre; an extruder's counter already counts kilogrammes. Kept on the reading,
@@ -200,17 +200,39 @@ def _when(taken_at, arrived):
 def running_when(machine, moment):
     """
     (the run on the machine when its counter showed a figure, or None; why none). The run on it now (station.run_on),
-    unless it was released after that moment: then it was not on the machine yet, and which run was is not known.
+    only where nothing that decides which run is on it has changed since that moment: the run now on it came onto the
+    floor after it (released, or reopened), or a run that could have been on it then left the floor after it (closed
+    or cancelled). Could have been: one naming this machine, or one left to its section's bank, unless the run now on
+    it is named on it (a run named on a machine outranks the bank's, so a bank run leaving changed nothing for it).
+    Any of those, and which run the machine was on then is not known. Asking only whether the run now on it was
+    released after the moment, a bridge that held its readings through an outage gave the run that waited in the bank
+    every pick the closed run wove before the changeover (review of O813).
     """
+    from .orders import WorkOrder
     from .station import run_on
 
     try:
-        run = run_on(machine)
+        run, why = run_on(machine), ""
     except ValidationError as refused:
-        return None, " ".join(refused.messages)
-    if run.released_at is not None and run.released_at > moment:
-        return None, (f"{run.number} was released at {_local(run.released_at)}, after the counter showed this "
-                      f"({_local(moment)}): which run {machine.code} was on then is not known.")
+        run, why = None, " ".join(refused.messages)
+    here = models.Q(operations__machine=machine)
+    if run is None or not run.operations.filter(machine=machine).exists():
+        here |= models.Q(operations__machine__isnull=True)
+    # The runs run_on chooses from, as it filters them, that were on the floor at the moment and are off it now.
+    left = WorkOrder.objects.filter(operations__work_centre=machine.work_centre, released_at__lte=moment).filter(
+        here).filter(models.Q(closed_at__gt=moment) | models.Q(cancelled_at__gt=moment)).distinct().order_by(
+        "pk").first()
+    if left is not None:
+        how, when = (("closed", left.closed_at) if left.closed_at is not None and left.closed_at > moment
+                     else ("cancelled", left.cancelled_at))
+        return None, (f"{left.number} was {how} at {_local(when)}, after the counter showed this ({_local(moment)}): "
+                      f"which run {machine.code} was on then is not known.")
+    if run is None:
+        return None, why
+    for how, when in (("released", run.released_at), ("reopened", run.reopened_at)):
+        if when is not None and when > moment:
+            return None, (f"{run.number} was {how} at {_local(when)}, after the counter showed this "
+                          f"({_local(moment)}): which run {machine.code} was on then is not known.")
     return run, ""
 
 
