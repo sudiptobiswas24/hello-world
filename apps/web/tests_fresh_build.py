@@ -10,8 +10,11 @@ test database (its name and "_fresh"), with a role of its own, and then asks of 
   writes the rows of every other table and uses every sequence, only reads the log and only reads and adds to the
   edit log, may not truncate, trigger or reference, and has the two default privileges that give it the same on
   what a later migration makes (apps/core/ledger_log.py, grant_app);
-- before setup_roles has run, every right the setup guards is on file (g124), the numbering row is there, and the
-  customs valuation default of 26 September 2017 is, unconfirmed;
+- before setup_roles has run, every right the setup guards is on file (g124), the numbering row is there, the
+  customs valuation default of 26 September 2017 is, unconfirmed, and so are the rows wave 3's migrations loaded
+  and the squash carries frozen: the 13 dated GST figures (gst 0019), confirmed on the day of the build; the two
+  export obligation rules of the Foreign Trade Policy 2023 (purchasing 0111) and the realisation period of
+  12 January 2016 (sales 0112), unconfirmed;
 - the 22 trigram indexes the old history built, by name, are there (apps/core/trigram.py): the names are written
   out, as read off a database built from the old history at the squash, so a carry lost from the fresh history,
   or a change to trigram._name(), fails here rather than shrinking what is expected with it;
@@ -58,8 +61,8 @@ FACTS = {
 }
 
 
-# Read off sq_rv_old, built by migrate from the old history at 57248f7c (pg_indexes, "%_trgm"): 22. A trigram index
-# a later migration adds is added here with it.
+# Read off sq_w3_old, built by migrate from the old history at pre-squash-2026 (pg_indexes, "%_trgm"): 22, the
+# same 22 as at 57248f7c (wave 3 added none). A trigram index a later migration adds is added here with it.
 TRIGRAM_INDEXES = [
     "accounting_journalentry_memo_trgm", "accounting_journalentry_reference_trgm", "accounting_payment_memo_trgm",
     "accounting_payment_number_trgm", "accounting_payment_reference_trgm", "inventory_lot_code_trgm",
@@ -69,6 +72,25 @@ TRIGRAM_INDEXES = [
     "sales_delivery_reference_trgm", "sales_invoice_number_trgm", "sales_invoice_reference_trgm",
     "sales_quotation_number_trgm", "sales_quotation_reference_trgm", "sales_salesorder_number_trgm",
     "sales_salesorder_reference_trgm",
+]
+
+
+# The GST figures gst 0019 loaded and gst 0003_squashed_2026_special carries, frozen (kind, from, value, confirmed),
+# as read off sq_w3_old, built by migrate from the old history at pre-squash-2026.
+GST_FIGURES = [
+    ("einvoice_report_days", "2023-11-01", "30.0000", True),
+    ("einvoice_report_turnover", "2023-11-01", "1000000000.0000", True),
+    ("einvoice_report_turnover", "2025-04-01", "100000000.0000", True),
+    ("interest_percent", "2017-07-01", "18.0000", True),
+    ("late_fee_ceiling_1_5", "2017-07-01", "5000.0000", True),
+    ("late_fee_ceiling_1_5", "2021-07-01", "1000.0000", True),
+    ("late_fee_ceiling_5", "2017-07-01", "5000.0000", True),
+    ("late_fee_ceiling_5", "2021-07-01", "2500.0000", True),
+    ("late_fee_ceiling_above", "2017-07-01", "5000.0000", True),
+    ("late_fee_per_day", "2017-07-01", "25.0000", True),
+    ("nil_late_fee_ceiling", "2017-07-01", "5000.0000", True),
+    ("nil_late_fee_ceiling", "2021-07-01", "250.0000", True),
+    ("nil_late_fee_per_day", "2017-07-01", "10.0000", True),
 ]
 
 
@@ -178,6 +200,17 @@ class AFreshDatabaseIsTheModelsAndWhatOnlyTheHistoryMakesTests(SimpleTestCase):
                           in self.rows("""SELECT valid_from, freight_percent, insurance_percent, confirmed
                                           FROM purchasing_customsvaluationdefault""")],
                          [("2017-09-26", "20.000", "1.125", False)])
+        self.assertEqual([(kind, str(day), str(value), confirmed) for kind, day, value, confirmed in self.rows("""
+            SELECT kind, applies_from, value, confirmed_on IS NOT NULL FROM gst_gstfigure ORDER BY kind, applies_from
+            """)], GST_FIGURES)
+        self.assertEqual([tuple(str(value) if value is not None and not isinstance(value, bool) else value
+                                for value in row) for row in self.rows("""
+            SELECT kind, valid_from, months, multiple, first_block_months, first_block_percent, confirmed
+            FROM purchasing_obligationrule ORDER BY kind""")],
+                         [("advance", "2023-04-01", "18", None, None, None, False),
+                          ("epcg", "2023-04-01", "72", "6.00", "48", "50.00", False)])
+        self.assertEqual([(str(day), months, confirmed) for day, months, confirmed in self.rows(
+            "SELECT shipped_from, months, confirmed FROM sales_realisationperiod")], [("2016-01-12", 9, False)])
 
         # The trigram indexes, by the names the old history built.
         expected = set(TRIGRAM_INDEXES)

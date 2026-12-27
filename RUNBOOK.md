@@ -130,7 +130,9 @@ Compose refuses to start while any of those four is empty, and names it.
 The first start builds the database from nothing and takes five to ten
 minutes (ten on a 4-core test machine, 6 November 2026). Later starts take seconds; after a restore, about twenty.
 Until `web` is listening the browser shows **502 Bad Gateway**: that is
-Caddy saying the application is not up yet, not a fault. Wait.
+Caddy saying the application is not up yet, not a fault. Wait. The build
+also makes the search extension; check it as "The search extension"
+below says.
 
 The build fetches the base images from Docker Hub, which limits how
 often an address may fetch without signing in. If it answers `429 Too
@@ -186,6 +188,38 @@ application: name the company (Settings > Company), make the warehouses
 (Stores > Configuration > Warehouses), confirm the statutory figures and the
 customs valuation defaults, and review what was seeded (Settings > Seeded
 defaults).
+
+### The search extension
+
+A search by part of a number or a reference reads a trigram index, and
+those need PostgreSQL's `pg_trgm` extension, which setup makes before the
+first start builds the database. With the compose file above it is made
+for you: the database's role `erp` is the server's superuser, and the
+first start enables the extension as it builds the tables. Check it once
+`web` is listening:
+
+```sh
+docker compose exec db psql -U erp -d erp -Atc "SELECT extname FROM pg_extension WHERE extname = 'pg_trgm'"
+docker compose exec db psql -U erp -d erp -Atc "SELECT count(*) FROM pg_indexes WHERE indexname LIKE '%\_trgm'"
+```
+
+The first prints `pg_trgm` and the second `22`. On a PostgreSQL server
+this compose file does not run (a managed one, or one where the role the
+application migrates as is not a superuser), a superuser makes the
+extension in the empty database before the first start:
+
+```sh
+psql -U postgres -d erp -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+```
+
+Without the extension the first start does not stop: the log of `web`
+says "Search indexes not created: pg_trgm could not be enabled", and every
+search still works, more slowly. Before anything has been entered and
+before the first backup, make the extension and build again from nothing:
+`docker compose down -v` (it deletes the empty database), then
+`docker compose up -d --build`. A database already in use has no
+supported way yet to make the indexes afterwards (O968): do not migrate an
+app back to make them, which would also undo the books' change log.
 
 ### Before people use it
 
