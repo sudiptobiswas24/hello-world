@@ -23,6 +23,7 @@ from .exports import (
 )
 from .exports import realise as apply_and_certify
 from .exports import receive as book_refund
+from .exports import write_off as write_off_refund
 from .models import INVOICE_FIGURES, Invoice
 from .scoping import UNLIMITED, CustomerScopedMixin, carried_by, rep_limit
 
@@ -353,12 +354,13 @@ class IgstRefundClaimSerializer(ModelSerializer):
     account_name = serializers.StringRelatedField(source="account")
     total = serializers.SerializerMethodField()
     received = serializers.SerializerMethodField()
+    written_off = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
 
     class Meta:
         model = IgstRefundClaim
         fields = ["id", "number", "claim_date", "note", "status", "account", "account_name", "voided_on",
-                  "void_reason", "total", "received", "left"]
+                  "void_reason", "total", "received", "written_off", "left"]
         read_only_fields = ["number", "status", "account", "voided_on", "void_reason"]
 
     def get_total(self, claim):
@@ -367,8 +369,11 @@ class IgstRefundClaimSerializer(ModelSerializer):
     def get_received(self, claim):
         return claim.received()
 
+    def get_written_off(self, claim):
+        return claim.written_off()
+
     def get_left(self, claim):
-        return claim.total() - claim.received()
+        return claim.left()
 
 
 class IgstRefundClaimViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
@@ -410,12 +415,13 @@ class IgstRefundClaimLineSerializer(ModelSerializer):
     customer_name = serializers.CharField(source="shipping_bill.invoice.customer.name", read_only=True)
     igst_now = serializers.SerializerMethodField()
     received = serializers.SerializerMethodField()
+    written_off = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
 
     class Meta:
         model = IgstRefundClaimLine
         fields = ["id", "claim", "shipping_bill", "sb_number", "sb_date", "port_code", "invoice", "invoice_number",
-                  "customer_name", "igst", "igst_now", "received", "left"]
+                  "customer_name", "igst", "igst_now", "received", "written_off", "left"]
         read_only_fields = ["igst"]
 
     def get_igst_now(self, line):
@@ -424,6 +430,9 @@ class IgstRefundClaimLineSerializer(ModelSerializer):
 
     def get_received(self, line):
         return line.received()
+
+    def get_written_off(self, line):
+        return line.written_off()
 
     def get_left(self, line):
         return line.left()
@@ -448,8 +457,8 @@ class IgstRefundReceiptSerializer(ModelSerializer):
 
     class Meta:
         model = IgstRefundReceipt
-        fields = ["id", "line", "claim", "claim_number", "sb_number", "amount", "date", "bank_account",
-                  "bank_account_name", "reference", "journal_entry", "reversed_entry", "reversed"]
+        fields = ["id", "line", "claim", "claim_number", "sb_number", "kind", "amount", "date", "bank_account",
+                  "bank_account_name", "reference", "reason", "journal_entry", "reversed_entry", "reversed"]
         read_only_fields = fields
 
     def get_reversed(self, row):
@@ -457,15 +466,21 @@ class IgstRefundReceiptSerializer(ModelSerializer):
 
 
 class IgstRefundReceiptViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
-    """A refund customs paid against a claimed shipping bill, booked to the bank; reversed when booked wrong."""
+    """
+    A refund customs paid against a claimed shipping bill, booked to the bank, or what they rejected, written off;
+    each reversed when booked wrong.
+    """
 
     serializer_class = IgstRefundReceiptSerializer
     queryset = IgstRefundReceipt.objects.select_related("line__claim", "line__shipping_bill", "bank_account")
-    filter_fields = ["line", "line__claim", "reversed_entry__isnull"]
-    search_fields = ["reference", "line__claim__number", "line__shipping_bill__sb_number"]
+    filter_fields = ["line", "line__claim", "kind", "reversed_entry__isnull"]
+    search_fields = ["reference", "reason", "line__claim__number", "line__shipping_bill__sb_number"]
     date_field = "date"
     ordering_fields = ["date"]
-    action_permission_map = {"receive": "sales.add_igstrefundreceipt", "reverse": "sales.change_igstrefundreceipt"}
+    # Writing off what customs rejected is the receivables desk's, as booking what they paid is (and as the
+    # incentives' write-off shares its receipt's permission).
+    action_permission_map = {"receive": "sales.add_igstrefundreceipt", "write_off": "sales.add_igstrefundreceipt",
+                             "reverse": "sales.change_igstrefundreceipt"}
 
     @action(detail=False, methods=["post"])
     def receive(self, request):
@@ -481,9 +496,21 @@ class IgstRefundReceiptViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelView
                           reference=(data.get("reference") or "").strip()[:64], by=request.user)
         return Response(self.get_serializer(row).data, status=201)
 
+    @action(detail=False, methods=["post"])
+    def write_off(self, request):
+        """{line, account, amount, date, reason}: what customs rejected, Dr account / Cr IGST refund receivable;
+        no amount, all the line has left."""
+        takes_only(request.data, "account", "amount", "date", "line", "reason")
+        data = request.data
+        line = record_or_404(IgstRefundClaimLine, data.get("line"), "line")
+        account = record_or_404(Account, data.get("account"), "account")
+        row = write_off_refund(line, account, reason=data.get("reason") or "", amount=money_amount(data, "amount"),
+                               on_date=_day(data.get("date"), "date"), by=request.user)
+        return Response(self.get_serializer(row).data, status=201)
+
     @action(detail=True, methods=["post"])
     def reverse(self, request, pk=None):
-        """{date}: booked wrong, its entry reversed; the line owes it again."""
+        """{date}: booked wrong, a refund or a write-off, its entry reversed; the line owes it again."""
         takes_only(request.data, "date")
         row = self.get_object()
         row.reverse(on_date=_day(request.data.get("date"), "date"))

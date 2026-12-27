@@ -26,7 +26,8 @@ from apps.gst.tests import DAY, SEPTEMBER, GstReturnTestCase, gstin
 from .exports import (
     FEMA_NINE_MONTHS, ExportIgst, ExportRealisation, IgstRefundClaim, IgstRefundClaimLine, RealisationPeriod,
     ShippingBill,
-    add_months, claim_back, igst_on_the_buyer, papers, proceeds, realise, receive, standing_claim,
+    add_months, claim_back, igst_on_the_buyer, igst_refunds_banked, papers, proceeds, realise, receive,
+    standing_claim, write_off,
 )
 from .models import Invoice, InvoicePayment, SalesOrder, SalesOrderLine, customer_statement, still_owed
 from .sales_settings import SalesSettings
@@ -456,6 +457,71 @@ class RefundClaimTests(ExportTestCase):
         with self.assertRaisesMessage(ValidationError, "it is not edited"):
             claim.save()
 
+    def test_what_customs_reject_is_written_off_and_the_write_off_reversed(self):
+        """
+        Review C: 20,467.80 claimed; customs pay 20,000.00 and reject 467.80. Written off to the loss account: the
+        refund receivable 0.00, the loss 467.80, nothing left on the line or the claim; the write-off moves no money,
+        so no bank statement line is matched to it. Reversed, the receivable and the line have 467.80 again. Without
+        a write-off the 467.80 sat on the line and in the receivable for good: void is refused while the 20,000.00
+        stands, rightly.
+        """
+        claim = self.lodged(self.export())
+        line = claim.lines.get()
+        receive(line, D("20000.00"), self.bank, on_date=datetime.date(2026, 11, 5))
+        rejected = Account.objects.create(code="5910", name="IGST refunds rejected", account_type=AccountType.EXPENSE)
+        # Refused first, each on its own: more than is left, a money account, the receivable itself, no reason, a
+        # day before the claim.
+        with self.assertRaisesMessage(ValidationError, "has 467.80 left to receive of 20467.80 claimed"):
+            write_off(line, rejected, reason="Rejected", amount=D("467.81"), on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "holds money, and a write-off moves none"):
+            write_off(line, self.bank, reason="Rejected", on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "is the refund receivable itself"):
+            write_off(line, self.refund, reason="Rejected", on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "Say why customs did not refund it"):
+            write_off(line, rejected, reason=" ", on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "is not written off on 2026-09-29"):
+            write_off(line, rejected, reason="Rejected", on_date=datetime.date(2026, 9, 29))
+        self.assertEqual(self.balance(self.refund), D("467.80"))
+
+        row = write_off(line, rejected, reason="Customs rejected the rest", on_date=datetime.date(2026, 11, 6))
+        self.assertEqual((row.kind, row.amount, row.bank_account, row.reason),
+                         ("written_off", D("467.80"), rejected, "Customs rejected the rest"))
+        line = IgstRefundClaimLine.objects.get(pk=line.pk)
+        self.assertEqual((line.received(), line.written_off(), line.left()), (D("20000.00"), D("467.80"), D("0.00")))
+        claim = IgstRefundClaim.objects.get(pk=claim.pk)
+        self.assertEqual((claim.received(), claim.written_off(), claim.left()),
+                         (D("20000.00"), D("467.80"), D("0.00")))
+        self.assertEqual((self.balance(self.refund), self.balance(rejected)), (D("0.00"), D("467.80")))
+        self.assertNotIn(row.journal_entry_id, set(igst_refunds_banked().values_list("pk", flat=True)))
+        with self.assertRaisesMessage(ValidationError, "has nothing left to receive"):
+            write_off(line, rejected, reason="Again", on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "has 0.00 left to receive"):
+            receive(line, D("1"), self.bank, on_date=datetime.date(2026, 11, 6))
+        with self.assertRaisesMessage(ValidationError, "reverse them first"):
+            claim.void(reason="Customs rejected the rest", on_date=datetime.date(2026, 11, 6))
+
+        row.reverse(on_date=datetime.date(2026, 11, 7))
+        line = IgstRefundClaimLine.objects.get(pk=line.pk)
+        self.assertEqual((line.written_off(), line.left()), (D("0"), D("467.80")))
+        self.assertEqual((self.balance(self.refund), self.balance(rejected)), (D("467.80"), D("0.00")))
+
+        # Part of it written off, the rest paid later: nothing left.
+        write_off(line, rejected, reason="Rejected in part", amount=D("67.80"), on_date=datetime.date(2026, 11, 8))
+        receive(line, D("400.00"), self.bank, on_date=datetime.date(2026, 11, 9))
+        self.assertEqual((IgstRefundClaimLine.objects.get(pk=line.pk).left(), self.balance(self.refund)),
+                         (D("0.00"), D("0.00")))
+
+    def test_a_write_off_wants_a_lodged_claim(self):
+        claim = IgstRefundClaim.objects.create(claim_date=datetime.date(2026, 9, 30))
+        line = IgstRefundClaimLine.objects.create(claim=claim, shipping_bill=self.bill(self.export()))
+        loss = Account.objects.create(code="5910", name="IGST refunds rejected", account_type=AccountType.EXPENSE)
+        with self.assertRaisesMessage(ValidationError, "is draft: what customs rejected is written off a lodged"):
+            write_off(line, loss, reason="Rejected", on_date=datetime.date(2026, 10, 1))
+        claim.lodge()
+        claim.void(reason="Wrong port", on_date=datetime.date(2026, 10, 1))
+        with self.assertRaisesMessage(ValidationError, "is void: what customs rejected is written off a lodged"):
+            write_off(line, loss, reason="Rejected", on_date=datetime.date(2026, 10, 1))
+
     def test_a_credit_note_after_lodging_shows_beside_what_was_claimed(self):
         invoice = self.export()
         claim = self.lodged(invoice)
@@ -543,6 +609,31 @@ class ExportApiTests(ExportTestCase):
         voided = gst.post(f"/api/sales/igst-refund-claims/{claim['id']}/void/", {"reason": "Wrong port"},
                           format="json")
         self.assertEqual((voided.status_code, voided.json()["status"]), (200, "void"))
+
+    def test_receivables_write_off_what_customs_reject_and_the_officer_cannot(self):
+        """Review C over the API: 20,000.00 paid, 467.80 written off by the receivables desk, then reversed."""
+        claim = IgstRefundClaim.objects.create(claim_date=datetime.date(2026, 9, 30))
+        line = IgstRefundClaimLine.objects.create(claim=claim, shipping_bill=self.bill(self.export()))
+        claim.lodge()
+        receive(line, D("20000.00"), self.bank, on_date=datetime.date(2026, 11, 5))
+        loss = Account.objects.create(code="5910", name="IGST refunds rejected", account_type=AccountType.EXPENSE)
+        ar, gst = self.as_("AR Manager"), self.as_("GST Officer")
+        body = {"line": line.pk, "account": loss.pk, "date": "2026-11-06", "reason": "Customs rejected the rest"}
+        self.assertEqual(gst.post("/api/sales/igst-refund-receipts/write_off/", body, format="json").status_code,
+                         403)
+        self.assertEqual(ar.post("/api/sales/igst-refund-receipts/write_off/", {**body, "bank_account": loss.pk},
+                                 format="json").status_code, 400)
+        done = ar.post("/api/sales/igst-refund-receipts/write_off/", body, format="json")
+        self.assertEqual(done.status_code, 201, done.content)
+        self.assertEqual((done.json()["kind"], done.json()["amount"], done.json()["reason"]),
+                         ("written_off", "467.80", "Customs rejected the rest"))
+        read = gst.get(f"/api/sales/igst-refund-claims/{claim.pk}/").json()
+        self.assertEqual((read["received"], read["written_off"], read["left"]), ("20000.00", "467.80", "0.00"))
+        self.assertEqual(gst.get(f"/api/sales/igst-refund-claim-lines/{line.pk}/").json()["written_off"], "467.80")
+        reversed_ = ar.post(f"/api/sales/igst-refund-receipts/{done.json()['id']}/reverse/", {"date": "2026-11-07"},
+                            format="json")
+        self.assertEqual((reversed_.status_code, reversed_.json()["reversed"]), (200, True))
+        self.assertEqual(gst.get(f"/api/sales/igst-refund-claims/{claim.pk}/").json()["left"], "467.80")
 
     def test_igst_left_on_the_buyer_is_moved_by_receivables(self):
         SalesSettings.objects.update(export_igst_refund_account=None)

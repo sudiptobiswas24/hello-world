@@ -27,7 +27,9 @@ source). An export still owing past it is overdue (proceeds()).
 
 **The IGST refund claim.** The shipping bills whose IGST is claimed, each with the IGST its invoice still has
 claimed back (net of credit notes), lodged together; the refund customs pay is booked against a line as it comes:
-Dr bank / Cr IGST refund receivable. A receipt booked wrong is reversed, never edited.
+Dr bank / Cr IGST refund receivable. What customs reject or sanction short is written off the line (write_off): Dr
+the account it is charged to / Cr IGST refund receivable, the incentives' write-off for the refund (one ClearingKind
+for both). A receipt or write-off booked wrong is reversed, never edited.
 """
 
 import calendar
@@ -45,6 +47,8 @@ from apps.accounting.settlement import standing_allocations
 from apps.core.models import (
     AuditModel, DocumentSequence, correction_date, lock_rows, numbering_first, serialised, takes_back, to_date,
 )
+
+from .incentives import ClearingKind
 
 ZERO = Decimal("0")
 
@@ -638,6 +642,12 @@ class IgstRefundClaim(AuditModel):
     def received(self):
         return sum((line.received() for line in self.lines.all()), ZERO)
 
+    def written_off(self):
+        return sum((line.written_off() for line in self.lines.all()), ZERO)
+
+    def left(self):
+        return sum((line.left() for line in self.lines.all()), ZERO)
+
     @serialised("status")
     def lodge(self, by=None):
         """Numbered and fixed: each line's IGST read again as it stands, the receivable kept."""
@@ -678,7 +688,7 @@ class IgstRefundClaim(AuditModel):
         if not (reason or "").strip():
             raise ValidationError({"reason": "Say why the claim is voided."})
         if IgstRefundReceipt.objects.filter(line__claim=self, reversed_entry__isnull=True).exists():
-            raise ValidationError(f"Refunds are booked against {self}: reverse them first.")
+            raise ValidationError(f"Refunds received or written off are booked against {self}: reverse them first.")
         self.voided_on = correction_date(on_date, self.claim_date, f"{self} is not voided on", "it was made")
         self.status, self.void_reason = ClaimStatus.VOID, reason.strip()[:255]
         super().save(update_fields=["status", "voided_on", "void_reason", "updated_at"])
@@ -745,11 +755,20 @@ class IgstRefundClaimLine(AuditModel):
                                fixed=self._fixed)
         return super().delete(*args, **kwargs)
 
+    def _standing(self, kind):
+        return sum((row.amount for row in self.receipts.all() if row.reversed_entry_id is None and row.kind == kind),
+                   ZERO)
+
     def received(self):
-        return sum((row.amount for row in self.receipts.all() if row.reversed_entry_id is None), ZERO)
+        """What customs refunded into the bank against it, less receipts reversed."""
+        return self._standing(ClearingKind.RECEIVED)
+
+    def written_off(self):
+        """What customs rejected or sanctioned short, written off it (write_off), less write-offs reversed."""
+        return self._standing(ClearingKind.WRITTEN_OFF)
 
     def left(self):
-        return self.igst - self.received()
+        return self.igst - self.received() - self.written_off()
 
     def igst_now(self):
         """What its invoice has claimed back now: less than claimed where a credit note came after lodging."""
@@ -757,14 +776,23 @@ class IgstRefundClaimLine(AuditModel):
 
 
 class IgstRefundReceipt(AuditModel):
-    """The refund customs paid against a claimed shipping bill: Dr bank / Cr IGST refund receivable."""
+    """
+    The refund customs paid against a claimed shipping bill (Dr bank / Cr IGST refund receivable), or what they
+    rejected or sanctioned short, written off it (Dr the account it is charged to / Cr IGST refund receivable): the
+    incentives' clearing shape, one kind each, reversed never edited.
+    """
 
     line = models.ForeignKey(IgstRefundClaimLine, on_delete=models.PROTECT, related_name="receipts")
+    kind = models.CharField(max_length=12, choices=ClearingKind.choices, default=ClearingKind.RECEIVED,
+                            editable=False)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
     date = models.DateField()
     bank_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+",
-                                     help_text="The bank account customs paid it into.")
+                                     help_text="The bank account customs paid it into; written off, the account "
+                                               "what customs rejected is charged to.")
     reference = models.CharField(max_length=64, blank=True, help_text="The refund scroll or the bank's reference.")
+    reason = models.CharField(max_length=255, blank=True, editable=False,
+                              help_text="Written off: why customs did not refund it.")
     journal_entry = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, related_name="+", editable=False)
     reversed_entry = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
                                        related_name="+", editable=False)
@@ -776,13 +804,14 @@ class IgstRefundReceipt(AuditModel):
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="igst_refund_receipt_positive")]
 
     def __str__(self):
-        return f"Refund {self.amount} on {self.line}"
+        return f"{'Written off' if self.kind == ClearingKind.WRITTEN_OFF else 'Refund'} {self.amount} on {self.line}"
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
             stored = IgstRefundReceipt.objects.filter(pk=self.pk).values_list(
-                "amount", "date", "bank_account_id", "line_id").first()
-            if stored != (self.amount, to_date(self.date), self.bank_account_id, self.line_id):
+                "amount", "date", "bank_account_id", "line_id", "kind", "reason").first()
+            if stored != (self.amount, to_date(self.date), self.bank_account_id, self.line_id, self.kind,
+                          self.reason):
                 raise ValidationError("A refund booked is a fact of the books: reverse it and book it again.")
         super().save(*args, **kwargs)
 
@@ -792,7 +821,8 @@ class IgstRefundReceipt(AuditModel):
     @serialised("reversed_entry")
     @takes_back
     def reverse(self, on_date=None):
-        """Booked wrong: its entry reversed, dated by correction_date; the line owes it again."""
+        """Booked wrong, a refund or a write-off: its entry reversed, dated by correction_date; the line owes it
+        again."""
         if self.reversed_entry_id:
             raise ValidationError(f"{self} is reversed already.")
         day = correction_date(on_date, self.date, f"{self} is not reversed on", "it was booked")
@@ -807,9 +837,10 @@ def igst_refunds_banked():
     What IGST refunds received moved into a bank, and the reversals that took them back
     (accounting.register_bank_movements): a bank statement line is matched to these, never posted again.
     """
+    received = IgstRefundReceipt.objects.filter(kind=ClearingKind.RECEIVED)  # a write-off moves no money
     return JournalEntry.objects.filter(
-        Q(pk__in=IgstRefundReceipt.objects.values("journal_entry"))
-        | Q(pk__in=IgstRefundReceipt.objects.filter(reversed_entry__isnull=False).values("reversed_entry")))
+        Q(pk__in=received.values("journal_entry"))
+        | Q(pk__in=received.filter(reversed_entry__isnull=False).values("reversed_entry")))
 
 
 @transaction.atomic
@@ -841,3 +872,46 @@ def receive(line, amount, bank_account, on_date=None, reference="", by=None):
     return IgstRefundReceipt.objects.create(line=line, amount=amount, date=day, bank_account=bank_account,
                                             reference=reference or "", journal_entry=entry, created_by=by,
                                             updated_by=by)
+
+
+@transaction.atomic
+def write_off(line, account, reason="", amount=None, on_date=None, by=None):
+    """
+    What customs rejected or sanctioned short on `line`, written off to `account` (a loss, or another receivable it
+    is pursued as): Dr account / Cr IGST refund receivable, `amount` of what it has left, or all of it. The
+    incentives' write-off for the refund; reversed as a refund booked wrong is (IgstRefundReceipt.reverse).
+    """
+    claim = line.claim
+    lock_rows(claim, line)
+    line.refresh_from_db()
+    claim.refresh_from_db()
+    if claim.status != ClaimStatus.LODGED:
+        raise ValidationError(f"{claim} is {claim.status}: what customs rejected is written off a lodged claim.")
+    if not (reason or "").strip():
+        raise ValidationError({"reason": "Say why customs did not refund it."})
+    if account.holds_money:
+        raise ValidationError({"account": f"{account} holds money, and a write-off moves none: book what customs "
+                                          "paid as a refund received."})
+    if account.pk == claim.account_id:
+        raise ValidationError({"account": f"{account} is the refund receivable itself: name the account what customs "
+                                          "rejected is charged to."})
+    left = line.left()
+    if left <= 0:
+        raise ValidationError(f"{line.shipping_bill} has nothing left to receive on {claim}.")
+    amount = left if amount in (None, "") else round_money(Decimal(amount))
+    if amount <= 0:
+        raise ValidationError({"amount": "Say how much customs rejected, or leave it blank for all that is left."})
+    if amount > left:
+        raise ValidationError({"amount": f"{line.shipping_bill} has {left} left to receive of {line.igst} claimed."})
+    day = correction_date(on_date, claim.claim_date, f"What customs rejected on {claim} is not written off on",
+                          "it was lodged")
+    invoice = line.shipping_bill.invoice
+    memo = f"IGST refund on {line.shipping_bill} ({invoice.number}), {claim.number}, not refunded: {reason.strip()}"
+    entry = JournalEntry.objects.create(date=day, reference=claim.number[:64], memo=memo[:255])
+    JournalLine.objects.create(entry=entry, account=account, debit=amount, description=memo[:255])
+    JournalLine.objects.create(entry=entry, account=claim.account, party=invoice.customer, credit=amount,
+                               description=memo[:255])
+    entry.post()
+    return IgstRefundReceipt.objects.create(line=line, kind=ClearingKind.WRITTEN_OFF, amount=amount, date=day,
+                                            bank_account=account, reason=reason.strip()[:255], journal_entry=entry,
+                                            created_by=by, updated_by=by)
