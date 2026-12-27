@@ -11,9 +11,11 @@ from reportlab.lib.units import mm
 
 from apps.accounting.trade_terms import freight_meta
 from apps.core.documents import (
-    bold, contacts, counted, lines, money, printed_footer, registered_gstin, render_document, rupees_in_words,
+    CURRENT, bold, contacts, counted, lines, money, printed_footer, registered_gstin, render_document, rupees_in_words,
 )
 from apps.core.models import Company, to_date
+
+from .samples import SampleKind
 
 
 COPIES = {
@@ -125,6 +127,8 @@ def issued_particulars(invoice, posting=False):
             "tax_id": registered_gstin(company),
             # Kept with the rest, so the foot of a reprint is what was issued, not today's phone (O566).
             "contacts": contacts(company),
+            # And the head's logo (None: issued without one), so a reprint draws the one it was issued with (O841).
+            "logo": company.logo_id,
         },
         "recipient": {
             "name": customer.legal_name or customer.name,
@@ -424,6 +428,9 @@ def render_invoice_pdf(invoice, copy="original"):
         heading=printed["heading"], subheading=printed["copy"],
         document=invoice, party=invoice.customer, address=invoice.billing_address,
         letterhead_text=_letterhead_text(printed["supplier"]),
+        # The logo it was issued under (O841); kept before the logo was kept: the logo as it stands, as such an
+        # invoice always printed.
+        logo=printed["supplier"]["logo"] if "logo" in printed["supplier"] else CURRENT,
         party_text=_party_text(printed["recipient"]),
         meta=meta, totals=totals, note=note, qr=qr, table=table, currency=currency,
         blocks=blocks, signatory=printed["signatory"],
@@ -633,11 +640,21 @@ def render_delivery_pdf(delivery):
         total += line.quantity_shipped
     if not rows:
         rows.append(["No lines", "", "", ""])
+    blocks = []
+    if order.sample == SampleKind.FREE and not delivery.reverses_id:
+        # A free sample leaves on this challan alone, with no invoice (O849): the paper the lorry carries says the
+        # goods go free, and why no tax invoice travels with them. Goods given with no consideration to one who is
+        # not related are no supply (Schedule I; CBIC Circular 92/11/2019-GST), so they move on a delivery challan
+        # under rule 55(1)(c). The wording is the tax adviser's to confirm (reports/w3-trade-part3.md, left).
+        meta.append(["Sent", "Free sample: no consideration"])
+        blocks.append(("Free sample", "Goods sent free of cost as samples, not for sale: no consideration is charged "
+                                      "and no tax invoice is issued. Not a supply; moved under this delivery "
+                                      "challan, rule 55(1)(c) of the CGST Rules, 2017."))
     return render_document(
         heading="Return" if delivery.reverses_id else "Delivery Challan", document=delivery, party=customer,
         address=delivery.shipping_address or customer.shipping_address(), party_label="DELIVER TO",
         meta=meta, totals=[["Total quantity", counted(total)]],
-        table=(header, rows, [92 * mm, 32 * mm, 28 * mm, 22 * mm]),
+        table=(header, rows, [92 * mm, 32 * mm, 28 * mm, 22 * mm]), blocks=blocks,
         note="Received the above goods in good condition." if not delivery.reverses_id else None,
     )
 
