@@ -42,6 +42,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounting.models import Account, JournalEntry, JournalLine, round_money
+from apps.accounting.money import hold_money_account, refuse_as_money_account
 from apps.accounting.restatement import AsksTheRestatement
 from apps.accounting.settlement import standing_allocations
 from apps.core.models import (
@@ -855,9 +856,9 @@ def receive(line, amount, bank_account, on_date=None, reference="", by=None):
         raise ValidationError(f"{claim} is {claim.status}: a refund is booked against a lodged claim.")
     if amount <= 0:
         raise ValidationError({"amount": "Say how much customs refunded."})
-    if not bank_account.holds_money:
-        raise ValidationError({"bank_account": f"{bank_account} holds no money: name the bank account the refund "
-                                               "came into."})
+    # Read as held, inside this transaction, as the incentives' receive_drawback asks it: read as loaded, an account
+    # unmarked as money at the same moment took the refund all the same (O926).
+    refuse_as_money_account(bank_account)
     left = line.left()
     if amount > left:
         raise ValidationError({"amount": f"{line.shipping_bill} has {left} left to receive of {line.igst} claimed."})
@@ -889,6 +890,9 @@ def write_off(line, account, reason="", amount=None, on_date=None, by=None):
         raise ValidationError(f"{claim} is {claim.status}: what customs rejected is written off a lodged claim.")
     if not (reason or "").strip():
         raise ValidationError({"reason": "Say why customs did not refund it."})
+    # Read as held, as receive() reads its bank: read as loaded, an account marked as money at the same moment took
+    # the write-off, and money stood written off on a bank (O926).
+    hold_money_account(account)
     if account.holds_money:
         raise ValidationError({"account": f"{account} holds money, and a write-off moves none: book what customs "
                                           "paid as a refund received."})
