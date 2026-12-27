@@ -202,8 +202,9 @@ mig)
     # trigram indexes). gateline.py refuses a lane that did not build it. Until the squash a step test undid and
     # redid every migration after its own, and the lane took ten of the gate's thirteen hours (g135).
     # Each run below still builds its test database from the history: in the squash rehearsal, with other
-    # agents' runs on the machine, one build took 2,822 to 3,178 seconds (PostgreSQL and SQLite alike). The
-    # limits are about twice that: 7,200 seconds an app (one build), 10,800 for PostgreSQL (two builds).
+    # agents' runs on the machine, one build took 2,822 to 3,178 seconds (PostgreSQL and SQLite alike); after
+    # the squash with wave 3, four builds at once on four cores, 713 to 731 seconds (O880). The limits stay at
+    # about twice the rehearsal's: 7,200 seconds an app (one build), 10,800 for PostgreSQL (two builds).
     M="$LOGS/${P}_mig"; mkdir -p "$M"; HEAD=$(git rev-parse HEAD)
     .venv/bin/python scripts/gate/migcount.py > "$M/count.txt" || { echo "mig: counting failed"; exit 1; }
     .venv/bin/python scripts/gate/migcount.py --skips > "$M/skips.txt" || { echo "mig: listing skips failed"; exit 1; }

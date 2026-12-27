@@ -189,10 +189,11 @@ Go through it before running anything.
   build of the history (`apps/web/tests_fresh_build.py`, PostgreSQL, a
   database and a role of its own), the change log's round trip and the
   guarded rights' seed, plus the step test of each migration written
-  since. Each build from the history still costs most of an hour: in the
-  squash rehearsal, with other agents' runs on the machine, the test
-  database took about 3,100 seconds and the fresh build about 2,700 more
-  (O880: the cost is per operation, not per file). A new migration still
+  since. Each build from the history still costs minutes, not seconds:
+  after the squash with wave 3 (23 migrations, 1,579 operations), the
+  three on PostgreSQL took 1,444 seconds, about 650 for the test database
+  and 798 for the tests, most of it the fresh build's own build (O880: the
+  cost is per operation, not per file). A new migration still
   gets its step test. makemigrations numbers the first migration after the
   squash 2027_...: Django reads "squashed_2026" as the last number squashed,
   and that keeps every later name clear of the replaced ones, which a fresh
