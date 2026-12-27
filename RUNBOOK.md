@@ -1117,6 +1117,35 @@ previous tag (`git tag --sort=-creatordate | head` lists them), and
 rebuild. A version whose tag message says "hotfix lane" passed the
 one-hour gate only; the next version is the full gate's.
 
+### A database built before the squash
+
+The squash of 2026 (O879) replaced every app's migration history with a few
+fresh migrations. Each names the old migrations it stands for, so a database
+that ran every old migration counts each fresh one as already applied, and
+updating it past the squash migrates nothing.
+
+A database that stopped part-way through the old history, at a version older
+than the last one before the squash, would be half-applied. Its migrate is
+refused instead (check core.E879, before anything runs), so `web` does not
+start, and the message names this section. Bring it to the last version before
+the squash first, then update:
+
+```sh
+docker compose run --rm backup now
+git fetch --tags
+git checkout <the last tag before the squash>   # see below
+docker compose up -d --build                     # migrates to the end of the old history
+git checkout <the version you are updating to>
+docker compose up -d --build                     # the squash: nothing to migrate
+```
+
+The last tag before the squash is the newest tag on the parent of the commit
+that added `apps/core/migrations/0001_squashed_2026.py`:
+`git describe --tags --abbrev=0 "$(git log --diff-filter=A --format=%H -- apps/core/migrations/0001_squashed_2026.py)^"`.
+
+A backup taken before the squash restores the same way: restore it at the last
+version before the squash, then update.
+
 ## Going back to the old system
 
 If the pilot fails, the plant goes back to its old system with the balances, open items and stock as they

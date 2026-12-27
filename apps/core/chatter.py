@@ -135,6 +135,8 @@ class FollowUp(AuditModel):
         return self
 
 
+# The squash of 2026 (O879) keeps this name: core 0001_squashed_2026 replaces 0047, and Django records each name it
+# replaces when it applies it, so a database built from the squash reads the day it was built (nothing before it).
 RULE_MIGRATION = ("core", "0047_followup_raised_by_a_rule")
 
 

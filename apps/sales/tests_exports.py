@@ -13,7 +13,6 @@ from decimal import Decimal as D
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TransactionTestCase, tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -55,7 +54,7 @@ class ExportTestCase(GstReturnTestCase):
         settings = SalesSettings.get()
         settings.export_igst_refund_account = self.refund
         settings.save()
-        # Loaded by migration 0112; the fast test settings build the tables without running it.
+        # Loaded by sales 0002_squashed_2026_special; the fast test settings build the tables without running it.
         RealisationPeriod.objects.get_or_create(shipped_from=FEMA_NINE_MONTHS["shipped_from"],
                                                 defaults=FEMA_NINE_MONTHS)
         self.abroad = self.party("GULF", currency=self.usd, gst_registration="overseas")
@@ -686,33 +685,6 @@ class ExportApiTests(ExportTestCase):
         refused = ar.get(f"/api/sales/export-invoices/{invoice.pk}/packing_list/")
         self.assertEqual(refused.status_code, 400)
         self.assertIn("No posted delivery travelled under", str(refused.content))
-
-
-@tag("migration")
-class RealisationPeriodLoadedMigrationTests(TransactionTestCase):
-    """Migration 0112 loads the FEMA period of nine months from 12 January 2016, unconfirmed, and takes it out again."""
-
-    before = [("sales", "0111_export_papers")]
-    after = [("sales", "0112_realisation_period_loaded")]
-
-    def test_loaded_once_and_unloaded(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        try:
-            executor = MigrationExecutor(connection)
-            executor.migrate(self.after)
-            Period = executor.loader.project_state(self.after[0]).apps.get_model("sales", "RealisationPeriod")
-            self.assertEqual(list(Period.objects.values_list("shipped_from", "months", "confirmed")),
-                             [(datetime.date(2016, 1, 12), 9, False)])
-            self.assertIn("regulation 9(1)", Period.objects.get().citation)
-            MigrationExecutor(connection).migrate(self.before)
-            self.assertEqual(Period.objects.count(), 0)
-        finally:
-            executor = MigrationExecutor(connection)
-            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class PapersPrintedTests(SalesTestCase):

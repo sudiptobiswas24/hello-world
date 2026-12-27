@@ -120,6 +120,16 @@ else:
     mig = sum(result(os.path.join(f"{P}_mig", f"{app}.log"))[0] for app in counts)
     if mig != mig_total:
         raise SystemExit(f"migration apps ran {mig}, the lane counted {mig_total}")
+# Since the squash of 2026 (O879) almost nothing is tagged, and a lane that ran nothing would pass: whenever web
+# is needed (always, when any migration changed: web's migration depends on every app's), the database built from
+# the history on PostgreSQL must be among the tests that passed there. Asked whether or not web has tagged tests
+# left: a lane whose fresh build was deleted outright counts no web at all, and is refused the same.
+FRESH_BUILD = ("apps.web.tests_fresh_build.AFreshDatabaseIsTheModelsAndWhatOnlyTheHistoryMakesTests."
+               "test_built_as_the_plant_builds_it")
+web_needed = not os.path.exists(os.path.join(MIG, "needed.txt")) or "web" in need
+if web_needed and FRESH_BUILD not in pg_only:
+    raise SystemExit("the migration lane built no fresh database from the history on PostgreSQL "
+                     f"({FRESH_BUILD} is not among its PostgreSQL-only tests)")
 mig_pg, mig_pg_skip = result(os.path.join(f"{P}_mig", "pg.run.log")) if pg_only else (0, 0)
 if mig_pg != len(pg_only) or mig_pg_skip:
     raise SystemExit(f"PostgreSQL ran {mig_pg} of the {len(pg_only)} migration tests SQLite skips, skipping {mig_pg_skip}")
@@ -132,7 +142,8 @@ gate_tests = re.search(r"^gate tests: Ran (\d+) tests? in \S+ OK\s*$", out, re.M
 problems += ui_problems(out)
 if problems:
     raise SystemExit("; ".join(problems))
-migration = f"{mig}, one app at a time, the {mig_pg} PostgreSQL-only on PostgreSQL"
+migration = (f"{mig}, one app at a time, the {mig_pg} PostgreSQL-only on PostgreSQL"
+             + (" with the fresh build" if FRESH_BUILD in pg_only else ""))
 if unchanged:
     migration = unchanged + (f", the {mig_pg} PostgreSQL-only on PostgreSQL" if mig_pg else "")
 print(f"Gate: SQLite under Asia/Kolkata {ist} tests, {ist_skip} skipped; PostgreSQL {pg_a + pg_b + pg_c}; "

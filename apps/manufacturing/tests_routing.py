@@ -525,36 +525,3 @@ class ABankAtNoughtIsRefusedTests(TestCase):
         blank = client.patch(f"/api/manufacturing/work-centres/{self.bank.pk}/",
                              {"capacity_per_hour": None}, format="json")
         self.assertEqual(blank.status_code, 200, blank.content)
-
-
-from django.test import TransactionTestCase, tag  # noqa: E402
-
-
-@tag("migration")
-class ABankAtNoughtStopsTheMigrationTests(TransactionTestCase):
-    """O520: a plant already keeping a bank at nought is told which, in words, before the constraint."""
-
-    before = [("manufacturing", "0089_shift_code_unique_whatever_the_case")]
-    after = [("manufacturing", "0090_work_centre_rate_positive")]
-
-    def test_the_bank_is_named_and_the_migration_runs_once_it_is_rated(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        Old = apps.get_model("manufacturing", "WorkCentre")
-        Old.objects.create(code="LAM", name="Laminator", capacity_per_hour=Decimal("0"))
-        Old.objects.create(code="LOOM", name="Looms", capacity_per_hour=Decimal("60"))
-        Old.objects.create(code="HAND", name="By hand", capacity_per_hour=None)
-        executor = MigrationExecutor(connection)
-        with self.assertRaisesMessage(RuntimeError, "rated at nought or less an hour, which a work "
-                                                    "centre may no longer be: LAM. Give each"):
-            executor.migrate(self.after)
-        Old.objects.filter(code="LAM").update(capacity_per_hour=None)
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        executor.loader.build_graph()
-        executor.migrate(executor.loader.graph.leaf_nodes())
-        self.assertEqual(WorkCentre.objects.get(code="LAM").capacity_per_hour, None)

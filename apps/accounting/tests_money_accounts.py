@@ -19,8 +19,7 @@ from decimal import Decimal
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connection
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.core.models import Company, Currency, Party, PartyRole, PartyRoleAssignment
@@ -263,62 +262,3 @@ class FromTheOfficeTests(MoneyTestCase):
             "currency": self.usd.pk, "bank_account": self.card.pk}, format="json")
         self.assertEqual((response.status_code, response.json().get("bank_account_name")), (201, "Company card"),
                          response.content)
-
-
-@tag("migration")
-class MoneyAlreadyMovedMigrationTests(TransactionTestCase):
-    """
-    Upgraded, the accounts money already went through hold it: a payment's
-    bank, a statement's, the company's, a claim's and a challan's. Not the
-    receivable a payment was once put through, not an expense, and not an
-    account nothing moved through.
-    """
-
-    before = [("accounting", "0022_statement_line_returns_a_payment"), ("hr", "0018_people"),
-              ("purchasing", "0057_returned_payment_releases_fx")]
-    after = [("accounting", "0023_account_holds_money"), ("hr", "0019_claims_paid_from_hold_money"),
-             ("purchasing", "0058_challans_paid_from_hold_money")]
-
-    def test_where_money_went_is_marked_and_nothing_else(self):
-        from django.db.migrations.executor import MigrationExecutor
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        Account_ = apps.get_model("accounting", "Account")
-
-        def account(code, kind):
-            return Account_.objects.create(code=code, name=code, account_type=kind)
-
-        bank, statement_bank, challan_bank = (account(code, "asset") for code in ("1010", "1020", "1030"))
-        account("1040", "asset")  # nothing moves through it
-        card, ar, ap, travel = account("2300", "liability"), account("1100", "asset"), account("2000", "liability"), \
-            account("6200", "expense")
-        usd = apps.get_model("core", "Currency").objects.create(code="USD", name="USD", is_base=True)
-        apps.get_model("core", "Company").objects.create(name="Test Co", base_currency=usd, default_bank_account=bank,
-                                                          default_receivable_account=ar, default_payable_account=ap)
-        Party_ = apps.get_model("core", "Party")
-        customer = Party_.objects.create(code="C-1", name="Acme")
-        for through, against in ((bank, ar), (ar, bank), (travel, ar)):
-            apps.get_model("accounting", "Payment").objects.create(
-                party=customer, direction="receipt", payment_date=DAY, amount=Decimal("1"), bank_account=through,
-                counterpart_account=against)
-        apps.get_model("accounting", "BankStatement").objects.create(
-            bank_account=statement_bank, start_date=DAY, end_date=DAY, opening_balance=0, closing_balance=0)
-        employee = apps.get_model("hr", "Employee").objects.create(
-            party=Party_.objects.create(code="E-1", name="Riley"), employee_number="E1", hire_date=DAY)
-        apps.get_model("hr", "ExpenseClaim").objects.create(employee=employee, claim_date=DAY, purpose="Visit",
-                                                             status="paid", paid_from=card)
-        section = apps.get_model("accounting", "TdsSection").objects.create(
-            code="194C", name="Contractors", rate_percent=1, no_pan_rate_percent=20)
-        apps.get_model("purchasing", "TdsChallan").objects.create(
-            section=section, month=DAY, date=DAY, bank_account=challan_bank, challan_number="1", bsr_code="0510308",
-            amount=Decimal("1"), journal_entry=apps.get_model("accounting", "JournalEntry").objects.create(date=DAY))
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        apps = executor.loader.project_state(self.after).apps
-        marked = apps.get_model("accounting", "Account").objects.filter(holds_money=True)
-        self.assertEqual(sorted(marked.values_list("code", flat=True)), ["1010", "1020", "1030", "2300"])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

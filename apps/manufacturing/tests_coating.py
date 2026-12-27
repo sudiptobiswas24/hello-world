@@ -11,9 +11,6 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase, tag
 from rest_framework.test import APIClient
 
 from apps.inventory.models import Item
@@ -159,43 +156,3 @@ class CoatingApiTests(CoatingTestCase):
         response = self.client.patch(f"{self.url}{pk}/", {"coating": [
             {"item": self.ldpe.pk, "parts": "1"}]}, format="json")
         self.assertEqual([row["item"] for row in response.json()["coating"]], [self.ldpe.pk])
-
-
-# Slow: it unwinds every later migration and replays them.
-@tag("migration")
-class SinglePolymerMigrates(TransactionTestCase):
-    before = [("manufacturing", "0032_fold_thread_colours_solvents")]
-    after = [("manufacturing", "0033_coating_blend")]
-
-    def test_the_polymer_becomes_the_whole_blend(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        uom = apps.get_model("core", "UnitOfMeasure").objects.create(
-            code="kg", name="kg", category="weight")
-        pcs = apps.get_model("core", "UnitOfMeasure").objects.create(
-            code="pcs", name="pcs", category="count")
-        item = apps.get_model("inventory", "Item")
-        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
-            code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
-            denier=1000, tape_width_mm=2.5,
-            virgin_granule=item.objects.create(sku="PP", name="PP", uom=uom))
-        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.create(
-            code="F", fabric_item=item.objects.create(sku="F", name="F", uom=uom),
-            warp_tape=tape, ends_per_inch=10, picks_per_inch=10,
-            lay_flat_width_cm=60, target_gsm=87.5)
-        coat = item.objects.create(sku="COAT", name="COAT", uom=uom)
-        bag = apps.get_model("manufacturing", "BagSpecification")
-        bag.objects.create(code="LAM", fabric=fabric, bag_width_cm=60, bag_length_cm=100,
-                           bag_item=item.objects.create(sku="LAM", name="LAM", uom=pcs),
-                           is_laminated=True, lamination_gsm=15, lamination_item=coat)
-        bag.objects.create(code="PLAIN", fabric=fabric, bag_width_cm=60, bag_length_cm=100,
-                           bag_item=item.objects.create(sku="PLAIN", name="PLAIN", uom=pcs))
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        line = executor.loader.project_state(self.after).apps.get_model(
-            "manufacturing", "BagCoatingLine")
-        self.assertEqual([(row.specification.code, row.item.sku, row.parts)
-                          for row in line.objects.all()], [("LAM", "COAT", Decimal("100"))])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())

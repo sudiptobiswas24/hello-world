@@ -69,8 +69,9 @@ def is_export(invoice):
 # -- The FEMA period, as dated data -------------------------------------------------------------------------------
 
 
-# The period loaded with the tables (migration 0112, which keeps its own frozen copy): the full value of goods exported
-# realised and brought home within nine months of the date of export. Unconfirmed until the accountant confirms it.
+# The period loaded with the tables (sales' carried migration 0002_squashed_2026_special, which keeps its own frozen
+# copy): the full value of goods exported realised and brought home within nine months of the date of export.
+# Unconfirmed until the accountant confirms it.
 FEMA_NINE_MONTHS = {
     "shipped_from": datetime.date(2016, 1, 12), "months": 9, "confirmed": False,
     "citation": ("Foreign Exchange Management (Export of Goods & Services) Regulations, 2015 (FEMA 23(R)/2015-RB), "

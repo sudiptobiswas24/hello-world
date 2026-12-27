@@ -184,8 +184,16 @@ Go through it before running anything.
   (`format(x.normalize(), "f")`).
 - Before calling a release done, also run the suite with
   `DATABASE_URL=postgres://...` and with `DJANGO_TIME_ZONE=Asia/Kolkata`.
-  The four `@tag("migration")` tests take minutes each on PostgreSQL;
-  `--exclude-tag migration` runs the rest in about five minutes.
+  `--exclude-tag migration` runs the rest in about five minutes. The
+  `@tag("migration")` tests are, since the squash of 2026 (O879), the fresh
+  build of the history (`apps/web/tests_fresh_build.py`, PostgreSQL, a
+  database and a role of its own), the change log's round trip and the
+  guarded rights' seed, plus the step test of each migration written
+  since. Each build from the history still costs most of an hour: in the
+  squash rehearsal, with other agents' runs on the machine, the test
+  database took about 3,100 seconds and the fresh build about 2,700 more.
+  A new migration still gets its step test; a squash again starts from
+  `scripts/squash_migrations.py --check`.
 
 **The API**
 - A test that calls the API as a superuser proves nothing about who

@@ -1095,8 +1095,9 @@ ROLES["AR Manager"] = [*ROLES["AR Manager"], *_WHATSAPP_PEOPLE]
 # Controller posts payments, the Payroll Officer sees pay, the HR Admin
 # keeps logins; anyone else given one of these rights needs it too.
 # Every right that pays money or changes where it goes (review F3), with
-# the ones that see pay and keep logins. Migration core 0038 put this list
-# on file first; keep the two in step.
+# the ones that see pay and keep logins. core 0002_squashed_2026_special
+# puts this list on file (its GUARDED); a right added here needs a
+# migration seeding it too (EveryGuardedRightIsSeededTests).
 SECOND_FACTOR = [
     "accounting.post_payment",  # posts a payment
     "hr.pay_expenseclaim",  # pays an approved expense claim

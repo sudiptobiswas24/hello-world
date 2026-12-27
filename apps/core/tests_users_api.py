@@ -593,45 +593,6 @@ class AKeepersCredentialLapsesWithAnyRightTests(KeeperAndHolder):
         self.assertTrue(self.signs_in("old", PW))
 
 
-from django.test import TransactionTestCase, tag  # noqa: E402
-
-
-@tag("migration")
-class KeptPasswordsAreDigestedTests(TransactionTestCase):
-    """O198: migration 0033 digests the hashes 0032 kept and records, with no setter, what nobody recorded."""
-
-    before = [("core", "0032_kept_credentials")]
-    after = [("core", "0033_kept_credentials_digested")]
-
-    def test_a_kept_hash_becomes_its_digest_and_an_unrecorded_password_is_recorded(self):
-        from django.contrib.auth.hashers import make_password
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
-        from django.utils.crypto import salted_hmac
-
-        def fingerprint(password_hash):
-            return salted_hmac("apps.core.roles.KeptCredential.password", password_hash, algorithm="sha256").hexdigest()
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        user, kept = apps.get_model("auth", "User"), apps.get_model("core", "KeptCredential")
-        keeper = user.objects.create(username="hr", password=make_password(PW))
-        asha = user.objects.create(username="asha", password=make_password(PW))
-        kept.objects.create(user=asha, kind="password", value=asha.password, set_by=keeper)
-        user.objects.create(username="locked", password=make_password(None))
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        kept = executor.loader.project_state(self.after).apps.get_model("core", "KeptCredential")
-        rows = {(row.user.username, row.kind): (row.value, row.set_by_id) for row in kept.objects.all()}
-        self.assertEqual(rows, {("asha", "password"): (fingerprint(asha.password), keeper.pk),
-                                ("hr", "password"): (fingerprint(keeper.password), None)})
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
-
-
 class NobodyActsThroughALoginTheyKeepTests(KeeperAndHolder):
     """
     O195: "nobody acts on their own login" compared logins only. HR made
@@ -803,54 +764,6 @@ class APersonsLoginIsGivenWhatItsLinkWouldTakeTests(KeeperAndHolder):
                                                proposed_by=self.hr)
         got = (self.confirm(self.ctl, proposal).status_code, self.holds(self.b1, "Controller"))
         self.assertEqual(got, (400, False), "a Controller login is linked to a person by confirming its role")
-
-
-@tag("migration")
-class KeptCredentialsAtTheEventTests(TransactionTestCase):
-    """Review F1, F3, F8: 0034 keeps a password still as set with no value, drops one changed since, and records makers."""
-
-    before = [("core", "0033_kept_credentials_digested")]
-    after = [("core", "0034_kept_credentials_at_the_event")]
-
-    def test_a_password_still_as_set_stands_one_changed_goes_and_makers_are_recorded(self):
-        from django.contrib.auth.hashers import make_password
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-        from django.utils.crypto import salted_hmac
-
-        def fingerprint(password_hash):
-            return salted_hmac("apps.core.roles.KeptCredential.password", password_hash, algorithm="sha256").hexdigest()
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        user, kept = apps.get_model("auth", "User"), apps.get_model("core", "KeptCredential")
-        event, types = apps.get_model("core", "RecordEvent"), apps.get_model("contenttypes", "ContentType")
-        group = apps.get_model("auth", "Group")
-        hr_admin, bookkeeper = group.objects.create(name="HR Admin"), group.objects.create(name="Bookkeeper")
-        keeper = user.objects.create(username="hr", password=make_password(PW))
-        keeper.groups.add(hr_admin)
-        same = user.objects.create(username="same", password=make_password(PW))
-        moved = user.objects.create(username="moved", password=make_password(PW))
-        above = user.objects.create(username="above", password=make_password(PW))
-        above.groups.add(bookkeeper)
-        kept.objects.create(user=same, kind="password", value=fingerprint(same.password), set_by=keeper)
-        kept.objects.create(user=moved, kind="password", value=fingerprint("an-earlier-hash"), set_by=keeper)
-        logins = types.objects.get_or_create(app_label="auth", model="user")[0]
-        for login in (same, moved, above):
-            event.objects.create(content_type=logins, object_id=login.pk, who=keeper, kind="created")
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        kept = executor.loader.project_state(self.after).apps.get_model("core", "KeptCredential")
-        rows = {(row.user.username, row.kind): (row.value, row.set_by_id, row.lapsed)
-                for row in kept.objects.exclude(set_by__isnull=True)}
-        self.assertEqual(rows, {("same", "password"): ("", keeper.pk, False),
-                                ("same", "login"): ("", keeper.pk, False),
-                                ("moved", "login"): ("", keeper.pk, False),
-                                ("above", "login"): ("", keeper.pk, True)})
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class WhatTheMakerOrTheMailboxKnowsTests(KeeperAndHolder):

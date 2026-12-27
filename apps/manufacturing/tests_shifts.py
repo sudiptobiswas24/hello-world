@@ -13,9 +13,7 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase, tag
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
@@ -654,29 +652,3 @@ class OneShiftCodeWhateverTheCaseTests(RolesTestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("already exists", str(response.json()["code"]))
         self.assertEqual(Shift.objects.count(), 1)
-
-
-@tag("migration")
-class ShiftCodesTheSameInOtherLettersStopTheMigrationTests(TransactionTestCase):
-    """O493: a plant already keeping N and n is told which, in words, before the constraint."""
-
-    before = [("manufacturing", "0088_scale_reading_names_its_weighing")]
-    after = [("manufacturing", "0089_shift_code_unique_whatever_the_case")]
-
-    def test_the_pair_is_named_and_the_migration_runs_once_one_is_renamed(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        Old = apps.get_model("manufacturing", "Shift")
-        for code, hour in (("N", 22), ("n", 6), ("A", 14)):
-            Old.objects.create(code=code, name=code, starts_at=datetime.time(hour), hours=Decimal("8"))
-        executor = MigrationExecutor(connection)
-        with self.assertRaisesMessage(RuntimeError, "same code in other letters, which a shift code "
-                                                    "may no longer have: N and n. Rename one"):
-            executor.migrate(self.after)
-        Old.objects.filter(code="n").update(code="N2")
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        executor.loader.build_graph()
-        executor.migrate(executor.loader.graph.leaf_nodes())
-        self.assertEqual(sorted(Shift.objects.values_list("code", flat=True)), ["A", "N", "N2"])

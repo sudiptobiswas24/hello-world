@@ -18,9 +18,9 @@ And L37 export incentives and licences (load_incentives, its own step):
 - RoDTEP booked on both shipping bills, drawback on the first (the second was filed under an Advance
   Authorisation, which bars it) and received into the bank; a scrip credits the first bill's RoDTEP and half its
   face is sold at 98%, the rest held;
-- the obligation rules (loaded by migration 0111 on a migrated database), and an Advance Authorisation issued
-  sixteen months ago whose obligation the second export has only begun: Export obligations lists it, about two
-  months from its end.
+- the obligation rules (loaded by purchasing 0002_squashed_2026_special on a migrated database), and an Advance
+  Authorisation issued sixteen months ago whose obligation the second export has only begun: Export obligations
+  lists it, about two months from its end.
 """
 
 import datetime
@@ -43,7 +43,8 @@ def load(today=None):
     settings = SalesSettings.get()
     settings.export_igst_refund_account = refund
     settings.save()
-    # Loaded by migration 0112 on a migrated database; a test database built without migrations has none.
+    # Loaded by sales 0002_squashed_2026_special on a migrated database; a test database built without migrations
+    # has none.
     M("sales.RealisationPeriod").objects.get_or_create(shipped_from=FEMA_NINE_MONTHS["shipped_from"],
                                                        defaults=FEMA_NINE_MONTHS)
 

@@ -5,7 +5,7 @@ counts, marks read and unread and puts away only their own. Scenario table: calc
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
-from django.test import TestCase, TransactionTestCase, tag
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .notifications import Notification, notify, withdraw
@@ -156,44 +156,6 @@ class OneUnreadAKeyTests(TestCase):
             told = notify(self.asha, "Invoices overdue: 5", "/sales/invoices", key="check:overdue")
         self.assertEqual([row.pk for row in told], [made.pk])
         self.assertEqual(list(Notification.objects.values_list("text", flat=True)), ["Invoices overdue: 5"])
-
-
-@tag("migration")
-class OlderUnreadPutAwayTests(TransactionTestCase):
-    """O856: migration 0063 keeps each person's newest unread notification under a key before the rule holds."""
-
-    before = [("core", "0062_whatsapp")]
-    after = [("core", "0063_one_unread_notification_a_key")]
-
-    def test_the_newest_unread_under_each_key_is_kept(self):
-        import datetime
-
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-        from django.utils import timezone
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.before)
-        apps = executor.loader.project_state(self.before).apps
-        user, notice = apps.get_model("auth", "User"), apps.get_model("core", "Notification")
-        asha, ravi = user.objects.create(username="asha"), user.objects.create(username="ravi")
-        day = timezone.make_aware(datetime.datetime(2026, 4, 1, 6, 0))
-        for n in (1, 2, 3):
-            notice.objects.create(user=asha, text=f"Invoices overdue: {n}", key="check:overdue",
-                                  created_at=day + datetime.timedelta(days=n - 1))
-        notice.objects.create(user=asha, text="Read: 0", key="check:overdue", created_at=day, read_at=day)
-        notice.objects.create(user=ravi, text="Invoices overdue: 9", key="check:overdue", created_at=day)
-        notice.objects.create(user=asha, text="No key", created_at=day)
-        notice.objects.create(user=asha, text="No key", created_at=day)
-
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        notice = executor.loader.project_state(self.after).apps.get_model("core", "Notification")
-        self.assertEqual(sorted(notice.objects.values_list("user__username", "text")),
-                         [("asha", "Invoices overdue: 3"), ("asha", "No key"), ("asha", "No key"),
-                          ("asha", "Read: 0"), ("ravi", "Invoices overdue: 9")])
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class PrunedTests(TestCase):

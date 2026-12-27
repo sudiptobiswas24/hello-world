@@ -4,10 +4,8 @@ shipped any of it. The recall, which is the complaint's mirror.
 """
 
 import datetime
-import importlib
 from decimal import Decimal
 
-from django.apps import apps as django_apps
 from django.contrib.auth.models import User
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -177,20 +175,6 @@ class WhoHoldsItTests(TraceTestCase):
         (allocation,) = DeliveryAllocation.objects.filter(line__delivery=back)
         self.assertEqual((allocation.lot, allocation.quantity), (self.tape_lot, Decimal("600")))
         self.assertEqual(allocation.movement.movement_type, MovementType.RECEIPT)
-
-    def test_returns_posted_before_they_recorded_it_are_backfilled(self):
-        backfill = importlib.import_module("apps.sales.migrations.0032_return_allocations").backfill
-        self.a_run()
-        self.ship("600")
-        back = self.ship("300", day=16).create_return(credit_invoices=False)
-        DeliveryAllocation.objects.filter(line__delivery=back).delete()
-        (row,) = held_by_customers([self.tape_lot])
-        self.assertEqual(row["quantity"], Decimal("900"))  # the return unseen
-        backfill(django_apps, None)
-        (row,) = held_by_customers([self.tape_lot])
-        self.assertEqual(row["quantity"], Decimal("600"))
-        backfill(django_apps, None)  # run twice, recorded once
-        self.assertEqual(DeliveryAllocation.objects.filter(line__delivery=back).count(), 1)
 
     def test_what_is_left_after_one_of_two_shipments_comes_back(self):
         self.a_run()

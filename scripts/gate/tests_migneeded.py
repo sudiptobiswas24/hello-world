@@ -245,6 +245,14 @@ class RepositoryTests(unittest.TestCase):
         self.commit()
         self.assertEqual(self.need(), ["core"])
 
+    def test_a_class_tagged_by_its_tags_attribute_runs_its_app(self):
+        # core/tests_second_factor.py tagged two classes so before the squash; the pattern missed them.
+        self.write("apps/sales/tests_attr.py", 'class T:\n    tags = {"migration"}\n')
+        tagged = self.commit()
+        self.write("apps/sales/tests_attr.py", 'class T:\n    tags = {"migration"}\n    x = 1\n')
+        self.commit()
+        self.assertEqual(self.need(tagged), ["sales"])
+
     def test_a_file_that_lost_its_tag_still_runs_its_app(self):
         self.write("apps/core/tests_numbering.py", "class T:\n    pass\n")
         self.commit()
