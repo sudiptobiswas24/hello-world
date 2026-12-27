@@ -2247,6 +2247,7 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         if self._state.adding:
             self._default_buyer()
         self._check_vendor()
+        before = None
         if self._state.adding and self.vendor_id:
             if not self.currency_id:
                 self.currency = self.vendor.default_currency
@@ -2272,6 +2273,26 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                 # Goods have travelled, and been paid for in the freight, on the terms the order printed.
                 raise ValidationError(f"{self} has goods in; its freight terms and Incoterm cannot change now.")
         super().save(*args, **kwargs)
+        if before and before["vendor_id"] != self.vendor_id:
+            self._retake_the_tolerances(before["vendor_id"])
+
+    def _retake_the_tolerances(self, old_vendor_id):
+        """
+        A draft moved to another vendor (O826): each line whose tolerance is the one the old vendor's terms gave
+        takes the new vendor's, as a line moved to another item takes that item's. A term agreed with one supplier
+        is not a term of an order with another: 10,000 kg at a 2% agreed with A was receivable to 10,200 from B,
+        who agreed 0.5%. A tolerance that differs from the old vendor's was typed on the line, and stays.
+        Only a draft changes vendor (FROZEN_ONCE_MOVED), so no receipt has read the old figure.
+        """
+        for line in self.lines.select_related("item", "charge").order_by("pk"):
+            if line.item_id is None or line.takes_no_tolerance():
+                continue
+            if line.receiving_tolerance_percent != tolerance_for(line.item, old_vendor_id):
+                continue
+            agreed = tolerance_for(line.item, self.vendor_id)
+            if agreed != line.receiving_tolerance_percent:
+                line.receiving_tolerance_percent = agreed
+                line.save(update_fields=["receiving_tolerance_percent", "updated_at"])
 
     def approval_reasons(self):
         reasons = []
@@ -2478,6 +2499,23 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         """
         if self.status == OrderStatus.CANCELLED:
             return "This order is already cancelled."
+        # A draft receipt sharing a truck with another order's (O827): once any receipt on the truck posts, the net
+        # is split counting this one, which then can neither leave the truck nor be deleted, and on a cancelled
+        # order cannot post either. Cancelled first, it was stuck for good.
+        for receipt in (self.goods_receipts.filter(posted=False, reverses__isnull=True, weighing__isnull=False)
+                        .select_related("weighing").order_by("pk")):
+            others = list(GoodsReceipt.objects.filter(weighing_id=receipt.weighing_id, reverses__isnull=True)
+                          .exclude(pk=receipt.pk).order_by("pk"))
+            if not others:
+                continue
+            name = receipt.number or "The draft receipt"
+            if any(other.posted for other in others):
+                return (f"{name} sits on {receipt.weighing.number}, whose net was split counting it when "
+                        f"{next(other.number for other in others if other.posted)} posted: post it as it stands "
+                        "and return what did not come, then cancel this order.")
+            return (f"{name} shares {receipt.weighing.number} with "
+                    f"{', '.join(other.number or 'a draft' for other in others)}: take it off the truck or delete "
+                    "it before cancelling this order.")
         for line in self.lines.all():
             if line.quantity_received():
                 return ("Goods have been received against this order and it cannot be cancelled. "
