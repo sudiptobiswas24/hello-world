@@ -377,6 +377,19 @@ if os.environ.get("EMAIL_HOST"):
 elif PRODUCTION:
     EMAIL_BACKEND = "apps.core.mail.NotConfiguredBackend"
 
+# WhatsApp (apps/core/whatsapp.py), from the environment as mail is: WHATSAPP_PROVIDER=meta with the token and phone
+# number id of the WhatsApp Business account, its app secret (receipts are signed with it) and the token the webhook
+# answers Meta's handshake with. Unset, nothing is sent: each message is kept as failed, saying so, and the webhook
+# refuses. Read nowhere before, so a server set up through its environment could never switch WhatsApp on.
+WHATSAPP_PROVIDER = os.environ.get("WHATSAPP_PROVIDER", "").strip()
+WHATSAPP_TOKEN = os.environ.get("WHATSAPP_TOKEN", "")
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+WHATSAPP_APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "")
+WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
+# Empty keeps the provider's own address and the Graph API version apps/core/whatsapp.py was written against.
+WHATSAPP_API_BASE = os.environ.get("WHATSAPP_API_BASE", "").strip()
+WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "").strip()
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

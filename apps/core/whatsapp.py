@@ -111,6 +111,18 @@ class WhatsAppTemplate(AuditModel):
             if kept and any(kept[name] != getattr(self, name) for name in self.KEPT_ONCE_SENT):
                 raise ValidationError(f"{self} has been sent, and its messages said what it said: switch it off and "
                                       "make another rather than change its name, language or body.")
+        if self.pk:
+            # A rule fills as many places as the template had when it was set up: given one more, every message the
+            # rule made failed to fill, outside any request, and nothing was kept or told (review of w3-portal).
+            from .rules import Rule
+
+            kept = WhatsAppTemplate.objects.filter(pk=self.pk).values_list("body", flat=True).first()
+            rules = list(Rule.objects.filter(whatsapp_template_id=self.pk).order_by("pk").values_list("name", flat=True))
+            if kept is not None and rules and places_in(kept) != places_in(self.body):
+                raise ValidationError({"body": [
+                    f"{', '.join(rules)} fill{'s' if len(rules) == 1 else ''} {places_in(kept)} places of {self}; "
+                    f"a body with {places_in(self.body)} would leave {'it' if len(rules) == 1 else 'them'} sending "
+                    "nothing. Point the rule at another template first, or delete it."]})
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -403,19 +415,23 @@ def refused_for_a_rule(rule, model):
             if wrong:
                 errors["whatsapp_params"] = [f"{', '.join(wrong)}: not a field of {_a(model)} nor a figure it offers "
                                              f"({', '.join(figures(model)) or 'none'})."]
-    who = rule.updated_by or rule.created_by
-    if who is not None and not who.is_superuser and "whatsapp_params" not in errors:
-        # Whoever sets it up sends what they may read, no more: each kind its places and its party are read from.
-        kinds = set()
-        for path in [rule.whatsapp_to, *[one for one in params if one not in figures(model)]]:
-            for field in (walk(model, path) or [])[:-1]:
-                kinds.add(field.related_model)
-        unread = sorted(str(kind._meta.verbose_name_plural) for kind in kinds
-                        if not who.has_perm(f"{kind._meta.app_label}.view_{kind._meta.model_name}"))
-        if unread:
-            errors["whatsapp_params"] = [f"{who.get_username()} may not read {', '.join(unread)}; a rule sends only "
-                                         "what whoever sets it up may read."]
     return errors
+
+
+def kinds_read(rule, model):
+    """
+    The kinds of record a rule that sends a template reads, beyond `model` itself: each its places and its party are
+    read through. Whoever sets it up must read each (rules.refused_for_its_people), asked as it is saved and again
+    each time it runs: asked only at save, a rule went on sending an order's reference after its maker lost
+    sales.view_salesorder (review of w3-portal).
+    """
+    params = rule.whatsapp_params if isinstance(rule.whatsapp_params, list) else []
+    offered = figures(model)
+    kinds = set()
+    for path in [rule.whatsapp_to, *[one for one in params if isinstance(one, str) and one not in offered]]:
+        for field in (walk(model, path) or [])[:-1]:
+            kinds.add(field.related_model)
+    return kinds
 
 
 def _a(model):
@@ -539,24 +555,43 @@ class WhatsAppMessage(models.Model):
         transaction.on_commit(lambda: deliver(again.pk), robust=True)
         return again
 
+    def refused_resending(self, fresh=False):
+        """
+        Why this message is not sent again, in words, or "". The same questions a rule asks before it writes to anyone
+        (standing_opt_ins): the opt-in still stands, the contact is still one of the customer's, the template is on.
+        Asked by resend, holding the row and its opt-in (`fresh`), and by the screen's Send again (may_resend), so it
+        offers only what resend takes: a contact marked as gone was sent the invoice again (review of w3-portal).
+        """
+        if self.status != Status.FAILED:
+            return f"Only a failed message is sent again; this one is {self.get_status_display().lower()}."
+        if self.resend_of_id is not None:
+            return ("This was itself the second try of a failed message: it is not sent a third time. "
+                    "Look at why it failed (the number, the template) before anything more is sent.")
+        again = (WhatsAppMessage.objects.filter(resend_of=self).first() if fresh
+                 else getattr(self, "resent_as", None))
+        if again is not None:
+            return (f"It was sent again already, on {timezone.localtime(again.made_at):%d %b %Y %H:%M}; "
+                    "a failed message is sent again once, never twice.")
+        opt_in = self.opt_in
+        if not opt_in.standing():
+            return f"{opt_in} was withdrawn on {opt_in.withdrawn_on:%d %b %Y}: it is not sent again."
+        if not self.contact.is_active:
+            return (f"{self.contact.full_name()} is no longer an active contact of {self.contact.party.name}: "
+                    "it is not sent again.")
+        if not self.template.active:
+            return f"{self.template} is switched off: it is not sent again."
+        return ""
+
     def _resend(self, by):
         if by is None or not by.has_perm("core.resend_whatsappmessage"):
             raise ValidationError("Sending a WhatsApp message again is for someone who may.")
-        if self.status != Status.FAILED:
-            raise ValidationError(f"Only a failed message is sent again; this one is {self.get_status_display().lower()}.")
-        if self.resend_of_id is not None:
-            raise ValidationError("This was itself the second try of a failed message: it is not sent a third time. "
-                                  "Look at why it failed (the number, the template) before anything more is sent.")
-        again = WhatsAppMessage.objects.filter(resend_of=self).first()
-        if again is not None:
-            raise ValidationError(f"It was sent again already, on {timezone.localtime(again.made_at):%d %b %Y %H:%M}; "
-                                  "a failed message is sent again once, never twice.")
         opt_in = self.opt_in
         lock_rows(opt_in)
-        if not opt_in.standing():
-            raise ValidationError(f"{opt_in} was withdrawn on {opt_in.withdrawn_on:%d %b %Y}: it is not sent again.")
-        if not self.template.active:
-            raise ValidationError(f"{self.template} is switched off: it is not sent again.")
+        self.contact.refresh_from_db(fields=["is_active"])
+        self.template.refresh_from_db(fields=["active"])
+        refused = self.refused_resending(fresh=True)
+        if refused:
+            raise ValidationError(refused)
         return WhatsAppMessage.objects.create(
             template=self.template, rule=self.rule, opt_in=opt_in, contact=self.contact, to_number=self.to_number,
             content_type=self.content_type, object_id=self.object_id, record=self.record,
@@ -862,6 +897,10 @@ def send_for_a_rule(rule, record):
         return False, f"Not sent: {record} names no party in {rule.whatsapp_to}."
     if template is None or not template.active:
         return False, f"Not sent: the template {template or ''} is switched off."
+    wanted = places_in(template.body)
+    if len(rule.whatsapp_params or []) != wanted:
+        return False, (f"Not sent: {template.name} has {wanted} place{'s' if wanted != 1 else ''} and the rule fills "
+                       f"{len(rule.whatsapp_params or [])}; say what fills each in the rule.")
     agreed = standing_opt_ins(party)
     if not agreed:
         return False, f"Not sent: nobody at {party.name} has agreed to WhatsApp messages."

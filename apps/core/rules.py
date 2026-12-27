@@ -342,6 +342,26 @@ def check(rule):
         raise ValidationError(errors)
 
 
+def maker_holds(who, perm):
+    """
+    Whether `who` holds `perm` through its roles and its own rights, whether or not it still signs in. A rule acts for
+    whoever set it up on these: one who left keeps their rules working until someone takes them over (maker_out_of_reach
+    tells the keepers of rules), and a right taken away stops them (O868). Django's has_perm is False for any login
+    switched off, so every rule of someone who left stopped on its next event, its run saying they "may not read" what
+    their roles still let them read, and nobody heard (review of w3-portal).
+    """
+    if who.is_active:
+        return who.has_perm(perm)
+    if who.is_superuser:
+        return True
+    from django.contrib.auth.models import Permission
+    from django.db.models import Q
+
+    app, codename = perm.split(".", 1)
+    return Permission.objects.filter(content_type__app_label=app, codename=codename).filter(
+        Q(user=who) | Q(group__user=who)).exists()
+
+
 def refused_for_its_people(rule, model):
     """
     What the people a rule acts for may not do, beside the box it is about. Whoever sets it up (the login saving it)
@@ -357,12 +377,21 @@ def refused_for_its_people(rule, model):
     plural = str(model._meta.verbose_name_plural)
     who = rule.updated_by or rule.created_by
     if who is not None and not who.is_superuser:
-        if not who.has_perm(f"{app}.view_{name}"):
+        if not maker_holds(who, f"{app}.view_{name}"):
             said["model"] = [f"{who.get_username()} may not read {plural}; a rule tells whoever sets it up which of "
                              "them it ran on, and so what its conditions found in them."]
-        elif rule.action == Do.SET and not who.has_perm(f"{app}.change_{name}"):
+        elif rule.action == Do.SET and not maker_holds(who, f"{app}.change_{name}"):
             said["set_field"] = [f"{who.get_username()} may not change {plural}; a rule sets only what whoever sets "
                                  "it up may."]
+        if rule.action == Do.WHATSAPP:
+            # Whoever sets it up sends what they may read, no more: each kind its places and its party are read from.
+            from .whatsapp import kinds_read
+
+            unread = sorted(str(kind._meta.verbose_name_plural) for kind in kinds_read(rule, model)
+                            if not maker_holds(who, f"{kind._meta.app_label}.view_{kind._meta.model_name}"))
+            if unread:
+                said["whatsapp_params"] = [f"{who.get_username()} may not read {', '.join(unread)}; a rule sends only "
+                                           "what whoever sets it up may read."]
     if rule.action == Do.NOTIFY and rule.notify_role_id and not rule.notify_role.permissions.filter(
             content_type=ContentType.objects.get_for_model(model), codename=f"view_{name}").exists():
         said["notify_role"] = [f"{rule.notify_role.name} may not read {plural}; each of its people would be told of "
@@ -553,13 +582,63 @@ def _whatsapp_later(rule, record):
             record = kind._base_manager.filter(pk=pk).first()
             if rule is None or record is None:
                 return
-            done, words = send_for_a_rule(rule, record)
+            try:
+                done, words = send_for_a_rule(rule, record)
+            except Exception as wrong:  # noqa: BLE001 - kept on the rule's runs: robust=True below would swallow it
+                done, words = False, f"Not sent: {type(wrong).__name__}: {wrong}"
             _kept(rule, record, done, words)
         finally:
             _RULING.reset(token)
 
     # robust: whatever the provider does, the request whose event set it off has committed and answers as it did.
     transaction.on_commit(send, robust=True)
+
+
+def maker_out_of_reach(setter):
+    """
+    `setter` left or lost a right (roles.lapse_with_the_setter). The rules it set up act for it (refused_for_its_people,
+    on what maker_holds() finds): left, they go on working on the rights its roles still give; a right lost, the rules that
+    needed it are refused at each run. Either way every remaining keeper of rules (core.change_rule) is given one to-do
+    a rule, to take it over (save it as their own) or switch it off, as api_keys.issuer_out_of_reach tells of keys.
+    Unsaid, the rules of someone who left stopped on their next event and nobody heard (review of w3-portal).
+    """
+    from django.contrib.auth.models import Permission, User
+    from django.db.models import Q
+
+    from .chatter import FollowUp
+
+    setter = User.objects.get(pk=setter.pk)
+    made = list(Rule.objects.filter(active=True).filter(Q(updated_by=setter) | Q(updated_by__isnull=True, created_by=setter))
+                .select_related("model", "notify_role", "follow_up_login", "whatsapp_template").order_by("pk"))
+    if not made:
+        return
+    stopped = {rule.pk: refused_now(rule, rule.model.model_class()) if rule.model.model_class() else ""
+               for rule in made}
+    told = [rule for rule in made if stopped[rule.pk] or not setter.is_active]
+    if not told:
+        return
+    right = Permission.objects.filter(content_type__app_label="core", codename="change_rule")
+    keepers = list(User.objects.filter(is_active=True).exclude(pk=setter.pk)
+                   .filter(Q(is_superuser=True) | Q(groups__permissions__in=right) | Q(user_permissions__in=right))
+                   .distinct().order_by("pk"))
+    kind = ContentType.objects.get_for_model(Rule)
+    login = setter.get_username()
+    for rule in told:
+        summary = f"Rule '{rule.name}' set up by {login}: take it over or switch it off"[:255]
+        note = (f"It no longer acts: {stopped[rule.pk]}" if stopped[rule.pk] else
+                f"{login} no longer signs in. The rule still acts, on the rights {login}'s roles give; save it as your "
+                "own to take it over, or switch it off.")
+        for keeper in keepers:
+            if FollowUp.objects.filter(content_type=kind, object_id=rule.pk, assigned_to=keeper, summary=summary,
+                                       done_on__isnull=True).exists():
+                continue
+            try:
+                with transaction.atomic():
+                    FollowUp.objects.create(content_type=kind, object_id=rule.pk, summary=summary, note=note,
+                                            due_on=timezone.localdate(), assigned_to=keeper, link=_record_link(rule),
+                                            created_by=None, updated_by=None, raised_by_a_rule=True)
+            except ValidationError:
+                continue  # a keeper who cannot open the rule is not given a to-do about it
 
 
 def carry_out(rule, record, instance=None):
