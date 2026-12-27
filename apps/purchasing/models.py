@@ -6036,9 +6036,13 @@ class BillLine(PostedLineMixin, TaxedLineMixin, AuditModel):
 
     @transaction.atomic
     def capitalise_as_asset(self, category, name="", in_service_date=None,
-                            life_months=None, salvage_value=Decimal("0"), on_date=None):
+                            life_months=None, salvage_value=None, on_date=None):
         """
         Turn this purchase into a fixed asset.
+
+        A residual not typed (None) is each unit's category's (FixedAsset fills it: under Schedule II 5% of that
+        unit's cost). Taken as 0 here, a machine of 1,20,000 capitalised into a Schedule II category stood on no
+        residual and depreciated 6,000.00 more than the schedule allows (O902). One typed, 0 included, is kept.
 
         A machine is neither stock nor an expense: valuing it as stock
         would relieve it on a sale that never comes, and expensing it puts
@@ -6135,7 +6139,7 @@ class BillLine(PostedLineMixin, TaxedLineMixin, AuditModel):
                 acquisition_date=self.bill.bill_date,
                 in_service_date=to_date(in_service_date),
                 cost=cost,
-                salvage_value=Decimal(salvage_value),
+                salvage_value=None if salvage_value is None else Decimal(salvage_value),
                 life_months=life_months or category.default_life_months,
                 # Kept on the asset: its disposal takes the cost off where this put it.
                 asset_account=category.asset_account,

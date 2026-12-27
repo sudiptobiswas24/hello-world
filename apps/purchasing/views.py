@@ -305,11 +305,9 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         assets made, drafts until each is put into service. On the bill,
         whose reader the controller is, rather than on its line.
         """
-        from decimal import Decimal
-
-        from apps.assets.models import AssetCategory
+        from apps.assets.models import AssetCategory, FixedAsset
         from apps.assets.serializers import FixedAssetSerializer
-        from apps.core.api import whole_number
+        from apps.core.api import NOT_NEGATIVE, number, whole_number
 
         takes_only(request.data, "category", "in_service_date", "life_months", "line", "name", "on_date",
                    "salvage_value")
@@ -320,7 +318,9 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
             line.capitalise_as_asset, category, name=str(request.data.get("name") or "").strip(),
             in_service_date=_run(to_date, request.data.get("in_service_date")),
             life_months=whole_number(request.data, "life_months", least=1),
-            salvage_value=money_amount(request.data, "salvage_value") or Decimal("0"),
+            # Left empty, the category's (O902); 0 is a residual like any other, where money_amount refuses it.
+            salvage_value=number(request.data, "salvage_value", field=FixedAsset._meta.get_field("salvage_value"),
+                                 sign=NOT_NEGATIVE, default=None),
             on_date=_run(to_date, request.data.get("on_date")),
         )
         return Response(FixedAssetSerializer(made, many=True, context=self.get_serializer_context()).data,

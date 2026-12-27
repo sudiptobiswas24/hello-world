@@ -294,7 +294,10 @@ def _fixed_asset(row, options):
     if FixedAsset.objects.filter(name=name, category=category).exists():
         raise RowError("name", f"{category.code} already has an asset {name!r}.")
     cost = decimal(row, "cost", places=2, required_=True)
-    salvage = decimal(row, "salvage_value", places=2) or Decimal("0")
+    # Blank, the category's residual (5% of cost under Schedule II), as an asset typed in takes it; 0 typed stays 0.
+    salvage = decimal(row, "salvage_value", places=2)
+    if salvage is None:
+        salvage = category.residual_for(cost)
     taken = decimal(row, "depreciated_to_date", places=2) or Decimal("0")
     if taken < 0:
         raise RowError("depreciated_to_date", "cannot be below nothing.")

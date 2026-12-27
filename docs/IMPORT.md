@@ -329,7 +329,9 @@ would otherwise go: `opening_balances` refuses that account.
 
 `name*`, `category*` (code), `vendor` (code), `acquisition_date*`,
 `in_service_date` (default the acquisition date; on or before the
-go-live date), `cost*`, `salvage_value` (default 0), `life_months`
+go-live date), `cost*`, `salvage_value` (default the category's
+residual: 5% of cost under Schedule II, otherwise 0; a 0 typed stays
+0), `life_months`
 (default the category's), `depreciated_to_date` (what the old system
 had charged by the go-live date), then what the asset stands on:
 `method` (`straight_line` or `none`), `asset_account` and
