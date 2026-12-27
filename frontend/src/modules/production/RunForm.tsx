@@ -123,7 +123,9 @@ export default function RunForm() {
                           onClick={() => void act.run("POST", `/api/planning/planned-orders/${order.id}/cancel/`, {}, { done: "Set aside" })}>Set aside</button>
                       </span>
                     ) : order.work_order ? (
-                      <Link to={`/production/work-orders/${order.work_order}`}>{order.work_order_number}</Link>
+                      // A firmed order makes a draft run, which is numbered only when it is released: name it
+                      // even so, or the cell is a link with nothing in it to click.
+                      <Link to={`/production/work-orders/${order.work_order}`}>{order.work_order_number || "Draft run"}</Link>
                     ) : <span className={`pill pill-${order.status === "firmed" ? "done" : order.status === "cancelled" ? "cancelled" : "draft"}`}>{order.status}</span>}
                   </td>
                 </tr>

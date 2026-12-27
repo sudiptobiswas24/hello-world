@@ -8,7 +8,7 @@ const columns: Column<Row>[] = [
   { key: "machine_code", label: "Machine", width: "8rem", render: (row) => String(row.machine_code || "Each") },
   { key: "shift_code", label: "Shift", width: "6rem", render: (row) => String(row.shift_code || "Each") },
   { key: "quantity", label: "A shift", kind: "quantity", width: "9rem",
-    render: (row) => `${quantity(row.quantity as string, 0)} ${String(row.uom_code ?? "")}` },
+    render: (row) => `${quantity(row.quantity as string, 3)} ${String(row.uom_code ?? "")}` },
   { key: "valid_from", label: "From", kind: "date", width: "8rem" },
   { key: "note", label: "Note" },
 ];

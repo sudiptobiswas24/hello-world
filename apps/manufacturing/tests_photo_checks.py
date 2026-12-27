@@ -124,8 +124,10 @@ class WhatAPhotoRefusesTests(PhotoTestCase):
 
     def test_the_run_is_not_closed_while_a_check_is_untaken(self):
         self.take()
+        # Both places a check is taken (O818): said to the supervisor who is refused at the office screen.
         with self.assertRaisesMessage(ValidationError, f"is not closed while its photo checks are not all taken: "
-                                                       f"10 Weave: {SELVEDGE}."):
+                                                       f"10 Weave: {SELVEDGE}. Take them at the station that serves "
+                                                       "the machine, or on the run's page in the office."):
             self.run.close(TODAY)
 
 

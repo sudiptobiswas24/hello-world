@@ -17,7 +17,7 @@ export default function IsiMarkingForm() {
       back="/quality/isi-markings"
       backLabel="ISI marking register"
       newTitle="Mark a lot"
-      heading={(row) => `${String(row.lot_code)} · ${String(row.bags)} bags marked ${String(row.marked_on)}`}
+      heading={(row) => `${String(row.lot_code)} · ${String(row.bags)} bags marked ${date(row.marked_on as string)}`}
       state={(row) => (row.voided_at ? { label: "Voided", tone: "draft" } : null)}
       permissions={{ add: "quality.add_isimarking" }}
       fields={[

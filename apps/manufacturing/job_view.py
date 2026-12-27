@@ -19,8 +19,11 @@ their steps' bookings and the schedule as they stand: nothing here is kept.
     stage reached        the last step, in routing order, that anybody counted anything off; "Not started" where
                          none has, "Closed" once the run is closed
     expected completion  the committed schedule's finish of the run's last step; the run's own scheduled end where
-                         the dispatcher has not placed its steps; none where neither says. Late when after the
-                         day the line is promised.
+                         the dispatcher has not placed its steps; none where neither says.
+    late                 a run still open that is expected after the day its line is promised, or whose line's
+                         promised day has gone by with the line still owed: a run with no schedule, or a line nothing
+                         is making, promised for a day gone, can no longer be on time, schedule or none. A closed
+                         run is never late: it made what it made, and shipping it is the dispatch desk's business.
 
 The same lines the planner's morning list reads (`demand.coverage`), so the two never disagree about what is on runs.
 """
@@ -28,6 +31,7 @@ The same lines the planner's morning list reads (`demand.coverage`), so the two 
 from decimal import Decimal
 
 from django.db.models import Sum
+from django.utils import timezone
 
 from apps.core.models import to_date
 
@@ -88,11 +92,13 @@ def run_progress(run):
     }
 
 
-def open_jobs(customer=None, sales_order=None):
+def open_jobs(customer=None, sales_order=None, on=None):
     """
-    Every confirmed order with a line still owed, each line with its runs' progress. A draft order is promised to
-    nobody, a cancelled one to nobody any more, and a line shipped in full or closed short owes nothing.
+    Every confirmed order with a line still owed, each line with its runs' progress, read on `on` (the plant's
+    today). A draft order is promised to nobody, a cancelled one to nobody any more, and a line shipped in full or
+    closed short owes nothing.
     """
+    on = on or timezone.localdate()
     from apps.sales.models import OrderStatus, SalesOrderLine, not_shipped_in_full
 
     lines = SalesOrderLine.objects.filter(item__isnull=False, order__status=OrderStatus.CONFIRMED).select_related(
@@ -107,11 +113,13 @@ def open_jobs(customer=None, sales_order=None):
             continue
         covered = coverage(line)
         promised = line.promised_date()
+        # Still owed (the loop's first test) on a promised day already gone: whatever is or is not on a run for it.
+        overdue = bool(promised and promised < on)
         runs = []
         for run in sorted(covered["runs"], key=lambda run: (run.number or "", run.pk)):
             progress = run_progress(run)
-            progress["late"] = bool(progress["expected"] and promised and progress["expected"] > promised
-                                    and run.status != "closed")
+            progress["late"] = run.status != "closed" and (
+                overdue or bool(progress["expected"] and promised and progress["expected"] > promised))
             runs.append(progress)
         order = line.order
         entry = orders.setdefault(order.pk, {
@@ -122,15 +130,16 @@ def open_jobs(customer=None, sales_order=None):
             "promised": promised, "ordered": _exact(covered["ordered"]),
             "on_runs": _exact(covered["on_work_orders"]), "made": _exact(covered["made"]),
             "shipped": _exact(covered["shipped"]), "uncovered": _exact(covered["uncovered"]), "runs": runs,
+            "late": overdue,
         })
-        entry["late"] = entry["late"] or any(run["late"] for run in runs)
+        entry["late"] = entry["late"] or overdue or any(run["late"] for run in runs)
     return list(orders.values())
 
 
-def job_rows(customer=None, sales_order=None):
+def job_rows(customer=None, sales_order=None, on=None):
     """The same, one row a run (and one a line nothing is making), for a list and its Excel copy."""
     rows = []
-    for order in open_jobs(customer=customer, sales_order=sales_order):
+    for order in open_jobs(customer=customer, sales_order=sales_order, on=on):
         for line in order["lines"]:
             base = {"order": order["number"], "order_id": order["id"], "customer": order["customer"],
                     "item": line["item"], "promised": line["promised"], "line_ordered": line["ordered"],
@@ -138,7 +147,7 @@ def job_rows(customer=None, sales_order=None):
             if not line["runs"]:
                 rows.append({**base, "run": "", "run_id": None, "status": "", "run_ordered": None, "made": None,
                              "stage": "Nothing on a run", "at_each_stage": "", "steps": [], "expected": None,
-                             "late": False})
+                             "late": line["late"]})
             for run in line["runs"]:
                 rows.append({**base, "run": run["run"], "run_id": run["id"], "status": run["status"],
                              "run_ordered": run["ordered"], "made": run["made"], "stage": run["stage"],

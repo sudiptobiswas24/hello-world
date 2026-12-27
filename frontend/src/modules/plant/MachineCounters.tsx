@@ -15,7 +15,7 @@ export default function MachineCounters() {
     { key: "machine_code", label: "Machine", width: "9rem", render: (row) => <Link to={`/plant/counter-readings/${row.id}`}>{String(row.machine_code)}</Link> },
     { key: "kind_label", label: "Counter", width: "12rem" },
     { key: "value", label: "Reads", kind: "quantity", width: "11rem", render: (row) => quantity(row.value as string, 3) },
-    { key: "read_at", label: "Last read", width: "11rem", render: (row) => dateTime(row.read_at as string) },
+    { key: "read_at", label: "Last read", width: "11rem", render: (row) => dateTime((row.taken_at ?? row.read_at) as string) },
     { key: "moved", label: "Moved", kind: "quantity", width: "9rem", render: (row) => (row.is_reset ? "Reset" : quantity(row.moved as string, 3)) },
     { key: "work_order_number", label: "Run", render: (row) => String(row.work_order_number || row.no_run || "") },
   ];

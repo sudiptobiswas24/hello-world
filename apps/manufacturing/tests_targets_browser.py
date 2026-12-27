@@ -55,7 +55,7 @@ class TargetsInTheBrowserTests(BrowserMixin, TargetTestCase, StaticLiveServerTes
         self.assertFalse(ProductionTarget.objects.filter(pk=target.pk).exists())
         # The one in force stands, and offers no delete.
         page.goto(f"{self.live_server_url}/app/plant/targets/{self.ext_target.pk}")
-        expect(page.get_by_role("heading", name=re.compile(r"^EXT · from 2026-05-01"))).to_be_visible()
+        expect(page.get_by_role("heading", name=re.compile(r"^EXT · from 01 May 2026"))).to_be_visible()
         expect(page.get_by_role("button", name="Delete")).to_have_count(0)
         self.assertEqual(self.problems, [])
 
@@ -77,7 +77,8 @@ class TargetsInTheBrowserTests(BrowserMixin, TargetTestCase, StaticLiveServerTes
         expect(rows.nth(0).locator(".pill-warn")).to_have_text("+3.67")
         self.assertEqual(self.cells(rows.nth(1)),
                          ["EXT · E-1", "N", "Night operator", "56 kg", "120 kg", "46.67%", "0", "0%", "3%", "-3", "", ""])
-        self.assertEqual(self.cells(rows.nth(2))[:6], ["WEAVE · L-17", "D", "Operator", "104 kg", "100 kg", "104.4%"])
+        # 104.4 kg against 100: to the gramme, as the target is kept (read to the kilo, "104 kg" was 104.4% of 100).
+        self.assertEqual(self.cells(rows.nth(2))[:6], ["WEAVE · L-17", "D", "Operator", "104.4 kg", "100 kg", "104.4%"])
         self.assertEqual(self.cells(rows.nth(3))[:6], ["WEAVE · L-17", "N", "Not recorded", "0 kg", "90 kg", "0%"])
         self.assertEqual(self.problems, [])
 

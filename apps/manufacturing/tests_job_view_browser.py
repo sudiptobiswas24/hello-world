@@ -1,7 +1,7 @@
 """
 The job view in the browser (calc_w2-mfg/wip_jobs.py): the planner reads Deccan Cement's open order, the stage its
-run reached, what came off each step, the late finish and the line nothing is making, and follows the run to its
-page. A sales rep is not offered the screen.
+run reached, what came off each step, the late finish and the line nothing is making (late too, its promised day
+gone), and follows the run to its page. A sales rep is not offered the screen.
 """
 
 import datetime
@@ -38,6 +38,8 @@ class OpenJobsInTheBrowserTests(BrowserMixin, JobViewTestCase, StaticLiveServerT
         expect(on_a).to_contain_text("2,500")
         nothing = page.locator("tbody tr").filter(has_text="Nothing on a run")
         expect(nothing).to_contain_text("1,000")
+        # Promised 25 Sep 2026 and still owed, with nothing making it: late, though no finish is expected.
+        expect(nothing.locator(".pill-warn")).to_have_text("Late")
         on_a.get_by_role("link", name=a.number).click()
         expect(page.get_by_role("heading", name=a.number)).to_be_visible()
         self.assertEqual(self.problems, [])
