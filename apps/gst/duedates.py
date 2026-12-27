@@ -78,18 +78,26 @@ def _annual(name, period_start, as_of):
 
 def _tds_deposit(period_start, period_end, as_of, liabilities, accounts):
     """Tax deducted in the month from vendors' bills, and from salaries (payroll's own liability), not paid over."""
-    from apps.purchasing.tds import TdsDeduction
+    from apps.purchasing.tds import TdsDeduction, broker_bills_waiting
+    from apps.sales.brokers import BrokerBill
 
-    rows = TdsDeduction.objects.filter(date__gte=period_start, date__lte=min(period_end, as_of), amount__gt=0,
+    last = min(period_end, as_of)
+    rows = TdsDeduction.objects.filter(date__gte=period_start, date__lte=last, amount__gt=0,
                                        reversed_on__isnull=True)
     unpaid = rows.filter(Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False))
     vendors = sum((row.amount for row in unpaid), ZERO)
+    # The 194H on brokers' bills (O833), paid over by the same challan as the bills' deductions.
+    on = {"bill_date__gte": period_start, "bill_date__lte": last, "voided_entry__isnull": True}
+    brokers = BrokerBill.objects.filter(tds_amount__gt=0, **on).count()
+    brokers_unpaid = list(broker_bills_waiting(**on))
+    vendors += sum((bill.tds_amount for bill in brokers_unpaid), ZERO)
+    count, unpaid_count = rows.count() + brokers, unpaid.count() + len(brokers_unpaid)
     salary = _payroll("tds", period_start, liabilities, accounts)
     salary_left = salary[2] if salary is not None else ZERO
     said = []
-    if rows.exists():
-        said.append(f"{unpaid.count()} of {rows.count()} deduction(s) from bills not paid over: {_money(vendors)}"
-                    if vendors else f"All {rows.count()} deduction(s) from bills paid over")
+    if count:
+        said.append(f"{unpaid_count} of {count} deduction(s) from bills not paid over: {_money(vendors)}"
+                    if vendors else f"All {count} deduction(s) from bills paid over")
     if salary is not None:
         said.append(f"from salaries: {salary[1]}")
     if not said:
