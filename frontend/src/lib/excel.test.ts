@@ -56,6 +56,8 @@ describe("a screen's cells as a workbook's", () => {
     const sheet = sheetOf<Row>([{ key: "number", label: "Number" }, { key: "total", label: "Total", kind: "money" },
       { key: "_go", label: "" }], [{ number: "A", total: "10.00" }, { number: "B", total: "5.00", foreign_currency: "USD" }]);
     expect(sheet.columns.map((column) => column.label)).toEqual(["Number", "Total", "Currency"]);
+    // Each column names its field: the server compares each cell with that field of its row, not the whole row.
+    expect(sheet.columns.map((column) => column.key)).toEqual(["number", "total", "foreign_currency"]);
     expect(sheet.rows).toEqual([["A", { n: "10.00" }, null], ["B", { n: "5.00" }, "USD"]]);
     expect(sheet.notes).toHaveLength(1);
   });

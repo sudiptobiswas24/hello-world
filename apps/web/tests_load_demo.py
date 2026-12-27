@@ -742,8 +742,11 @@ class TheTradingListsShowTheDemoTests(SignsInAsTheDemo, TestCase):
         invoices = {invoice.number: invoice for invoice in Invoice.objects.filter(posted=True)}
         self.assertEqual(sorted(row["number"] for row in rows), sorted(invoices))
         body = {"endpoint": "/api/sales/invoices/", "query": {"posted": "true"}, "title": "Invoices",
-                "columns": [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
-                            {"label": "Total", "kind": "money"}, {"label": "Currency", "kind": "text"}],
+                # Each column names its field, as the screen sends it: a figure is compared with that field alone.
+                "columns": [{"label": "Number", "kind": "text", "key": "number"},
+                            {"label": "Date", "kind": "date", "key": "invoice_date"},
+                            {"label": "Total", "kind": "money", "key": "total"},
+                            {"label": "Currency", "kind": "text", "key": "foreign_currency"}],
                 "rows": [[row["number"], {"d": row["invoice_date"]}, {"n": row["total"]}, row["foreign_currency"]]
                          for row in rows], "ids": [row["id"] for row in rows]}
         answer = self.as_("rohit").post("/api/web/export/", body, format="json")
