@@ -9,7 +9,9 @@ them and take the answer back. An office address and another customer's order ar
 gives a new person at Acme an account, closes it and reopens it; a Sales Rep is offered none of it.
 """
 
+import datetime
 import re
+from decimal import Decimal
 
 try:
     from playwright.sync_api import expect
@@ -18,9 +20,11 @@ except ImportError:  # pragma: no cover - the base class skips, saying why
 
 from django.core import mail
 
+from apps.core.models import Currency, ExchangeRate
 from apps.manufacturing.complaints import Complaint
 from apps.portal.models import AccountStatus, PortalAccount
-from apps.portal.tests import PortalFixture
+from apps.portal.tests import MARCH, PortalFixture
+from apps.sales.models import SalesOrder, SalesOrderLine
 
 from .tests_browser import PASSWORD, BrowserTestCase
 
@@ -81,6 +85,49 @@ class PortalInTheBrowserTests(PortalFixture, BrowserTestCase):
         expect(page.get_by_role("cell", name="ACME/T/7")).to_be_visible()
         self.go(page, "Samples")
         expect(page.get_by_role("link", name=self.a_sample.number)).to_be_visible()
+        self.assertEqual(self.problems, [])
+
+    def test_a_cancelled_order_offers_no_papers_and_two_currencies_read_one_at_a_time(self):
+        # The review of w3-portal (calc_w3-portal/review_fix_scenarios.py). Acme is billed once more, in EUR: 2 x 50.00
+        # at 1.10. The summary waited on a statement in no currency, which sales refuses across two, and drew nothing.
+        eur = Currency.objects.create(code="EUR", name="Euro")
+        ExchangeRate.objects.create(currency=eur, rate=Decimal("1.10"), valid_from=datetime.date(2026, 1, 1))
+        in_euros = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=eur)
+        SalesOrderLine.objects.create(order=in_euros, item=self.item, uom=self.uom, quantity=Decimal("2"),
+                                      unit_price=Decimal("50"), revenue_account=self.revenue)
+        in_euros.confirm()
+        self.ship(in_euros, "2")
+        self.bill(in_euros, on=MARCH)
+        to_cancel = self.order_for(self.customer, "4", "100")
+
+        page = self.open_portal()
+        # 600.00 of the dollar invoice and 100.00 EUR at 1.10: 710.00 in the company's own dollars.
+        expect(page.get_by_test_id("amount-due")).to_have_text("710.00")
+        expect(page.get_by_label("Overdue in USD")).to_contain_text("600.00")
+        expect(page.get_by_label("Overdue in EUR")).to_contain_text("100.00")
+        page.get_by_label("Overdue in EUR").click()
+        expect(page.get_by_role("heading", name="Statement of account")).to_be_visible()
+        expect(page.get_by_label("Currency")).to_have_value("EUR")
+        expect(page.get_by_test_id("closing-balance")).to_have_text("100.00")
+        page.get_by_label("Currency").select_option("USD")
+        expect(page.get_by_test_id("closing-balance")).to_have_text("600.00")
+
+        # The order as confirmed offers both its papers; once cancelled, neither.
+        self.go(page, "Orders")
+        page.get_by_role("link", name=to_cancel.number).click()
+        expect(page.get_by_test_id("order-total")).to_have_text("USD 400.00")
+        expect(page.get_by_role("link", name="Order acknowledgement (PDF)")).to_be_visible()
+        expect(page.get_by_role("link", name="Proforma invoice (PDF)")).to_be_visible()
+        to_cancel.cancel()
+        page.reload()
+        # Absent only once the page has drawn the order again: its status, which only the cancelled order shows.
+        expect(page.get_by_text("Cancelled", exact=False).first).to_be_visible()
+        expect(page.get_by_test_id("order-total")).to_have_text("USD 400.00")
+        expect(self.links(page, "Order acknowledgement (PDF)")).to_have_count(0)
+        expect(self.links(page, "Proforma invoice (PDF)")).to_have_count(0)
+        answer = page.request.get(f"{self.live_server_url}/api/portal/orders/{to_cancel.pk}/pdf/?kind=proforma")
+        self.assertEqual(answer.status, 400)
+        self.assertEqual(answer.json(), {"kind": ["This order is cancelled; nothing of it is sent."]})
         self.assertEqual(self.problems, [])
 
     def test_the_buyer_raises_a_complaint_on_the_batch_they_were_sent(self):

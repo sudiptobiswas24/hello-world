@@ -26,6 +26,7 @@ Withdrawing a complaint raised by mistake is the office's: it rejects it, saying
 from decimal import Decimal
 
 from django.contrib.staticfiles import finders
+from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -124,6 +125,32 @@ def _order_lines(order):
     return rows
 
 
+PAPERS = ("acknowledgement", "proforma")
+
+
+def refused_paper(order, kind):
+    """
+    Why the portal does not print `order` as `kind`, in the office's words, or "". The papers are the ones
+    SalesOrder.email_to_customer sends, so they are refused as it refuses them: nothing of a cancelled order, an
+    acknowledgement once confirmed, and never a line naming no tax on an item that bears it (refuse_untaxed_lines,
+    O671). Asked by the PDF and by the page's buttons (OrderSerializer.papers), so the page offers what this prints.
+    """
+    from apps.accounting.gst import refuse_untaxed_lines
+
+    if order.status == OrderStatus.CANCELLED:
+        return "This order is cancelled; nothing of it is sent."
+    if kind == "acknowledgement" and order.status != OrderStatus.CONFIRMED:
+        return "An order is acknowledged once it is confirmed."
+    lines = list(order.lines.all())
+    if not lines:
+        return "The order has no lines yet; there is nothing to send."
+    try:
+        refuse_untaxed_lines(lines, order.customer, f"{order.number or 'This order'} is not sent")
+    except ValidationError as refusal:
+        return " ".join(refusal.messages)
+    return ""
+
+
 class OrderSerializer(ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     sample_label = serializers.CharField(source="get_sample_display", read_only=True)
@@ -134,13 +161,18 @@ class OrderSerializer(ModelSerializer):
     lines = serializers.SerializerMethodField()
     deliveries = serializers.SerializerMethodField()
     invoices = serializers.SerializerMethodField()
+    papers = serializers.SerializerMethodField()
 
     class Meta:
         model = SalesOrder
-        read_back_lists = ["lines", "deliveries", "invoices"]
+        read_back_lists = ["lines", "deliveries", "invoices", "papers"]
         fields = ["id", "number", "order_date", "reference", "customer_po_date", "status", "status_label", "sample",
-                  "sample_label", "currency", "subtotal", "tax", "total", "lines", "deliveries", "invoices"]
+                  "sample_label", "currency", "subtotal", "tax", "total", "lines", "deliveries", "invoices", "papers"]
         read_only_fields = fields
+
+    def get_papers(self, obj):
+        """The papers the order prints as on the portal (refused_paper): none of a cancelled one."""
+        return [kind for kind in PAPERS if not refused_paper(obj, kind)]
 
     def get_currency(self, obj):
         return _code(obj.currency)
@@ -182,8 +214,11 @@ class OrderViewSet(PortalScopedMixin, viewsets.ReadOnlyModelViewSet):
         """?kind=acknowledgement (the default) or proforma: the papers the office sends."""
         order = self.get_object()
         kind = str(request.query_params.get("kind") or "acknowledgement")
-        if kind not in ("acknowledgement", "proforma"):
+        if kind not in PAPERS:
             raise DRFValidationError({"kind": ["The order prints as an acknowledgement or a proforma."]})
+        refused = refused_paper(order, kind)
+        if refused:
+            raise DRFValidationError({"kind": [refused]})
         return _pdf(order.render_pdf(proforma=kind == "proforma"), f"{kind}-{order.number}.pdf")
 
 
@@ -323,12 +358,42 @@ class InvoiceViewSet(PortalScopedMixin, viewsets.ReadOnlyModelViewSet):
 # -- the account as a whole: what is owed, the statement ------------------------------------------------------------
 
 
+def account_currencies(party):
+    """
+    The currencies the party's account is in: those its posted invoices and its posted receipts against receivables
+    are in, as sales._statement_currency finds them, the company's own first and the rest by code. A statement adds
+    up one currency, so the portal reads one at a time: asked with none, the statement of a customer billed in rupees
+    and once in dollars refused, and the portal's summary with it, which every page waits on.
+    """
+    from apps.core.models import Currency
+    from apps.sales.models import Payment, receivable_accounts
+
+    used = set(Invoice.objects.filter(customer=party, posted=True).values_list("currency_id", flat=True)) | set(
+        Payment.objects.filter(party=party, posted=True, counterpart_account__in=receivable_accounts())
+        .values_list("currency_id", flat=True))
+    base = Company.get().base_currency_id
+    return sorted(Currency.objects.filter(pk__in=used - {None}), key=lambda one: (one.pk != base, one.code))
+
+
 def _statement(party, params):
-    """The party's statement (sales.customer_statement), ?as_of= and ?since= read as dates or refused in words."""
+    """
+    The party's statement (sales.customer_statement) in one currency of its account: ?currency= its code, else the
+    first of account_currencies; ?as_of= and ?since= read as dates or refused in words. Answers the statement and the
+    currencies the account is in, for the page to offer the others.
+    """
     from django.utils.dateparse import parse_date
 
     from apps.sales.models import customer_statement
 
+    currencies = account_currencies(party)
+    code = str(params.get("currency") or "").strip().upper()
+    if code:
+        chosen = next((one for one in currencies if one.code.upper() == code), None)
+        if chosen is None:
+            held = ", ".join(one.code for one in currencies) or "nothing yet"
+            raise DRFValidationError({"currency": [f"Your account has nothing in {code}; it is in {held}."]})
+    else:
+        chosen = currencies[0] if currencies else None
     days = {}
     for key in ("as_of", "since"):
         text = str(params.get(key) or "").strip()
@@ -340,7 +405,8 @@ def _statement(party, params):
             raise DRFValidationError({key: [f"{text} is not a date: give it as 2026-03-31."]})
     if days["as_of"] and days["since"] and days["since"] > days["as_of"]:
         raise DRFValidationError({"since": ["The statement starts on or before the day it runs to."]})
-    return customer_statement(party, as_of=days["as_of"], since=days["since"])
+    drawn = customer_statement(party, as_of=days["as_of"], since=days["since"], currency=chosen)
+    return drawn, currencies
 
 
 class SummaryViewSet(PortalView, viewsets.ViewSet):
@@ -350,10 +416,10 @@ class SummaryViewSet(PortalView, viewsets.ViewSet):
         from django.conf import settings
 
         from apps.manufacturing.complaints import ComplaintCategory, ComplaintStatus
-        from apps.sales.models import outstanding_balance
+        from apps.sales.models import customer_statement, outstanding_balance
 
         account, party, company = self.account, self.party, Company.get()
-        drawn = _statement(party, {})
+        currencies = account_currencies(party)
         waiting = [version for version in ArtworkVersion.objects.filter(
             artwork__customer=party, status=VersionStatus.SENT).select_related("artwork")
             if version.artwork.latest().pk == version.pk]
@@ -365,8 +431,9 @@ class SummaryViewSet(PortalView, viewsets.ViewSet):
             "base_currency": _code(company.base_currency),
             # Everything they owe, in the base currency, each invoice at the rate it posted at (outstanding_balance).
             "amount_due": outstanding_balance(party),
-            "statement_currency": _code(drawn["currency"]),
-            "overdue": drawn["overdue"],
+            # What is overdue, in each currency the account is in: a statement adds up one at a time.
+            "overdue": [{"currency": _code(one), "amount": customer_statement(party, currency=one)["overdue"]}
+                        for one in currencies or [company.base_currency]],
             "open_orders": SalesOrder.objects.filter(customer=party, status=OrderStatus.CONFIRMED).count(),
             "open_complaints": Complaint.objects.filter(customer=party, status=ComplaintStatus.OPEN).count(),
             "artwork_waiting": len(waiting),
@@ -377,12 +444,13 @@ class SummaryViewSet(PortalView, viewsets.ViewSet):
 
 
 class StatementViewSet(PortalView, viewsets.ViewSet):
-    """Every movement on their account with its running balance (?as_of=, ?since=), and the same as a PDF."""
+    """Every movement on their account with its running balance (?currency=, ?as_of=, ?since=), and the same as a PDF."""
 
     def list(self, request):
-        drawn = _statement(self.party, request.query_params)
+        drawn, currencies = _statement(self.party, request.query_params)
         return Response({
-            "currency": _code(drawn["currency"]), "as_of": drawn["as_of"], "since": drawn["since"],
+            "currency": _code(drawn["currency"]), "currencies": [one.code for one in currencies],
+            "as_of": drawn["as_of"], "since": drawn["since"],
             "opening_balance": drawn["opening_balance"], "closing_balance": drawn["closing_balance"],
             "overdue": drawn["overdue"],
             "entries": [{"date": row.date, "kind": row.kind, "reference": row.reference,
@@ -394,7 +462,7 @@ class StatementViewSet(PortalView, viewsets.ViewSet):
     def pdf(self, request):
         from apps.sales.models import render_statement_pdf
 
-        drawn = _statement(self.party, request.query_params)
+        drawn, _currencies = _statement(self.party, request.query_params)
         return _pdf(render_statement_pdf(drawn), f"statement-{drawn['as_of']:%Y%m%d}.pdf")
 
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ApiError, get, send, toldAs, type Query } from "../api/client";
 import { count, date, money, quantity } from "../lib/format";
@@ -80,11 +80,14 @@ export function Summary() {
               <strong data-testid="amount-due">{money(summary.amount_due)}</strong>
               <small>{summary.base_currency}</small>
             </Link>
-            <Link className="tile link" to="/invoices" aria-label="Overdue">
-              <span>Overdue</span>
-              <strong data-testid="overdue">{money(summary.overdue)}</strong>
-              <small>{summary.statement_currency}</small>
-            </Link>
+            {summary.overdue.map((owed) => (
+              <Link key={owed.currency} className="tile link" to={`/statement?currency=${owed.currency}`}
+                aria-label={`Overdue in ${owed.currency}`}>
+                <span>Overdue</span>
+                <strong data-testid="overdue">{money(owed.amount)}</strong>
+                <small>{owed.currency}</small>
+              </Link>
+            ))}
             <Link className="tile link" to="/orders" aria-label="Open orders">
               <span>Open orders</span>
               <strong>{count(summary.open_orders)}</strong>
@@ -173,10 +176,12 @@ export function OrderPage({ kind }: { kind: "orders" | "samples" }) {
               {order.reference && <> · Your reference {order.reference}</>}
               {order.sample && <> · {order.sample_label} sample</>}
             </p>
-            <div className="papers">
-              <Paper href={`${path}pdf/`}>Order acknowledgement (PDF)</Paper>
-              {kind === "orders" && <Paper href={`${path}pdf/?kind=proforma`}>Proforma invoice (PDF)</Paper>}
-            </div>
+            {order.papers.length > 0 && (
+              <div className="papers">
+                {order.papers.includes("acknowledgement") && <Paper href={`${path}pdf/`}>Order acknowledgement (PDF)</Paper>}
+                {kind === "orders" && order.papers.includes("proforma") && <Paper href={`${path}pdf/?kind=proforma`}>Proforma invoice (PDF)</Paper>}
+              </div>
+            )}
           </div>
           <div className="card table-wrap">
             <table>
@@ -346,15 +351,27 @@ function nothing(value: string): boolean {
 export function Statement() {
   const [since, setSince] = useState("");
   const [asOf, setAsOf] = useState("");
+  // An account in more than one currency is read one currency at a time; the Overdue tile of each sends it here.
+  const [searchParams] = useSearchParams();
+  const [currency, setCurrency] = useState(searchParams.get("currency") ?? "");
   const query = new URLSearchParams();
+  if (currency) query.set("currency", currency);
   if (since) query.set("since", since);
   if (asOf) query.set("as_of", asOf);
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  const read = useRead<StatementData>(STATEMENT, { since: since || undefined, as_of: asOf || undefined });
+  const read = useRead<StatementData>(STATEMENT, { currency: currency || undefined, since: since || undefined, as_of: asOf || undefined });
+  const currencies = read.data?.currencies ?? [];
   return (
     <>
       <h2>Statement of account</h2>
       <div className="card papers">
+        {currencies.length > 1 && (
+          <label className="field">Currency{" "}
+            <select value={currency || read.data?.currency || ""} onChange={(event) => setCurrency(event.target.value)}>
+              {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
+            </select>
+          </label>
+        )}
         <label className="field">From <input type="date" value={since} onChange={(event) => setSince(event.target.value)} /></label>
         <label className="field">To <input type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} /></label>
         <Paper href={`${STATEMENT}pdf/${suffix}`}>Statement (PDF)</Paper>
