@@ -15,5 +15,12 @@ export const MONEY_IN: FieldDef["ref"] = {
   label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
 };
 
+/** Where what customs rejected of a refund is charged: an expense account, the loss. */
+export const CHARGED_TO: FieldDef["ref"] = {
+  endpoint: "/api/accounting/accounts/", permission: "accounting.view_account",
+  query: { account_type: "expense", is_active: "true" },
+  label: (row: Row) => `${String(row.code)} · ${String(row.name)}`,
+};
+
 export const CLAIM_STATUS: Record<string, string> = { draft: "Draft", lodged: "Lodged", void: "Void" };
 export const CLAIM_TONES: Record<string, string> = { draft: "draft", lodged: "open", void: "void" };

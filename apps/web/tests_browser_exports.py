@@ -249,3 +249,47 @@ class ExportsInTheBrowserTests(ExportBrowserCase):
         rep = self.sign_in(self.person("Sales Rep"), "/app/", page=self.new_page())
         expect(self.links(rep, "IGST refund claims")).to_have_count(0)
         self.assertEqual(self.problems, [])
+
+    def test_accounts_write_off_what_customs_reject_and_reverse_it(self):
+        """
+        Review C: 295.92 claimed, customs pay 200.00 and reject 95.92. The receivables desk writes the 95.92 off to
+        the loss account from the claim: nothing left to come, the refund receivable at 0.00 and the loss at 95.92.
+        Reversed, the 95.92 is to come again. The GST officer reads the claim and is offered no write-off.
+        """
+        from apps.sales.exports import receive
+
+        bill = ShippingBill.objects.create(invoice=self.export, sb_number="1234567",
+                                           sb_date=datetime.date(2026, 9, 14), port_code="INNSA1")
+        claim = IgstRefundClaim.objects.create(claim_date=datetime.date(2026, 9, 30))
+        line = IgstRefundClaimLine.objects.create(claim=claim, shipping_bill=bill)
+        claim.lodge()
+        receive(line, Decimal("200.00"), self.bank, on_date=datetime.date(2026, 11, 5))
+        loss = Account.objects.create(code="5910", name="IGST refunds rejected", account_type=AccountType.EXPENSE)
+
+        accounts = self.sign_in(self.person("AR Manager"), f"/app/sales/igst-refunds/{claim.pk}")
+        expect(accounts.get_by_label("Still to come", exact=True)).to_have_text("95.92")
+        accounts.get_by_role("button", name="Write off", exact=True).click()
+        form = accounts.get_by_role("form", name="Write off")
+        form.get_by_label("On shipping bill").select_option(label="1234567 · INNSA1 · 95.92 to come")
+        form.get_by_label("Charged to").select_option(label="5910 · IGST refunds rejected")
+        form.get_by_label("Written off on").fill("2026-11-06")
+        form.get_by_label("Why customs did not refund it").fill("Customs rejected the rest")
+        form.get_by_role("button", name="Write off", exact=True).click()
+        self.toast(accounts, "Written off")
+        expect(accounts.get_by_label("Still to come", exact=True)).to_have_text("0.00")
+        expect(accounts.get_by_label("Written off", exact=True)).to_have_text("95.92")
+        expect(accounts.locator("section.related tr", has_text="Written off: Customs rejected the rest")).to_have_count(1)
+        self.assertEqual((self.ledger(self.refund), self.ledger(loss)), (Decimal("0.00"), Decimal("95.92")))
+        expect(accounts.get_by_role("button", name="Write off", exact=True)).to_have_count(0)
+
+        with self.answering(accounts, ""):
+            accounts.locator("section.related tr", has_text="Written off: Customs rejected the rest").get_by_role(
+                "button", name="Reverse", exact=True).click()
+            self.toast(accounts, "Write-off reversed")
+        expect(accounts.get_by_label("Still to come", exact=True)).to_have_text("95.92")
+        self.assertEqual((self.ledger(self.refund), self.ledger(loss)), (Decimal("95.92"), Decimal("0.00")))
+
+        officer = self.sign_in(self.person("GST Officer"), f"/app/sales/igst-refunds/{claim.pk}", page=self.new_page())
+        expect(officer.get_by_label("Still to come", exact=True)).to_have_text("95.92")
+        expect(officer.get_by_role("button", name="Write off", exact=True)).to_have_count(0)
+        self.assertEqual(self.problems, [])
