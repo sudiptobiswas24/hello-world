@@ -84,8 +84,8 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
             "shipping_note", "drop_ship_for", "subcontract_warehouse",
             "receipt_status", "bill_status", "subtotal", "tax_total", "total", "extra", "taxes_taken_under",
             "not_cancellable", "buyer", "buyer_name",
-            # Set by the system: the rate it kept when confirmed (O825).
-            "exchange_rate",
+            # Set by the system: the rate it kept when confirmed (O825), the bay a consignment draw took from (O828).
+            "exchange_rate", "drawn_from",
         ]
         # Status moves by confirm/cancel, which ask what they ask. Written
         # here, a clerk confirmed past the approval tiers. Sales always had
