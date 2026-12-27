@@ -8,17 +8,22 @@ type Claim = {
   igst: string; cgst: string; sgst: string; cess: string;
 };
 type Row = Claim & { id: string; period: string };
-type Due = { bill: number; number: string; kind: string; reason: string; igst: string; cgst: string; sgst: string; cess: string };
+type Due = {
+  bill: number | null; delivery: number | null; number: string; kind: string; reason: string;
+  igst: string; cgst: string; sgst: string; cess: string;
+};
 
 const KIND: Record<string, string> = {
   rule37: "Rule 37 reversal", rule37_reclaim: "Rule 37 reclaim", s17_5: "17(5) blocked", s17_5_reclaim: "17(5) given back",
   s16_4: "16(4) lapsed", s16_4_reclaim: "16(4) given back",
   s16_4b: "16(4) lapsed, 17(5) blocked", s16_4b_reclaim: "16(4) blocked given back",
   s17_5r: "17(5) blocked, reverse charge", s17_5r_reclaim: "17(5) reverse charge given back",
+  s17_5h: "17(5)(h) free sample", s17_5h_reclaim: "17(5)(h) sample came back",
 };
 
 /**
- * What a review today would take back or give back (Rule 37, s.17(5), s.16(4)), and the button that books it.
+ * What a review today would take back or give back (Rule 37, s.17(5), s.16(4), free samples under s.17(5)(h)), and
+ * the button that books it.
  * Shown only to whoever may run the review; the server checks again.
  */
 function CreditReview() {
@@ -34,10 +39,10 @@ function CreditReview() {
       {rows.length === 0 ? <p>Nothing to take back or give back today.</p> : (
         <>
           <table className="table">
-            <thead><tr><th>Bill</th><th>What</th><th>Why</th><th>IGST</th><th>CGST</th><th>SGST</th><th>Cess</th></tr></thead>
+            <thead><tr><th>Bill or delivery</th><th>What</th><th>Why</th><th>IGST</th><th>CGST</th><th>SGST</th><th>Cess</th></tr></thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={`${row.bill}-${row.kind}-${index}`}>
+                <tr key={`${row.bill ?? ""}-${row.delivery ?? ""}-${row.kind}-${index}`}>
                   <td>{row.number}</td><td>{KIND[row.kind] ?? row.kind}</td><td>{row.reason}</td>
                   <td className="num">{money(row.igst)}</td><td className="num">{money(row.cgst)}</td>
                   <td className="num">{money(row.sgst)}</td><td className="num">{money(row.cess)}</td>

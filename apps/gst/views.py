@@ -634,14 +634,15 @@ class GstLedgersViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
 
 class CreditReversalViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    The credit taken back and given back (reversals.py). due/ GET: what a review today would book; review/
-    POST: book it. Each event is booked by the review, never typed: the law and the payments decide it.
+    The credit taken back and given back (reversals.py): on bills, and on free samples' deliveries (17(5)(h)).
+    due/ GET: what a review today would book; review/ POST: book it. Each event is booked by the review, never
+    typed: the law and the payments decide it.
     """
 
-    queryset = CreditReversal.objects.select_related("bill__vendor")
+    queryset = CreditReversal.objects.select_related("bill__vendor", "delivery__sales_order__customer")
     serializer_class = CreditReversalSerializer
-    filter_fields = ["bill", "kind", "period"]
-    search_fields = ["bill__number", "bill__reference"]
+    filter_fields = ["bill", "delivery", "kind", "period"]
+    search_fields = ["bill__number", "bill__reference", "delivery__number", "delivery__reference"]
     date_field = "date"
     action_permission_map = {"review": "gst.add_creditreversal", "due": "gst.view_creditreversal"}
 

@@ -166,17 +166,43 @@ class GstLedgersSerializer(ModelSerializer):
 
 
 class CreditReversalSerializer(ModelSerializer):
-    bill_number = serializers.CharField(source="bill.number", read_only=True)
-    reference = serializers.CharField(source="bill.reference", read_only=True)
-    vendor_name = serializers.CharField(source="bill.vendor.name", read_only=True)
+    """
+    A reversal on a bill (or note), or on a free sample's delivery (17(5)(h), O848): `number`, `reference` and
+    `party_name` are the document's, whichever it is; `bill_number` and `vendor_name` stay for a bill's.
+    """
+
+    bill_number = serializers.SerializerMethodField()
+    delivery_number = serializers.SerializerMethodField()
+    number = serializers.SerializerMethodField(help_text="The bill's number, or the free sample's delivery's.")
+    reference = serializers.SerializerMethodField()
+    vendor_name = serializers.SerializerMethodField()
+    party_name = serializers.SerializerMethodField(help_text="The supplier of a bill, or the customer sent the sample.")
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
 
     class Meta:
         model = CreditReversal
-        fields = ["id", "bill", "bill_number", "reference", "vendor_name", "kind", "kind_label", "reason", "date",
-                  "period", "igst", "cgst", "sgst", "cess", "account", "input_accounts", "journal_entry",
-                  "created_at", "updated_at"]
+        fields = ["id", "bill", "bill_number", "delivery", "delivery_number", "number", "reference", "vendor_name",
+                  "party_name", "kind", "kind_label", "reason", "date", "period", "igst", "cgst", "sgst", "cess",
+                  "account", "input_accounts", "journal_entry", "worked", "created_at", "updated_at"]
         read_only_fields = fields
+
+    def get_bill_number(self, row):
+        return row.bill.number if row.bill_id else ""
+
+    def get_delivery_number(self, row):
+        return row.delivery.number if row.delivery_id else ""
+
+    def get_number(self, row):
+        return row.document().number
+
+    def get_reference(self, row):
+        return row.document().reference
+
+    def get_vendor_name(self, row):
+        return row.bill.vendor.name if row.bill_id else ""
+
+    def get_party_name(self, row):
+        return row.bill.vendor.name if row.bill_id else row.delivery.sales_order.customer.name
 
 
 class BlockedCreditSerializer(ModelSerializer):
