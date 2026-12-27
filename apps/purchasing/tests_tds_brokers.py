@@ -232,3 +232,60 @@ class BrokerTdsOnTheCalendarTests(BrokerTdsTestCase):
         self.assertEqual(deposit(), ("done", "All 2 deduction(s) from bills paid over", Decimal("0")))
         challan.void(on_date=PAID)
         self.assertEqual(deposit()[2], Decimal("940.00"))
+
+
+def on(day):
+    return mock.patch("django.utils.timezone.localdate", return_value=day)
+
+
+class BrokerTdsAtTheDatedThresholdsTests(BrokerTdsTestCase):
+    """
+    L14 for brokers (review of w3-gst, probe D, calc_w3-gst/review_fix.py F3): a 194H rate row from 1 Apr 2027 with a
+    year's threshold of 25,000, the section's template still 20,000. A broker's bill of 22,000 on 10 May 2027 is under
+    the row's 25,000 and deducts nothing; 5,000 more on 20 May takes the year to 27,000 and deducts 2% of it, 540.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounting.tds import TdsRate
+
+        self.row = TdsRate.objects.create(
+            section=self.section, applies_from=datetime.date(2027, 4, 1), rate_percent=Decimal("2"),
+            no_pan_rate_percent=Decimal("20"), single_threshold=None, annual_threshold=Decimal("25000"),
+            confirmed_on=datetime.date(2027, 3, 1))
+
+    def test_a_broker_bill_reads_the_row_standing_on_its_day(self):
+        self.assertEqual((self.section.annual_threshold, self.section.thresholds_on(datetime.date(2027, 5, 10))),
+                         (Decimal("20000"), (None, Decimal("25000"))))
+        with on(datetime.date(2027, 5, 12)):
+            self.broker_invoice("22000", datetime.date(2027, 5, 5))
+            first = BrokerBill.bill(self.broker, datetime.date(2027, 5, 10))
+        self.assertEqual((first.amount, first.tds_base, first.tds_amount, first.rate_row),
+                         (Decimal("22000.00"), Decimal("0"), Decimal("0"), self.row))
+        self.assertEqual(tds_return(datetime.date(2027, 4, 1), datetime.date(2027, 6, 30)), [])
+        with on(datetime.date(2027, 5, 21)):
+            self.broker_invoice("5000", datetime.date(2027, 5, 15))
+            second = BrokerBill.bill(self.broker, datetime.date(2027, 5, 20))
+        self.assertEqual((second.tds_base, second.tds_amount), (Decimal("27000.00"), Decimal("540.00")))
+        first.refresh_from_db()
+        self.assertEqual(first.caught_up_by, second)
+
+    def test_a_bill_before_the_row_reads_the_thresholds_standing_then(self):
+        # 10 June 2026 is before the row: the section's 20,000 stands, and 22,000 deducts 440 (the O833 probe's).
+        self.assertEqual(self.broker_bill().tds_amount, Decimal("440.00"))
+
+    def test_the_row_a_brokers_bill_was_worked_at_keeps_its_thresholds(self):
+        with on(datetime.date(2027, 5, 12)):
+            self.broker_invoice("22000", datetime.date(2027, 5, 5))
+            bill = BrokerBill.bill(self.broker, datetime.date(2027, 5, 10))
+        self.row.refresh_from_db()
+        self.row.annual_threshold = Decimal("30000")
+        with self.assertRaises(ValidationError):
+            self.row.save()
+        # Voided, the bill no longer holds the row's figures.
+        with on(datetime.date(2027, 5, 12)):
+            bill.void(reason="Billed twice", on_date=datetime.date(2027, 5, 12))
+        self.row.refresh_from_db()
+        self.row.annual_threshold = Decimal("30000")
+        self.row.save()
+        self.assertEqual(self.section.thresholds_on(datetime.date(2027, 5, 10)), (None, Decimal("30000")))
