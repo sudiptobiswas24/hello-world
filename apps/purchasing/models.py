@@ -6070,7 +6070,12 @@ class BillLine(PostedLineMixin, TaxedLineMixin, AuditModel):
         # line's account. Counted, it refused the undo's own way forward, capitalising again.
         # Those standing count against the units: a draft counted when they were made and since deleted or
         # cut gave its share back to the line's account, and that unit can be capitalised now (O353).
-        standing = self.assets.exclude(status=AssetStatus.CANCELLED).count()
+        # The units: a part split off one of them stands on that unit's capitalisation and bill line
+        # (FixedAsset.stands_on_its_machine) and is a piece of it, not a unit of its own. Counted, a machine with a
+        # part split off counted twice, and the other unit of a two-unit line, once undone, could not be
+        # capitalised again: "already capitalised" with one unit free (O903).
+        standing = self.assets.exclude(status=AssetStatus.CANCELLED).exclude(
+            parent__isnull=False, capitalisation_entry=models.F("parent__capitalisation_entry")).count()
         if standing and self.quantity - given_back_or_waiting(self, "debits_line") - standing <= 0:
             raise ValidationError("This line has already been capitalised.")
         undone_on = JournalEntry.objects.filter(

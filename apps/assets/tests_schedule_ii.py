@@ -420,6 +420,26 @@ class ComponentTests(ScheduleIIFixture):
         self.assertEqual((line.cost, line.salvage_value), (Decimal("100000.00"), Decimal("5000.00")))
         self.assertFalse(FixedAsset.objects.filter(pk=screw.pk).exists())
 
+    def test_a_part_split_off_one_unit_is_not_counted_as_another(self):
+        # O903: two extruders on one line, 60,000.00 each. The part split off the first counted as a unit of its own,
+        # so with the second undone the line read as capitalised in full and the second could not come back.
+        from apps.purchasing.models import Bill, BillLine
+
+        bill = Bill.objects.create(vendor=self.vendor, bill_date=D(2026, 4, 1), payable_account=self.payable,
+                                   currency=self.usd)
+        line = BillLine.objects.create(bill=bill, description="Extruder", quantity=Decimal("2"),
+                                       unit_price=Decimal("60000"), expense_account=self.expense)
+        bill.post()
+        first, second = line.capitalise_as_asset(self.category, name="Extruder", salvage_value="3000")
+        first.split_off("Screw and barrel", "20000", 60)
+        second.uncapitalise()
+        again = line.capitalise_as_asset(self.category, name="Extruder", salvage_value="3000")
+        # What is left in the line's account: 1,20,000 less the first (40,000) and its part (20,000).
+        self.assertEqual([asset.cost for asset in again], [Decimal("60000.00")])
+        # Both units stand now, the part with the first: nothing is left to capitalise.
+        with self.assertRaisesMessage(ValidationError, "already been capitalised"):
+            line.capitalise_as_asset(self.category, name="Extruder")
+
     def test_undoing_the_capitalisation_takes_its_parts_with_it(self):
         line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
         screw = line.split_off("Screw and barrel", "20000", 60)
