@@ -5716,10 +5716,14 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first=True)
     @takes_back(when=lambda self: self.is_return())
-    def post(self, by=None):
+    def post(self, by=None, drop_ship_cost=None):
         """
         Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only as accounts let it
         go beforehand (release_credit), and is shipped by somebody else.
+
+        `drop_ship_cost`, from the vendor's drop-ship receipt that raises and posts this delivery: {cost of sales
+        account: amount} it booked for these goods, which a sample's cost is moved from (samples.py, O845). A
+        drop-ship's own entry books nothing: the receipt charged cost of sales.
         """
         if self.posted:
             raise ValidationError("This delivery is already posted.")
@@ -6073,7 +6077,7 @@ class Delivery(AuditModel):
                            "returned_under_release", "journal_entry", "updated_at"]
         )
         # A sample's goods cost a selling expense, not a sale's cost: moved off its own entry (samples.py).
-        self.samples_entry = book_to_samples(self, is_return)
+        self.samples_entry = book_to_samples(self, is_return, booked=drop_ship_cost if self.is_drop_ship else None)
         if self.samples_entry is not None:
             super(Delivery, self).save(update_fields=["samples_entry", "updated_at"])
         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
@@ -6198,7 +6202,8 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first="locked_before_returning")
     @takes_back
-    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None):
+    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None,
+                      drop_ship_cost=None):
         """
         Take goods back: reverse the stock movement and, unless this is a
         replacement rather than a refund, credit whatever was invoiced for
@@ -6283,7 +6288,8 @@ class Delivery(AuditModel):
             hold_with_what_they_draw(Invoice.objects.filter(posted=True, credits__isnull=True,
                                                             lines__order_line__in=self.lines.values("order_line"))
                                      .distinct().order_by("pk"))
-        customer_return.post()
+        # A drop-ship's goods went back to the vendor, whose receipt return took back the cost of sales (O845).
+        customer_return.post(drop_ship_cost=drop_ship_cost)
         # Credited for what came back on this return, not for everything
         # the delivery carried.
         # Each names the return it credits (Invoice.settles_return), so a replacement is never drafted for goods

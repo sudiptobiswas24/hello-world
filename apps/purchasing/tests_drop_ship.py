@@ -456,3 +456,43 @@ class ADropShipOrderKeepsTheSalesOrderItDeliversToTests(PurchasingLifecycleTestC
             order.save()
         GoodsReceipt.objects.get(pk=receipt.pk).create_return(debit_bills=False)
         self.assertEqual(sale.lines.get().quantity_shipped(), Decimal("0"))
+
+
+class ADropShippedSampleTests(DropShipTestCase):
+    """
+    O845: 10 of the item at 6.00 drop-shipped to a customer as a free sample. The vendor's receipt charges 60.00 to
+    cost of sales, and the sample moves it to samples, as a sample shipped from the shelf moves its delivery's cost:
+    the delivery's own entry books nothing for a drop-ship, so the cost stayed in cost of sales. 4 sent back to the
+    vendor take 24.00 back from cost of sales on the receipt's return, and the sample's return takes the 24.00 back
+    from samples: 36.00 left there, cost of sales 0.00 throughout.
+    """
+
+    def setUp(self):
+        from apps.sales.models import SalesSettings
+
+        super().setUp()
+        self.samples = Account.objects.create(code="5700", name="Samples", account_type=AccountType.EXPENSE)
+        settings = SalesSettings.get()
+        settings.samples_account = self.samples
+        settings.save()
+
+    def test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods(self):
+        from apps.sales.samples import SampleKind
+
+        sale = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 1, 1),
+                                         currency=self.usd, sample=SampleKind.FREE)
+        SalesOrderLine.objects.create(order=sale, item=self.item, uom=self.uom, quantity=Decimal("10"),
+                                      unit_price=Decimal("0"), revenue_account=self.revenue)
+        sale.confirm()
+        order = PurchaseOrder.create_for_drop_ship(sale, self.vendor, order_date=datetime.date(2026, 1, 2))
+        order.confirm()
+        receipt = self.receive(order, "10")
+        self.assertEqual(receipt.journal_entry.lines.get(account=self.cogs).debit, Decimal("60.00"))
+        delivery = Delivery.objects.get(sales_order=sale, is_drop_ship=True, reverses__isnull=True)
+        self.assertEqual(delivery.samples_entry.lines.get(account=self.samples).debit, Decimal("60.00"))
+        self.assertEqual((self.balance(self.cogs), self.balance(self.samples)), (Decimal("0"), Decimal("60.00")))
+        GoodsReceipt.objects.get(pk=receipt.pk).create_return(quantities={receipt.lines.get(): Decimal("4")},
+                                                               debit_bills=False)
+        returned = Delivery.objects.get(sales_order=sale, reverses=delivery)
+        self.assertEqual(returned.samples_entry.lines.get(account=self.samples).credit, Decimal("24.00"))
+        self.assertEqual((self.balance(self.cogs), self.balance(self.samples)), (Decimal("0"), Decimal("36.00")))
