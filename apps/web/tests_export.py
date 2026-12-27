@@ -144,8 +144,9 @@ class ExportTests(ScreensTestCase):
 
     def list_book(self, role="AR Manager", **changes):
         rows, cells, ids = self.listed(role)
-        return {**self.book(), "columns": [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
-                                           {"label": "Total", "kind": "money"}],
+        return {**self.book(), "columns": [{"label": "Number", "kind": "text", "key": "number"},
+                                           {"label": "Date", "kind": "date", "key": "invoice_date"},
+                                           {"label": "Total", "kind": "money", "key": "total"}],
                 "rows": cells, "ids": ids, "foot": None, **changes}
 
     def test_a_list_downloads_as_the_screen_shows_it(self):
@@ -178,7 +179,7 @@ class ExportTests(ScreensTestCase):
             self.assertIn(words, answer.json()[key][0])
 
         typed = [cells[0][:2] + [{"n": "999.00"}], cells[1]]
-        refused({"rows": typed}, "rows", f"Row 1: 999.00 is not what {INVOICES} holds for that row.")
+        refused({"rows": typed}, "rows", f"Row 1: 999.00 is not what {INVOICES} holds for that row in total.")
         refused({"rows": [cells[0]]}, "rows", f"The screen sent 1 rows; {INVOICES} finds 2 with this narrowing.")
         refused({"rows": [cells[0], cells[0]], "ids": [ids[0], ids[0]]}, "ids", "These are not the rows")
         refused({"ids": [ids[0], ids[0] + 1000]}, "ids", "These are not the rows")
@@ -232,3 +233,53 @@ class ExportTests(ScreensTestCase):
         self.assertEqual(wrong.status_code, 400)
         self.assertIn("Group by one of", str(wrong.json()))
         self.assertEqual(self.export("AR Manager", **{**report, "query": {}}).status_code, 403)
+
+    # The review of w3-portal: a list's foot, and a figure in a column that is not its own field.
+
+    def test_a_lists_foot_is_its_columns_total(self):
+        # Two invoices of 300.00 and 1000.00: a foot of 99,999,999.00 was written bold under "Read from" the list.
+        rows, cells, ids = self.listed()
+        self.assertEqual(sorted(Decimal(row["total"]) for row in rows), [Decimal("300.00"), Decimal("1000.00")])
+        forged = self.as_("AR Manager").post(EXPORT, self.list_book(foot=["Total", "", {"n": "99999999.00"}]),
+                                             format="json")
+        self.assertEqual(forged.status_code, 400, forged.content)
+        self.assertEqual(forged.json()["foot"], ["The foot's 99999999.00 under Total is not its column's total over "
+                                                 "the rows (1300.00): a list's foot is worked out of the rows it reads."])
+        a_day = self.as_("AR Manager").post(EXPORT, self.list_book(foot=["Total", {"d": "2026-03-01"}, None]),
+                                            format="json")
+        self.assertEqual(a_day.status_code, 400, a_day.content)
+        footed = self.as_("AR Manager").post(EXPORT, self.list_book(foot=["Total", "", {"n": "1300.00"}]),
+                                             format="json")
+        self.assertEqual(footed.status_code, 200, footed.content)
+        self.assertEqual(read_workbook(footed.content)["Invoices"][-1],
+                         [("Total", "text"), (None, ""), (Decimal("1300.00"), "#,##0.00")])
+
+    def test_a_figure_is_compared_with_its_own_columns_field(self):
+        # Each row's id in the Total column (2 and 1 for 300.00 and 1000.00) was a figure the row holds, and passed.
+        rows, cells, ids = self.listed()
+        swapped = [[c[0], c[1], {"n": str(r["id"])}] for c, r in zip(cells, rows)]
+        answer = self.as_("AR Manager").post(EXPORT, self.list_book(rows=swapped), format="json")
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertIn(f"is not what {INVOICES} holds for that row in total.", answer.json()["rows"][0])
+        # A column holding figures that names no field of the rows cannot be compared, and is refused.
+        unnamed = self.list_book()
+        unnamed["columns"] = [{"label": "Number", "kind": "text"}, {"label": "Date", "kind": "date"},
+                              {"label": "Total", "kind": "money"}]
+        refused = self.as_("AR Manager").post(EXPORT, unnamed, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("names no field", refused.json()["columns"][0])
+
+    def test_a_reports_foot_not_in_its_answer_is_named_as_worked_out(self):
+        report = {"endpoint": "/api/web/margins/", "title": "Margins", "query": {"group_by": "customer"},
+                  "columns": [{"label": "Customer", "kind": "text"}, {"label": "Sold", "kind": "money"}],
+                  "rows": [["Acme", {"n": "1300.00"}]], "foot": ["Total", {"n": "99999999.00"}]}
+        controller = User.objects.create_user("controller")
+        from django.contrib.auth.models import Group
+
+        controller.groups.add(Group.objects.get(name="Controller"))
+        client = APIClient()
+        client.force_authenticate(controller)
+        made = client.post(EXPORT, report, format="json")
+        self.assertEqual(made.status_code, 200, made.content)
+        about = {row[0][0]: row[1][0] for row in read_workbook(made.content)["About"] if len(row) > 1}
+        self.assertEqual(about["Worked out on the screen"], "Sold (total)")
