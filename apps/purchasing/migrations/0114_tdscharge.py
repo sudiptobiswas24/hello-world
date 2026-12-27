@@ -8,8 +8,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounting", "0053_duedaterule_tdsfigure_tdsstatement"),
-        ("purchasing", "0108_freight_taken_back"),
+        ("accounting", "0055_duedaterule_tdsfigure_tdsstatement"),
+        ("purchasing", "0113_purchase_order_remembers_its_bay"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

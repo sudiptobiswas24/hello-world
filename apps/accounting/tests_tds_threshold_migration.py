@@ -13,8 +13,8 @@ from django.test import TransactionTestCase, tag
 
 @tag("migration")
 class ThresholdsCarriedOntoEveryRateRowTests(TransactionTestCase):
-    before = [("accounting", "0051_bank_rules")]
-    after = [("accounting", "0052_tds_thresholds_dated")]
+    before = [("accounting", "0053_balance_confirmations")]
+    after = [("accounting", "0054_tds_thresholds_dated")]
 
     def test_each_row_takes_its_sections_thresholds(self):
         from django.db import connection
