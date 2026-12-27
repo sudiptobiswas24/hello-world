@@ -1,5 +1,5 @@
 import { useGet } from "../../api/hooks";
-import { today } from "../../forms/fields";
+import { today, yearStart } from "../../forms/fields";
 import { isNegative, money } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
 import { type Row, Section, StatementHead, usePeriod } from "./Statement";
@@ -10,12 +10,6 @@ interface Report {
   net_profit: string;
   income: Row[];
   expenses: Row[];
-}
-
-function yearStart(day: string): string {
-  // The Indian year starts in April.
-  const [year, month] = day.split("-").map(Number);
-  return `${month! >= 4 ? year : year! - 1}-04-01`;
 }
 
 /** What was earned and spent over a period, and what is left. */

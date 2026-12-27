@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router";
 
 import { useGet } from "../../api/hooks";
-import { today } from "../../forms/fields";
+import { yearStart } from "../../forms/fields";
 import { sum, toPaise } from "../../lib/decimal";
 import { money, quantity } from "../../lib/format";
 import { ErrorPanel } from "../../shell/ErrorPanel";
@@ -16,17 +16,11 @@ interface Row {
 
 const GROUPS: [string, string][] = [["customer", "Customer"], ["item", "Item"], ["month", "Month"], ["rep", "Rep"], ["industry", "Industry"]];
 
-/** The Indian financial year began on 1 April, in the plant's own date. */
-function financialYearStart(): string {
-  const [year, month] = today().split("-").map(Number) as [number, number];
-  return `${month >= 4 ? year : year - 1}-04-01`;
-}
-
 /** Net sales, less credit notes, over a period, by customer, item or month. */
 export default function Revenue() {
   const [params, setParams] = useSearchParams();
   const groupBy = params.get("group_by") ?? "customer";
-  const from = params.get("from") ?? financialYearStart();
+  const from = params.get("from") ?? yearStart();
   const to = params.get("to") ?? "";
   const report = useGet<Row[]>("/api/sales/invoices/revenue/", { group_by: groupBy, from, to });
 

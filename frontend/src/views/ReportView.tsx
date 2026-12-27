@@ -7,7 +7,7 @@ import { useAccess } from "../auth/me";
 import { csvText, downloadCsv } from "../lib/csv";
 import { asText, footCell, sheetOf } from "../lib/excel";
 import { date } from "../lib/format";
-import { today } from "../forms/fields";
+import { today, yearStart } from "../forms/fields";
 import { ErrorPanel } from "../shell/ErrorPanel";
 import { DataTable, type Column } from "./DataTable";
 import { useExcel } from "./useExcel";
@@ -26,16 +26,17 @@ export interface ParamDef {
   kind: "date" | "choice" | "ref";
   choices?: [string, string][];
   ref?: { endpoint: string; label: (row: Row) => string; value: (row: Row) => string; permission?: string };
-  /** What it starts at: a date ("today", "month-start", "-30") or a choice. */
+  /** What it starts at: a date ("today", "month-start", "year-start", "-30") or a choice, worked out as it draws. */
   initial?: string;
   required?: boolean;
 }
 
-function startingAt(initial: string | undefined): string {
+export function startingAt(initial: string | undefined): string {
   if (!initial) return "";
   const now = today();
   if (initial === "today") return now;
   if (initial === "month-start") return `${now.slice(0, 8)}01`;
+  if (initial === "year-start") return yearStart(now);
   if (/^-\d+$/.test(initial)) {
     const [y, m, d] = now.split("-").map(Number) as [number, number, number];
     const day = new Date(Date.UTC(y, m - 1, d - Number(initial.slice(1))));
