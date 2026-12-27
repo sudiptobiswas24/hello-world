@@ -283,3 +283,24 @@ class FreightOverTheApiTests(FreightTestCase):
             "unit_price": "1200"}, format="json")
         self.assertEqual(allowed.status_code, 201, allowed.content)
         self.assertEqual(Invoice.objects.get(pk=invoice["id"]).freight_terms, "paid")
+
+    def test_the_deliveries_list_takes_no_ever_charged_filter(self):
+        """
+        O835: ?freight_charge__isnull= meant "ever charged on a freight bill", so a delivery charged in error and taken
+        back by a debit note read charged, and =false listed a delivery charged twice once per charge. Nothing used
+        it, and it is gone: asked for now, the list refuses it in words instead of answering wrongly, and the rest
+        of the list's filters still answer.
+        """
+        from django.core.management import call_command
+
+        from .tests_base import carries_every_customer
+
+        call_command("setup_roles", verbosity=0)
+        rep = carries_every_customer(person("Sales Manager", "sunil"))
+        client = APIClient()
+        client.force_authenticate(rep)
+        for value in ("true", "false"):
+            refused = client.get("/api/sales/deliveries/", {"freight_charge__isnull": value})
+            self.assertEqual(refused.status_code, 400, refused.content)
+            self.assertIn("freight_charge__isnull", str(refused.json()))
+        self.assertEqual(client.get("/api/sales/deliveries/", {"posted": "true"}).status_code, 200)
