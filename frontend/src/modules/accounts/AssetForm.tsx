@@ -106,8 +106,11 @@ export default function AssetForm() {
             { key: "life_months", label: "Its life (months)", kind: "integer" },
             { key: "salvage_value", label: "Its residual", kind: "money", hint: "Its share of this asset's residual by cost, if left empty" },
           ] },
+        // Asked as the server asks it (FixedAsset.uncapitalise): a draft that posted its capitalisation, and not a part
+        // split off its machine, which stands on the machine's entry and is undone with it. Offered on a part, or on an
+        // asset in service, it answered with the server's 400 (O905).
         { label: "Undo the capitalisation", path: "uncapitalise", permission: "accounting.post_journalentry", danger: true,
-          when: (row) => Boolean(row.bill_line) && !row.disposed_on, done: "Uncapitalised",
+          when: (row) => draft(row) && capitalised(row) && !row.split_off, done: "Uncapitalised",
           fields: [{ key: "on_date", label: "On", kind: "date" }] },
       ]}
       panels={[{
