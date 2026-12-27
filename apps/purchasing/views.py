@@ -477,13 +477,16 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         to give back part of it; {"supplier_note_number", "supplier_note_date"}
         record the supplier's credit note for it. On a freight bill, {"take_back": [delivery ids]} names the
         deliveries it charged in error: posted, the note frees each to be carried on the bill that owes it.
+        {"draft": true} leaves the note a draft, posted later as a bill is (O831): its lines given back cut to what
+        goes back, and on a freight bill the deliveries it takes back named on it, where the screen can do both.
         """
         from apps.sales.models import Delivery
 
         from .freight import release
 
-        takes_only(request.data, "amount", "memo", "quantities", "supplier_note_date", "supplier_note_number",
-                   "take_back")
+        takes_only(request.data, "amount", "draft", "memo", "quantities", "supplier_note_date",
+                   "supplier_note_number", "take_back")
+        as_draft = flag(request.data, "draft", False)
         bill = self.get_object()
         quantities = quantities_by_line(request.data.get("quantities"), bill.lines.all(), "bill")
         amount = money_amount(request.data, "amount")  # a prepayment's, part of what is left
@@ -500,10 +503,10 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
                                                     quantities=quantities, amount=amount,
                                                     supplier_note_number=request.data.get("supplier_note_number") or "",
                                                     supplier_note_date=request.data.get("supplier_note_date") or None,
-                                                    post=not deliveries)
-                if deliveries:
-                    for delivery in deliveries:
-                        release(debit_note, delivery)
+                                                    post=not deliveries and not as_draft)
+                for delivery in deliveries:
+                    release(debit_note, delivery)
+                if deliveries and not as_draft:
                     debit_note.post(memo=request.data.get("memo", "") or None)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)

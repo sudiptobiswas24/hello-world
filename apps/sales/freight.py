@@ -57,9 +57,16 @@ def is_freight(line, charge_id=None):
     return line.charge_id == (charge_id if charge_id is not None else freight_charge_id())
 
 
+# Terms on which the customer pays the transporter, or collects the goods: no transporter's bill is the plant's.
+CUSTOMER_PAYS_THE_TRANSPORTER = (FreightTerms.EX_WORKS, FreightTerms.TO_PAY)
+
+
 def borne_by_the_plant(terms):
-    """Whether the transporter's bill for goods sent on `terms` is the plant's to pay."""
-    return terms not in (FreightTerms.EX_WORKS, FreightTerms.TO_PAY)
+    """
+    Whether the transporter's bill for goods sent on `terms` is the plant's to pay. Purchasing's freight bill asks
+    it of each delivery it carries and lists (O832): sent ex works or to pay, the plant paid the freight too.
+    """
+    return terms not in CUSTOMER_PAYS_THE_TRANSPORTER
 
 
 def refuse_freight_on(terms, document):
