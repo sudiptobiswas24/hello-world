@@ -18,6 +18,8 @@ from apps.accounting.gst import GstReturnFiled, GstSettings
 from apps.accounting.models import (Account, AccountType, FiscalPosition, FiscalPositionTaxMapping, JournalLine,
                                     PartyTaxProfile, Tax)
 from apps.inventory.models import Item, MovementType, StockMovement
+from apps.core.models import Party, PartyRole, PartyRoleAssignment
+from apps.purchasing.models import Bill, BillLine
 from apps.sales.models import Delivery, DeliveryLine, SalesOrder, SalesOrderLine
 from apps.sales.samples import SampleKind
 from apps.sales.tests_samples import SHIPPED, SampleTestCase
@@ -80,6 +82,23 @@ class FreeSampleCreditTestCase(SampleTestCase):
     def take_back(self, delivery, quantity, day=BACK):
         with on(day):
             return delivery.create_return(quantities={delivery.lines.get(): D(quantity)})
+
+    def bought(self, taxes, state="29", day=datetime.date(2026, 3, 1), quantity="200", price="4.00"):
+        """A posted purchase bill for the widget from a vendor in `state` (27 is the plant's own), with `taxes`."""
+        number = Bill.objects.count() + 1
+        if not hasattr(self, "ap"):
+            self.ap = Account.objects.create(code="2991", name="Payables", account_type=AccountType.LIABILITY)
+            self.purchases = Account.objects.create(code="5991", name="Purchases", account_type=AccountType.EXPENSE)
+        vendor = Party.objects.create(code=f"V-{number}", name=f"Vendor {number}")
+        PartyRoleAssignment.objects.create(party=vendor, role=PartyRole.VENDOR)
+        PartyTaxProfile.objects.create(party=vendor, gstin=gstin(f"{state}AABCV{1233 + number}F1Z"),
+                                       gst_registration="regular")
+        bill = Bill.objects.create(vendor=vendor, bill_date=day, payable_account=self.ap, reference=f"INV/{number}")
+        line = BillLine.objects.create(bill=bill, item=self.item, quantity=D(quantity), unit_price=D(price),
+                                       expense_account=self.purchases)
+        line.taxes.set(taxes)
+        bill.post()
+        return Bill.objects.get(pk=bill.pk)
 
 
 class NothingIsBlockedTests(FreeSampleCreditTestCase):
@@ -235,3 +254,62 @@ class FreeSampleOverTheApiTests(FreeSampleCreditTestCase):
         with on(TENTH):
             self.assertEqual(rep.post("/api/gst/credit-reversals/review/", {}, format="json").status_code, 403)
         self.assertFalse(CreditReversal.objects.exists())
+
+
+class TakenBackInTheHeadsClaimedTests(FreeSampleCreditTestCase):
+    """
+    Review of w3-gst (calc_w3-gst/review_fix.py F5): the credit is taken back in the heads the purchase claimed it in.
+    The widget, 200 at 4.00 = 800.00, bought from another state with IGST 18%: 144.00 claimed as IGST. Given away as a
+    free sample within the state, 4(B)(1) shows IGST 144.00, and the IGST input account gives it up, not CGST and SGST.
+    """
+
+    def test_credit_claimed_as_igst_is_taken_back_as_igst(self):
+        bill = self.bought([self.igst])
+        self.assertEqual(self.balance(self.igst.paid_account), D("144.00"))
+        delivery = self.shipped_free()
+        with on(TENTH):
+            self.assertEqual([(row["delivery"], row["kind"], row["igst"], row["cgst"], row["sgst"])
+                              for row in review(dry_run=True)],
+                             [(delivery.pk, "s17_5h", D("144.00"), ZERO, ZERO)])
+            (row,) = review()
+            march = gstr3b(*month("2026-03"))
+        self.assertEqual((row.igst, row.cgst, row.sgst, row.input_accounts),
+                         (D("144.00"), ZERO, ZERO, {"igst": self.igst.paid_account_id}))
+        worked = row.worked["lines"][str(delivery.lines.get().pk)]
+        self.assertEqual(({head: D(rate) for head, rate in worked["rates"].items()}, worked["from"]),
+                         ({"igst": D("18")}, f"{bill.number}, bought on 01 Mar 2026"))
+        self.assertEqual(march["4B1"], {"igst": D("144.00"), "cgst": ZERO, "sgst": ZERO, "cess": ZERO})
+        self.assertEqual([self.balance(tax.paid_account) for tax in (self.igst, self.cgst, self.sgst)],
+                         [ZERO, ZERO, ZERO])
+        self.assertEqual(self.balance(self.ledgers.blocked_credit), D("144.00"))
+        # Forty come back: their share is given back to the IGST account it was taken from.
+        self.take_back(delivery, "40")
+        with on(REVIEWED):
+            (back,) = review()
+        self.assertEqual((back.kind, back.igst, back.cgst, back.sgst), ("s17_5h_reclaim", D("28.80"), ZERO, ZERO))
+        self.assertEqual(self.balance(self.igst.paid_account), D("28.80"))
+
+    def test_goods_bought_without_gst_take_nothing_back(self):
+        self.bought([])
+        self.shipped_free()
+        with on(TENTH):
+            self.assertEqual(review(dry_run=True), [])
+
+    def test_the_purchase_that_last_brought_them_in_by_the_delivery_s_day_decides(self):
+        self.bought([self.igst], day=datetime.date(2026, 3, 1))
+        last = self.bought([self.cgst, self.sgst], state="27", day=datetime.date(2026, 3, 2))
+        self.bought([self.igst], day=datetime.date(2026, 3, 5))  # after the sample went on 3 March: not read
+        delivery = self.shipped_free()
+        with on(TENTH):
+            (row,) = review()
+        self.assertEqual((row.igst, row.cgst, row.sgst), (ZERO, D("72.00"), D("72.00")))
+        self.assertEqual(row.worked["lines"][str(delivery.lines.get().pk)]["from"],
+                         f"{last.number}, bought on 02 Mar 2026")
+
+    def test_goods_no_bill_brought_in_take_the_item_s_own_taxes(self):
+        delivery = self.shipped_free()
+        with on(TENTH):
+            (row,) = review()
+        self.assertEqual((row.igst, row.cgst, row.sgst), (ZERO, D("72.00"), D("72.00")))
+        self.assertEqual(row.worked["lines"][str(delivery.lines.get().pk)]["from"],
+                         "the item's GST taxes: no purchase bill brought it in")
