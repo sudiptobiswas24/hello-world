@@ -445,6 +445,10 @@ def lapse_with_the_setter(setter):
     from .api_keys import issuer_out_of_reach
 
     issuer_out_of_reach(setter)
+    # The rules it set up act for it: its rule keepers are told, whether the rules go on or stop (review of w3-portal).
+    from .rules import maker_out_of_reach
+
+    maker_out_of_reach(setter)
 
 
 def must_set_own_password(user):
@@ -585,9 +589,12 @@ def _a_role_widened_or_narrowed(sender, instance, action, reverse, pk_set, **kwa
             lapse_on_giving(user)
     else:
         from .api_keys import live_keys
+        from .rules import Rule
 
         for user in holders.filter(Q(pk__in=KeptCredential.objects.filter(lapsed=False).values("set_by"))
-                                   | Q(pk__in=live_keys().values("created_by"))).distinct():
+                                   | Q(pk__in=live_keys().values("created_by"))
+                                   | Q(pk__in=Rule.objects.filter(active=True).values("updated_by"))
+                                   | Q(pk__in=Rule.objects.filter(active=True).values("created_by"))).distinct():
             lapse_with_the_setter(user)
 
 

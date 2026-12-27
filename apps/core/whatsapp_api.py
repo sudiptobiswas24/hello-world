@@ -24,7 +24,7 @@ from .api import ModelSerializer, flag, takes_only
 from .audit import AuditableViewSetMixin
 from .endpoints import may_read, may_read_kind, model_named
 from .scoping import refuse_write, scoped
-from .whatsapp import How, Status, WhatsAppMessage, WhatsAppOptIn, WhatsAppTemplate, current, hear
+from .whatsapp import How, WhatsAppMessage, WhatsAppOptIn, WhatsAppTemplate, current, hear
 
 
 def _who(user):
@@ -169,8 +169,8 @@ class WhatsAppMessageSerializer(ModelSerializer):
         return again.pk if again is not None else None
 
     def get_may_resend(self, message):
-        return (message.status == Status.FAILED and message.resend_of_id is None
-                and getattr(message, "resent_as", None) is None)
+        """Whether Send again is offered: asked as resend asks it (refused_resending)."""
+        return not message.refused_resending()
 
 
 class WhatsAppMessageViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
@@ -180,7 +180,7 @@ class WhatsAppMessageViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSe
     """
 
     queryset = WhatsAppMessage.objects.select_related("template", "rule", "contact__party", "made_by", "content_type",
-                                                      "resent_as")
+                                                      "resent_as", "opt_in")
     serializer_class = WhatsAppMessageSerializer
     filter_fields = ["status", "template", "rule", "contact", "contact__party", "opt_in"]
     search_fields = ["record", "to_number", "contact__first_name", "contact__last_name", "contact__party__name",
