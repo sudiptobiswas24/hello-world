@@ -696,3 +696,29 @@ class AShiftRecordAfterAPartWentTests(AfterReview):
         ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
         line.depreciate(through=D(2026, 11, 30))
         self.assertEqual(self.charged(line, EXTRA_SHIFT), [(D(2026, 11, 30), Decimal("211.11"))])
+
+
+class ALifeStaysWhereItWasChargedTests(AfterReview):
+    def test_r5_a_life_charged_at_is_not_moved_to_another_category(self):
+        row = CategoryLife.objects.create(category=self.category, applies_from=D(2026, 6, 1), life_months=120,
+                                          justification="Worn dies.")
+        asset = self.in_service("120000", D(2026, 4, 15), "6000")
+        asset.depreciate(through=D(2026, 12, 31))
+        other = AssetCategory.objects.create(
+            code="OTHER", name="Other", asset_account=self.plant, accumulated_account=self.accumulated,
+            expense_account=self.depreciation, disposal_account=self.disposal, default_life_months=60,
+            method=DepreciationMethod.SCHEDULE_II_SLM)
+        controller = self.as_role("Controller")
+        moved = controller.patch(f"/api/assets/category-lives/{row.pk}/", {"category": other.pk}, format="json")
+        self.assertEqual(moved.status_code, 400, moved.content)
+        self.assertIn("charged through 31 Dec 2026", str(moved.json()))
+        asset = FixedAsset.objects.get(pk=asset.pk)
+        asset.depreciate(through=D(2027, 1, 31))
+        # 1,13,028.89 from June over 118 7/15 months: December and January alike.
+        self.assertEqual(self.charged(asset)[-2:], [(D(2026, 12, 31), Decimal("954.10")),
+                                                    (D(2027, 1, 31), Decimal("954.10"))])
+        # A row nothing was charged at moves freely, either way.
+        later = CategoryLife.objects.create(category=self.category, applies_from=D(2027, 5, 1), life_months=120,
+                                            justification="Worn dies.")
+        self.assertEqual(controller.patch(f"/api/assets/category-lives/{later.pk}/", {"category": other.pk},
+                                          format="json").status_code, 200)
