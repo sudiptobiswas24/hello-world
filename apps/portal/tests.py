@@ -301,7 +301,7 @@ class TheirOwnRecordsTests(PortalTestCase):
         summary = self.portal(self.ravi).get(PORTAL + "summary/").json()
         self.assertEqual((summary["party"], summary["name"]), ("Acme", "Ravi Kumar"))
         # 1,000.00 invoiced on 1 March less 400.00 received; due 31 March, long past.
-        self.assertEqual((summary["amount_due"], summary["overdue"]), ("600.00", "600.00"))
+        self.assertEqual((summary["amount_due"], summary["overdue"]), ("600.00", [{"currency": "USD", "amount": "600.00"}]))
         self.assertEqual((summary["open_complaints"], summary["artwork_waiting"]), (1, 1))
 
     def test_orders_say_what_has_gone_and_what_is_to_come(self):
@@ -552,3 +552,56 @@ class TheOfficeKeepsTheAccountsTests(PortalTestCase):
         clerk = APIClient()
         clerk.force_login(person("Sales Rep", "clerk"))
         self.assertEqual(clerk.get("/accounts/second-factor/", **outside).status_code, 403)
+
+
+class ReviewOfThePortalTests(PortalTestCase):
+    """The review of w3-portal: the papers of a cancelled order, and an account in two currencies."""
+
+    def test_a_cancelled_order_prints_no_papers(self):
+        # Acme's order of 4 x 100.00, confirmed and then cancelled: listed still, but the office sends nothing of it
+        # (SalesOrder.email_to_customer), and the portal printed both its acknowledgement and a proforma to remit.
+        order = self.order_for(self.customer, "4", "100")
+        ravi = self.portal(self.ravi)
+        listed = {row["number"]: row for row in ravi.get(PORTAL + "orders/").json()}
+        self.assertEqual(listed[order.number]["papers"], ["acknowledgement", "proforma"])
+        self.assertEqual(ravi.get(f"{PORTAL}orders/{order.pk}/pdf/?kind=proforma")["Content-Type"], "application/pdf")
+        order.cancel()
+        with self.assertRaisesMessage(ValidationError, "This order is cancelled; nothing of it is sent."):
+            order.email_to_customer(to="x@example.com", proforma=True)
+        listed = {row["number"]: row for row in ravi.get(PORTAL + "orders/").json()}
+        self.assertEqual((listed[order.number]["status"], listed[order.number]["papers"]), ("cancelled", []))
+        for suffix in ("", "?kind=proforma"):
+            refused = ravi.get(f"{PORTAL}orders/{order.pk}/pdf/{suffix}")
+            self.assertEqual(refused.status_code, 400, suffix)
+            self.assertEqual(refused.json(), {"kind": ["This order is cancelled; nothing of it is sent."]})
+
+    def test_an_account_in_two_currencies_reads_one_at_a_time(self):
+        # Acme billed in USD (the fixture's 1,000.00 less 400.00 received), and once in EUR: 2 x 50.00 at 1.10.
+        from apps.core.models import Currency, ExchangeRate
+
+        eur = Currency.objects.create(code="EUR", name="Euro")
+        ExchangeRate.objects.create(currency=eur, rate=Decimal("1.10"), valid_from=datetime.date(2026, 1, 1))
+        order = SalesOrder.objects.create(customer=self.customer, order_date=MARCH, currency=eur)
+        SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("2"),
+                                      unit_price=Decimal("50"), revenue_account=self.revenue)
+        order.confirm()
+        self.ship(order, "2")
+        invoice = self.bill(order, on=MARCH)
+        self.assertEqual((invoice.total(), invoice.currency.code), (Decimal("100.00"), "EUR"))
+        ravi = self.portal(self.ravi)
+        summary = ravi.get(PORTAL + "summary/")
+        self.assertEqual(summary.status_code, 200, summary.content)
+        overdue = {row["currency"]: row["amount"] for row in summary.json()["overdue"]}
+        self.assertEqual(set(overdue), {"EUR", "USD"})
+        self.assertEqual((overdue["USD"], overdue["EUR"]), ("600.00", "100.00"))
+        statement = ravi.get(PORTAL + "statement/")
+        self.assertEqual(statement.status_code, 200, statement.content)
+        self.assertEqual(sorted(statement.json()["currencies"]), ["EUR", "USD"])
+        euros = ravi.get(PORTAL + "statement/?currency=eur").json()
+        self.assertEqual((euros["currency"], euros["closing_balance"]), ("EUR", "100.00"))
+        dollars = ravi.get(PORTAL + "statement/?currency=USD").json()
+        self.assertEqual((dollars["currency"], dollars["closing_balance"]), ("USD", "600.00"))
+        self.assertEqual(ravi.get(PORTAL + "statement/pdf/?currency=EUR")["Content-Type"], "application/pdf")
+        refused = ravi.get(PORTAL + "statement/?currency=GBP")
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json(), {"currency": ["Your account has nothing in GBP; it is in USD, EUR."]})
