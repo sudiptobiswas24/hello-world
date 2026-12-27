@@ -379,6 +379,8 @@ class ApiAsTheRoleTests(ChargesCase):
                             format="json")
         self.assertEqual(made.status_code, 201, made.data)
         self.assertEqual((made.json()["due_on"], made.json()["late_days"]), ("2026-07-31", 1))
+        # April to June 2026 is the 2025 Act's: the statement reads as Form 140, never 26Q (O967).
+        self.assertEqual(made.json()["form_label"], "Form 140, tax deducted from residents")
         statement = made.json()["id"]
         # Neither offered nor permitted: a statement is corrected on the portal, never here.
         self.assertIn(manager.patch(f"/api/gst/tds-statements/{statement}/", {"receipt": "1"},
@@ -389,7 +391,51 @@ class ApiAsTheRoleTests(ChargesCase):
             "kind": "late_filing", "form": "26Q", "quarter_start": "2026-04-01", "section": self.contract.pk,
             "expense_account": self.interest.pk, "date": "2026-08-02"}, format="json")
         self.assertEqual(booked.status_code, 201, booked.data)
-        self.assertEqual((booked.json()["amount"], booked.json()["on"]), ("200.00", "Form 26Q, Apr 2026 to Jun 2026"))
+        self.assertEqual((booked.json()["amount"], booked.json()["on"]), ("200.00", "Form 140, Apr 2026 to Jun 2026"))
+        self.assertEqual(TdsCharge.objects.get().journal_entry.memo,
+                         "Fee under s.234E, Form 140 for the quarter from Apr 2026")
+
+    def test_each_statement_is_named_for_its_quarter(self):
+        # O967. The choices a screen offers are the server's, by what each statement reports, never a form's number.
+        manager = self.as_("AP Manager")
+        expected = [{"form": "24Q", "label": "Tax deducted from salary"},
+                    {"form": "26Q", "label": "Tax deducted from residents"},
+                    {"form": "27Q", "label": "Tax deducted from non-residents"},
+                    {"form": "27EQ", "label": "Tax collected"}]
+        for path in ("/api/gst/tds-statements/forms/", "/api/gst/tds-charges/forms/"):
+            answer = manager.get(path)
+            self.assertEqual((answer.status_code, answer.json()), (200, expected), path)
+        obligations = self.as_("GST Officer").get("/api/gst/due-dates/obligations/")
+        self.assertEqual(obligations.status_code, 200)
+        self.assertIn({"obligation": "26q", "label": "Quarterly statement, tax deducted from residents"},
+                      obligations.json())
+        self.assertEqual(len(obligations.json()), 14)
+
+        # January to March 2026 is the 1961 Act's quarter: 26Q and 27Q, by their names then.
+        for form, label in (("26Q", "Form 26Q, tax deducted from residents"),
+                            ("27Q", "Form 27Q, tax deducted from non-residents")):
+            made = manager.post("/api/gst/tds-statements/", {"form": form, "quarter_start": "2026-01-01",
+                                                             "filed_on": "2026-05-10"}, format="json")
+            self.assertEqual((made.status_code, made.json()["form_label"]), (201, label), made.data)
+        # From April 2026 the 2025 Act's: 24Q is Form 138 and 27EQ Form 143; 27Q's form is not named yet, so a 27Q
+        # statement is refused rather than recorded and shown under the 1961 Act's name.
+        made = manager.post("/api/gst/tds-statements/", {"form": "24Q", "quarter_start": "2026-04-01",
+                                                         "filed_on": "2026-07-20"}, format="json")
+        self.assertEqual((made.status_code, made.json()["form_label"]), (201, "Form 138, tax deducted from salary"))
+        refused = manager.post("/api/gst/tds-statements/", {"form": "27Q", "quarter_start": "2026-04-01",
+                                                            "filed_on": "2026-07-20"}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("names no nonresident tds return under the Income-tax Act 2025 yet", str(refused.data["form"]))
+        self.assertFalse(TdsStatement.objects.filter(form="27Q", quarter_start=D(2026, 4, 1)).exists())
+        self.assertEqual(sorted(row["form_label"] for row in manager.get("/api/gst/tds-statements/").json()),
+                         ["Form 138, tax deducted from salary", "Form 26Q, tax deducted from residents",
+                          "Form 27Q, tax deducted from non-residents"])
+
+        # The fee owed on a statement of April to June 2026 is on Form 140.
+        self.deducted("10000", D(2026, 5, 20))
+        owed = manager.get("/api/gst/tds-charges/owed/", {"as_of": "2026-08-03"})
+        self.assertEqual([(row["form"], row["form_label"]) for row in owed.json()["fees"]],
+                         [("26Q", "Form 140, tax deducted from residents")])
 
     def test_the_controller_confirms_a_due_date_and_the_officer_reads_it(self):
         controller, officer = self.as_("Controller"), self.as_("GST Officer")

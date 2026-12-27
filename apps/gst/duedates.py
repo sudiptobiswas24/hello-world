@@ -127,22 +127,23 @@ def _statement(obligation, period_start, period_end, as_of):
     then "late", every quarter (O894). Asked of the same reader that works the statement's s.234E fee.
     """
     from apps.accounting.dated_rates import STATEMENT_FORMS
-    from apps.accounting.tds import STATEMENT_TAX, TdsStatement
+    from apps.accounting.tds import STATEMENT_TAX, TdsStatement, statement_words
 
     form = STATEMENT_FORMS[Obligation(obligation)]
+    named = statement_words(form, period_start)  # the quarter's own name: Form 140 from April 2026 (O967)
     filed = TdsStatement.objects.filter(form=form, quarter_start=period_start).first()
     if filed is not None:
         return "done", f"Filed on {filed.filed_on:%d %b %Y}" + (f", receipt {filed.receipt}" if filed.receipt else ""), \
             None
     reader = STATEMENT_TAX.get(form)
     if reader is None:
-        return "not_kept", f"What Form {form} deducts is not kept here", None
+        return "not_kept", f"What {named} deducts is not kept here", None
     if not reader(period_start, min(period_end, as_of)):
         nothing = "Nothing collected" if obligation == "27eq" else "Nothing deducted"
         if period_end >= as_of:
             return "open", f"The quarter is not over; {nothing[0].lower()}{nothing[1:]} so far", None
         return "done", nothing, None
-    return "open", f"Form {form} not recorded as filed", None
+    return "open", f"{named[0].upper()}{named[1:]} not recorded as filed", None
 
 
 PAYROLL_KINDS = {"pf": ("pf", "pf_employer", "eps"), "esi": ("esi", "esi_employer"), "pt": ("pt",), "tds": ("tds",)}
@@ -219,11 +220,22 @@ def calendar(start, end, as_of=None):
                 if state == "open" and due < as_of:
                     state = "late"
                     detail = f"{detail}; {(as_of - due).days} day(s) past its due date"
-                rows.append({"obligation": obligation, "label": label + (f" ({region})" if region else ""),
+                rows.append({"obligation": obligation,
+                             "label": _named(obligation, period_start) or label + (f" ({region})" if region else ""),
                              "region": region, "period_start": period_start, "period_end": period_end,
                              "due_on": due, "state": state, "detail": detail, "outstanding": outstanding,
                              "screen": SCREENS.get(obligation, ""), "rule": rule.pk})
     return sorted(rows, key=lambda row: (row["due_on"] or datetime.date.max, row["obligation"], row["period_start"]))
+
+
+def _named(obligation, period_start):
+    """A quarterly statement's row named as the law names it for the quarter ("Form 140, tax deducted from
+    residents"), never the 1961 Act's form on a later quarter (O967); None for any other obligation."""
+    from apps.accounting.dated_rates import STATEMENT_FORMS
+    from apps.accounting.tds import statement_label
+
+    form = STATEMENT_FORMS.get(Obligation(obligation))
+    return statement_label(form, period_start) if form else None
 
 
 def _pt_regions():

@@ -101,3 +101,19 @@ class TanAndTheActsNamesTests(TdsTestCase):
         self.assertEqual({key: (name_on(key, before), name_on(key, after)) for key in expected}, expected)
         self.set_tan("CALA12345B")
         self.assertEqual(heading("tcs", D(2026, 4, 1), D(2026, 6, 30))["form"], "Form 143")
+
+    def test_no_1961_name_is_read_past_the_day_the_2025_act_applies(self):
+        # O967. 27Q's form under the 2026 Rules is the tax adviser's to name: until names.csv has a row for it from 1
+        # April 2026, a day from then is refused, never given 27Q, and so is any key added with its 1961 name alone.
+        before, after = D(2026, 3, 31), D(2026, 4, 1)
+        self.assertEqual(name_on("nonresident_tds_return", before), "Form 27Q")
+        with self.assertRaisesMessage(ValidationError, "names no nonresident tds return under the Income-tax Act "
+                                                       "2025 yet, so none is named for 01 Apr 2026"):
+            name_on("nonresident_tds_return", after)
+        from apps.accounting.statutory_names import _names
+
+        for key in _names():
+            try:
+                self.assertNotEqual(name_on(key, after), name_on(key, before), key)
+            except ValidationError:
+                self.assertEqual(key, "nonresident_tds_return")

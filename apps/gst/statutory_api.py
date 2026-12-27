@@ -16,7 +16,8 @@ from rest_framework.response import Response
 
 from apps.accounting.dated_rates import DueDateRule
 from apps.accounting.models import Account, TdsSection
-from apps.accounting.tds import STATEMENT_CHOICES, TdsFigure, TdsStatement, quarter_of
+from apps.accounting.tds import (
+    STATEMENT_CHOICES, TdsFigure, TdsStatement, quarter_of, statement_choices, statement_label, statement_words)
 from apps.accounting.tds_api import KeptBecauseMixin, TcsRateViewSet
 from apps.core.api import ModelSerializer, money_amount, record_or_404, required, takes_only
 from apps.core.audit import AuditableViewSetMixin
@@ -56,6 +57,13 @@ class DueDateRuleViewSet(TcsRateViewSet):
             due_date_rows(obligation)
         return super().list(request, *args, **kwargs)
 
+    @action(detail=False, methods=["get"])
+    def obligations(self, request):
+        """What a due date may be kept for, by key, with what each is: a screen's choices, never a form's number."""
+        from apps.accounting.dated_rates import Obligation
+
+        return Response([{"obligation": value, "label": label} for value, label in Obligation.choices])
+
 
 class TdsFigureSerializer(KeptBecauseMixin, ModelSerializer):
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
@@ -86,7 +94,7 @@ class TdsFigureViewSet(TcsRateViewSet):
 
 
 class TdsStatementSerializer(ModelSerializer):
-    form_label = serializers.CharField(source="get_form_display", read_only=True)
+    form_label = serializers.SerializerMethodField()
     quarter_end = serializers.SerializerMethodField()
     due_on = serializers.SerializerMethodField()
     late_days = serializers.SerializerMethodField()
@@ -95,6 +103,10 @@ class TdsStatementSerializer(ModelSerializer):
         model = TdsStatement
         fields = ["id", "form", "form_label", "quarter_start", "quarter_end", "filed_on", "receipt", "due_on",
                   "late_days"]
+
+    def get_form_label(self, row) -> str:
+        """The statement as the law names it for its quarter: Form 140 from April 2026, not 26Q (O967)."""
+        return statement_label(row.form, row.quarter_start)
 
     def get_quarter_end(self, row):
         return quarter_of(row.quarter_start)[1]
@@ -120,6 +132,11 @@ class TdsStatementViewSet(AuditableViewSetMixin, mixins.CreateModelMixin, mixins
     search_fields = ["receipt", "form"]
     date_field = "filed_on"
 
+    @action(detail=False, methods=["get"])
+    def forms(self, request):
+        """The statements kept here, by key, with what each reports: the form's name is its quarter's (O967)."""
+        return Response(statement_choices())
+
 
 class TdsChargeSerializer(ModelSerializer):
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
@@ -140,7 +157,8 @@ class TdsChargeSerializer(ModelSerializer):
     def get_on(self, row) -> str:
         if row.kind == ChargeKind.LATE_FILING:
             end = quarter_of(row.quarter_start)[1]
-            return f"Form {row.form}, {row.quarter_start:%b %Y} to {end:%b %Y}"
+            words = statement_words(row.form, row.quarter_start)
+            return f"{words[0].upper()}{words[1:]}, {row.quarter_start:%b %Y} to {end:%b %Y}"
         if row.broker_bill_id:
             return f"{row.broker_bill.number}, {row.broker_bill.broker.name}"
         return f"{row.deduction.bill.number}, {row.deduction.bill.vendor.name}"
@@ -167,7 +185,12 @@ class TdsChargeViewSet(viewsets.ReadOnlyModelViewSet):
     # Booked and paid by whoever pays TDS over; taken back by whoever may take a deduction back (O128).
     action_permission_map = {"owed": "purchasing.view_tdscharge", "book": "purchasing.add_tdscharge",
                              "reverse": "purchasing.post_bill", "pay": "purchasing.add_tdschallan",
-                             "fee": "purchasing.view_tdscharge"}
+                             "fee": "purchasing.view_tdscharge", "forms": "purchasing.view_tdscharge"}
+
+    @action(detail=False, methods=["get"])
+    def forms(self, request):
+        """The statements a fee may be on, as the statements' own forms/ gives them, to whoever books fees (O967)."""
+        return Response(statement_choices())
 
     @action(detail=False, methods=["get"])
     def owed(self, request):

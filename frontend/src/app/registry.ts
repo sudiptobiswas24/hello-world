@@ -1410,7 +1410,7 @@ export const MODULES: Module[] = [
       },
       {
         path: "statutory-calendar", label: "Statutory calendar", permission: "accounting.view_duedaterule",
-        keywords: "due dates calendar gstr-1 gstr-3b tds tcs deposit 24q 26q 27q pf esi professional tax advance tax unfiled unpaid",
+        keywords: "due dates calendar gstr-1 gstr-3b tds tcs deposit quarterly statement pf esi professional tax advance tax unfiled unpaid",
         load: () => import("../modules/gst/StatutoryCalendar"),
         help: {
           what: "Every due date in a span of days, with what is still unfiled or unpaid for it, read from the records that say so.",
@@ -1578,7 +1578,7 @@ export const MODULES: Module[] = [
       {
         path: "tds-statements", label: "TDS statements filed", permission: "accounting.view_tdsstatement",
         create: "accounting.add_tdsstatement",
-        keywords: "tds statement 26q 24q 27q 27eq filed token receipt quarter 234E",
+        keywords: "tds tcs quarterly statement return filed token receipt quarter 234E",
         load: () => import("../modules/accounts/TdsStatements"), detail: () => import("../modules/accounts/TdsStatementForm"),
         help: {
           what: "Each quarter's TDS or TCS statement as filed, with the portal's receipt. The day filed decides the s.234E fee.",
@@ -2404,7 +2404,7 @@ export const MODULES: Module[] = [
         path: "due-dates", label: "Due dates", permission: "accounting.view_duedaterule",
         keep: "accounting.change_duedaterule",
         create: "accounting.add_duedaterule",
-        keywords: "due date gstr-1 11th gstr-3b 20th tds 7th 30 april 26q 24q 27eq pf esi professional tax advance tax extension notification",
+        keywords: "due date gstr-1 11th gstr-3b 20th tds 7th 30 april quarterly statement pf esi professional tax advance tax extension notification",
         load: () => import("../modules/gst/DueDates"), detail: () => import("../modules/gst/DueDateForm"),
         help: {
           what: "The day the law sets for paying or filing each obligation, from the first period it applies to.",

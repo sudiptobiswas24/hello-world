@@ -35,12 +35,24 @@ def _names():
 
 
 def name_on(key, day):
-    """The name `key` (tds_return, tcs_return, tds_challan, act, ...) carries on `day`."""
+    """
+    The name `key` (tds_return, tcs_return, tds_challan, act, ...) carries on `day`.
+
+    The 2025 Act renamed every form and challan it took over, so a name standing from before it is never read past
+    its first day: a key with no row from that day (nonresident_tds_return, whose 2026 form the tax adviser has yet
+    to name) is refused for a day the 2025 Act governs, not given the 1961 Act's name (O967).
+    """
     day = to_date(day)
-    found = [name for since, name, _source in _names().get(key, ()) if since <= day]
+    found = [(since, name) for since, name, _source in _names().get(key, ()) if since <= day]
     if not found:
         raise ValidationError(f"statutory/{NAMES_FILE} names no {key.replace('_', ' ')} for {day:%d %b %Y}.")
-    return found[-1]
+    since, name = found[-1]
+    renamed = act_2025_from()
+    if day >= renamed > since:
+        raise ValidationError(f"statutory/{NAMES_FILE} names no {key.replace('_', ' ')} under the "
+                              f"{name_on('act', day)} yet, so none is named for {day:%d %b %Y}: {name} is the "
+                              f"1961 Act's name, for days before {renamed:%d %b %Y}.")
+    return name
 
 
 def act_2025_from():

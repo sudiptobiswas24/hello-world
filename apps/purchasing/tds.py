@@ -791,7 +791,7 @@ register_threshold_use(broker_bills_at_its_thresholds)
 
 from apps.accounting.tds import (  # noqa: E402
     TdsFigure, TdsFigureKind, TdsStatement, calendar_months, interest_base, interest_on, months_or_part,
-    quarter_of, statement_due, statement_tax, tds_figure_on)
+    quarter_of, statement_due, statement_label, statement_name, statement_tax, statement_words, tds_figure_on)
 
 
 class ChargeKind(models.TextChoices):
@@ -875,8 +875,8 @@ class TdsCharge(AuditModel):
         ]
 
     def __str__(self):
-        on = f"Form {self.form} {self.quarter_start:%b %Y}" if self.kind == ChargeKind.LATE_FILING else str(
-            self.deduction if self.deduction_id else self.broker_bill)
+        on = f"{statement_words(self.form, self.quarter_start)} {self.quarter_start:%b %Y}" \
+            if self.kind == ChargeKind.LATE_FILING else str(self.deduction if self.deduction_id else self.broker_bill)
         return f"{self.get_kind_display()} {self.amount} on {on}"
 
     def is_paid_over(self):
@@ -1013,7 +1013,8 @@ def fee_owed(form, quarter_start, as_of=None):
     to_day = filed.filed_on if filed is not None else as_of
     days = max((to_day - due).days, 0)
     booked = _booked(TdsCharge.objects.filter(kind=ChargeKind.LATE_FILING, form=form, quarter_start=start))
-    row = {"form": form, "quarter_start": start, "quarter_end": end, "due_on": due,
+    row = {"form": form, "form_label": statement_label(form, start), "quarter_start": start, "quarter_end": end,
+           "due_on": due,
            "filed_on": filed.filed_on if filed is not None else None, "worked_to": to_day, "days": days,
            "rate": Decimal("0"), "base": Decimal("0"), "worked": Decimal("0"), "booked": booked, "figure": None}
     if days:
@@ -1098,7 +1099,7 @@ def book_fee(form, quarter_start, section, expense_account, on_date=None):
         worked = fee_owed(form, quarter_start, on_date)
         start = worked["quarter_start"]
         return _book_tds_charge(ChargeKind.LATE_FILING, section, worked, expense_account, on_date,
-                     f"Fee under s.234E, Form {form} for the quarter from {start:%b %Y}", form=form,
+                     f"Fee under s.234E, {statement_name(form, start)} for the quarter from {start:%b %Y}", form=form,
                      quarter_start=start)
 
 

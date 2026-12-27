@@ -100,18 +100,35 @@ class NovemberTests(ChargesCase):
                          (D(2026, 7, 31), "done", "Nothing deducted"))
         self.assertEqual((found["27eq"]["due_on"], found["27eq"]["state"], found["27eq"]["detail"]),
                          (D(2026, 7, 15), "done", "Nothing collected"))
-        self.assertEqual((found["27q"]["state"], found["27q"]["detail"]),
-                         ("not_kept", "What Form 27Q deducts is not kept here"))
+        # What 27Q reports from April 2026 has no form named for it yet (names.csv, the adviser's to give): it is said
+        # in words, never as the 1961 Act's 27Q, as each other statement is named for its quarter (O967).
+        self.assertEqual((found["27q"]["state"], found["27q"]["detail"], found["27q"]["label"]),
+                         ("not_kept", "What the statement of tax deducted from non-residents deducts is not kept here",
+                          "Tax deducted from non-residents"))
         self.assertEqual((found["24q"]["state"], found["24q"]["detail"]), ("done", "Nothing deducted"))
+        self.assertEqual([found[key]["label"] for key in ("24q", "26q", "27eq")],
+                         ["Form 138, tax deducted from salary", "Form 140, tax deducted from residents",
+                          "Form 143, tax collected"])
 
         # 1,000.00 deducted on 15 June: the quarter's 26Q is owed, due 31 July, and three days late on 3 August.
         self.deducted("1000", D(2026, 6, 15))
         found = by_obligation(calendar(*july, as_of=D(2026, 8, 3)))
         self.assertEqual((found["26q"]["state"], found["26q"]["detail"]),
-                         ("late", "Form 26Q not recorded as filed; 3 day(s) past its due date"))
+                         ("late", "Form 140 not recorded as filed; 3 day(s) past its due date"))
         TdsStatement.objects.create(form="26Q", quarter_start=D(2026, 4, 1), filed_on=D(2026, 8, 2))
         found = by_obligation(calendar(*july, as_of=D(2026, 8, 3)))
         self.assertEqual((found["26q"]["state"], found["26q"]["detail"]), ("done", "Filed on 02 Aug 2026"))
+
+    def test_the_last_quarter_of_the_1961_act_keeps_its_forms(self):
+        # January to March 2026 is the 1961 Act's: its statements, due by 31 May (15 May for 27EQ), keep 26Q's names,
+        # 27Q's among them (O967).
+        found = by_obligation(calendar(D(2026, 5, 1), D(2026, 5, 31), as_of=D(2026, 5, 1)))
+        self.assertEqual([(found[key]["period_start"], found[key]["label"]) for key in ("24q", "26q", "27q", "27eq")],
+                         [(D(2026, 1, 1), "Form 24Q, tax deducted from salary"),
+                          (D(2026, 1, 1), "Form 26Q, tax deducted from residents"),
+                          (D(2026, 1, 1), "Form 27Q, tax deducted from non-residents"),
+                          (D(2026, 1, 1), "Form 27EQ, tax collected")])
+        self.assertEqual(found["27q"]["detail"], "What Form 27Q deducts is not kept here")
 
     def test_a_statement_of_a_quarter_not_over(self):
         # Read on 12 November, January 2027's calendar holds October to December's statements: nothing deducted yet is
@@ -223,5 +240,9 @@ class CollectionStatementFeeTests(TcsTestCase):
         self.assertEqual((row["days"], row["worked"]), (1, Decimal("200.00")))
 
     def test_a_form_not_kept_says_so(self):
-        with self.assertRaisesMessage(ValidationError, "What Form 27Q deducts is not kept here"):
+        # In the quarter's own name: the 1961 Act's 27Q to March 2026, and, with no form named after it, in words.
+        with self.assertRaisesMessage(ValidationError, "What the statement of tax deducted from non-residents deducts "
+                                                       "is not kept here"):
             fee_owed("27Q", D(2026, 7, 1), as_of=D(2026, 11, 2))
+        with self.assertRaisesMessage(ValidationError, "What Form 27Q deducts is not kept here"):
+            fee_owed("27Q", D(2026, 1, 1), as_of=D(2026, 11, 2))

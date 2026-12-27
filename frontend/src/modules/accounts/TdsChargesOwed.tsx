@@ -19,7 +19,7 @@ function rows(data: Owed): Row[] {
         ? `broker_bill=${String(row.broker_bill)}` : `deduction=${String(row.deduction)}`}` : "",
   }));
   const fees = data.fees.map((row) => ({
-    ...row, what: "Fee: statement filed late (s.234E)", on: `Form ${String(row.form)} from ${String(row.quarter_start)}`,
+    ...row, what: "Fee: statement filed late (s.234E)", on: `${String(row.form_label)} from ${String(row.quarter_start)}`,
     worked_from: row.due_on, span: `${String(row.days)} day(s)`,
     book: !nothing(row.to_book)
       ? `/accounts/tds-charges/new?kind=late_filing&form=${String(row.form)}&quarter_start=${String(row.quarter_start)}` : "",

@@ -275,6 +275,9 @@ Questions for you:
    rate until you do.
 3. The quarter's list is a working list (deductee, PAN, section, amount credited, rate, tax, challan, date
    paid). It is not the file the return utility takes. Is a list enough for your return preparer?
+4. What is the quarterly statement of tax deducted from non-residents (27Q under the 1961 Act) called under the
+   Income-tax Rules 2026? The sources disagree (144 in one, 140 in another). Until you name it, the system names
+   27Q only for quarters up to March 2026 and refuses to record such a statement for a later quarter (O967).
 
 ## 12. MSME payments list, April to September 2026
 
