@@ -395,23 +395,11 @@ class BillOfEntry(AuditModel):
         licence = Licence.objects.get(pk=self.licence_id)
         lock_rows(licence)
         refuse_unless_open(licence, "no goods clear under it")
-        if licence.import_quantity is not None:
-            for line in lines:
-                if line.receipt_line.order_line.uom_id != licence.import_unit_id:
-                    raise ValidationError(f"{line} is in {line.receipt_line.order_line.uom.code}; {licence} counts "
-                                          f"its inputs in {licence.import_unit.code}.")
-        before = licence.imported()
         self.compute()
         cif = sum((line.assessable_value for line in self.lines.all()), ZERO)
-        if licence.import_cif is not None and before["cif"] + cif > licence.import_cif:
-            raise ValidationError(f"{licence} allows inputs of {licence.import_cif} CIF; {before['cif']} is cleared "
-                                  f"under it, and this bill of entry's {cif} would take it past.")
-        quantity = sum((line.quantity for line in lines), ZERO)
-        if licence.import_quantity is not None and before["quantity"] + quantity > licence.import_quantity:
-            raise ValidationError(f"{licence} allows {licence.import_quantity.normalize():f} "
-                                  f"{licence.import_unit.code} of inputs; {before['quantity'].normalize():f} is "
-                                  f"cleared under it, and this bill of entry's {quantity.normalize():f} would take "
-                                  "it past.")
+        # What it re-assesses is not counted beside it: posting this supersedes that, as the receipt check above
+        # leaves it out too. Counted, a re-assessment of more than half a licence's cap could never post.
+        licence.refuse_past_its_inputs(lines=lines, cif=cif, replacing=self.supersedes_id)
 
     def _bill_reference(self):
         """The duty bill's reference: the BE's number, and which re-assessment of it (one invoice number a year)."""
