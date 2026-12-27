@@ -70,7 +70,9 @@ class IntraStateTests(TaxInvoiceTestCase):
             "gstin": self.settings.gstin, "state": "27", "tax_id": self.settings.gstin,
             "state_name": "Maharashtra (27)",
             # The fixture's company has no email, phone or website to keep (O566).
-            "contacts": []})
+            "contacts": [],
+            # Nor a logo: issued without one, kept as None, so a reprint draws none either (O841).
+            "logo": None})
         self.assertEqual(printed["recipient"], {
             "name": "MH-REG", "address": ["3 Market Yard", "Nashik 27 422001"],
             "gstin": self.mh.tax_profile.gstin, "state": "27", "state_name": "Maharashtra (27)"})
