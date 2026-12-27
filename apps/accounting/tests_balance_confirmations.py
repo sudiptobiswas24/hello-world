@@ -265,7 +265,7 @@ class TheLetter(ConfirmationTestCase):
             self.assertEqual(run.add_every_party(), [])  # each written to once
 
 
-class OverTheApi(ConfirmationTestCase):
+class AsARole(ConfirmationTestCase):
     def setUp(self):
         super().setUp()
         call_command("setup_roles", verbosity=0)
@@ -277,6 +277,8 @@ class OverTheApi(ConfirmationTestCase):
         client.force_authenticate(user)
         return client
 
+
+class OverTheApi(AsARole):
     def test_R14_the_bookkeeper_runs_it_and_a_clerk_or_a_rep_reads_nothing(self):
         for role in ("Purchasing Clerk", "Sales Rep"):
             client = self.as_(role)
@@ -324,3 +326,35 @@ class OverTheApi(ConfirmationTestCase):
         self.assertEqual(keeper.get("/api/accounting/balance-confirmations/differences/").json()["count"], 0)
         self.assertEqual(self.as_("Purchasing Clerk").post(f"/api/accounting/balance-confirmations/{pk}/withdraw_reply/",
                                                            {}, format="json").status_code, 403)
+
+
+class ANumberIsNeverUsedTwice(AsARole):
+    """The review's p6: a letter deleted unsent left its run numbering into a number already taken."""
+
+    def test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted(self):
+        run = self.make_run()
+        with on(OCT5):
+            kosi = BalanceConfirmation.make(run, self.kosi)
+            ganga = BalanceConfirmation.make(run, self.ganga)
+        deleted = kosi.number
+        kosi.delete()  # not emailed, not answered: its reverse
+        with on(OCT5):
+            again = BalanceConfirmation.make(run, self.kosi)
+        self.assertNotIn(again.number, (deleted, ganga.number))
+        self.assertEqual(again.balance, Decimal("111100.00"))
+        third = self.vendor("V-THIRD", "Third Weavers", "")
+        self.bill(third, D(2026, 9, 20), "TW/1", "1000")
+        fourth = self.vendor("V-FOURTH", "Fourth Films", "")
+        self.bill(fourth, D(2026, 9, 21), "FF/9", "2000")
+        keeper = self.as_("Bookkeeper")
+        with on(D(2026, 10, 6)):
+            one = keeper.post("/api/accounting/balance-confirmations/", {"run": run.pk, "party": third.pk},
+                              format="json")
+            every = keeper.post(f"/api/accounting/balance-confirmation-runs/{run.pk}/add_every_party/", {},
+                                format="json")
+        self.assertEqual(one.status_code, 201, one.content)
+        self.assertEqual(one.json()["balance"], "1000.00")
+        self.assertEqual(every.status_code, 200, every.content)
+        numbers = list(BalanceConfirmation.objects.filter(run=run).values_list("number", flat=True))
+        self.assertEqual((len(numbers), len(set(numbers)), deleted in numbers), (4, 4, False))
+        self.assertEqual(BalanceConfirmation.objects.get(run=run, party=fourth).balance, Decimal("2000.00"))
