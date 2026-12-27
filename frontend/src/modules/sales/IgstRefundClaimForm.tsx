@@ -1,6 +1,6 @@
 import { aboveZero } from "../../lib/decimal";
 import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
-import { CLAIM_STATUS, CLAIM_TONES, MONEY_IN, SHIPPING_BILL } from "./exportRefs";
+import { CHARGED_TO, CLAIM_STATUS, CLAIM_TONES, MONEY_IN, SHIPPING_BILL } from "./exportRefs";
 
 type Row = Record<string, unknown>;
 
@@ -17,7 +17,8 @@ const lineOf = (claim: Row): FieldDef["ref"] => ({
 /**
  * An IGST refund claim: the shipping bills of exports made on payment of IGST (CGST rule 96: the shipping bill is
  * the claim), each with the IGST its invoice moved to the refund receivable. Lodged, it is numbered and fixed; the
- * refunds customs pay are booked against its lines, and one booked wrong is reversed. Void while none stands.
+ * refunds customs pay are booked against its lines, what they reject is written off, and either booked wrong is
+ * reversed. Void while none stands.
  */
 export default function IgstRefundClaimForm() {
   return (
@@ -36,6 +37,7 @@ export default function IgstRefundClaimForm() {
         { key: "note", label: "Reference", hint: "The port's or ICEGATE's reference, if any" },
         { key: "total", label: "IGST claimed", kind: "money", readOnly: true, existingOnly: true },
         { key: "received", label: "Refunded", kind: "money", readOnly: true, existingOnly: true },
+        { key: "written_off", label: "Written off", kind: "money", readOnly: true, existingOnly: true },
         { key: "left", label: "Still to come", kind: "money", readOnly: true, existingOnly: true },
         { key: "account_name", label: "Refund receivable", readOnly: true, existingOnly: true, show: (row) => String(row.account_name || "—") },
         { key: "void_reason", label: "Voided because", readOnly: true, existingOnly: true,
@@ -48,6 +50,16 @@ export default function IgstRefundClaimForm() {
           when: (row) => row.status !== "void",
           fields: [{ key: "reason", label: "Why", kind: "textarea" }, { key: "date", label: "Voided on", kind: "date" }],
           done: "Claim voided" },
+        { label: "Write off", url: () => "/api/sales/igst-refund-receipts/write_off/", path: "write-off",
+          permission: "sales.add_igstrefundreceipt", when: (row) => lodged(row) && aboveZero(String(row.left ?? "0")),
+          fields: (row) => [
+            { key: "line", label: "On shipping bill", kind: "ref", ref: lineOf(row) },
+            { key: "amount", label: "Amount", kind: "money", hint: "Blank: all it has left to come" },
+            { key: "account", label: "Charged to", kind: "ref", ref: CHARGED_TO },
+            { key: "date", label: "Written off on", kind: "date" },
+            { key: "reason", label: "Why customs did not refund it", kind: "textarea" },
+          ],
+          body: (values) => values, done: "Written off" },
       ]}
       panels={[
         {
@@ -58,7 +70,8 @@ export default function IgstRefundClaimForm() {
             { key: "port_code", label: "Port" }, { key: "invoice_number", label: "Invoice" },
             { key: "igst", label: "IGST claimed", kind: "money" },
             { key: "igst_now", label: "Claimed back now", kind: "money" },
-            { key: "received", label: "Refunded", kind: "money" }, { key: "left", label: "To come", kind: "money" },
+            { key: "received", label: "Refunded", kind: "money" }, { key: "written_off", label: "Written off", kind: "money" },
+            { key: "left", label: "To come", kind: "money" },
           ],
           adder: { label: "Add a shipping bill", permission: "sales.add_igstrefundclaimline",
             url: () => "/api/sales/igst-refund-claim-lines/", when: draft,
@@ -68,11 +81,12 @@ export default function IgstRefundClaimForm() {
             url: (line) => `/api/sales/igst-refund-claim-lines/${String(line.id)}/`, when: draft },
         },
         {
-          title: "Refunds received", permission: "sales.view_igstrefundreceipt", endpoint: "/api/sales/igst-refund-receipts/",
+          title: "Refunds received and written off", permission: "sales.view_igstrefundreceipt", endpoint: "/api/sales/igst-refund-receipts/",
           query: (row) => ({ line__claim: String(row.id) }),
           columns: [
             { key: "date", label: "Date", kind: "date" }, { key: "sb_number", label: "Shipping bill" },
-            { key: "amount", label: "Amount", kind: "money" }, { key: "bank_account_name", label: "Into" },
+            { key: "kind", label: "", render: (row) => (row.kind === "written_off" ? `Written off: ${String(row.reason)}` : "Refunded") },
+            { key: "amount", label: "Amount", kind: "money" }, { key: "bank_account_name", label: "Into or charged to" },
             { key: "reference", label: "Reference" },
             { key: "reversed", label: "", render: (row) => (row.reversed ? "Reversed" : "") },
           ],
@@ -86,10 +100,16 @@ export default function IgstRefundClaimForm() {
               { key: "reference", label: "Scroll or bank reference" },
             ],
             body: (values) => values },
-          rowAction: { label: "Reverse", permission: "sales.change_igstrefundreceipt",
-            url: (receipt) => `/api/sales/igst-refund-receipts/${String(receipt.id)}/reverse/`,
-            when: (receipt) => !receipt.reversed, done: "Refund reversed",
-            confirm: "Reverse this refund? Its entry is reversed today and the shipping bill owes it again." },
+          rowActions: [
+            { label: "Reverse", permission: "sales.change_igstrefundreceipt",
+              url: (receipt) => `/api/sales/igst-refund-receipts/${String(receipt.id)}/reverse/`,
+              when: (receipt) => !receipt.reversed && receipt.kind !== "written_off", done: "Refund reversed",
+              confirm: "Reverse this refund? Its entry is reversed today and the shipping bill owes it again." },
+            { label: "Reverse", permission: "sales.change_igstrefundreceipt",
+              url: (receipt) => `/api/sales/igst-refund-receipts/${String(receipt.id)}/reverse/`,
+              when: (receipt) => !receipt.reversed && receipt.kind === "written_off", done: "Write-off reversed",
+              confirm: "Reverse this write-off? Its entry is reversed today and the shipping bill has it to come again." },
+          ],
         },
       ]}
     />
