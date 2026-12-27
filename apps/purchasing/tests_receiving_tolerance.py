@@ -13,11 +13,11 @@ from rest_framework.test import APIClient
 
 from apps.accounting.models import ChargeType
 from apps.inventory.models import Item, ItemUnit
-from apps.core.models import UnitOfMeasure
+from apps.core.models import Party, PartyRole, PartyRoleAssignment, UnitOfMeasure
 
 from .models import (
-    GoodsReceipt,
-    GoodsReceiptLine, PurchaseOrderLine, ReceivingTolerance, weight_in_kg,
+    BillPolicy, GoodsReceipt,
+    GoodsReceiptLine, PurchaseOrder, PurchaseOrderLine, ReceivingTolerance, weight_in_kg,
 )
 from .tests_weight_claims import DAY, WeighedReceiptTestCase
 
@@ -459,3 +459,97 @@ class ToleranceWeighedByThePolicyTests(ToleranceCase, TestCase):
         order.confirm()
         self.assertEqual(self.patch(line, receiving_tolerance_percent="80").status_code, 200)
         self.assertEqual(self.patch(line, receiving_tolerance_percent="95").status_code, 400)
+
+
+class VendorChangedOnADraftTests(ToleranceCase, TestCase):
+    """
+    O826 (probe VendorChangedOnADraft): the vendor agreed 2% for the polymer, the item's own row is 0.50%. A draft to
+    them takes 2%: 10,000 kg receivable to 10,200. Moved to another vendor with no row of its own, the line takes the
+    item's 0.50%: receivable to 10,050. A tolerance typed on the line (3%) is not the old vendor's term and stays.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.other = Party.objects.create(code="OTH", name="Other Supplier")
+        PartyRoleAssignment.objects.create(party=self.other, role=PartyRole.VENDOR)
+        ReceivingTolerance.objects.create(item=self.polymer, vendor=self.vendor, percent=D("2"))
+        self.draft_order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=DAY,
+                                                        bill_policy=BillPolicy.ORDERED)
+
+    def line(self, **typed):
+        return PurchaseOrderLine.objects.create(order=self.draft_order, item=self.polymer, uom=self.kg,
+                                                quantity=D("10000"), unit_price=D("95"), **typed)
+
+    def test_the_new_vendors_tolerance_replaces_the_old_vendors(self):
+        line = self.line()
+        self.assertEqual((line.receiving_tolerance_percent, line.most_receivable()), (D("2"), D("10200")))
+        self.draft_order.vendor = self.other
+        self.draft_order.save()
+        line = PurchaseOrderLine.objects.get(pk=line.pk)
+        self.assertEqual((line.receiving_tolerance_percent, line.most_receivable()), (D("0.50"), D("10050")))
+        # and back: the first vendor's 2% again
+        self.draft_order.vendor = self.vendor
+        self.draft_order.save()
+        self.assertEqual(PurchaseOrderLine.objects.get(pk=line.pk).receiving_tolerance_percent, D("2"))
+
+    def test_a_tolerance_typed_on_the_line_stays(self):
+        line = self.line(receiving_tolerance_percent=D("3"))
+        self.draft_order.vendor = self.other
+        self.draft_order.save()
+        self.assertEqual(PurchaseOrderLine.objects.get(pk=line.pk).receiving_tolerance_percent, D("3"))
+
+    def test_over_the_api_as_the_purchasing_clerk(self):
+        line = self.line()
+        manager = self.as_("Purchasing Clerk")
+        reply = manager.patch(f"/api/purchasing/purchase-orders/{self.draft_order.pk}/", {"vendor": self.other.pk},
+                              format="json")
+        self.assertEqual(reply.status_code, 200, reply.content)
+        read = manager.get(f"/api/purchasing/purchase-order-lines/{line.pk}/").json()
+        self.assertEqual((read["receiving_tolerance_percent"], read["most_receivable"]), ("0.50", "10050.0000"))
+
+
+class OneOfTheTruckOnACancelledOrderTests(ToleranceCase, TestCase):
+    """
+    O827 (probe OneOfTheTruckOnACancelledOrder): one truck, two drafts, A (order 1, 6,000 invoiced) and B (order 2,
+    4,000 invoiced). Once A posts (5,964 kept), order 2's cancel is refused while B waits on the truck: cancelled,
+    B could neither post, leave the truck nor be deleted. The way out is the one the truck's rule names: B posts as
+    it stands (3,976 received), is returned, and order 2 is then cancelled. Before anything on the truck posts, B
+    is deleted first instead.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.weighed = self.weighing()
+        self.first, self.second = self.order("6000"), self.order("4000")
+        self.a = self.draft(self.first, "5964", self.weighed, "6000")
+        self.b = self.draft(self.second, "3976", self.weighed, "4000")
+
+    def test_once_the_other_posted_the_cancel_is_refused_until_b_is_posted_and_returned(self):
+        self.a.post()
+        order2 = PurchaseOrder.objects.get(pk=self.second.order_id)
+        self.assertIn(f"whose net was split counting it when {self.a.number} posted: post it as it stands",
+                      order2.refused_cancelling())
+        with self.assertRaisesMessage(ValidationError, "post it as it stands and return what did not come"):
+            order2.cancel()
+        self.assertEqual(PurchaseOrder.objects.get(pk=order2.pk).status, "confirmed")
+        clerk = self.as_("Purchasing Clerk")
+        reply = clerk.post(f"/api/purchasing/purchase-orders/{order2.pk}/cancel/", {}, format="json")
+        self.assertEqual(reply.status_code, 400, reply.content)
+        self.assertIn("post it as it stands", str(reply.json()))
+        # the way out
+        GoodsReceipt.objects.get(pk=self.b.pk).post()
+        self.assertEqual(self.second.quantity_received(), D("3976"))
+        GoodsReceipt.objects.get(pk=self.b.pk).create_return()
+        self.assertEqual(self.second.quantity_received(), D("0"))
+        PurchaseOrder.objects.get(pk=order2.pk).cancel()
+        self.assertEqual(PurchaseOrder.objects.get(pk=order2.pk).status, "cancelled")
+        self.assertEqual(GoodsReceipt.objects.get(pk=self.a.pk).weighed_net_kg, D("5964"))
+
+    def test_before_anything_posted_b_is_deleted_first(self):
+        order2 = PurchaseOrder.objects.get(pk=self.second.order_id)
+        with self.assertRaisesMessage(ValidationError, f"shares {self.weighed.number} with"):
+            order2.cancel()
+        GoodsReceipt.objects.get(pk=self.b.pk).delete()
+        PurchaseOrder.objects.get(pk=order2.pk).cancel()
+        self.assertEqual(PurchaseOrder.objects.get(pk=order2.pk).status, "cancelled")
+        self.assertEqual(GoodsReceipt.objects.get(pk=self.a.pk).share_of_the_weighing(), D("9940"))

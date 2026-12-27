@@ -265,8 +265,9 @@ class ReleasingTests(ReservationTestCase):
 
 class ReorderSeesReservationsTests(ReservationTestCase):
     def test_stock_promised_away_does_not_count_as_stock_on_hand(self):
-        # Reorder rules read available_at, so an order that has spoken for
-        # the shelf should pull the reorder trigger sooner, not later.
+        # An order that has spoken for the shelf pulls the reorder trigger sooner, not later: 30 on the shelf
+        # projects 30, above the minimum of 20; 25 of it promised projects 5. The promise is taken off once, as
+        # Committed, so On hand shows the shelf's 30 (O830: shown as available, 5, it was taken off twice on screen).
         from apps.purchasing.models import ReorderRule, reorder_suggestions
 
         ReorderRule.objects.create(
@@ -277,7 +278,9 @@ class ReorderSeesReservationsTests(ReservationTestCase):
         self.order_for("25")
         suggestions = reorder_suggestions()
         self.assertEqual(len(suggestions), 1)
-        self.assertEqual(suggestions[0]["on_hand"], Decimal("5"))
+        row = suggestions[0]
+        self.assertEqual((row["on_hand"], row["committed"], row["projected"]),
+                         (Decimal("30"), Decimal("25"), Decimal("5")))
 
     def test_a_reservation_is_not_taken_off_twice_and_the_screen_is_told_how_much(self):
         # O687: 30 on the shelf, 25 reserved for a confirmed order still to ship. Projected is 30 - 25 = 5,
@@ -300,8 +303,11 @@ class ReorderSeesReservationsTests(ReservationTestCase):
         response = client.get("/api/purchasing/purchasing-reports/reorder/")
         self.assertEqual(response.status_code, 200, response.content)
         row = response.json()[0]
-        self.assertEqual((Decimal(row["on_hand"]), Decimal(row["shortfall"]), Decimal(row["suggested"])),
-                         (Decimal("5"), Decimal("95"), Decimal("95")))
+        # O830: the row foots. On hand 30 + on order 0 + requisitioned 0 - committed 25 = projected 5; with On hand
+        # shown as available (5) it came to -20 beside a Projected of 5.
+        self.assertEqual((row["on_hand"], row["on_order"], row["requisitioned"], row["committed"], row["projected"],
+                          row["shortfall"], row["suggested"]),
+                         ("30.0000", "0.0000", "0.0000", "25.0000", "5.0000", "95.0000", "95.0000"))
 
     def test_stock_in_quarantine_is_not_counted_towards_a_reorder(self):
         # O687: projected reads on hand now, and on hand counts a quarantine bay's 40. Nobody may pick it,

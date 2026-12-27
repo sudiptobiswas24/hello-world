@@ -332,7 +332,8 @@ class SubcontractComponentsInTheBrowserTests(ReceivingCase):
 class DrawConsignmentInTheBrowserTests(ReceivingCase):
     """
     The AP Manager draws 200 of the 500 kg the supplier keeps on our floor, at its agreed 95: an order, a receipt into
-    the main store and a posted bill of 19,000.00, and 300 kg left on consignment.
+    the main store and a posted bill of 19,000.00, and 300 kg left on consignment. 50 of them, drawn in error, are put
+    back (O828): 350 on consignment, 150 ours, a debit note of 4,750.00.
     """
 
     def setUp(self):
@@ -367,6 +368,24 @@ class DrawConsignmentInTheBrowserTests(ReceivingCase):
         page.goto(self.url("/purchasing/draw-consignment"))
         expect(page.get_by_role("table", name="The vendors' stock on our floor").locator("tbody tr", has_text="PP-RAFFIA")
                .locator("td").nth(3)).to_have_text("300")
+
+        # O828, the reverse: 50 kg of it drawn in error go back on consignment in the bay, and a debit note takes
+        # 50 x 95 = 4,750.00 off the bill.
+        drawn = page.get_by_role("table", name="Drawn, and still ours to put back").locator("tbody tr",
+                                                                                            has_text=bill.purchase_order.number)
+        expect(drawn.locator("td").nth(5)).to_have_text("200")
+        drawn.get_by_role("button", name=re.compile("^Put back ")).click()
+        form = page.get_by_role("form", name=re.compile("^Put back "))
+        form.get_by_label("Quantity to put back").fill("50")
+        form.get_by_role("button", name="Put back and debit the bill").click()
+        self.toast(page, "debit note")
+        expect(drawn.locator("td").nth(5)).to_have_text("150")
+        expect(page.get_by_role("table", name="The vendors' stock on our floor").locator("tbody tr", has_text="PP-RAFFIA")
+               .locator("td").nth(3)).to_have_text("350")
+        note = Bill.objects.get(debits=bill)
+        self.assertEqual((note.posted, note.total()), (True, Decimal("4750.00")))
+        self.assertEqual((Decimal(self.polymer.on_hand_at(self.floor)), Decimal(self.polymer.on_hand_at(self.warehouse))),
+                         (Decimal("350"), Decimal("150")))
         self.assertEqual(self.problems, [])
 
     def test_the_clerk_is_not_offered_it(self):

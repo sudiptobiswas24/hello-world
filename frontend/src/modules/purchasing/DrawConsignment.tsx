@@ -17,6 +17,11 @@ interface Held {
 }
 interface Warehouse { id: number; code: string; name: string; [key: string]: unknown }
 interface Drawn { order: string; order_id: number; bill: string; bill_id: number }
+interface Draw {
+  id: string; order: string; order_id: number; drawn_on: string; vendor: string; item: string; bay: string;
+  drawn: string; held: string; [key: string]: unknown;
+}
+interface PutBack { return: string; return_id: number; debit_notes: { id: number; number: string; total: string }[] }
 
 const ENDPOINT = "/api/purchasing/purchasing-reports/";
 
@@ -24,6 +29,9 @@ const ENDPOINT = "/api/purchasing/purchasing-reports/";
  * A vendor's stock standing on our floor, and drawing some of it into ownership: the moment it is bought. One press
  * makes the confirmed order, receives it into our own warehouse at the agreed price (or the price given), takes it off
  * the consignment shelf and posts the bill, so the stock and what is owed for it land together.
+ *
+ * Its reverse (O828): a draw made in error is put back. The goods go back on consignment in the vendor's bay they
+ * still stand in, by a return of the draw's receipt whose debit note takes the bill back for them.
  */
 export default function DrawConsignment() {
   const { can } = useAccess();
@@ -31,23 +39,55 @@ export default function DrawConsignment() {
   const held = useGet<Held[]>(`${ENDPOINT}consignment/`);
   const warehouses = useReference<Warehouse>("/api/inventory/warehouses/");
   const act = useAct<Drawn>();
+  const draws = useGet<Draw[]>(`${ENDPOINT}consignment-draws/`, undefined, can("purchasing.post_bill"));
+  const back = useAct<PutBack>();
+  const [puttingBack, setPuttingBack] = useState<Draw | null>(null);
+  const [backForm, setBackForm] = useState({ quantity: "", on_date: today() });
   const [drawing, setDrawing] = useState<Held | null>(null);
   const [form, setForm] = useState({ quantity: "", to_warehouse: "", unit_price: "", on_date: today() });
   const own = ((warehouses.data ?? []) as unknown as Record<string, unknown>[]).filter(usableWarehouse) as unknown as Warehouse[];
-  const draws = can("purchasing.post_bill");
+  const mayDraw = can("purchasing.post_bill");
 
   const columns: Column<Held>[] = [
     { key: "vendor", label: "Vendor" },
     { key: "item", label: "Item" },
     { key: "warehouse", label: "On consignment at", width: "12rem" },
     { key: "quantity", label: "On hand", kind: "quantity", width: "8rem" },
-    ...(draws ? [{ key: "draw", label: "", width: "7rem", render: (row: Held) => (
+    ...(mayDraw ? [{ key: "draw", label: "", width: "7rem", render: (row: Held) => (
       <button type="button" className="btn" aria-label={`Draw ${row.item} from ${row.warehouse}`}
         onClick={() => { setDrawing(row); setForm({ quantity: "", to_warehouse: "", unit_price: "", on_date: today() }); }}>
         Draw
       </button>
     ) }] : []),
   ];
+
+  const drawColumns: Column<Draw>[] = [
+    { key: "order", label: "Drawn on", width: "9rem" },
+    { key: "drawn_on", label: "Date", kind: "date", width: "8rem" },
+    { key: "item", label: "Item" },
+    { key: "bay", label: "From", width: "12rem" },
+    { key: "drawn", label: "Drawn", kind: "quantity", width: "7rem" },
+    { key: "held", label: "Still ours", kind: "quantity", width: "7rem" },
+    { key: "back", label: "", width: "8rem", render: (row: Draw) => (
+      <button type="button" className="btn" aria-label={`Put back ${row.item} drawn on ${row.order}`}
+        onClick={() => { setPuttingBack(row); setBackForm({ quantity: "", on_date: today() }); }}>
+        Put back
+      </button>
+    ) },
+  ];
+
+  const putBack = async () => {
+    if (!puttingBack) return;
+    const outcome = await back.run("POST", `${ENDPOINT}put-back-on-consignment/`, {
+      order: puttingBack.order_id, on_date: backForm.on_date,
+      ...(backForm.quantity ? { quantity: backForm.quantity } : {}),
+    }, { done: (made) => `Put back on ${made.return}${made.debit_notes.length ? `, debit note ${made.debit_notes.map((note) => note.number).join(", ")} posted` : ""}` });
+    if (outcome.ok) {
+      setPuttingBack(null);
+      void draws.refetch();
+      void held.refetch();
+    }
+  };
 
   const draw = async () => {
     if (!drawing) return;
@@ -66,6 +106,31 @@ export default function DrawConsignment() {
         <DataTable<Held> caption="The vendors' stock on our floor"
           rows={(held.data ?? []).map((row) => ({ ...row, id: `${row.warehouse_id}-${row.item_id}` }))}
           columns={columns} pending={held.isPending} empty="No vendor's stock is on our floor." />
+      )}
+      {mayDraw && (draws.isError ? <ErrorPanel error={draws.error} retry={() => void draws.refetch()} /> : (
+        <DataTable<Draw> caption="Drawn, and still ours to put back"
+          rows={(draws.data ?? []).map((row) => ({ ...row, id: String(row.order_id) }))}
+          columns={drawColumns} pending={draws.isPending} empty="Nothing drawn is still held." />
+      ))}
+      {puttingBack && (
+        <form className="sheet action-form" aria-label={`Put back ${puttingBack.item}`}
+          onSubmit={(event) => { event.preventDefault(); void putBack(); }}>
+          <h2>Put back {puttingBack.item} drawn on {puttingBack.order}</h2>
+          <p className="muted">{quantity(puttingBack.held)} still ours. They go back on consignment in {puttingBack.bay},
+            and the bill is debited for them at once.</p>
+          <div className="field-grid">
+            <Field label="Quantity to put back" hint="Left empty, all still ours">{(id) => (
+              <DecimalInput id={id} value={backForm.quantity} onChange={(value) => setBackForm({ ...backForm, quantity: value })} />
+            )}</Field>
+            <Field label="On">{(id) => (
+              <input id={id} type="date" value={backForm.on_date} onChange={(event) => setBackForm({ ...backForm, on_date: event.target.value })} />
+            )}</Field>
+          </div>
+          <div className="row-actions">
+            <ActionButton primary pending={back.pending} onClick={() => void putBack()}>Put back and debit the bill</ActionButton>
+            <button type="button" className="btn" onClick={() => setPuttingBack(null)}>Not now</button>
+          </div>
+        </form>
       )}
       {drawing && (
         <form className="sheet action-form" aria-label={`Draw ${drawing.item}`}
