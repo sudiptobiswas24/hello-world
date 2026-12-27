@@ -384,7 +384,7 @@ class EwayBillThroughTheGspTests(GspTestCase):
     def test_extended_only_near_its_expiry(self):
         bill = self.generated()
         where = {"reason": "5", "remarks": "Axle broke", "remaining_km": "150", "from_place": "Kolhapur",
-                 "from_state": "27", "from_pin": "416001"}
+                 "from_state": "27", "from_pincode": "416001"}
         with at(local(2026, 9, 12, 15, 0)), self.assertRaisesMessage(
                 ValidationError, "the portal extends it from 12 Sep 15:59 to 13 Sep 07:59"):
             extend_eway_bill(bill, **where)
@@ -393,7 +393,7 @@ class EwayBillThroughTheGspTests(GspTestCase):
         self.assertEqual(done.valid_until_now(), local(2026, 9, 13, 23, 59, 59))
         self.assertEqual(done.valid_until, local(2026, 9, 12, 23, 59, 59))
         (update,) = done.updates.all()
-        self.assertEqual((update.kind, update.remaining_km, update.from_pin, update.exchange.outcome),
+        self.assertEqual((update.kind, update.remaining_km, update.from_pincode, update.exchange.outcome),
                          ("extension", 150, "416001", "accepted"))
 
     def test_a_new_vehicle_and_the_gate_reads_it(self):
@@ -539,7 +539,8 @@ class OnTheRoadByHandTests(GspTestCase):
             update.delete()
         # Through the GSP after that: refused, the bill went by hand.
         with self.assertRaisesMessage(ValidationError, "was done by hand on the portal, so it is not changed"):
-            extend_eway_bill(bill, reason="5", remarks="Axle", remaining_km="150", from_pin="416001", **self.WHERE)
+            extend_eway_bill(bill, reason="5", remarks="Axle", remaining_km="150", from_pincode="416001",
+                             **self.WHERE)
 
     def test_extended_by_hand_within_the_window_and_the_expiry_after_it(self):
         bill = self.recorded()
@@ -547,23 +548,23 @@ class OnTheRoadByHandTests(GspTestCase):
         with at(early + datetime.timedelta(minutes=1)), self.assertRaisesMessage(
                 ValidationError, "8 hours either side, and not at 12 Sep 15:00"):
             bill.record_extension(early, local(2026, 9, 13, 23, 59, 59), reason="5", remarks="Axle",
-                                  remaining_km="150", from_pin="416001", **self.WHERE)
+                                  remaining_km="150", from_pincode="416001", **self.WHERE)
         moment = local(2026, 9, 12, 20, 0)
         with at(moment + datetime.timedelta(minutes=1)):
             with self.assertRaisesMessage(ValidationError, "The PIN where the goods are now is six digits"):
                 bill.record_extension(moment, local(2026, 9, 13, 23, 59, 59), reason="5", remarks="Axle",
-                                      remaining_km="150", from_pin="41600", **self.WHERE)
+                                      remaining_km="150", from_pincode="41600", **self.WHERE)
             with self.assertRaisesMessage(ValidationError, "Give the distance still to go, 1 to 4000 km"):
                 bill.record_extension(moment, local(2026, 9, 13, 23, 59, 59), reason="5", remarks="Axle",
-                                      remaining_km="0", from_pin="416001", **self.WHERE)
+                                      remaining_km="0", from_pincode="416001", **self.WHERE)
             with self.assertRaisesMessage(ValidationError, "the portal asks for a remark"):
                 bill.record_extension(moment, local(2026, 9, 13, 23, 59, 59), reason="5", remarks=" ",
-                                      remaining_km="150", from_pin="416001", **self.WHERE)
+                                      remaining_km="150", from_pincode="416001", **self.WHERE)
             with self.assertRaisesMessage(ValidationError, "no later validity"):
                 bill.record_extension(moment, local(2026, 9, 12, 22, 0), reason="5", remarks="Axle",
-                                      remaining_km="150", from_pin="416001", **self.WHERE)
+                                      remaining_km="150", from_pincode="416001", **self.WHERE)
             bill.record_extension(moment, local(2026, 9, 13, 23, 59, 59), reason="5", remarks="Axle",
-                                  remaining_km="150", from_pin="416001", **self.WHERE)
+                                  remaining_km="150", from_pincode="416001", **self.WHERE)
         bill = EwayBill.objects.get(pk=bill.pk)
         self.assertEqual((bill.valid_until, bill.valid_until_now()),
                          (local(2026, 9, 12, 23, 59, 59), local(2026, 9, 13, 23, 59, 59)))

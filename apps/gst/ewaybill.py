@@ -380,8 +380,9 @@ class EwayBill(AuditModel):
                                   "before that.")
         return at
 
-    def extension_request(self, reason="", remarks="", remaining_km=0, from_place="", from_state="", from_pin="",
-                          vehicle_number="", mode=None, transport_doc_number="", transport_doc_date=None, now=None):
+    def extension_request(self, reason="", remarks="", remaining_km=0, from_place="", from_state="",
+                          from_pincode="", vehicle_number="", mode=None, transport_doc_number="",
+                          transport_doc_date=None, now=None):
         """The portal's extension request, refused in words where the portal would refuse it. The caller holds the bill."""
         now = now or timezone.now()
         self._refuse_changing("extended")
@@ -409,7 +410,7 @@ class EwayBill(AuditModel):
             raise ValidationError(f"Give the distance still to go, 1 to {MAX_DISTANCE_KM} km: the new validity is "
                                   "worked from it.")
         place, state = self._where_now(from_place, from_state)
-        pin = str(from_pin or "").strip()
+        pin = str(from_pincode or "").strip()
         if not _PIN.match(pin):
             raise ValidationError("The PIN where the goods are now is six digits.")
         transport = self._transport_now(mode, vehicle_number or self.vehicle_now(), transport_doc_number,
@@ -439,7 +440,8 @@ class EwayBill(AuditModel):
             bill=self, kind=UpdateKind.EXTENSION, vehicle_number=request["vehicleNo"], mode=request["transMode"],
             transport_doc_number=request["transDocNo"], transport_doc_date=request.get("_transport_doc_date"),
             from_place=request["fromPlace"], from_state=f"{int(request['fromState']):02d}",
-            from_pin=str(request["fromPincode"]), reason=str(request["extnRsnCode"]), remarks=request["extnRemarks"],
+            from_pincode=str(request["fromPincode"]), reason=str(request["extnRsnCode"]),
+            remarks=request["extnRemarks"],
             remaining_km=request["remainingDistance"], valid_until=valid_until, at=at, exchange=exchange)
 
     @transaction.atomic
@@ -472,7 +474,7 @@ class EwayBillUpdate(AuditModel):
     transport_doc_date = models.DateField(null=True, blank=True, editable=False)
     from_place = models.CharField(max_length=50, editable=False, help_text="Where the goods were when it changed.")
     from_state = models.CharField(max_length=2, editable=False)
-    from_pin = models.CharField(max_length=6, blank=True, editable=False)
+    from_pincode = models.CharField(max_length=6, blank=True, editable=False)
     reason = models.CharField(max_length=2, editable=False)
     remarks = models.CharField(max_length=50, blank=True, editable=False)
     remaining_km = models.PositiveIntegerField(null=True, blank=True, editable=False)
