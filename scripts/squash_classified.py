@@ -20,6 +20,10 @@ post_migrate hook or reader of django_migrations is named; read it, add its line
 """
 
 SQUASH_NAME = "squashed_2026"
+# An annotated tag on the last commit with the old history, made before the squash runs and pushed with it: a
+# database stopped part-way through the old history checks it out and migrates there first (squash_guard, RUNBOOK).
+# The script refuses to squash until the tag names HEAD. apps/core/squash_guard.py names it in its refusal.
+SQUASH_TAG = "pre-squash-2026"
 
 CARRY_SCHEMA, CARRY_SEED, DROP, REGENERATED = "carry-schema", "carry-seed", "drop", "regenerated"
 VERDICTS = (CARRY_SCHEMA, CARRY_SEED, DROP, REGENERATED)
@@ -90,9 +94,11 @@ OPERATIONS = {
     "manufacturing/0059_liner_line#1": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
     "manufacturing/0059_liner_line#2": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
     "manufacturing/0078_workorder_wip_account#1": (DROP, "freezes wip_account on existing runs; " + _EMPTY),
-    "manufacturing/0086_scale_readings_are_the_bridges#0": (DROP, "moves add_scalereading off existing groups; on a "
-                                                            "fresh database only the Scale bridge group setup_roles "
-                                                            "makes at every start"),
+    "manufacturing/0086_scale_readings_are_the_bridges#0": (DROP, "moves add_scalereading off existing groups, and "
+                                                            "also makes the Scale bridge group on a fresh database; "
+                                                            "setup_roles makes that group with that right at every "
+                                                            "start (deploy/entrypoint.sh), and the tests that use it "
+                                                            "call setup_roles first"),
     "manufacturing/0088_scale_reading_names_its_weighing#3": (DROP, "repairs columns of a never-released draft; none "
                                                               "on a database built from the released history"),
     "manufacturing/0089_shift_code_unique_whatever_the_case#0": (DROP, "pre-check on existing shifts; the constraint "
@@ -273,11 +279,38 @@ HOOKS = {
                                                 "made core_ledgerchange",
     "apps.purchasing.msme.keep_unkept_due_dates": "terms' days on bills posted before purchasing 0090; stays for a "
                                                   "database built before the squash, nothing to do on a fresh one",
-    "apps.core.squash_guard.refuse_a_history_stopped_part_way": "pre_migrate: refuses a database that stopped "
-                                                                "part-way through the replaced history",
 }
 
 # A hook or reader listed here and not (or no longer) in the tree is not an error: only an unlisted one is.
+
+# Migrations shaped beyond a plain Migration (scripts/squash_migrations.py, shape_problems), keyed
+# "app/migration:what" (class <Name>, Migration base, Migration.<name>, run_before, atomic, replaces), with why the
+# fresh history may do without it. The file is pinned in FILES like an operation's. The history to 57248f7c has none.
+SHAPES = {}
+
+# Project code the fresh history names, and why it may: each is imported by every build from nothing, so renaming
+# or moving it breaks them all, and after the first real database only another squash could undo that. Plain
+# mixins are left out of the models' bases (leave_out_mixins), so what stays is what a migration cannot do
+# without. The script refuses one the fresh history would name that is not here, and one here it would not name.
+# The rule for each: it keeps its name and keeps working at the squash's place in the history, for as long as a
+# database may be built from it.
+FRESH_REFS = {
+    "apps.core.sealed.SealedCharField": "the field class of hr's sealed particulars (a text column); a custom field "
+                                        "is imported by the migrations that use it",
+    "apps.core.sealed.SealedDateField": "the field class of hr's sealed date of birth",
+    "apps.core.attachments._path": "Attachment.file's upload_to",
+    "apps.manufacturing.photo_checks._path": "the photo check's upload_to",
+    "apps.core.ledger_log._Exact": "LedgerChange's JSON decoder (unmanaged; the table is the web carry's)",
+    "apps.core.trigram.trigram_indexes": "the trigram carries (accounting, inventory, purchasing, sales) call it, "
+                                         "as the history did; its _name() must keep giving the names "
+                                         "tests_fresh_build pins, or fresh and existing databases part",
+    "apps.core.ledger_log.create": "the web carry makes the change log with the live code, as post_migrate does "
+                                   "after every migrate; CREATE_LOG must keep working on the tables as they stand at "
+                                   "web's special migration (it runs before any later migration)",
+    "apps.core.ledger_log.grant_app": "the web carry grants the application's role with the live code",
+    "apps.core.ledger_log.drop": "the web carry's reverse",
+    "apps.core.ledger_log.product_tables": "the web carry's reverse finds the tables by introspection",
+}
 
 # Project code (not tests, not migrations) that reads django_migrations at run time.
 NAME_READERS = {
