@@ -66,7 +66,7 @@ class ExportInvoiceSerializer(ModelSerializer):
         fields = ["id", "number", "invoice_date", "customer", "customer_name", "currency_code", "exchange_rate",
                   "total", "igst", "igst_claimed_back", "igst_on_buyer", "billed", "realised", "outstanding",
                   "shipping_bill", "shipping_bill_text", "shipped_on", "from_the_invoice", "due_by", "period",
-                  "period_confirmed", "days_overdue", "ebrcs", "moves_goods"]
+                  "period_confirmed", "days_overdue", "ebrcs", "moves_goods", "debits"]
         read_only_fields = fields
 
     def _papers(self, invoice):

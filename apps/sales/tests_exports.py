@@ -26,7 +26,7 @@ from apps.gst.tests import DAY, SEPTEMBER, GstReturnTestCase, gstin
 from .exports import (
     FEMA_NINE_MONTHS, ExportIgst, ExportRealisation, IgstRefundClaim, IgstRefundClaimLine, RealisationPeriod,
     ShippingBill,
-    add_months, claim_back, igst_on_the_buyer, papers, proceeds, realise, receive,
+    add_months, claim_back, igst_on_the_buyer, papers, proceeds, realise, receive, standing_claim,
 )
 from .models import Invoice, InvoicePayment, SalesOrder, SalesOrderLine, customer_statement, still_owed
 from .sales_settings import SalesSettings
@@ -184,6 +184,29 @@ class CreditNoteTests(ExportTestCase):
         invoice = Invoice.objects.get(pk=invoice.pk)
         self.assertEqual(invoice.amount_due(), D("185.00"))
         self.assertIn(invoice, still_owed(Invoice.objects.all()))
+
+
+class DebitNoteTests(ExportTestCase):
+    def test_a_supplementary_debit_notes_igst_stays_on_the_buyer(self):
+        """
+        Review B: a debit note of USD 100.00 on the export, IGST 18% = 18.00, total 118.00. No shipping bill covers a
+        note, so no refund claim could carry its IGST: it is not moved to the refund receivable (which stays at the
+        invoice's 20,467.80) and stays on the buyer, owed 118.00 and shown as 18.00 of IGST on them. Moved, it sat in
+        the receivable for good, asked of neither the buyer nor customs.
+        """
+        invoice = self.export()
+        note = Invoice.objects.get(pk=invoice.debit(D("100"), "Price rise agreed after shipment").pk)
+        self.assertEqual((note.total(), note.amount_due()), (D("118.00"), D("118.00")))
+        self.assertFalse(ExportIgst.objects.filter(invoice=note).exists())
+        self.assertEqual(self.balance(self.refund), D("20467.80"))
+        self.assertEqual(igst_on_the_buyer(note), D("18.00"))
+        with self.assertRaisesMessage(ValidationError, "is a supplementary debit note: no shipping bill covers it"):
+            claim_back(note)
+        with self.assertRaisesMessage(ValidationError, "is a note: the shipping bill goes on the invoice"):
+            self.bill(note, "7654321")
+        self.assertEqual(self.balance(self.refund), D("20467.80"))
+        # The invoice's own claim is untouched, and its shipping bill still claims it in full.
+        self.assertEqual(standing_claim(Invoice.objects.get(pk=invoice.pk)), (D("246.60"), D("20467.80")))
 
 
 class ShippingBillTests(ExportTestCase):
@@ -533,6 +556,18 @@ class ExportApiTests(ExportTestCase):
                         format="json")
         self.assertEqual(moved.status_code, 201, moved.content)
         self.assertEqual((moved.json()["amount"], moved.json()["base"]), ("246.60", "20467.80"))
+
+    def test_a_debit_notes_igst_is_shown_on_the_buyer_and_not_claimed(self):
+        """Review B over the API: the note reads 18.00 of IGST on the buyer, names its invoice, and is not claimed."""
+        invoice = self.export()
+        note = invoice.debit(D("100"), "Price rise agreed after shipment")
+        ar = self.as_("AR Manager")
+        row = ar.get(f"/api/sales/export-invoices/{note.pk}/").json()
+        self.assertEqual((row["igst_on_buyer"], row["outstanding"], row["debits"]), ("18.00", "118.00", invoice.pk))
+        refused = ar.post("/api/sales/export-igst/claim/", {"invoice": note.pk}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("no shipping bill covers it", str(refused.content))
+        self.assertFalse(ExportIgst.objects.filter(invoice=note).exists())
 
     def test_the_papers_print_from_the_deliveries_or_say_why_not(self):
         invoice = self.export()
