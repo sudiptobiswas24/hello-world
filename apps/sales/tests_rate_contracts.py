@@ -104,6 +104,30 @@ class WhatAContractAgreedStandsTests(RateContractTestCase):
         with self.assertRaisesMessage(ValidationError, "one agreed price for an item at a time"):
             second.save()
 
+    def test_a_contract_in_no_currency_clashes_with_one_in_any(self):
+        """
+        O852: RC-ACME-MAR names no currency (as Tender.make_rate_contract makes one), so it is offered to an order in
+        any currency, and one in USD over part of March carrying Widget would price a USD order beside it: refused,
+        whichever is saved second. Contracts in two currencies never price one order, and stand together.
+        """
+        from apps.core.models import Currency
+
+        usd = PriceList.objects.create(code="RC-ACME-USD", name="Acme, USD", customer=self.customer,
+                                       currency=self.usd, valid_from=MARCH_20, valid_to=datetime.date(2026, 4, 15))
+        with self.assertRaisesMessage(ValidationError, "WDG-1 - Widget is agreed with C-1 - Acme on RC-ACME-MAR from "
+                                                       "01 Mar 2026 to 31 Mar 2026; one agreed price"):
+            PriceListItem.objects.create(price_list=usd, item=self.item, unit_price=Decimal("9.40"))
+        usd.valid_from = APRIL_1
+        usd.save()
+        PriceListItem.objects.create(price_list=usd, item=self.item, unit_price=Decimal("9.40"))
+        eur = Currency.objects.create(code="EUR", name="Euro")
+        other = PriceList.objects.create(code="RC-ACME-EUR", name="Acme, EUR", customer=self.customer, currency=eur,
+                                         valid_from=APRIL_1, valid_to=datetime.date(2026, 4, 30))
+        PriceListItem.objects.create(price_list=other, item=self.item, unit_price=Decimal("8.70"))
+        other.currency = None  # now offered to a USD order too, beside RC-ACME-USD
+        with self.assertRaisesMessage(ValidationError, "on RC-ACME-USD from 01 Apr 2026 to 15 Apr 2026; one agreed"):
+            other.save()
+
     def test_a_contract_is_nobodys_default_runs_between_two_days_and_is_with_a_customer(self):
         with self.assertRaisesMessage(ValidationError, "it is nobody's default"):
             PriceList.objects.create(code="RC-X", name="x", customer=self.customer, is_default=True,
