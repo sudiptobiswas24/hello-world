@@ -1141,7 +1141,7 @@ class QuotationViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Mode
 
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
-        """Convert to a confirmed sales order."""
+        """Convert to a confirmed sales order, or a draft one awaiting its approval stages (O842)."""
         takes_only(request.data, "approve", "order_date")
         quotation = self.get_object()
         try:
