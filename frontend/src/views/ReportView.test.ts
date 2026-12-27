@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
 import { mayTryAgain } from "../shell/ErrorPanel";
-import { choiceOptions } from "./ReportView";
+import { choiceOptions, startingAt } from "./ReportView";
 
 describe("what a report's choice offers (hr12)", () => {
   it("offers All once, and not where a choice of its own already means it", () => {
@@ -21,5 +21,21 @@ describe("when asking again could help (hr12)", () => {
     expect(mayTryAgain(new ApiError(403, "forbidden", ["No."]))).toBe(false);
     expect(mayTryAgain(new ApiError(0, "offline", ["Unreachable."]))).toBe(true);
     expect(mayTryAgain(new ApiError(500, "server", ["Fault."]))).toBe(true);
+  });
+});
+
+describe("a report's year starts as it draws (O911)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("moves to the new year on 1 April in the plant's day, with nothing loaded again", () => {
+    vi.useFakeTimers();
+    // 31 March 2027, 23:00 in Kolkata, is still the year that began on 1 April 2026.
+    vi.setSystemTime(new Date("2027-03-31T17:30:00Z"));
+    expect(startingAt("year-start")).toBe("2026-04-01");
+    // Half an hour later it is 1 April there (UTC still reads 31 March): the new year.
+    vi.setSystemTime(new Date("2027-03-31T18:30:00Z"));
+    expect(startingAt("year-start")).toBe("2027-04-01");
+    vi.setSystemTime(new Date("2027-01-15T06:00:00Z"));
+    expect(startingAt("year-start")).toBe("2026-04-01");
   });
 });

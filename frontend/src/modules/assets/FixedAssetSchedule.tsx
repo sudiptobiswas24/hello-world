@@ -1,7 +1,6 @@
 import type { Column } from "../../views/DataTable";
 import { ReportView, type ParamDef } from "../../views/ReportView";
 import { money } from "../../lib/format";
-import { today } from "../../forms/fields";
 
 interface Row {
   category: string; name: string; method: string; life_months: number | null; part_c: string; part_c_life_years: number | null;
@@ -13,15 +12,9 @@ interface Row {
 }
 interface Schedule { start: string; end: string; rows: Row[]; totals: Record<string, string> }
 
-/** The first of April the financial year now running started on. */
-function yearStart(): string {
-  const now = today();
-  const year = Number(now.slice(0, 4)) - (now.slice(5, 7) < "04" ? 1 : 0);
-  return `${year}-04-01`;
-}
-
 const PARAMS: ParamDef[] = [
-  { key: "start", label: "From", kind: "date", initial: yearStart(), required: true },
+  // The year now running, worked out as the screen draws (O911).
+  { key: "start", label: "From", kind: "date", initial: "year-start", required: true },
   { key: "end", label: "To", kind: "date", initial: "today", required: true },
 ];
 

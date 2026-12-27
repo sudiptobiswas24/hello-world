@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useAct } from "../../api/hooks";
 import { useAccess } from "../../auth/me";
 import { ActionButton } from "../../forms/Document";
-import { today } from "../../forms/fields";
+import { today, yearStart } from "../../forms/fields";
 import { date, money } from "../../lib/format";
 import { ReportView, type ParamDef } from "../../views/ReportView";
 
@@ -15,17 +15,23 @@ interface Statement {
 }
 
 const DECLARATIONS = "/api/hr/bonus-declarations/";
-// The accounting year runs from 1 April: the year that has just closed is the one a bonus is declared on.
-const THIS_YEAR = Number(today().slice(0, 4)) - (Number(today().slice(5, 7)) >= 4 ? 0 : 1);
 const AS_DECLARED = "declared";
 
-const PARAMS: ParamDef[] = [
-  { key: "year", label: "Accounting year", kind: "choice", required: true, initial: String(THIS_YEAR - 1),
-    choices: [THIS_YEAR - 1, THIS_YEAR, THIS_YEAR - 2, THIS_YEAR - 3].map((y) => [String(y), `${y}-${String((y + 1) % 100).padStart(2, "0")}`]) },
-  { key: "percent", label: "At", kind: "choice", required: true, initial: AS_DECLARED,
-    choices: [[AS_DECLARED, "As declared, or the least"],
-      ...["8.33", "9", "10", "11", "12", "12.5", "13", "14", "15", "16", "17", "18", "19", "20"].map((p): [string, string] => [p, `${p}%`])] },
-];
+/**
+ * The accounting year runs from 1 April: the year that has just closed is the one a bonus is declared on. Worked out
+ * as the screen draws, as the year now running (O911): once at load, a session open across 1 April offered last
+ * year's years.
+ */
+function params(): ParamDef[] {
+  const running = Number(yearStart().slice(0, 4));
+  return [
+    { key: "year", label: "Accounting year", kind: "choice", required: true, initial: String(running - 1),
+      choices: [running - 1, running, running - 2, running - 3].map((y) => [String(y), `${y}-${String((y + 1) % 100).padStart(2, "0")}`]) },
+    { key: "percent", label: "At", kind: "choice", required: true, initial: AS_DECLARED,
+      choices: [[AS_DECLARED, "As declared, or the least"],
+        ...["8.33", "9", "10", "11", "12", "12.5", "13", "14", "15", "16", "17", "18", "19", "20"].map((p): [string, string] => [p, `${p}%`])] },
+  ];
+}
 
 /** What can be done with the year: declare it, put it on a month's pay, take it off, void it. */
 function Actions({ data }: { data: Statement }) {
@@ -68,7 +74,7 @@ export default function Bonus() {
     <ReportView<Statement, Row>
       title="Bonus"
       endpoint="/api/hr/bonus-statement/"
-      params={PARAMS}
+      params={params()}
       send={(values) => (values.percent === AS_DECLARED ? { year: values.year } : { year: values.year, percent: values.percent })}
       rows={(data) => data.rows.map((row) => ({ ...row, id: row.employee }))}
       above={(data) => <Actions data={data} />}

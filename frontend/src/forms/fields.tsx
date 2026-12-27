@@ -120,3 +120,13 @@ export function today(timeZone = plantTimeZone()): string {
   // The plant's date, as the server counts it, not the browser's: en-CA writes ISO.
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
+
+/**
+ * The first of April the Indian financial year running on `day` began on: the plant's today unless given. Asked
+ * when a screen draws, never when its module loads: worked out once, a session left open across 1 April went on
+ * showing the old year, read in whatever zone stood before the plant's was known (O911).
+ */
+export function yearStart(day = today()): string {
+  const [year, month] = day.split("-").map(Number) as [number, number];
+  return `${month >= 4 ? year : year - 1}-04-01`;
+}
