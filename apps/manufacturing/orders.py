@@ -1503,7 +1503,8 @@ class WorkOrder(AuditModel):
             raise ValidationError(
                 f"{self} is not closed while its photo checks are not all taken: "
                 + "; ".join(f"{operation.sequence} {operation.name}: {check}" for operation, check in untaken)
-                + ". Take them at the station that serves the machine.")
+                # Both places a check is taken (O818): the run's own page takes one the station cannot.
+                + ". Take them at the station that serves the machine, or on the run's page in the office.")
         # What it sends to variance is what the run holds after its last posting, so it is never dated before
         # that, nor on a day to come (O585): closed on 27 May, a run issued and produced on 1 June showed its
         # variance in May and its work in progress below nothing until June. The reopen asks the same of the close.

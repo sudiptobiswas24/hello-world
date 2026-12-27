@@ -30,8 +30,9 @@ export default function OpenJobs() {
       render: (row) => ((row.steps as Step[] | undefined) ?? [])
         .map((step) => `${step.sequence} ${step.name} ${quantity(step.completed)}`).join(" · ") },
     { key: "expected", label: "Expected", width: "9rem",
+      // Late is also a promised day gone with nothing scheduled, or nothing on a run: then there is no finish to show.
       render: (row) => (row.late
-        ? <span className="pill pill-warn">{date(row.expected as string)} · late</span>
+        ? <span className="pill pill-warn">{row.expected ? `${date(row.expected as string)} · late` : "Late"}</span>
         : row.expected ? date(row.expected as string) : (row.run_id ? "Not scheduled" : "")) },
     { key: "uncovered", label: "Not on a run", kind: "quantity", width: "8rem",
       render: (row) => (aboveZero(row.uncovered as string) ? quantity(row.uncovered as string) : "") },

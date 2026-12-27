@@ -55,7 +55,7 @@ class IsiMarkingInTheBrowserTests(BrowserMixin, BisTestCase, StaticLiveServerTes
         page.get_by_role("option", name=re.compile(r"^L1 ")).click()
         page.get_by_label("Bags marked").fill("20000")
         page.get_by_role("button", name="Create").click()
-        expect(page.get_by_role("heading", name="L1 · 20000 bags marked 2026-06-10")).to_be_visible()
+        expect(page.get_by_role("heading", name="L1 · 20000 bags marked 10 Jun 2026")).to_be_visible()
         tested = self.panel(page, "Tested before marking")
         expect(tested.locator("tbody tr")).to_have_count(3)
         self.assertEqual([cell.strip() for cell in tested.locator("tbody tr").filter(has_text="MASS").locator("td").all_inner_texts()],
@@ -109,7 +109,7 @@ class IsiMarkingInTheBrowserTests(BrowserMixin, BisTestCase, StaticLiveServerTes
         expect(page.locator("tbody tr").filter(has_text="L1")).to_contain_text("20,000")
         expect(self.links(page, "New")).to_have_count(0)
         page.locator("tbody tr").filter(has_text="L1").get_by_role("link").first.click()
-        expect(page.get_by_role("heading", name="L1 · 20000 bags marked 2026-06-10")).to_be_visible()
+        expect(page.get_by_role("heading", name="L1 · 20000 bags marked 10 Jun 2026")).to_be_visible()
         expect(page.get_by_role("button", name="Void")).to_have_count(0)
         self.assertEqual(self.problems, [])
 
