@@ -125,10 +125,27 @@ def refuse_typing_broker_terms(order, attrs, user):
                                "type a basis or a rate of your own.")
 
 
+def _origin(line):
+    """
+    The invoice line a note's line corrects, followed back to the invoice that billed the goods: a credit note's
+    line its credited line, a debit note's its debited line (O844), a credit note on a debit note through both.
+    """
+    while line.credits_line_id or line.debits_line_id:
+        line = line.credits_line if line.credits_line_id else line.debits_line
+    return line
+
+
+def _raises_the_price(line):
+    """A debit note's line, or a credit note's line taking one back: value with no goods of its own (O844)."""
+    while line.credits_line_id:
+        line = line.credits_line
+    return bool(line.debits_line_id)
+
+
 def _order_id_of(line):
     """The order whose goods an invoice line bills: its order line's, else its invoice's; a note's line, its invoice
     line's (a note names no order)."""
-    source = line.credits_line if line.credits_line_id else line
+    source = _origin(line)
     if source.order_line_id:
         return source.order_line.order_id
     return source.invoice.sales_order_id
@@ -142,7 +159,7 @@ def brokered_order(invoice):
     """
     from .models import SalesOrder
 
-    ids = {_order_id_of(line) for line in invoice.lines.all() if not line.is_charge()} - {None}
+    ids = {_order_id_of(line) for line in invoice.lines.all() if not _origin(line).is_charge()} - {None}
     brokered = list(SalesOrder.objects.filter(pk__in=ids, broker__isnull=False).select_related("broker")
                     .order_by("pk"))
     if len(brokered) > 1:
@@ -167,9 +184,11 @@ def _goods(invoice, order, basis):
     and paid 0.15 a sack as 6.00 where 150 sacks earn 22.50 (review of w2-sal, probe test_B). A per-unit commission
     on goods counted in two kinds of unit has no one count, and is refused.
     """
-    lines = [line for line in invoice.lines.all() if not line.is_charge() and _order_id_of(line) == order.pk]
+    lines = [line for line in invoice.lines.all() if not _origin(line).is_charge() and _order_id_of(line) == order.pk]
     value = sum((line.net_amount() for line in lines), ZERO)
-    counted = [_units(line) for line in lines]
+    # A debit note raises the price of goods already billed and counted (O844): it carries value and no units, and
+    # a credit note on it gives back value alone.
+    counted = [_units(line) for line in lines if not _raises_the_price(line)]
     units = sum((quantity for quantity, _uom in counted), ZERO)
     kinds = {uom.pk: uom for _quantity, uom in counted if uom is not None}
     if basis == BrokerBasis.PER_UNIT and len(kinds) > 1:
@@ -233,12 +252,17 @@ def accrue(invoice):
     """Invoice.post asks it, inside its transaction: the commission its order's broker earns, or a note takes back."""
     from .sales_settings import SalesSettings
 
-    if invoice.is_down_payment or invoice.is_opening_balance or invoice.debits_id:
+    if invoice.is_down_payment or invoice.is_opening_balance:
         return None
     if invoice.credits_id:
         return _take_back(invoice)
     order = brokered_order(invoice)
     if order is None:
+        return None
+    if invoice.debits_id and order.broker_basis != BrokerBasis.PERCENT:
+        # A debit note raises the price, not the goods: a broker paid by the unit earns nothing more on it. One paid a
+        # percentage earns it on the raise as on the goods (O844): a 10,000.00 debit note at 2% accrues 200.00, and a
+        # credit note on the debit note takes it back as any credit note does.
         return None
     value, units = _goods(invoice, order, order.broker_basis)
     amount = round_money(value * order.broker_rate / 100 if order.broker_basis == BrokerBasis.PERCENT

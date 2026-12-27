@@ -2025,11 +2025,18 @@ class ReorderRule(AuditModel):
         and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
         hand too (apps/planning/mrp.py). A shelf nobody may pick from holds nothing here, as available_at says.
         """
+        return self.on_hand() + self.on_order() + self.requisitioned() - self.committed()
+
+    def on_hand(self):
+        """
+        The shelf projected() starts from, and what the reorder screen and the night's requisition note show
+        beside it (O830): on hand, not available. Shown net of reservations beside Committed, reserved stock was
+        taken off twice on the screen, and On hand + On order + Requisitioned - Committed did not come to the
+        Projected shown.
+        """
         if self.warehouse.nobody_picks_from():
-            shelf = Decimal("0")
-        else:
-            shelf = Decimal(self.item.on_hand_at(self.warehouse))
-        return shelf + self.on_order() + self.requisitioned() - self.committed()
+            return Decimal("0")
+        return Decimal(self.item.on_hand_at(self.warehouse))
 
     def shortfall(self):
         projected = self.projected()
@@ -2134,6 +2141,12 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                                   help_text="The order's number in the old books, when it came in at go-live.")
     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=8, null=True, blank=True, editable=False,
+        help_text="The rate to the base currency on the order's day, as the rate table stood when it was "
+                  "confirmed (O825): a fact of the order, which its later readers (the scorecard) take, so a "
+                  "rate corrected afterwards does not re-value it. 1 in the base currency; blank on a draft.",
+    )
     shipping_note = models.CharField(
         max_length=255, blank=True,
         help_text="Where the vendor should deliver, when it is not to the company.",
@@ -2148,6 +2161,11 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
         Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
         help_text="Where components sit while the subcontractor holds them. Still the "
                   "company's stock — it has only moved, not been sold.",
+    )
+    drawn_from = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+        help_text="The vendor's consignment bay this order drew its goods from, when it is a consignment draw "
+                  "(draw_consignment): where put_back_on_consignment returns them. Set by the draw alone.",
     )
     bill_policy = models.CharField(
         max_length=16, choices=BillPolicy.choices, default=BillPolicy.RECEIVED,
@@ -2480,7 +2498,10 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
                 "purchasing.order", self.order_date, name="Purchase Orders", prefix="PO-"
             )
         self.status = OrderStatus.CONFIRMED
-        self.save(update_fields=["number", "status", "updated_at"])
+        # The rate it was weighed at, kept (O825): asked above, so a foreign order has one by here.
+        self.exchange_rate = (Decimal("1") if not self.currency_id or self.currency.is_base
+                              else self.currency.rate_on(self.order_date))
+        self.save(update_fields=["number", "status", "exchange_rate", "updated_at"])
 
     def delete(self, *args, **kwargs):
         """
@@ -6728,6 +6749,7 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
     order = PurchaseOrder.objects.create(
         vendor=vendor, order_date=on_date,
         reference=f"Consignment draw from {from_warehouse.code}",
+        drawn_from=from_warehouse,
     )
     order_line = PurchaseOrderLine.objects.create(
         order=order, item=item, uom=item.uom, quantity=quantity, unit_price=price,
@@ -6757,6 +6779,52 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
     bill = order.create_bill(payable_account, bill_date=on_date)
     bill.post()
     return order, bill
+
+
+@transaction.atomic
+def put_back_on_consignment(order, quantity=None, on_date=None):
+    """
+    The reverse of draw_consignment (O828): goods drawn in error go back on consignment in the vendor's bay they still
+    stand in, and the bill for them is debited. Drawing 500 kg in error from a vendor's bay left only a receipt return
+    and a debit note, which sent the goods to the vendor instead of putting them back where they sat.
+
+    Each step is the draw's own reverse, so each asks what it asks: the receipt is returned (the goods leave our
+    warehouse at what removing them costs, cost_of_removing, the difference to price variance, and the bill is
+    debited for them by the return's own debit note), and the bay takes them back off the books, as the draw took
+    them off at nothing. `quantity` is the stocking unit, all of what is still held unless given; dated
+    `on_date` (correction_date: not before the draw, nor a day still to come).
+
+    A part may go back, and the rest later. What is drawn again afterwards is a new draw.
+    """
+    bay = order.drawn_from
+    if bay is None:
+        raise ValidationError(f"{order.number or order} did not draw goods from a vendor's consignment bay.")
+    if bay.consignment_vendor_id != order.vendor_id:
+        raise ValidationError(f"{bay} no longer holds {order.vendor}'s consignment stock: the goods cannot go back "
+                              "on consignment there.")
+    receipt = order.goods_receipts.filter(posted=True, reverses__isnull=True).order_by("pk").first()
+    if receipt is None:
+        raise ValidationError(f"{order.number} received nothing to put back.")
+    line = receipt.lines.select_related("order_line__item").get()
+    held = line.quantity_returnable()
+    quantity = held if quantity in (None, "") else Decimal(quantity)
+    if quantity <= 0:
+        raise ValidationError("Put back a positive quantity.")
+    if quantity > held:
+        raise ValidationError(f"Only {format(held.normalize(), 'f')} of {line.order_line.item} drawn on {order.number} "
+                              f"is still held; {format(quantity.normalize(), 'f')} cannot go back.")
+    item = line.order_line.item
+    # The bay's position held with the return's own shelves, in the one order the draw took them in: taken after
+    # them, the bay's row could come before one already held (apps.core.lock_order).
+    returned = receipt.create_return(quantities={line: quantity}, on_date=on_date, also_holding=((item, bay),))
+    # Back on the vendor's shelf, off the books as it stood before the draw: nothing is booked for it.
+    StockMovement.objects.create(
+        item=item, warehouse=bay, movement_type=MovementType.RECEIPT,
+        uom=item.uom, quantity=quantity, unit_cost=Decimal("0"), value=Decimal("0"),
+        reference=returned.number, occurred_at=timezone.now(), booked_on=returned.receipt_date,
+        notes=f"Put back on consignment from {order.number}",
+    )
+    return returned
 
 
 def consignment_on_hand(warehouse=None, vendor=None):
@@ -6804,7 +6872,7 @@ def reorder_suggestions(warehouse=None, on_date=None, rules=None):
             "rule": rule,
             "item": rule.item,
             "warehouse": rule.warehouse,
-            "on_hand": Decimal(rule.item.available_at(rule.warehouse)),
+            "on_hand": rule.on_hand(),
             "on_order": rule.on_order(),
             "requisitioned": rule.requisitioned(),
             "committed": rule.committed(),
@@ -6993,6 +7061,26 @@ def orders_to_receive(orders):
         if line.quantity_open() > 0})
 
 
+def _drop_ship_cost_by_delivery(parts):
+    """
+    {sales delivery: {cost of sales account: amount}}: what a drop-ship receipt's return took back from cost of sales
+    for the goods each sales delivery gives back (O845). `parts` is {receipt line: [(sales delivery, quantity)]}, its
+    cost split by what each delivery takes: each part at the line's frozen unit cost, the last taking what is left
+    of drop_ship_cost(), so the parts add to the paisa the receipt's entry booked.
+    """
+    split = defaultdict(lambda: defaultdict(Decimal))
+    for line, given in parts.items():
+        item = line.order_line.item
+        if not item.track_inventory:
+            continue
+        whole, used = line.drop_ship_cost(), Decimal("0")
+        for index, (delivery, taken) in enumerate(given):
+            share = whole - used if index == len(given) - 1 else round_money(taken * line.accrued_unit_cost)
+            used += share
+            split[delivery][cogs_account_for(item)] += share
+    return {delivery: dict(accounts) for delivery, accounts in split.items()}
+
+
 def drop_ship_awaited(sales_line_ids, excluding=None):
     """
     {sales order line pk: what open drop-ship lines are still to deliver
@@ -7101,7 +7189,8 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         lines = lines.filter(order__order_date__lte=end)
 
     facts = list(lines.order_by("pk").values(
-        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency", "item__sku",
+        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency",
+        "order__exchange_rate", "item__sku",
         "item__name", "uom__code", "quantity", "unit_price", "discount_percent", "expected_date",
         "receiving_tolerance_percent", "closed_short_at"))
     by_pk = {row["pk"]: row for row in facts}
@@ -7121,6 +7210,10 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
         currency = currencies.get(row["order__currency"])
         if currency is None or currency.is_base:
             rates[row["pk"]] = Decimal("1")
+            continue
+        if row["order__exchange_rate"]:
+            # The rate the order kept when it was confirmed (O825), not the table as it stands now.
+            rates[row["pk"]] = row["order__exchange_rate"]
             continue
         key = (currency.pk, row["order__order_date"])
         if key not in asked:
@@ -8638,6 +8731,7 @@ class GoodsReceipt(AuditModel):
             # nothing at all.
             made_by = self.reverses.number
             taking = defaultdict(dict)
+            parts = defaultdict(list)  # each receipt line's (delivery, quantity) it gives back: its cost follows (O845)
             for line in sales_lines:
                 remaining = line.quantity_received
                 shipped = DeliveryLine.objects.filter(
@@ -8655,9 +8749,11 @@ class GoodsReceipt(AuditModel):
                         continue
                     taken = min(left, remaining)
                     taking[row.delivery][row] = taking[row.delivery].get(row, Decimal("0")) + taken
+                    parts[line].append((row.delivery, taken))
                     remaining -= taken
+            cost = _drop_ship_cost_by_delivery(parts)
             for delivery, quantities in taking.items():
-                delivery.create_return(credit_invoices=False, quantities=quantities)
+                delivery.create_return(credit_invoices=False, quantities=quantities, drop_ship_cost=cost.get(delivery))
         elif sales_lines:
             delivery = Delivery.objects.create(
                 sales_order=self.purchase_order.drop_ship_for,
@@ -8670,7 +8766,13 @@ class GoodsReceipt(AuditModel):
                     delivery=delivery, order_line=line.order_line.sales_order_line,
                     warehouse=line.warehouse, quantity_shipped=line.quantity_received,
                 )
-            delivery.post()
+            # What this receipt booked to cost of sales for the goods, which a sample's cost moves from (O845): the
+            # delivery's own entry books nothing for a drop-ship.
+            cost = defaultdict(Decimal)
+            for line in sales_lines:
+                if line.order_line.item.track_inventory:
+                    cost[cogs_account_for(line.order_line.item)] += line.drop_ship_cost()
+            delivery.post(drop_ship_cost=dict(cost))
 
         self.posted = True
         self.posted_at = timezone.now()
@@ -9493,11 +9595,13 @@ class GoodsReceipt(AuditModel):
     @serialised("posted", held_first="locked_before_returning")
     @takes_back
     def create_return(self, quantities=None, debit_bills=True, from_inspection=False, post_notes=True,
-                      on_date=None):
+                      on_date=None, also_holding=()):
         """
         Send goods back. By default all of them; pass `quantities` as
         {receipt_line: quantity} to send back part, which is what a
-        partial fault actually looks like.
+        partial fault actually looks like. `also_holding`: more (item, warehouse) positions the caller moves stock
+        at once with the return, held with the return's own shelves in the one lock order: put_back_on_consignment's
+        vendor bay (O828).
 
         Whole-receipt-only was the last place a correction could not be
         partial. Returning ten units to send back three, then re-receiving
@@ -9549,9 +9653,10 @@ class GoodsReceipt(AuditModel):
         # Held before the batches there are read (O650), the shelves post() holds; two returns at once read
         # each other's L-2 otherwise. A drop-ship's goods were never on a shelf of ours, and post() holds none.
         shelved = not self.purchase_order.is_drop_ship()
-        if shelved:
-            lock_positions(self._shelves((line.order_line, line.warehouse, place)
-                                         for line, parts in planned for place, _part in parts))
+        if shelved or also_holding:
+            lock_positions([*(self._shelves((line.order_line, line.warehouse, place)
+                                            for line, parts in planned for place, _part in parts) if shelved else ()),
+                            *also_holding])
 
         return_receipt = GoodsReceipt.objects.create(
             purchase_order=self.purchase_order,

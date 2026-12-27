@@ -30,6 +30,8 @@ class TenderSerializer(ModelSerializer):
     ranking = serializers.SerializerMethodField()
     emd_state = serializers.SerializerMethodField()
     sales_order_number = serializers.CharField(source="sales_order.number", read_only=True, default="")
+    # Taken back only while a draft (Tender.take_back_what_it_made): the screen offers it then alone (O850).
+    sales_order_status = serializers.CharField(source="sales_order.status", read_only=True, default="")
     rate_contract_code = serializers.CharField(source="rate_contract.code", read_only=True, default="")
 
     class Meta:
@@ -37,7 +39,8 @@ class TenderSerializer(ModelSerializer):
         read_back_lists = ["ranking"]
         fields = ["id", "number", "customer", "customer_name", "reference", "title", "due_on", "status",
                   "submitted_on", "emd_amount", "emd_state", "our_rank", "our_total", "ranking", "result_on",
-                  "result_reason", "sales_order", "sales_order_number", "rate_contract", "rate_contract_code",
+                  "result_reason", "sales_order", "sales_order_number", "sales_order_status", "rate_contract",
+                  "rate_contract_code",
                   "notes"]
         read_only_fields = ["number", "status", "submitted_on", "result_on", "result_reason", "sales_order",
                             "rate_contract"]
