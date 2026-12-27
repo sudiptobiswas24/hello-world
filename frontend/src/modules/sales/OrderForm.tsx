@@ -84,6 +84,7 @@ export default function OrderForm() {
   const order = record.data;
   const draft = useDraft<Order>(isNew ? ({ customer: null, order_date: today(), reference: "" } as unknown as Order) : order);
   const act = useAct<Order>();
+  const lineAct = useAct();
   // An approver, whoever reads the books and whoever reads cost sheets is told the order's cost (O299, O352, O620):
   // asked on any order for them, on a draft for everyone else, whose answer carries no figure.
   const seesCost = can("sales.approve_order") || can("accounting.view_journalentry") || can("manufacturing.view_costsheet");
@@ -280,6 +281,40 @@ export default function OrderForm() {
               ]}
             />
             <Totals rows={[["Untaxed", order.subtotal], ["Tax", order.tax_total], ["Total", order.total, true]]} currency={order.foreign_currency} />
+            {order.status === "draft" && can("sales.change_salesorder") && order.lines.some((line) => !line.charge) && (
+              // Chosen per line while the order is a draft (O840): blank bills as the order does and ships in parts.
+              // The server refuses a change once the line has invoiced or shipped what the old terms gave.
+              <table className="terms-of-lines">
+                <caption>How each line bills and ships</caption>
+                <thead><tr><th scope="col">Line</th><th scope="col">Bills</th><th scope="col">Ships</th></tr></thead>
+                <tbody>
+                  {order.lines.filter((line) => !line.charge).map((line) => (
+                    <tr key={line.id}>
+                      <td>{line.label || line.description}</td>
+                      <td>
+                        <select aria-label={`Bills ${line.label || line.description}`} value={String(line.invoice_policy ?? "")}
+                          disabled={lineAct.pending}
+                          onChange={(event) => void lineAct.run("PATCH", `/api/sales/sales-order-lines/${line.id}/`,
+                            { invoice_policy: event.target.value }, { done: "Billing changed" })}>
+                          <option value="">As the order does</option>
+                          <option value="ordered">As ordered</option>
+                          <option value="delivered">As delivered</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select aria-label={`Ships ${line.label || line.description}`} value={String(line.shipping_policy || "parts")}
+                          disabled={lineAct.pending}
+                          onChange={(event) => void lineAct.run("PATCH", `/api/sales/sales-order-lines/${line.id}/`,
+                            { shipping_policy: event.target.value }, { done: "Shipping changed" })}>
+                          <option value="parts">In parts</option>
+                          <option value="complete">Complete</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </>
         )}
         {isNew && (

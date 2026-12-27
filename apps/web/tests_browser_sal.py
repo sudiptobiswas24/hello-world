@@ -103,6 +103,42 @@ class CancellingAnOrderInTheBrowserTests(BrowserTestCase):
         self.assertEqual(self.problems, [])
 
 
+class ALinesTermsChosenOnTheOrderInTheBrowserTests(BrowserTestCase):
+    """
+    O840: the rep chooses per line, on a draft order, how it bills and ships: one line of 10 at 100.00 made to bill
+    as delivered and ship complete. Confirmed, the line reads its terms and offers no choice; a warehouse reader
+    of the draft reads them too, with nothing to choose.
+    """
+
+    def test_the_rep_chooses_how_a_line_bills_and_ships(self):
+        order = SalesOrder.objects.create(customer=self.customer, order_date=timezone.localdate(), currency=self.usd)
+        line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10"),
+                                             unit_price=Decimal("100"), revenue_account=self.revenue)
+        rep = self.sign_in(self.person("Sales Rep"), f"/app/sales/orders/{order.pk}")
+        bills = rep.get_by_label(re.compile("^Bills "))
+        expect(bills).to_have_value("")
+        bills.select_option(label="As delivered")
+        self.toast(rep, "Billing changed")
+        rep.get_by_label(re.compile("^Ships ")).select_option(label="Complete")
+        self.toast(rep, "Shipping changed")
+        line.refresh_from_db()
+        self.assertEqual((line.invoice_policy, line.shipping_policy), ("delivered", "complete"))
+        expect(rep.get_by_label(re.compile("^Bills "))).to_have_value("delivered")
+
+        stores = self.sign_in(self.person("Warehouse Staff"), f"/app/sales/orders/{order.pk}", page=self.new_page())
+        row = stores.locator(".lines tbody tr").first
+        expect(row).to_contain_text("As delivered")
+        expect(row).to_contain_text("Complete")
+        expect(stores.get_by_label(re.compile("^Bills "))).to_have_count(0)
+
+        order.confirm()
+        rep.reload()
+        row = rep.locator(".lines tbody tr").first
+        expect(row).to_contain_text("As delivered")
+        expect(rep.get_by_label(re.compile("^Ships "))).to_have_count(0)
+        self.assertEqual(self.problems, [])
+
+
 class ItemTermsInTheBrowserTests(BrowserTestCase):
     def test_a_printed_job_ships_complete_and_the_stores_cannot_ship_part(self):
         manager = self.person("Sales Manager")
