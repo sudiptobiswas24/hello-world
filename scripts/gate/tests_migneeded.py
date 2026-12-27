@@ -34,13 +34,13 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(decide([]), {})
 
     def test_a_migration_runs_its_app_and_every_dependent(self):
-        need = decide(["apps/hr/migrations/0039_timesheet_view_every.py"])
+        need = decide(["apps/hr/migrations/0099_x.py"])
         self.assertEqual(sorted(need), ["hr", "web"])
-        self.assertIn("apps/hr/migrations/0039", need["hr"])
+        self.assertIn("apps/hr/migrations/0099", need["hr"])
         self.assertIn("depend on hr", need["web"])
 
     def test_dependents_are_followed_all_the_way_down(self):
-        self.assertEqual(sorted(decide(["apps/accounting/migrations/0001_initial.py"])),
+        self.assertEqual(sorted(decide(["apps/accounting/migrations/0099_x.py"])),
                          ["accounting", "hr", "sales", "web"])
 
     def test_a_leaf_app_runs_alone(self):
