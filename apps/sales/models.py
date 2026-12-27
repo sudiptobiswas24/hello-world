@@ -7423,7 +7423,10 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
         self.save(update_fields=["status", "updated_at"])
 
     def accept(self, order_date=None, approve_as=None):
-        """Turn an accepted quote into a confirmed sales order."""
+        """
+        Turn an accepted quote into a confirmed sales order; one whose approval stages still await somebody is left
+        a draft for them (O842).
+        """
         if self.status == QuotationStatus.ACCEPTED:
             raise ValidationError("This quotation has already been accepted.")
         if self.status == QuotationStatus.DECLINED:
@@ -7476,7 +7479,14 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
         # the same decision the old bypass flag made invisibly.
         if approve_as is not None and order.requires_approval():
             order.approve(by=approve_as, note="Approved on quotation acceptance")
-        order.confirm()
+        # Approved in stages (apps/core/approval_stages.py), one acceptance gives at most one stage: an order still
+        # awaiting one is left a draft beside the accepted quotation, for the next stage's role to approve and then
+        # confirm (O842). Confirming it here refused, took the acceptance with it, and no later stage ever had an
+        # order to approve.
+        from apps.core.approval_stages import awaiting
+
+        if not awaiting(order):
+            order.confirm()
 
         self.sales_order = order
         self.status = QuotationStatus.ACCEPTED
