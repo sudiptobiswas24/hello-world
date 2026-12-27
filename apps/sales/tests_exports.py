@@ -444,7 +444,7 @@ class RefundClaimTests(ExportTestCase):
         claim.lodge()
         with self.assertRaisesMessage(ValidationError, "is not booked on 2026-09-29"):
             receive(line, D("1"), self.bank, on_date=datetime.date(2026, 9, 29))
-        with self.assertRaisesMessage(ValidationError, "holds no money"):
+        with self.assertRaisesMessage(ValidationError, "is not a bank, cash or card account"):
             receive(line, D("1"), self.refund, on_date=datetime.date(2026, 10, 1))
         with self.assertRaisesMessage(ValidationError, "its lines are fixed"):
             IgstRefundClaimLine.objects.create(claim=claim, shipping_bill=self.bill(self.export(), "5555555"))
@@ -521,6 +521,26 @@ class RefundClaimTests(ExportTestCase):
         claim.void(reason="Wrong port", on_date=datetime.date(2026, 10, 1))
         with self.assertRaisesMessage(ValidationError, "is void: what customs rejected is written off a lodged"):
             write_off(line, loss, reason="Rejected", on_date=datetime.date(2026, 10, 1))
+
+    def test_the_account_is_read_as_it_stands_when_the_refund_is_booked(self):
+        """
+        O926: receive() and write_off() read holds_money off the account as it was loaded, outside the lock. An
+        account loaded before it was unmarked as money took a refund, and one loaded before it was marked as money
+        took a write-off. Each is now read as held, inside the transaction that books it.
+        """
+        claim = self.lodged(self.export())
+        line = claim.lines.get()
+        bank = Account.objects.get(pk=self.bank.pk)
+        Account.objects.filter(pk=bank.pk).update(holds_money=False)  # unmarked after `bank` was read
+        with self.assertRaisesMessage(ValidationError, "is not a bank, cash or card account"):
+            receive(line, D("1"), bank, on_date=datetime.date(2026, 11, 5))
+        Account.objects.filter(pk=bank.pk).update(holds_money=True)
+        loss = Account.objects.create(code="5910", name="IGST refunds rejected", account_type=AccountType.EXPENSE)
+        Account.objects.filter(pk=loss.pk).update(holds_money=True)  # marked as money after `loss` was read
+        with self.assertRaisesMessage(ValidationError, "holds money, and a write-off moves none"):
+            write_off(line, loss, reason="Rejected", on_date=datetime.date(2026, 11, 6))
+        self.assertFalse(line.receipts.exists())
+        self.assertEqual(self.balance(self.refund), D("20467.80"))
 
     def test_a_credit_note_after_lodging_shows_beside_what_was_claimed(self):
         invoice = self.export()
