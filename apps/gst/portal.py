@@ -318,12 +318,16 @@ def _answered_irn(record, exchange, answer, by_document):
         return refused, False
 
 
-def cancel_einvoice(record, reason, remarks="", now=None):
+def cancel_einvoice(record, reason, remarks="", now=None, follow=True):
     """
     Cancel the IRN through the GSP, within the portal's 24 hours (refused in words past them, before anything is
     sent), and follow it in the books by the full credit note record_cancellation() posts. A cancellation the
     portal made and the books could not follow (something settled the invoice meanwhile) is followed by the next
     call, without asking the portal again.
+
+    With `follow` False the portal is asked and its answer kept, and the books wait: as by hand, the GST Officer
+    cancels the IRN and whoever posts invoices posts the credit note (follow_einvoice_cancellation), so neither
+    right alone cancels an invoice at the portal and in the books (review of w3-gst).
     """
     from .einvoice import EInvoice
 
@@ -348,6 +352,8 @@ def cancel_einvoice(record, reason, remarks="", now=None):
                     request = record.cancellation(reason, remarks, now, channel=PORTAL)
                     exchange = _send(record, Operation.CANCEL_IRN, provider, request)
         if made is not None:
+            if not follow:
+                raise ValidationError(_awaiting_the_books(record, made))
             return _follow_cancellation(record, made)
         if status_first:
             answer = _call(exchange, lambda: provider.irn_by_document(doc_type, number, day))
@@ -373,8 +379,41 @@ def cancel_einvoice(record, reason, remarks="", now=None):
             continue
         if refusal:
             raise ValidationError(refusal)
+        if not follow:
+            return EInvoice.objects.get(pk=record.pk)
         return _follow_cancellation(record, exchange)
     raise ValidationError("The portal's answers went round without settling; look at the exchanges below.")
+
+
+def awaiting_the_books(record):
+    """Whether the portal cancelled `record`'s IRN and the books have not followed it by the credit note yet."""
+    return bool(record.cancelled_at is None and record.cancel_payload and _cancelled_on_the_portal(record))
+
+
+def _awaiting_the_books(record, exchange):
+    cancelled_at = gsp.portal_moment((exchange.read or {}).get("cancelled_at")) or exchange.answered_at
+    return (f"The portal cancelled IRN {record.irn[:12]}... at {timezone.localtime(cancelled_at):%d %b %Y %H:%M}; "
+            "the books follow it once whoever posts invoices posts the credit note.")
+
+
+def follow_einvoice_cancellation(record):
+    """
+    The books follow a cancellation the portal made through the GSP: the full credit note record_cancellation()
+    posts, at the portal's time, without asking the portal again. The second half of cancel_einvoice(follow=False),
+    for whoever posts invoices. Refused while the portal has not cancelled the IRN, and once the books follow it.
+    """
+    from .einvoice import EInvoice
+
+    with transaction.atomic():
+        record = _held(EInvoice, record)
+        if record.cancelled_at is not None:
+            raise ValidationError(f"{record.invoice.number}'s IRN was cancelled on "
+                                  f"{timezone.localtime(record.cancelled_at):%d %b %Y %H:%M}, and the books follow it.")
+        made = _cancelled_on_the_portal(record)
+        if made is None:
+            raise ValidationError(f"The portal has not cancelled {record.invoice.number}'s IRN: the GST Officer "
+                                  "cancels it through the GSP first.")
+    return _follow_cancellation(record, made)
 
 
 def _cancelled_on_the_portal(record):
@@ -398,7 +437,7 @@ def _follow_cancellation(record, exchange):
         raise ValidationError(
             f"The portal cancelled IRN {record.irn[:12]}... at {timezone.localtime(cancelled_at):%d %b %Y %H:%M}, "
             "and the books have not followed yet: " + " ".join(refused.messages)
-            + " Put that right and cancel again: the portal is not asked again, the books follow it.")
+            + " Put that right and ask again: the portal is not asked again, the books follow it.")
     return EInvoice.objects.get(pk=record.pk)
 
 
