@@ -1093,25 +1093,28 @@ updating it past the squash migrates nothing.
 
 A database that stopped part-way through the old history, at a version older
 than the last one before the squash, would be half-applied. Its migrate is
-refused instead (check core.E879, before anything runs), so `web` does not
-start, and the message names this section. Bring it to the last version before
-the squash first, then update:
+refused instead, before anything runs (check core.E879, and the migrate command
+itself when checks are skipped), so `web` does not start, and the message names
+this section and the tag `pre-squash-2026`: the last commit with the old
+history, tagged when the squash was made. Bring the database to that tag first,
+then update:
 
 ```sh
 docker compose run --rm backup now
 git fetch --tags
-git checkout <the last tag before the squash>   # see below
+git checkout pre-squash-2026                     # the last commit with the old history
 docker compose up -d --build                     # migrates to the end of the old history
 git checkout <the version you are updating to>
 docker compose up -d --build                     # the squash: nothing to migrate
 ```
 
-The last tag before the squash is the newest tag on the parent of the commit
-that added `apps/core/migrations/0001_squashed_2026.py`:
-`git describe --tags --abbrev=0 "$(git log --diff-filter=A --format=%H -- apps/core/migrations/0001_squashed_2026.py)^"`.
+A backup taken before the squash restores the same way: restore it at
+`pre-squash-2026`, then update.
 
-A backup taken before the squash restores the same way: restore it at the last
-version before the squash, then update.
+Move data between a database built before the squash and one built after it
+only with `pg_dump` and `pg_restore` (as `backup now` and `backup restore` do),
+never with `COPY` or `INSERT` without a column list: the two histories make the
+same columns in a different order in about 200 tables.
 
 ## Going back to the old system
 
