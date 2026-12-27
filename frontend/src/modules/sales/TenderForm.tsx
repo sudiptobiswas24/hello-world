@@ -61,8 +61,9 @@ export default function TenderForm() {
           fields: [{ key: "code", label: "Code" }, { key: "valid_from", label: "From", kind: "date" }, { key: "valid_to", label: "To", kind: "date" }],
           done: (row) => `${String(row.rate_contract_code)} made` },
         // Taking back deletes what it made, so it asks the permission to delete that (the server asks it too).
+        // Only while the order is a draft, as the server takes it back (O850): a confirmed one is cancelled on its own.
         { label: "Take back the order", path: "take_back_what_it_made", permission: "sales.delete_salesorder",
-          when: (row) => Boolean(row.sales_order),
+          when: (row) => Boolean(row.sales_order) && row.sales_order_status === "draft",
           done: (row) => `${String(row.number)}: what it made is taken back` },
         { label: "Take back the rate contract", path: "take_back_rate_contract",
           url: (row) => `/api/sales/tenders/${String(row.id)}/take_back_what_it_made/`, permission: "sales.delete_pricelist",

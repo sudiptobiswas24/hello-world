@@ -289,15 +289,21 @@ class PriceListItem(AuditModel):
 
 def refuse_two_agreed_prices(price_list, items=None):
     """
-    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, in one currency,
-    may not both carry an item, or which one an order took would be a matter of which was found first. Asked
-    as a contract is saved and as an item is put on one, after the write and inside its transaction.
+    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, that one order could
+    be offered (one currency, or either in none), may not both carry an item, or which one an order took would be a
+    matter of which was found first. Asked as a contract is saved and as an item is put on one, after the write and
+    inside its transaction.
     """
     if not price_list.customer_id or not price_list.is_active:
         return
     others = PriceList.objects.filter(
-        customer_id=price_list.customer_id, is_active=True, currency_id=price_list.currency_id,
+        customer_id=price_list.customer_id, is_active=True,
         valid_from__lte=price_list.valid_to, valid_to__gte=price_list.valid_from).exclude(pk=price_list.pk)
+    if price_list.currency_id is not None:
+        # A contract with no currency is in the base and offered to an order in any currency (applicable_price_lists),
+        # so it clashes with a contract in any currency, and one in a currency with those in it or in none (O852):
+        # compared exactly, one Tender.make_rate_contract made (no currency) and one in INR both priced an INR order.
+        others = others.filter(Q(currency_id=price_list.currency_id) | Q(currency__isnull=True))
     items = items if items is not None else list(price_list.entries.values_list("item_id", flat=True))
     clash = (PriceListItem.objects.filter(price_list__in=others, item_id__in=items)
              .select_related("price_list", "item").order_by("price_list__valid_from", "pk").first())
@@ -4058,6 +4064,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
                     )
         if not selected:
             raise ValidationError("Nothing to credit.")
+        if settles_return is not None:
+            refuse_settling_the_return(settles_return, selected)
 
         # Never before the invoice it takes back, nor on a day still to come (correction_date).
         on_date = correction_date(on_date, self.invoice_date, f"{self.number} is not credited on",
@@ -5716,10 +5724,14 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first=True)
     @takes_back(when=lambda self: self.is_return())
-    def post(self, by=None):
+    def post(self, by=None, drop_ship_cost=None):
         """
         Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only as accounts let it
         go beforehand (release_credit), and is shipped by somebody else.
+
+        `drop_ship_cost`, from the vendor's drop-ship receipt that raises and posts this delivery: {cost of sales
+        account: amount} it booked for these goods, which a sample's cost is moved from (samples.py, O845). A
+        drop-ship's own entry books nothing: the receipt charged cost of sales.
         """
         if self.posted:
             raise ValidationError("This delivery is already posted.")
@@ -6073,7 +6085,7 @@ class Delivery(AuditModel):
                            "returned_under_release", "journal_entry", "updated_at"]
         )
         # A sample's goods cost a selling expense, not a sale's cost: moved off its own entry (samples.py).
-        self.samples_entry = book_to_samples(self, is_return)
+        self.samples_entry = book_to_samples(self, is_return, booked=drop_ship_cost if self.is_drop_ship else None)
         if self.samples_entry is not None:
             super(Delivery, self).save(update_fields=["samples_entry", "updated_at"])
         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
@@ -6198,7 +6210,8 @@ class Delivery(AuditModel):
 
     @serialised("posted", held_first="locked_before_returning")
     @takes_back
-    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None):
+    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None,
+                      drop_ship_cost=None):
         """
         Take goods back: reverse the stock movement and, unless this is a
         replacement rather than a refund, credit whatever was invoiced for
@@ -6283,7 +6296,8 @@ class Delivery(AuditModel):
             hold_with_what_they_draw(Invoice.objects.filter(posted=True, credits__isnull=True,
                                                             lines__order_line__in=self.lines.values("order_line"))
                                      .distinct().order_by("pk"))
-        customer_return.post()
+        # A drop-ship's goods went back to the vendor, whose receipt return took back the cost of sales (O845).
+        customer_return.post(drop_ship_cost=drop_ship_cost)
         # Credited for what came back on this return, not for everything
         # the delivery carried.
         # Each names the return it credits (Invoice.settles_return), so a replacement is never drafted for goods
@@ -6301,6 +6315,12 @@ class Delivery(AuditModel):
             if not into.is_active or not into.nobody_picks_from():
                 raise ValidationError({"into": [f"{into} is a shelf anybody picks from; returned goods wait where "
                                                 "nobody does until they are inspected."]})
+            # The company's own inspection bay, and nothing else nobody picks from (O851): in transit, out for repair,
+            # a vendor's consignment bay or a customer's held bay the stock rules read as goods on the move or as
+            # someone else's, and returned company stock put there left the books' own shelves.
+            if not into.is_quarantine or into.is_transit or into.is_out_for_repair or into.holds_others_goods():
+                raise ValidationError({"into": [f"{into} is not an inspection bay: returned goods wait in a quarantine "
+                                                "bay of the company's own until they are inspected."]})
             return into
         return line.warehouse.quality_warehouse
 
@@ -6312,6 +6332,37 @@ class Delivery(AuditModel):
         neither credited nor replaced.
         """
         return self.credited or self.credit_notes_settling.exists()
+
+    def _refuse_replacing_what_was_credited_by_hand(self):
+        """
+        A replacement sends again, free, goods the customer was billed for and sent back (O836). Credited by hand
+        from the invoice, naming no return, they were given back in money too: is_credited reads only the notes that
+        name the return, so the customer kept both the credit and the goods. A line credited by quantity on a note
+        naming no return, and billed, after that credit, for less than it would have shipped with the replacement,
+        is refused, naming the note. A claim (a credit by amount) moves no goods and does not count; a note that
+        names this return is the rule above.
+        """
+        from apps.core.api import plain
+
+        for line in self.lines.select_related("order_line__item").order_by("pk"):
+            order_line = line.order_line
+            # Posted or waiting as a draft, as is_credited counts a note naming the return.
+            by_hand = list(Invoice.objects.filter(
+                credits__isnull=False, settles_return__isnull=True, claim_reason="",
+                lines__order_line=order_line).distinct().order_by("pk"))
+            if not by_hand:
+                continue
+            billed = order_line.quantity_invoiced() - sum(
+                (row.quantity for row in InvoiceLine.objects.filter(order_line=order_line, invoice__posted=False,
+                                                                    invoice__credits__isnull=False)), Decimal("0"))
+            shipped = order_line.quantity_shipped() + line.quantity_shipped
+            if billed < shipped:
+                raise ValidationError(
+                    f"{', '.join(note.number or 'A draft credit note' for note in by_hand)} credited "
+                    f"{order_line.item or order_line} by hand, and sent again {self.number}'s goods would be billed "
+                    f"for {plain(billed)} of {plain(shipped)} shipped: what is credited is not sent again free. "
+                    "If the note credits these goods, nothing is sent; if it credits others, ship them on the order "
+                    "as a delivery, which is billed.")
 
     @transaction.atomic
     def draft_replacement(self):
@@ -6333,6 +6384,7 @@ class Delivery(AuditModel):
                                   "delete it to replace the goods instead.")
         if self.replacements.exists():
             raise ValidationError(f"{self.number} is being replaced already.")
+        self._refuse_replacing_what_was_credited_by_hand()
         replacement = Delivery.objects.create(
             sales_order=self.sales_order, delivery_date=max(timezone.localdate(), self.delivery_date),
             reference=self.reference, shipping_address=self.shipping_address, replaces=self)
@@ -6342,6 +6394,38 @@ class Delivery(AuditModel):
                                         warehouse=first.warehouse if first else line.warehouse,
                                         quantity_shipped=line.quantity_shipped)
         return replacement
+
+
+def refuse_settling_the_return(customer_return, selected):
+    """
+    A credit note raised for a customer return (Invoice.settles_return), by the return itself or by hand from its
+    invoice (O836), credits only what that return brought back: a posted customer return, not replaced, and on each
+    order line no more than came back on it, counting the notes already naming it. `selected` is
+    [(invoice line, quantity)].
+    """
+    from apps.core.api import plain
+
+    if not customer_return.is_return() or not customer_return.posted:
+        raise ValidationError({"settles_return": [f"{customer_return} is not a posted customer return."]})
+    if customer_return.replacements.exists():
+        raise ValidationError({"settles_return": [
+            f"{customer_return.number} is being replaced: what is sent again is not credited too."]})
+    came_back = defaultdict(Decimal)
+    for line in customer_return.lines.all():
+        came_back[line.order_line_id] += line.quantity_shipped
+    credited = defaultdict(Decimal)
+    for row in InvoiceLine.objects.filter(invoice__settles_return=customer_return, invoice__credits__isnull=False,
+                                          order_line__isnull=False):
+        credited[row.order_line_id] += row.quantity
+    for line, quantity in selected:
+        if line.order_line_id not in came_back:
+            raise ValidationError({"settles_return": [
+                f"{customer_return.number} brought back none of '{line}'."]})
+        credited[line.order_line_id] += quantity
+        if credited[line.order_line_id] > came_back[line.order_line_id]:
+            raise ValidationError({"settles_return": [
+                f"{customer_return.number} brought back {plain(came_back[line.order_line_id])} of '{line}'; "
+                f"crediting {plain(credited[line.order_line_id])} for it is more than came back."]})
 
 
 def pick_list_for(deliveries, warehouse=None):
@@ -7345,7 +7429,10 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
         self.save(update_fields=["status", "updated_at"])
 
     def accept(self, order_date=None, approve_as=None):
-        """Turn an accepted quote into a confirmed sales order."""
+        """
+        Turn an accepted quote into a confirmed sales order; one whose approval stages still await somebody is left
+        a draft for them (O842).
+        """
         if self.status == QuotationStatus.ACCEPTED:
             raise ValidationError("This quotation has already been accepted.")
         if self.status == QuotationStatus.DECLINED:
@@ -7398,7 +7485,14 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
         # the same decision the old bypass flag made invisibly.
         if approve_as is not None and order.requires_approval():
             order.approve(by=approve_as, note="Approved on quotation acceptance")
-        order.confirm()
+        # Approved in stages (apps/core/approval_stages.py), one acceptance gives at most one stage: an order still
+        # awaiting one is left a draft beside the accepted quotation, for the next stage's role to approve and then
+        # confirm (O842). Confirming it here refused, took the acceptance with it, and no later stage ever had an
+        # order to approve.
+        from apps.core.approval_stages import awaiting
+
+        if not awaiting(order):
+            order.confirm()
 
         self.sales_order = order
         self.status = QuotationStatus.ACCEPTED

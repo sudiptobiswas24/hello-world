@@ -598,15 +598,24 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
     def credit_note(self, request, pk=None):
         """
         Credit the whole invoice, or pass
-        {"quantities": {"<invoice_line_id>": "3"}} to credit part of it.
+        {"quantities": {"<invoice_line_id>": "3"}} to credit part of it. `settles_return`: the customer return the
+        goods credited came back on (O836), kept on the note, so the return reads credited and is not replaced too.
         """
-        takes_only(request.data, "amount", "memo", "quantities")
+        takes_only(request.data, "amount", "memo", "quantities", "settles_return")
         invoice = self.get_object()
         quantities = quantities_by_line(request.data.get("quantities"), invoice.lines.all(), "invoice")
         amount = money_amount(request.data, "amount")  # a down payment's, part of what is left
+        settles_return = None
+        if request.data.get("settles_return") not in (None, ""):
+            settles_return = Delivery.objects.filter(
+                pk=request.data["settles_return"] if str(request.data["settles_return"]).isdigit() else None,
+                sales_order__customer=invoice.customer, reverses__isnull=False).first()
+            if settles_return is None:
+                raise DRFValidationError({"settles_return": [
+                    f"No customer return of {invoice.customer} is numbered {request.data['settles_return']}."]})
         try:
             credit_note = invoice.create_credit_note(
-                memo=request.data.get("memo", ""), quantities=quantities, amount=amount
+                memo=request.data.get("memo", ""), quantities=quantities, amount=amount, settles_return=settles_return
             )
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
@@ -690,8 +699,12 @@ class DeliveryViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Model
     customer_path = "sales_order__customer"
     search_fields = ["number", "reference", "sales_order__number", "sales_order__customer__code", "sales_order__customer__name",
                      "lr_number", "vehicle_number"]
+    # No freight_charge__isnull (O835): since a delivery may be charged on a freight bill more than once (purchasing
+    # 0108) it meant "ever charged", so a delivery charged in error and taken back read charged, and =false listed a
+    # twice-charged one once per charge. What a freight bill charges for now is purchasing.freight.standing; the
+    # freight bill's own picker lists what nothing charges (unbilled_freight). Asked for, it is refused in words.
     filter_fields = ["sales_order", "sales_order__customer", "posted", "reverses", "reverses__isnull", "transporter",
-                     "freight_charge__isnull", "received_on__isnull"]
+                     "received_on__isnull"]
     date_field = "delivery_date"
     ordering_fields = ["delivery_date", "number"]
 
@@ -1128,7 +1141,7 @@ class QuotationViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Mode
 
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
-        """Convert to a confirmed sales order."""
+        """Convert to a confirmed sales order, or a draft one awaiting its approval stages (O842)."""
         takes_only(request.data, "approve", "order_date")
         quotation = self.get_object()
         try:

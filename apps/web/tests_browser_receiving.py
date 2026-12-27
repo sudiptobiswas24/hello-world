@@ -121,6 +121,45 @@ class FreightBillInTheBrowserTests(BrowserTestCase):
         expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text(note.number)
         self.assertEqual(self.problems, [])
 
+    def test_part_of_it_debited_on_the_screen_with_one_delivery_taken_back(self):
+        """
+        O831: the March bill (4,500.00) charged two deliveries and is posted; one was charged in error, and half the
+        amount is owed back. Debit part drafts a note of all that is left; its line is cut to 0.5 (2,250.00), it
+        takes back LR-5522 alone, and posted, LR-5522 is unbilled again while LR-5521 stays charged.
+        """
+        from apps.purchasing.freight import carry, unbilled_freight
+
+        second = self.ship(self.make_order("5", "100"), "5")
+        second.record_transport(self.carrier, "LR-5522", datetime.date(2026, 3, 4), "MH12AB1234")
+        carry(self.bill, self.delivery)
+        carry(self.bill, second)
+        self.bill.post()
+        accounts = self.sign_in(self.person("AP Manager"), f"/app/purchasing/bills/{self.bill.pk}")
+        expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text("LR-5522")
+        accounts.get_by_role("button", name="Debit part").click()
+        self.toast(accounts, "Debit note drafted")
+        note = Bill.objects.get(debits=self.bill)
+        accounts.wait_for_url(re.compile(rf"/purchasing/bills/{note.pk}$"))
+        self.assertFalse(note.posted)
+        quantity = accounts.locator(".lines tbody tr", has_text="Freight").get_by_label("Quantity")
+        quantity.fill("0.5")
+        with accounts.expect_response(lambda reply: "/api/purchasing/bill-lines/" in reply.url
+                                      and reply.request.method == "PATCH" and reply.ok):
+            quantity.press("Enter")
+        taken_back = panel(accounts, "Deliveries taken back")
+        taken_back.get_by_role("button", name="Take back a delivery").click()
+        form = accounts.get_by_role("form", name="Take back a delivery")
+        form.get_by_label("Delivery").select_option(label=f"{second.number} · LR-5522")
+        form.get_by_role("button", name="Take back a delivery").click()
+        expect(taken_back.locator("tbody")).to_contain_text("LR-5522")
+        accounts.get_by_role("button", name="Post", exact=True).click()
+        self.toast(accounts, "posted")
+        note.refresh_from_db()
+        self.assertEqual((note.posted, note.total()), (True, Decimal("2250.00")))
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [second.number])
+        expect(accounts.locator(".totals")).to_contain_text("2,250.00")
+        self.assertEqual(self.problems, [])
+
     def test_the_purchase_manager_reads_it_and_charges_nothing(self):
         from apps.purchasing.freight import carry
 

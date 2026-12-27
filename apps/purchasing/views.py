@@ -39,6 +39,7 @@ from .models import (
     open_requisition_lines,
     orders_to_receive,
     payment_run,
+    put_back_on_consignment,
     raise_reorder_requisition,
     reorder_raised,
     reorder_suggestions,
@@ -476,13 +477,16 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
         to give back part of it; {"supplier_note_number", "supplier_note_date"}
         record the supplier's credit note for it. On a freight bill, {"take_back": [delivery ids]} names the
         deliveries it charged in error: posted, the note frees each to be carried on the bill that owes it.
+        {"draft": true} leaves the note a draft, posted later as a bill is (O831): its lines given back cut to what
+        goes back, and on a freight bill the deliveries it takes back named on it, where the screen can do both.
         """
         from apps.sales.models import Delivery
 
         from .freight import release
 
-        takes_only(request.data, "amount", "memo", "quantities", "supplier_note_date", "supplier_note_number",
-                   "take_back")
+        takes_only(request.data, "amount", "draft", "memo", "quantities", "supplier_note_date",
+                   "supplier_note_number", "take_back")
+        as_draft = flag(request.data, "draft", False)
         bill = self.get_object()
         quantities = quantities_by_line(request.data.get("quantities"), bill.lines.all(), "bill")
         amount = money_amount(request.data, "amount")  # a prepayment's, part of what is left
@@ -499,10 +503,10 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
                                                     quantities=quantities, amount=amount,
                                                     supplier_note_number=request.data.get("supplier_note_number") or "",
                                                     supplier_note_date=request.data.get("supplier_note_date") or None,
-                                                    post=not deliveries)
-                if deliveries:
-                    for delivery in deliveries:
-                        release(debit_note, delivery)
+                                                    post=not deliveries and not as_draft)
+                for delivery in deliveries:
+                    release(debit_note, delivery)
+                if deliveries and not as_draft:
                     debit_note.post(memo=request.data.get("memo", "") or None)
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.messages)
@@ -801,7 +805,9 @@ class PurchasingReportViewSet(viewsets.ViewSet):
 
     required_permission = "purchasing.view_purchaseorder"
 
-    action_permission_map = {"draw": "purchasing.post_bill", "raise_reorder": "purchasing.add_purchaserequisition",
+    action_permission_map = {"draw": "purchasing.post_bill", "put_back": "purchasing.post_bill",
+                             "draws": "purchasing.post_bill",
+                             "raise_reorder": "purchasing.add_purchaserequisition",
                              "raised_by_rules": "purchasing.view_purchaserequisition",
                              # Payables, read as bills are: a store or a planner reads orders, not what is owed.
                              "payment_run_report": "purchasing.view_bill", "balance": "purchasing.view_bill",
@@ -1086,6 +1092,47 @@ class PurchasingReportViewSet(viewsets.ViewSet):
         )
         return Response({"order": order.number, "order_id": order.pk, "bill": bill.number, "bill_id": bill.pk},
                         status=201)
+
+    @action(detail=False, methods=["get"], url_path="consignment-draws")
+    def draws(self, request):
+        """
+        The consignment draws whose goods are still ours to put back (O828): each order's item, the bay it drew from,
+        what was drawn and what is still held.
+        """
+        rows = []
+        for line in (GoodsReceiptLine.objects.filter(
+                receipt__posted=True, receipt__reverses__isnull=True,
+                receipt__purchase_order__drawn_from__isnull=False)
+                .select_related("receipt__purchase_order__drawn_from", "receipt__purchase_order__vendor",
+                                "order_line__item").order_by("-receipt__receipt_date", "-pk")):
+            held = line.quantity_returnable()
+            if held <= 0:
+                continue
+            order = line.receipt.purchase_order
+            rows.append({"order": order.number, "order_id": order.pk, "drawn_on": line.receipt.receipt_date,
+                         "vendor": str(order.vendor), "item": str(line.order_line.item),
+                         "bay": str(order.drawn_from), "drawn": line.quantity_received, "held": held})
+        return Response(rows)
+
+    @action(detail=False, methods=["post"], url_path="put-back-on-consignment")
+    def put_back(self, request):
+        """
+        The draw's reverse (O828): {"order", "quantity" (all still held unless given), "on_date"}. The goods drawn on
+        the order go back on consignment in the vendor's bay they still stand in, by a receipt return whose debit
+        note takes the bill back for them. Who may draw may put back.
+        """
+        takes_only(request.data, "order", "quantity", "on_date")
+        if request.data.get("order") in (None, ""):
+            raise DRFValidationError({"order": ["Name the consignment draw to put back."]})
+        order = record_or_404(PurchaseOrder, request.data["order"], "order")
+        returned = _run(
+            put_back_on_consignment, order,
+            quantity=number(request.data, "quantity", 4) if request.data.get("quantity") not in (None, "") else None,
+            on_date=request.data.get("on_date"),
+        )
+        return Response({"return": returned.number, "return_id": returned.pk,
+                         "debit_notes": [{"id": note.pk, "number": note.number, "total": note.total()}
+                                         for note in returned.debit_notes_created]}, status=201)
 
     @action(detail=False, methods=["post"], url_path="raise-reorder-requisition")
     def raise_reorder(self, request):

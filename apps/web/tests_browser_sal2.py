@@ -319,6 +319,32 @@ class TendersInTheBrowserTests(BrowserTestCase):
         self.assertEqual(self.problems, [])
 
 
+class ATendersConfirmedOrderInTheBrowserTests(TendersInTheBrowserTests):
+    """
+    O850: a won tender's order, once confirmed, is not taken back from the tender (the server takes back only a
+    draft; a confirmed order is cancelled on its own), so the rep is offered no Take back the order for it.
+    """
+
+    def test_prepared_paid_ranked_won_ordered_and_each_taken_back(self):
+        pass  # the parent's walk is not run twice
+
+    def test_a_confirmed_order_is_offered_no_take_back(self):
+        from apps.sales.models import Tender, TenderLine
+
+        tender = Tender.objects.create(customer=self.customer, reference="BSNL/2026/115", title="HDPE sacks",
+                                       due_on=timezone.localdate() + datetime.timedelta(days=1))
+        TenderLine.objects.create(tender=tender, item=self.item, quantity=Decimal("1000"), rate=Decimal("9.85"))
+        tender.submit()
+        tender = Tender.objects.get(pk=tender.pk)
+        tender.record_result(True, reason="Matched at L1")
+        order = tender.make_order()
+        order.confirm()
+        rep = self.sign_in(self.person("Sales Rep"), f"/app/sales/tenders/{tender.pk}")
+        expect(rep.get_by_label("Order made")).to_have_text(order.number)
+        expect(rep.get_by_role("button", name="Take back the order")).to_have_count(0)
+        self.assertEqual(Tender.objects.get(pk=tender.pk).sales_order.status, "confirmed")
+
+
 class SamplesInTheBrowserTests(BrowserTestCase):
     """
     A rep makes a free sample order and takes the choice back and forth while it is a draft. Once it ships, its

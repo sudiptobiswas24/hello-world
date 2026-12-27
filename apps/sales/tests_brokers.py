@@ -144,6 +144,27 @@ class AccruedAndTakenBackTests(BrokerTestCase):
         note = invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("300")}, on_date=MARCH)
         self.assertEqual(note.broker_commission.amount, Decimal("-45.00"))
 
+    def test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back(self):
+        """
+        O844: 1,000 sacks at 10.00 accrue 200.00 at 2%. A 10,000.00 debit note (the rate revised) accrues 200.00 more,
+        worked on its value with no sacks of its own; a credit note of 4,000.00 on the debit note takes back 80.00,
+        and one for the rest the other 120.00. Paid by the unit (0.15 a sack), a raise ships no sacks and accrues
+        nothing.
+        """
+        invoice = self.invoiced(self.order())
+        note = invoice.debit(Decimal("10000"), "Rate revised to 20.00", on_date=MARCH)
+        row = note.broker_commission
+        self.assertEqual((row.value, row.quantity, row.amount), (Decimal("10000.00"), Decimal("0"), Decimal("200.00")))
+        self.assertEqual(self.balance(self.accrued), Decimal("-400.00"))
+        part = note.create_credit_note(quantities={note.lines.get(): Decimal("0.4")}, on_date=MARCH)
+        self.assertEqual(part.broker_commission.amount, Decimal("-80.00"))
+        rest = note.create_credit_note(on_date=MARCH)
+        self.assertEqual(rest.broker_commission.amount, Decimal("-120.00"))
+        self.assertEqual(self.balance(self.accrued), Decimal("-200.00"))
+        per_unit = self.invoiced(self.order(basis=BrokerBasis.PER_UNIT, rate="0.15"))
+        raised = per_unit.debit(Decimal("10000"), "Rate revised", on_date=MARCH)
+        self.assertFalse(BrokerCommission.objects.filter(invoice=raised).exists())
+
     def test_a_commission_accrued_is_not_deleted(self):
         invoice = self.invoiced(self.order())
         with self.assertRaisesMessage(ValidationError, "a credit note takes it back"):
