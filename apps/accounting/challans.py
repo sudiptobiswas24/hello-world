@@ -107,8 +107,35 @@ def _what_the_bank_paid(owed, paid, day, signed, what):
         "bank paid: check the amount on the counterfoil, and what was booked after it was paid.")
 
 
+class PaidBeside:
+    """
+    Rows of another kind that one challan pays over beside the caller's own (O833): tax kept by a module that may
+    not know the challan, as sales keeps the 194H deducted on a broker's bill, which purchasing's TDS challan pays
+    with the month's deductions from purchase bills. pay_over locks `rows` (a queryset of that model) in key order
+    after the caller's, reads `live(rows)` again under the lock, takes each row's tax (`amount`), its day (`day`),
+    the payable account it was kept into (`account`, an id) and when it was booked (`booked`), and hands what the
+    challan paid to `mark(rows, challan)`, which records it on the side that keeps the pointer.
+    """
+
+    def __init__(self, rows, live, amount, day, account, booked, mark):
+        self.rows, self.live, self.amount, self.day, self.account = rows, live, amount, day, account
+        self.booked, self.mark = booked, mark
+
+
+class _Beside:
+    """A PaidBeside row as pay_over reads every row: its tax, day, kept account and when it was booked."""
+
+    def __init__(self, row, kind):
+        self.row, self.kind, self.pk = row, kind, row.pk
+        self.amount, self.date = kind.amount(row), kind.day(row)
+        self.posted_account_id, self.created_at = kind.account(row), kind.booked(row)
+
+    def __str__(self):
+        return str(self.row)
+
+
 def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_code, what, memo, make_challan,
-             signed=lambda row: row.amount, tax="tds", period=None, paid=None):
+             signed=lambda row: row.amount, tax="tds", period=None, paid=None, beside=()):
     """
     Pay over the rows of `waiting` (a queryset of one model, each with an
     `amount`, a `challan` and the `posted_account` it was owed into) that
@@ -133,6 +160,9 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
     section is locked first, then the rows in key order, and they are read
     again under the lock: read unlocked, a deduction was reversed as the
     challan paid it over, and 700 was paid for nothing (O64).
+
+    `beside`: PaidBeside kinds of row the same challan pays with these, each
+    locked after them, read the same way and totalled with them (O833).
     """
     from .money import refuse_as_money_account
     from .statutory_names import period_names
@@ -140,6 +170,11 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
     tan = company_tan(f"a {tax.upper()} challan")
     # Named by the period it pays, not the day it is paid (review p12, p17).
     names = period_names(tax, period or date, section)
+    own_signed = signed
+
+    def signed(row):
+        return row.amount if isinstance(row, _Beside) else own_signed(row)
+
     with transaction.atomic():
         refuse_as_money_account(bank_account)
         lock_rows(section)
@@ -147,9 +182,10 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
         numbering_first()  # a raw row lock, after the company's numbering row (O257)
         # Under the numbering row, so two challans paid at once, under any section, TDS or TCS, ask it in turn.
         refuse_a_cin_recorded(bsr_code, challan_number, to_date(date))
-        list(model.objects.select_for_update(no_key=True).filter(pk__in=list(waiting.values_list("pk", flat=True)))
-             .order_by("pk").values_list("pk", flat=True))
-        owed = list(live(waiting))
+        for rows in [waiting, *(kind.rows for kind in beside)]:
+            list(rows.model.objects.select_for_update(no_key=True).filter(
+                pk__in=list(rows.values_list("pk", flat=True))).order_by("pk").values_list("pk", flat=True))
+        owed = list(live(waiting)) + [_Beside(row, kind) for kind in beside for row in kind.live(kind.rows)]
         if not owed:
             raise ValidationError(f"Nothing {what} is waiting to be paid over.")
         if paid is not None:
@@ -175,7 +211,11 @@ def pay_over(section, waiting, live, bank_account, date, challan_number, bsr_cod
         JournalLine.objects.create(entry=entry, account=bank_account, credit=total, description=memo)
         entry.post()
         challan = make_challan(total, entry, tan=tan, form=names["challan_form"], section_code=names["section"])
-        model.objects.filter(pk__in=[row.pk for row in owed]).update(challan=challan)
+        model.objects.filter(pk__in=[row.pk for row in owed if not isinstance(row, _Beside)]).update(challan=challan)
+        for kind in beside:
+            paid_here = [row.row for row in owed if isinstance(row, _Beside) and row.kind is kind]
+            if paid_here:
+                kind.mark(paid_here, challan)
         return challan
 
 

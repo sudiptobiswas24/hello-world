@@ -32,7 +32,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import F, Q, Sum
 
-from apps.accounting.challans import PaidChallan
+from apps.accounting.challans import PaidBeside, PaidChallan
 from apps.accounting.models import Account, AccountingPeriod, JournalEntry, JournalLine, TdsSection
 from apps.accounting.restatement import AsksTheRestatement
 from apps.accounting.statutory_names import period_names
@@ -519,6 +519,14 @@ class TdsChallan(PaidChallan, AuditModel):
         # A row at a nil rate deducted nothing, so there is nothing of it to pay over (O618).
         waiting = (TdsDeduction.objects.filter(section=section, date__gte=month, date__lt=following, amount__gt=0)
                    .filter(Q(challan__isnull=True) | Q(challan__voided_entry__isnull=False)))
+        # And the 194H deducted on brokers' bills in the month (O833): sales keeps the bill, this side the challan.
+        brokers = PaidBeside(
+            broker_bills_waiting(section=section, bill_date__gte=month, bill_date__lt=following),
+            lambda rows: rows.filter(voided_entry__isnull=True), amount=lambda bill: bill.tds_amount,
+            day=lambda bill: bill.bill_date, account=lambda bill: bill.payable_account_id,
+            booked=lambda bill: bill.created_at,
+            mark=lambda bills, challan: [BrokerBillDeposit.objects.create(broker_bill=bill, challan=challan)
+                                         for bill in bills])
         return pay_over(
             section, waiting, _live, bank_account, date, challan_number, bsr_code,
             what=f"deducted under {section.code} in {month:%B %Y}",
@@ -526,7 +534,7 @@ class TdsChallan(PaidChallan, AuditModel):
             make_challan=lambda total, entry, **kept: cls.objects.create(
                 **kept, section=section, month=month, date=to_date(date), bank_account=bank_account,
                 challan_number=challan_number, bsr_code=bsr_code, amount=total, journal_entry=entry),
-            period=month, paid=amount)
+            period=month, paid=amount, beside=[brokers])
 
     @classmethod
     def pay_charges(cls, section, date, bank_account, challan_number, bsr_code, amount=None):
@@ -561,6 +569,73 @@ class TdsChallan(PaidChallan, AuditModel):
         return void_challan(self, on_date)
 
 
+class BrokerBillDeposit(AuditModel):
+    """
+    A challan that paid a broker bill's 194H over (O833). The bill is sales' (sales.brokers.BrokerBill), and sales may
+    not know purchasing's challans, so the pointer is here, on the side that depends on the other. One row each time
+    a challan pays the bill's tax: a challan voided keeps its row, and the bill waits for the next challan, which
+    adds its own. Paid over while a live challan's row stands (broker_bills_waiting is the rest). Never edited or
+    deleted; the bill is not voided while a live challan pays it (refuse_voiding_a_bill_paid_over).
+    """
+
+    broker_bill = models.ForeignKey("sales.BrokerBill", on_delete=models.PROTECT, related_name="tds_deposits",
+                                    editable=False)
+    challan = models.ForeignKey(TdsChallan, on_delete=models.PROTECT, related_name="broker_bills", editable=False)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["broker_bill", "challan"], name="one_deposit_per_broker_bill_and_challan")]
+
+    def __str__(self):
+        return f"{self.broker_bill} paid over by {self.challan}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("The challan that paid a broker bill's tax over is a fact; void the challan instead.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("The challan that paid a broker bill's tax over is a fact; void the challan instead.")
+
+
+def broker_bills_waiting(**on):
+    """Brokers' bills (filtered by `on`) whose 194H no live challan has paid over, standing or voided."""
+    from apps.sales.brokers import BrokerBill
+
+    paid = BrokerBillDeposit.objects.filter(challan__voided_entry__isnull=True).values("broker_bill")
+    return BrokerBill.objects.filter(tds_amount__gt=0, **on).exclude(pk__in=paid)
+
+
+def broker_bill_paid_by(bill):
+    """The live challan that paid `bill`'s 194H over, or None."""
+    deposit = (BrokerBillDeposit.objects.filter(broker_bill=bill, challan__voided_entry__isnull=True)
+               .select_related("challan").first())
+    return deposit.challan if deposit is not None else None
+
+
+def refuse_voiding_a_bill_paid_over(sender, instance, update_fields=None, **kwargs):
+    """
+    A broker bill is not voided while a live challan pays its 194H over, as a deduction is not reversed (O833): the
+    challan would have paid over tax no longer deducted, and the quarter's return would not add up to it. Void the
+    challan first. Asked as the void is written (a pre_save of sales.BrokerBill), because the bill's void is sales'
+    and may not ask purchasing; it runs inside the void's transaction, so its reversal goes with the refusal.
+    """
+    if instance._state.adding or not instance.voided_entry_id or not instance.tds_amount:
+        return
+    if update_fields is not None and "voided_entry" not in update_fields:
+        return
+    challan = broker_bill_paid_by(instance)
+    if challan is not None:
+        raise ValidationError(f"Challan {challan} has paid {instance}'s TDS of {instance.tds_amount} over; void the "
+                              "challan first.")
+
+
+from django.db.models.signals import pre_save  # noqa: E402
+
+pre_save.connect(refuse_voiding_a_bill_paid_over, sender="sales.BrokerBill", weak=False,
+                 dispatch_uid="purchasing.tds.refuse_voiding_a_bill_paid_over")
+
+
 def challans_paid():
     """
     The entries challans paid tax over by, and those that voided them: money
@@ -583,6 +658,11 @@ def tds_return(start, end):
     stood today, 700 deducted on 10 June and reversed on 5 July dropped out
     of the April-June return while the ledger held 700 that quarter, and
     the July-September return never said it went.
+
+    The 194H deducted on brokers' bills is listed the same way (O833): a bill
+    of the quarter voided after it still listed, its void a row of the
+    quarter it was voided in. Each row's `key` names it ("deduction-12",
+    "broker-bill-3"); `deduction` is empty on a broker bill's.
     """
     start, end = to_date(start), to_date(end)
     deducted = TdsDeduction.objects.filter(date__gte=start, date__lte=end).filter(
@@ -593,7 +673,8 @@ def tds_return(start, end):
             [(row, -1) for row in taken_back.select_related("bill__vendor", "section", "challan")]:
         paid = sign > 0 and row.is_paid_over()
         rows.append({
-            "deduction": row.pk, "date": row.date if sign > 0 else row.reversed_on,
+            "key": f"deduction-{row.pk}" + ("-reversed" if sign < 0 else ""),
+            "deduction": row.pk, "broker_bill": None, "date": row.date if sign > 0 else row.reversed_on,
             "section": period_names("tds", row.date, row.section)["section"], "vendor": row.bill.vendor.name,
             "pan": row.pan or "PANNOTAVBL", "bill": row.bill.number, "base": sign * row.base,
             # + 0: a row at nil taken back is nothing, not -0.00 (O618).
@@ -605,7 +686,34 @@ def tds_return(start, end):
             "paid_on": row.challan.date if paid else None,
             "reverses": row.date if sign < 0 else None,
         })
-    return sorted(rows, key=lambda row: (row["section"], row["date"], row["deduction"], row["amount"] < 0))
+    rows.extend(_broker_rows(start, end))
+    return sorted(rows, key=lambda row: (row["section"], row["date"], row["deduction"] or 0,
+                                         row["broker_bill"] or 0, row["amount"] < 0))
+
+
+def _broker_rows(start, end):
+    """The quarter's 194H on brokers' bills, as tds_return lists deductions (O833): as the books stood at its end."""
+    from apps.sales.brokers import BrokerBill
+
+    billed = BrokerBill.objects.filter(bill_date__gte=start, bill_date__lte=end, tds_amount__gt=0).filter(
+        Q(voided_on__isnull=True) | Q(voided_on__gt=end))
+    voided = BrokerBill.objects.filter(bill_date__lt=start, tds_amount__gt=0, voided_on__gte=start,
+                                       voided_on__lte=end)
+    rows = []
+    for bill, sign in [(bill, 1) for bill in billed.select_related("broker", "section")] + \
+            [(bill, -1) for bill in voided.select_related("broker", "section")]:
+        challan = broker_bill_paid_by(bill) if sign > 0 else None
+        rows.append({
+            "key": f"broker-bill-{bill.pk}" + ("-voided" if sign < 0 else ""),
+            "deduction": None, "broker_bill": bill.pk, "date": bill.bill_date if sign > 0 else bill.voided_on,
+            "section": period_names("tds", bill.bill_date, bill.section)["section"], "vendor": bill.broker.name,
+            "pan": bill.pan or "PANNOTAVBL", "bill": bill.number, "base": sign * bill.tds_base,
+            "rate_percent": bill.tds_rate, "amount": sign * bill.tds_amount, "certificate": "",
+            "challan": f"{challan.bsr_code}/{challan.challan_number}" if challan else "",
+            "paid_on": challan.date if challan else None,
+            "reverses": bill.bill_date if sign < 0 else None,
+        })
+    return rows
 
 
 def deposit_due(month):
@@ -635,6 +743,13 @@ def tds_deposited(period):
         if due < today:
             key = (deduction.section.code, due)
             overdue[key] = overdue.get(key, Decimal("0")) + deduction.amount
+    # And the 194H on brokers' bills of the period (O833), standing and not paid over by a live challan.
+    for bill in broker_bills_waiting(bill_date__gte=period.start_date, bill_date__lte=period.end_date,
+                                     voided_entry__isnull=True).select_related("section").order_by("bill_date", "pk"):
+        due = deposit_due(bill.bill_date)
+        if due < today:
+            key = (bill.section.code, due)
+            overdue[key] = overdue.get(key, Decimal("0")) + bill.tds_amount
     if not overdue:
         return []
     named = ", ".join(f"{code} {format(total.normalize(), 'f')} due {due:%d %b %Y}"
@@ -938,7 +1053,12 @@ def charges_owed(as_of=None):
             "bill__vendor", "section", "challan").order_by("date", "pk"):
         interest.extend(interest_owed(deduction, as_of))
     fees = []
-    first = TdsDeduction.objects.order_by("date").values_list("date", flat=True).first()
+    from apps.sales.brokers import BrokerBill
+
+    # The first quarter a 26Q was owed for: the first deduction kept, from a purchase bill or a broker's (O833).
+    first = min(filter(None, [TdsDeduction.objects.order_by("date").values_list("date", flat=True).first(),
+                              BrokerBill.objects.filter(tds_amount__gt=0).order_by("bill_date")
+                              .values_list("bill_date", flat=True).first()]), default=None)
     statements = set(TdsStatement.objects.values_list("form", "quarter_start"))
     if first is not None:
         start = quarter_of(first)[0]
