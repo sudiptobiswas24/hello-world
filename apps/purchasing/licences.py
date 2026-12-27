@@ -37,6 +37,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounting.models import round_money
+from apps.accounting.restatement import AsksTheRestatement, refuse_behind_a_restatement
 from apps.core.models import AuditModel, lock_rows, serialised, to_date
 
 ZERO = Decimal("0")
@@ -535,8 +536,16 @@ def obligations(as_of=None, within_days=90):
 # -- A RoDTEP scrip paying basic customs duty ---------------------------------------------------------------------
 
 
-class BillScripPayment(AuditModel):
-    """Which duty bill a scrip's use paid: the bill counts it settled while the use stands."""
+class BillScripPayment(AsksTheRestatement, AuditModel):
+    """
+    Which duty bill a scrip's use paid: the bill counts it settled while the use stands.
+
+    It changes what the bill has open on its day, so it asks the restatement as every settlement does (O881): made,
+    on its date (AsksTheRestatement), and taken back, on the day its use is reversed (reverse()). A duty bill takes
+    the customs house's currency, rupees in practice, when the ask answers at once; nothing refuses another (O966).
+    """
+
+    RESTATES = ("bill",)
 
     bill = models.ForeignKey("purchasing.Bill", on_delete=models.PROTECT, related_name="scrip_payments",
                              editable=False)
@@ -567,9 +576,17 @@ class BillScripPayment(AuditModel):
 
     @transaction.atomic
     def reverse(self, on_date=None):
-        """Booked wrong: the scrip's use reversed (dated by correction_date there); the bill owes it again."""
+        """
+        Booked wrong: the scrip's use reversed (dated by correction_date there); the bill owes it again from the
+        reversal's day, which asks the restatement as the payment did (O881). Asked once that day is known, inside
+        this transaction: refused, nothing is reversed.
+        """
         lock_rows(self.bill)
-        return self.use.reverse(on_date=on_date)
+        use = self.use.reverse(on_date=on_date)
+        taken_back_on = use.reversed_entry.date
+        refuse_behind_a_restatement([self.bill], taken_back_on,
+                                    f"{self._words()} is not taken back on {taken_back_on}")
+        return use
 
 
 @transaction.atomic
