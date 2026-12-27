@@ -25,6 +25,9 @@ export default function CounterReadingForm() {
         { key: "value", label: "Reads now", kind: "decimal", places: 3, createOnly: true,
           hint: "What the new or reset counter shows: the next reading counts from here" },
         { key: "reason", label: "Why it starts again", createOnly: true },
+        // When the counter showed it decides whose run it is (O813); a reading held through an outage is received later.
+        { key: "taken_at", label: "Counter showed", readOnly: true, existingOnly: true,
+          show: (row) => dateTime((row.taken_at ?? row.read_at) as string) },
         { key: "read_at", label: "Received", readOnly: true, existingOnly: true, show: (row) => dateTime(row.read_at as string) },
         { key: "moved", label: "Moved since the reading before", readOnly: true, existingOnly: true,
           show: (row) => quantity(row.moved as string, 3) },

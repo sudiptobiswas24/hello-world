@@ -21,6 +21,8 @@ from .routing import RoutingOperation
 from .tests_conversion import ConversionTestCase
 
 PROMISED, LATER = datetime.date(2026, 9, 20), datetime.date(2026, 9, 25)
+# Read before either promised day, so only a finish expected after one is late; the day after each, below.
+BEFORE = datetime.date(2026, 9, 15)
 
 
 class JobViewTestCase(ConversionTestCase):
@@ -72,7 +74,7 @@ class WhatIsBeingMadeForEachOpenOrderTests(JobViewTestCase):
         c = self.run_for(self.first, "500")
         c.cancel()
 
-        (order,) = open_jobs()
+        (order,) = open_jobs(on=BEFORE)
         self.assertEqual((order["number"], order["customer"], order["late"]), ("SO-0001", "Deccan Cement", True))
         first, second = order["lines"]
         self.assertEqual((first["ordered"], first["on_runs"], first["uncovered"], first["promised"]),
@@ -87,11 +89,11 @@ class WhatIsBeingMadeForEachOpenOrderTests(JobViewTestCase):
                          ("Not started", datetime.date(2026, 9, 18), "run", False))
         self.assertEqual((second["uncovered"], second["runs"]), (Decimal("1000.0000"), []))
 
-        rows = job_rows()
-        self.assertEqual([(row["run"], row["stage"], row["at_each_stage"]) for row in rows], [
-            (a.number, "20 Wind", "10 Extrude 1800 · 20 Wind 1200"),
-            (b.number, "Not started", "10 Extrude 0 · 20 Wind 0"),
-            ("", "Nothing on a run", ""),
+        rows = job_rows(on=BEFORE)
+        self.assertEqual([(row["run"], row["stage"], row["at_each_stage"], row["late"]) for row in rows], [
+            (a.number, "20 Wind", "10 Extrude 1800 · 20 Wind 1200", True),
+            (b.number, "Not started", "10 Extrude 0 · 20 Wind 0", False),
+            ("", "Nothing on a run", "", False),
         ])
         self.assertEqual([(step["sequence"], step["name"], step["completed"]) for step in rows[0]["steps"]],
                          [(10, "Extrude", Decimal("1800")), (20, "Wind", Decimal("1200"))])
@@ -110,8 +112,32 @@ class WhatIsBeingMadeForEachOpenOrderTests(JobViewTestCase):
         a.scheduled_end = datetime.date(2026, 9, 30)
         a.save(update_fields=["scheduled_end"])
         a.close(datetime.date(2026, 6, 1))
-        (run,) = open_jobs()[0]["lines"][0]["runs"]
-        self.assertEqual((run["stage"], run["late"]), ("Closed", False))
+        # Expected after the promise, and read after the promised day too: it made what it made.
+        for on in (BEFORE, LATER):
+            (run,) = open_jobs(on=on)[0]["lines"][0]["runs"]
+            self.assertEqual((run["stage"], run["late"]), ("Closed", False))
+
+    def test_a_promised_day_gone_is_late_with_no_schedule_and_with_nothing_on_a_run(self):
+        # The demo plant's SO-2026-00011, promised 15 Nov and read on 27 Dec with nothing on a run, read on time:
+        # late was only a finish expected after the promise, and a line with no run or no schedule has none.
+        a = self.run_for(self.first, "2500")  # its run's own end blank, its steps not placed: no finish expected
+        b = self.run_for(self.first, "1500")
+        b.scheduled_end = datetime.date(2026, 9, 18)  # expected before the promise
+        b.save(update_fields=["scheduled_end"])
+        rows = {row["run"]: row["late"] for row in job_rows(on=BEFORE)}
+        self.assertEqual(rows, {a.number: False, b.number: False, "": False})
+        # 21 Sep: line 1's day (20 Sep) has gone with it still owed; line 2's (25 Sep) has not.
+        (order,) = open_jobs(on=datetime.date(2026, 9, 21))
+        first, second = order["lines"]
+        self.assertEqual((order["late"], first["late"], [run["late"] for run in first["runs"]], second["late"]),
+                         (True, True, [True, True], False))
+        self.assertEqual({row["run"]: row["late"] for row in job_rows(on=datetime.date(2026, 9, 21))},
+                         {a.number: True, b.number: True, "": False})
+        # 26 Sep: line 2's day has gone too, with nothing making it.
+        self.assertEqual({row["run"]: row["late"] for row in job_rows(on=datetime.date(2026, 9, 26))},
+                         {a.number: True, b.number: True, "": True})
+        # On the promised day itself, nothing is late yet: it may still go out today.
+        self.assertEqual(open_jobs(on=PROMISED)[0]["late"], False)
 
 
 class OverTheApiTests(JobViewTestCase):
