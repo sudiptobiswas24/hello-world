@@ -95,6 +95,27 @@ class ScorecardByValueTests(ScorecardCase, TestCase):
         self.assertEqual((row["value_ordered"], row["value_received"], row["fill_rate"]),
                          (D("180000.00"), D("180000.00"), D("100.00")))
 
+    def test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order(self):  # O825
+        """
+        1,000 kg at EUR 2.00 confirmed when the euro stood at 90 for the day: 1,80,000.00 ordered. The day's rate is
+        then corrected to 92. The order kept 90, and the scorecard still reads 1,80,000.00, not 1,84,000.00.
+        """
+        from apps.core.models import Currency, ExchangeRate
+
+        euro = Currency.objects.create(code="EUR", name="Euro")
+        rate = ExchangeRate.objects.create(currency=euro, rate=D("90"), valid_from=DAY)
+        order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=DAY, currency=euro)
+        PurchaseOrderLine.objects.create(order=order, item=self.polymer, uom=self.kg, quantity=D("1000"),
+                                         unit_price=D("2"), expected_date=DAY + datetime.timedelta(days=10))
+        self.assertIsNone(PurchaseOrder.objects.get(pk=order.pk).exchange_rate)
+        order.confirm()
+        self.assertEqual(PurchaseOrder.objects.get(pk=order.pk).exchange_rate, D("90"))
+        rate.rate = D("92")
+        rate.save()
+        [row] = vendor_performance(vendor=self.vendor)
+        self.assertEqual(row["value_ordered"], D("180000.00"))
+        self.assertEqual(PurchaseOrder.objects.get(pk=self.line("10", "95").order_id).exchange_rate, D("1"))
+
     def test_what_came_back_by_value(self):  # S5
         a, _b = self.tonnes_and_kilos()
         receipt = a.receipt_lines.get().receipt

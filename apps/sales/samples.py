@@ -5,8 +5,9 @@ An order marked as a sample is either free (sent for the customer to try: never 
 any order). Either way what the goods cost is a selling expense, not the cost of a sale: as its delivery posts,
 the cost it booked to cost of sales is moved to the samples account named in the sales settings, Dr Samples /
 Cr Cost of sales, line for line with what the delivery's own entry booked (read off that entry, not worked out
-again). A return of sample goods takes the same back: Dr Cost of sales / Cr Samples. The entry is kept on the
-delivery (samples_entry).
+again), or for a drop-ship what the vendor's receipt booked to cost of sales for the goods (O845). A return of
+sample goods takes the same back: Dr Cost of sales / Cr Samples. The entry is kept on the delivery
+(samples_entry).
 
 Fixed once anything has shipped or been invoiced on the order: the goods went out, and were costed, as one or
 the other.
@@ -43,25 +44,33 @@ def refuse_changing_the_kind(order, before):
                                           "and which kind, stands now."]})
 
 
-def book_to_samples(delivery, is_return):
+def book_to_samples(delivery, is_return, booked=None):
     """
     Delivery.post asks it after its own entry: the cost of a sample's goods moved from cost of sales to samples.
     Returns the entry, or None where the order is no sample or nothing was costed.
+
+    `booked` is {cost of sales account: amount} where the delivery's own entry did not book the cost: a drop-ship,
+    whose vendor's receipt charged cost of sales (purchasing's _post_drop_ship, which passes what it booked for
+    these goods). Read off the delivery's entry, a drop-shipped sample's cost stayed in cost of sales (O845).
     """
     from apps.accounting.models import JournalEntry, JournalLine
 
     from .sales_settings import SalesSettings
 
     order = delivery.sales_order
-    if not order.sample or delivery.journal_entry_id is None:
+    if not order.sample:
         return None
-    booked = {}
-    # The delivery's entry is cost of sales against inventory (post_inventory_entry, "out"): shipped, the cost side
-    # is its debits; returned, its credits. Read off what it booked, never the item's accounts as they stand now.
-    for line in delivery.journal_entry.lines.select_related("account"):
-        amount = line.credit if is_return else line.debit
-        if amount:
-            booked[line.account] = booked.get(line.account, ZERO) + amount
+    if booked is not None:
+        booked = {account: amount for account, amount in booked.items() if amount}
+    elif delivery.journal_entry_id is not None:
+        booked = {}
+        # The delivery's entry is cost of sales against inventory (post_inventory_entry, "out"): shipped, the cost
+        # side is its debits; returned, its credits. Read off what it booked, never the item's accounts as they
+        # stand now.
+        for line in delivery.journal_entry.lines.select_related("account"):
+            amount = line.credit if is_return else line.debit
+            if amount:
+                booked[line.account] = booked.get(line.account, ZERO) + amount
     if not booked:
         return None
     samples = SalesSettings.account("samples", f"{delivery.number} ships samples costing {sum(booked.values())}")

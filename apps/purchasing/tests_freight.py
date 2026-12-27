@@ -92,6 +92,54 @@ class FreightTests(FreightCase):
                          (datetime.date(2026, 3, 4), "GRN-881"))
 
 
+class FreightTheCustomerPaysTests(FreightCase):
+    """
+    O832: goods sent ex works or to pay, where the customer pays the transporter, are not the plant's to pay for. The
+    delivery is not offered in the freight bill's picker and is refused if carried; one sent on paid or FOR terms
+    (or none named) is the plant's as before.
+    """
+
+    def sent_on(self, terms, number):
+        from apps.accounting.trade_terms import FreightTerms
+
+        order = self.make_order("1", "100")
+        order.freight_terms = getattr(FreightTerms, terms)
+        order.save()
+        delivery = self.ship(order, "1")
+        delivery.record_transport(self.carrier, f"LR-{number}", datetime.date(2026, 3, 2), "mh 12 ab 1234")
+        return delivery
+
+    def test_ex_works_and_to_pay_are_neither_listed_nor_carried(self):
+        to_pay, ex_works, paid = self.sent_on("TO_PAY", 1), self.sent_on("EX_WORKS", 2), self.sent_on("PAID", 3)
+        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)],
+                         [self.delivery.number, paid.number])
+        bill = self.freight_bill()
+        for delivery, words in ((to_pay, "to pay terms: the customer pays the transporter"),
+                                (ex_works, "ex works terms: the customer pays the transporter")):
+            with self.assertRaisesMessage(ValidationError, words):
+                carry(bill, delivery)
+        carry(bill, paid)
+        self.assertEqual(list(bill.carried.values_list("delivery", flat=True)), [paid.pk])
+
+    def test_over_the_api_as_accounts(self):
+        from django.contrib.auth.models import Group, User
+        from django.core.management import call_command
+        from rest_framework.test import APIClient
+
+        call_command("setup_roles", verbosity=0)
+        user = User.objects.create_user("ap")
+        user.groups.add(Group.objects.get(name="AP Manager"))
+        accounts = APIClient()
+        accounts.force_authenticate(user)
+        to_pay = self.sent_on("TO_PAY", 1)
+        listed = accounts.get("/api/purchasing/purchasing-reports/unbilled-freight/").json()
+        self.assertEqual([row["number"] for row in listed], [self.delivery.number])
+        refused = accounts.post(f"/api/purchasing/bills/{self.freight_bill().pk}/carried/", {"delivery": to_pay.pk},
+                                format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("the customer pays the transporter", str(refused.json()))
+
+
 class PostedFreightBillStandsTests(FreightCase):
     """O723: what a posted freight bill charges for is part of it; neither direction changes it."""
 
