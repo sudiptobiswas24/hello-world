@@ -51,6 +51,36 @@ class ReturnTestCase(SalesTestCase):
 
 
 class TakenBackIntoTheBayTests(ReturnTestCase):
+    def test_only_an_inspection_bay_of_the_companys_own_takes_them(self):
+        """
+        O851: nobody picks from a place in transit, out for repair, a vendor's consignment bay or a customer's held
+        bay either, but the stock rules read what is there as goods on the move or as someone else's. Returned
+        company stock goes only into a quarantine bay of the company's own; over the API as the stores do it too.
+        """
+        from apps.core.models import Party
+
+        vendor = Party.objects.create(code="V-CON", name="Consignor")
+        places = [Warehouse.objects.create(code="TR", name="In transit", is_transit=True),
+                  Warehouse.objects.create(code="RP", name="Out for repair", is_out_for_repair=True),
+                  Warehouse.objects.create(code="CB", name="Consignment bay", consignment_vendor=vendor),
+                  Warehouse.objects.create(code="HB", name="Held bay", held_for=self.customer),
+                  Warehouse.objects.create(code="HQ", name="Held quarantine", is_quarantine=True,
+                                           held_for=self.customer)]
+        for place in places:
+            with self.assertRaisesMessage(ValidationError, f"{place} is not an inspection bay"):
+                self.take_back(into=place)
+        self.assertFalse(StockMovement.objects.filter(warehouse__in=places).exists())
+        floor = APIClient()
+        floor.force_authenticate(self.person("Warehouse Staff", "wendy"))
+        refused = floor.post(f"/api/sales/deliveries/{self.delivery.pk}/customer_return/",
+                             {"quantities": {str(self.delivery.lines.get().pk): "20"}, "reason": "damaged",
+                              "credit_invoices": False, "into": places[0].pk}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("TR - In transit is not an inspection bay", str(refused.json()))
+        returned = self.take_back(into=self.bay)
+        self.assertEqual(self.at(self.bay), Decimal("20"))
+        self.assertEqual(returned.lines.get().warehouse, self.bay)
+
     def test_refused_without_a_reason_into_a_shelf_or_for_another_reason_unsaid(self):
         with self.assertRaisesMessage(ValidationError, "Say why the goods came back"):
             self.take_back(reason="")
@@ -317,3 +347,61 @@ class ReturnsMadeBeforeReplacementsMigrate(TransactionTestCase):
                          {shipped.pk: False, returned.pk: True, drafted.pk: False})
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class CreditedByHandFromItsInvoiceTests(ReturnTestCase):
+    """
+    O836: 100 shipped and billed; 20 taken back without credit. AR then credits 20 by hand from the invoice. The
+    note named no return, so the return read not credited and could be replaced: the customer kept the credit and
+    the goods. A replacement is refused while a hand credit by quantity leaves the line billed for 80 of the 100 it
+    would have shipped; the note may name the return it settles, which then reads credited; a claim moves no goods
+    and stops nothing. Refusals first.
+    """
+
+    def receivables(self):
+        from .tests_base import carries_every_customer
+
+        client = APIClient()
+        client.force_authenticate(carries_every_customer(self.person("AR Manager", "asha")))
+        return client
+
+    def test_a_note_names_only_a_return_that_brought_those_goods_back(self):
+        invoice = self.bill(self.order)
+        returned = self.take_back()
+        line = invoice.lines.get()
+        ar = self.receivables()
+        url = f"/api/sales/invoices/{invoice.pk}/credit_note/"
+        refused = ar.post(url, {"quantities": {str(line.pk): "25"}, "settles_return": returned.pk}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn(f"{returned.number} brought back 20 of", str(refused.json()))
+        refused = ar.post(url, {"quantities": {str(line.pk): "20"}, "settles_return": self.delivery.pk},
+                          format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn(f"is numbered {self.delivery.pk}", str(refused.json()))
+        credited = ar.post(url, {"quantities": {str(line.pk): "20"}, "settles_return": returned.pk}, format="json")
+        self.assertEqual(credited.status_code, 200, credited.content)
+        returned.refresh_from_db()
+        self.assertTrue(returned.is_credited())
+        with self.assertRaisesMessage(ValidationError, "was credited; what is credited is not sent again"):
+            returned.draft_replacement()
+        once_more = ar.post(url, {"quantities": {str(line.pk): "1"}, "settles_return": returned.pk}, format="json")
+        self.assertEqual(once_more.status_code, 400, once_more.content)
+        self.assertIn("crediting 21 for it is more than came back", str(once_more.json()))
+
+    def test_credited_by_hand_naming_no_return_it_is_not_sent_again_free(self):
+        invoice = self.bill(self.order)
+        returned = self.take_back()
+        note = invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("20")}, memo="Damaged bags")
+        self.assertFalse(returned.is_credited())  # the note names no return
+        with self.assertRaisesMessage(ValidationError, f"{note.number} credited WDG-1 - Widget by hand, and sent "
+                                                       f"again {returned.number}'s goods would be billed for 80 of "
+                                                       "100 shipped"):
+            returned.draft_replacement()
+        self.assertFalse(Delivery.objects.filter(replaces=returned).exists())
+
+    def test_a_claim_by_amount_moves_no_goods_and_the_return_is_replaced(self):
+        invoice = self.bill(self.order)
+        returned = self.take_back()
+        invoice.credit_claim(Decimal("10.00"), "torn")
+        replacement = returned.draft_replacement()
+        self.assertEqual(replacement.lines.get().quantity_shipped, Decimal("20.0000"))
