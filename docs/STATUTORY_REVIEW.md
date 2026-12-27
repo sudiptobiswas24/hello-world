@@ -437,6 +437,79 @@ differ. *Confirm* each:
    first filing recorded here may be any month whose month before has no posted document in these books.
 5. Once set-offs are made in these books, a GSTR-3B is recorded as filed only after its month's set-off (s.39(7)).
 
+**Wave 3, built 26 and 27 December 2026: readings for you to confirm.** GST figures as dated rows, the TDS charges
+and the statutory calendar, GSTR-9 and 9C, Form 26AS, free samples, brokers' TDS, Schedule II depreciation, vendor
+bank files, export papers and export incentives were built on these readings. Each takes the reading the text
+supports, and each figure is a dated row, so another answer is a new row, not a release. *Confirm* each, or say how
+your practice differs:
+1. The rate for HSN 6305 (woven polypropylene sacks) after the September 2025 rate changes: no row is seeded, and
+   the plant enters it once you confirm it. (O957)
+2. The e-invoice 30-day reporting limit is read against turnover of 10 crore from 1 April 2025. Whether the plant
+   is at or above it is not known here, so it stays a warning; tell us which. (O957)
+3. The GSTR-3B late-fee ceiling is read at the return's due date, under Notification 19/2021-CT "for the tax period
+   June 2021 onwards". (O957)
+4. An e-way bill may be extended within 8 hours either side of its expiry: that is the portal's practice, not Rule
+   138(10)'s text. (O957)
+5. Interest under s.201(1A) for "every month or part of a month" counts the law's months from the start day (31
+   January to 28 February is one month), with TRACES' calendar-month count shown beside it. Which count does the
+   department's demand follow? (O958)
+6. The Income-tax Act 2025 renumbers the sections from 1 April 2026; the rows keep the 1961 Act's numbers as their
+   source. Which numbers should a challan and the screens name from that day? (O958)
+7. The s.234E fee is booked to the section's TDS payable and paid on that section's challan, as the tax is. Should
+   it carry its own payable account and minor head? (O958)
+8. ESI is due by the 15th from the day the regulation 31 amendment took effect, and Maharashtra's professional tax
+   is paid monthly above a yearly liability band; both are read as their source rows state them. (O958)
+9. The GSTR-9 JSON field names follow the offline tool's published schema as read; they need checking against the
+   current offline tool before the first upload. (O959)
+10. GSTR-9C table 5C (unadjusted advances at the start and end of the year) needs advances split by year, which is
+    not kept, so it is listed under "not kept". Is that acceptable, or must advances be kept by year? (O959)
+11. A Form 26AS entry booked P (provisional, a government deductor's until its PAO verifies) is treated as credited
+    and matched to the customer's deduction, as TRACES' legend credits it. Should a P entry confirm a deduction, or
+    wait for F? (O960)
+12. Free samples under s.17(5)(h): stock bought from several purchases at different heads or rates is reversed at
+    the latest bill on or before the delivery's day; goods made here at the item's own GST rate, not the credit
+    their inputs brought (possibly IGST); a drop-shipped sample billed in part, or at another quantity, at the bill
+    line's rates on the receipt's full cost. Which measure and head does the law want? (O961)
+13. Interest on a broker's 194H runs from the broker bill's day, taken as the day the sum is credited. If accruing
+    the commission to brokerage payable as each invoice posts is a credit under the s.194H Explanation, the
+    deduction at the bill is late from the invoice's day. Which day starts it? (O962)
+14. Schedule II Part C's classes, lives and NESD marks were loaded from memory of the text, unconfirmed, because
+    the official pages could not be opened from here, and extra shift is marked only on general plant and
+    machinery, though Part C's note reads as every class not marked NESD. Confirm each class and life against the
+    official Schedule II. (O963)
+15. "Up to the date of sale" is read as depreciation to the day before the sale, and a part month is pro rata by
+    the days in that month, not days over 365. (O963)
+16. The 2014 transitional rule (an asset whose remaining life was nil on 1 April 2014 goes to retained earnings) is
+    not applied to assets brought in at go-live. (O963)
+17. Where a year's assets in one category stood on different residuals, the notes print the highest residual as a
+    percentage of cost, with every justification kept. Is that enough under Part A(3), or should each asset, or
+    each residual, be listed? (O963)
+18. RTGS takes no transfer below 2,00,000 rupees, from 1 April 2013 (RBI RTGS System Regulations, 2013); NEFT has
+    no floor or ceiling. Not checked against rbi.org.in from here. (O964)
+19. FEMA realisation: only the nine months of regulation 9(1) (FEMA 23(R)/2015-RB) are loaded, unconfirmed. Should
+    the RBI's extended periods be loaded as rows, and does "date of export" mean the shipping bill's date (taken
+    here), the let-export order or the bill of lading? (O954)
+20. A credit note after an IGST refund claim is lodged lowers what the invoice has claimed ("Claimed back now") and
+    keeps the figure claimed. Must the plant tell customs, or repay the refund? (O954)
+21. SEZ supplies on payment of IGST are refunded by RFD-01, not by the shipping bill, and are not covered: the
+    claim takes only shipping bills. Should they be? (O954)
+22. A supplementary debit note on an export made on payment of IGST has no shipping bill and is not claimed under
+    rule 96, so its IGST stays on the buyer's account. Is it refunded by RFD-01, and under which head, or is it the
+    plant's cost, or recoverable from the buyer? Until you say, the buyer reads overdue under FEMA for it. (O953)
+23. The RoDTEP rate (Appendix 4R) and the All Industry Rate of drawback for woven polypropylene sacks (63053300,
+    6305 33), with their per-kg caps, are the accountant's to enter; the demo's 1.40% and 1.20% are placeholders.
+    (O955)
+24. An Advance Authorisation's export obligation is 18 months, and EPCG's six times the duty saved within six
+    years, half in the first four; both are loaded unconfirmed. Name the FTP 2023 and Handbook paragraphs. (O955)
+25. Drawback is refused on a shipping bill filed under an Advance Authorisation, and RoDTEP is allowed on one. Does
+    RoDTEP on such exports still apply, and between which dates? (O955)
+26. RoDTEP is rounded to the rupee, as drawback is under Customs Act s.154A. (O955)
+27. EPCG's "duties, taxes and cess saved" counts the IGST foregone as well as basic duty and SWS. (O955)
+28. A free sample's delivery challan reads "Free sample: no consideration" and "Goods sent free of cost as samples,
+    not for sale: no consideration is charged and no tax invoice is issued. Not a supply; moved under this delivery
+    challan, rule 55(1)(c) of the CGST Rules, 2017." Is this the wording wanted, and is rule 55(1)(c) the clause to
+    cite? (O849 is fixed with it.) (O956)
+
 ## 16. Income tax on salary, built 19 December 2026: for you to confirm
 
 Section 392 of the 2025 Act (192 of the 1961 Act) was not built until now (O716): no slip deducted income tax.
