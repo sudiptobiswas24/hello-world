@@ -213,10 +213,12 @@ class Obligation(_models.TextChoices):
     GSTR9C = "gstr9c", "GSTR-9C"
     TDS_DEPOSIT = "tds_deposit", "TDS deposit"
     TCS_DEPOSIT = "tcs_deposit", "TCS deposit"
-    STATEMENT_24Q = "24q", "Form 24Q (TDS on salary)"
-    STATEMENT_26Q = "26q", "Form 26Q (TDS, residents)"
-    STATEMENT_27Q = "27q", "Form 27Q (TDS, non-residents)"
-    STATEMENT_27EQ = "27eq", "Form 27EQ (TCS)"
+    # What each statement reports, never its form's number: the law names that for the quarter (accounting.tds
+    # statement_name), Form 26Q to March 2026 and Form 140 from April (O967).
+    STATEMENT_24Q = "24q", "Quarterly statement, tax deducted from salary"
+    STATEMENT_26Q = "26q", "Quarterly statement, tax deducted from residents"
+    STATEMENT_27Q = "27q", "Quarterly statement, tax deducted from non-residents"
+    STATEMENT_27EQ = "27eq", "Quarterly statement, tax collected"
     PF = "pf", "Provident fund"
     ESI = "esi", "ESI"
     PT = "pt", "Professional tax"
@@ -231,7 +233,8 @@ PERIOD_OF = {
     Obligation.STATEMENT_27EQ: "quarter", Obligation.ADVANCE_TAX: "quarter",
     Obligation.GSTR9: "year", Obligation.GSTR9C: "year",
 }
-# The quarterly statements: the form's name for each obligation, and back.
+# The quarterly statements: the statement each obligation is for, by its key (accounting.tds.STATEMENT_CHOICES),
+# and back.
 STATEMENT_FORMS = {Obligation.STATEMENT_24Q: "24Q", Obligation.STATEMENT_26Q: "26Q",
                    Obligation.STATEMENT_27Q: "27Q", Obligation.STATEMENT_27EQ: "27EQ"}
 DUE_DATE_SCREEN = "Due dates"

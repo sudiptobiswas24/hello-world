@@ -36,7 +36,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
-from apps.core.models import AuditModel
+from apps.core.models import AuditModel, to_date
 
 from .dated_rates import DatedRate, rate_standing
 
@@ -408,8 +408,48 @@ def interest_on(tax, rate_percent, months):
     return rupees(interest_base(tax) * Decimal(rate_percent) * months / 100)
 
 
-STATEMENT_CHOICES = [("24Q", "24Q, tax deducted from salary"), ("26Q", "26Q, tax deducted from residents"),
-                     ("27Q", "27Q, tax deducted from non-residents"), ("27EQ", "27EQ, tax collected")]
+# The quarterly statements kept here, by the key each is stored and asked for under (the 1961 Act's form, as the
+# return utility still knows it), with what it reports. Never shown as a name: the law names each for its quarter
+# (statement_name), Form 26Q to March 2026 and Form 140 from April (statutory/names.csv, O967).
+STATEMENT_CHOICES = [("24Q", "Tax deducted from salary"), ("26Q", "Tax deducted from residents"),
+                     ("27Q", "Tax deducted from non-residents"), ("27EQ", "Tax collected")]
+# The key in statutory/names.csv each statement's name is kept under.
+STATEMENT_NAMES = {"24Q": "salary_tds_return", "26Q": "tds_return", "27Q": "nonresident_tds_return",
+                   "27EQ": "tcs_return"}
+
+
+def statement_name(form, quarter_start):
+    """
+    The name the law gives `form`'s statement for the quarter holding `quarter_start`, at the quarter's end as every
+    return is named (statutory_names.heading): "Form 26Q" to March 2026, "Form 140" from April. Refused where
+    names.csv names none for the quarter (27Q from April 2026, until the tax adviser names its form).
+    """
+    from .statutory_names import name_on
+
+    return name_on(STATEMENT_NAMES[form], quarter_of(to_date(quarter_start))[1])
+
+
+def statement_words(form, quarter_start):
+    """`form`'s statement for the quarter, for a sentence: its name then, or what it reports where none is named yet."""
+    try:
+        return statement_name(form, quarter_start)
+    except ValidationError:
+        return f"the statement of {dict(STATEMENT_CHOICES)[form].lower()}"
+
+
+def statement_label(form, quarter_start):
+    """`form`'s statement for the quarter on a screen: "Form 140, tax deducted from residents"; what it reports alone
+    where no name is given for the quarter, never the 1961 Act's name on a later quarter."""
+    what = dict(STATEMENT_CHOICES)[form]
+    try:
+        return f"{statement_name(form, quarter_start)}, {what[0].lower()}{what[1:]}"
+    except ValidationError:
+        return what
+
+
+def statement_choices():
+    """The statements kept here, by key, with what each reports: a screen's choices, never a form's number."""
+    return [{"form": form, "label": label} for form, label in STATEMENT_CHOICES]
 # What each form's statement deducted or collected in a quarter, read by the module that keeps it (purchasing: 26Q;
 # the statutory calendar's module for 24Q and 27EQ): the ceiling of its s.234E fee.
 STATEMENT_TAX = {}
@@ -423,7 +463,8 @@ def register_statement_tax(form, reader):
 def statement_tax(form, start, end):
     reader = STATEMENT_TAX.get(form)
     if reader is None:
-        raise ValidationError(f"What Form {form} deducts is not kept here, so its late fee cannot be worked.")
+        raise ValidationError(f"What {statement_words(form, start)} deducts is not kept here, so its late fee cannot "
+                              "be worked.")
     return reader(start, end)
 
 
@@ -461,7 +502,8 @@ class TdsStatement(AuditModel):
 
     def __str__(self):
         end = quarter_of(self.quarter_start)[1]
-        return f"Form {self.form} for {self.quarter_start:%b %Y} to {end:%b %Y}"
+        words = statement_words(self.form, self.quarter_start)
+        return f"{words[0].upper()}{words[1:]} for {self.quarter_start:%b %Y} to {end:%b %Y}"
 
     def save(self, *args, **kwargs):
         from django.utils import timezone
@@ -477,6 +519,12 @@ class TdsStatement(AuditModel):
             problems["quarter_start"] = ["A quarter's first day: 1 April, 1 July, 1 October or 1 January."]
         if self.receipt and not re.fullmatch(r"\d{15}", self.receipt.strip()):
             problems["receipt"] = ["The receipt (token) number is the fifteen digits the portal gave."]
+        if not problems and start is not None:
+            # A statement the law names no form for in its quarter is not recorded under the 1961 Act's (O967).
+            try:
+                statement_name(self.form, start)
+            except ValidationError as exc:
+                problems["form"] = exc.messages
         if problems:
             raise ValidationError(problems)
         if self.filed_on and self.filed_on > timezone.localdate():

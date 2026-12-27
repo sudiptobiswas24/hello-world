@@ -1,13 +1,15 @@
 import { useSearchParams } from "react-router";
+import { useGet } from "../../api/hooks";
+import { ErrorPanel } from "../../shell/ErrorPanel";
 import { RecordScreen } from "../../views/RecordScreen";
 import { ACCOUNT, SECTION } from "./refs";
+import type { Statement } from "./TdsStatementForm";
 
 const KINDS: [string, string][] = [
   ["late_deposit", "Interest: deposited late (1.5% a month or part)"],
   ["late_deduction", "Interest: deducted late (1% a month or part)"],
   ["late_filing", "Fee: statement filed late (200 a day)"],
 ];
-const FORMS: [string, string][] = [["26Q", "26Q"], ["24Q", "24Q"], ["27Q", "27Q"], ["27EQ", "27EQ"]];
 const DEDUCTION = {
   endpoint: "/api/purchasing/tds-deductions/", permission: "purchasing.view_tdsdeduction",
   query: { reversed_on__isnull: "true" },
@@ -34,6 +36,12 @@ export default function TdsChargeForm() {
   // A new form's blank is built before any value is chosen: until a charge is picked, the one the link named decides
   // which fields it has, so a fee opened from the owed report comes with its statement and quarter filled in.
   const isFee = (row: Record<string, unknown>) => (row.kind ?? kind) === "late_filing";
+  // The statements a fee may be on, from the server, by what each reports: the charge names the form its quarter's
+  // law gives (statutory_names on the server), never a number written here (O967).
+  const forms = useGet<Statement[]>("/api/gst/tds-charges/forms/");
+  if (forms.isError) return <ErrorPanel error={forms.error} retry={() => void forms.refetch()} />;
+  if (!forms.data) return <div className="loading">Opening…</div>;
+  const statements = forms.data.map((one): [string, string] => [one.form, one.label]);
   return (
     <RecordScreen
       endpoint="/api/gst/tds-charges/"
@@ -55,7 +63,7 @@ export default function TdsChargeForm() {
           { key: "broker_bill", label: "Broker's bill", kind: "ref" as const, ref: BROKER_BILL, createOnly: true,
             initial: brokerBill, hint: "Interest is worked on the 194H deducted on it" }]),
         ...(isFee(row) ? [
-          { key: "form", label: "Statement", kind: "choice" as const, choices: FORMS, createOnly: true,
+          { key: "form", label: "Statement", kind: "choice" as const, choices: statements, createOnly: true,
             initial: search.get("form") ?? undefined },
           { key: "quarter_start", label: "Quarter from", kind: "date" as const, createOnly: true,
             initial: search.get("quarter_start") ?? undefined,

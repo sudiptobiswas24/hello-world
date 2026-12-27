@@ -7,7 +7,7 @@ read by the GST Officer, who books no charge. Figures from calc_w3-gst/part2.py:
   one month or part at 1.5% on 1,200 = 18.00; TRACES, counting calendar months, would ask 36.00.
 
   26Q for April to June 2026 (1,000 deducted on 15 May), due 31 Jul 2026, filed 2 Aug: 2 days at 200 = 400.00, under
-  the statement's tax of 1,000.00.
+  the statement's tax of 1,000.00. The quarter is the 2025 Act's, so the screens name it Form 140 (O967).
 """
 
 import datetime
@@ -109,20 +109,21 @@ class StatementFeeInTheBrowserTests(BrowserMixin, ChargesCase, StaticLiveServerT
     def test_a_statement_filed_late_its_fee_booked_and_taken_back(self):
         self.deducted("1000", D(2026, 5, 15))
         page = self.sign_in(self.login_for("AP Manager"), "/app/accounts/tds-statements/new")
-        page.get_by_label("Form", exact=True).select_option(label="26Q, tax deducted from residents")
+        page.get_by_label("Statement", exact=True).select_option(label="Tax deducted from residents")
         page.get_by_label("Quarter from").fill("2026-04-01")
         page.get_by_label("Filed on").fill("2026-08-02")
         page.get_by_label("Receipt number").fill("123456789012345")
         page.get_by_role("button", name="Create", exact=True).click()
         page.wait_for_url(re.compile(r"/accounts/tds-statements/\d+$"))
         expect(page.locator("main")).to_contain_text("2 day(s) late")
+        expect(page.locator("main")).to_contain_text("Form 140, tax deducted from residents")
         statement = TdsStatement.objects.get()
         self.assertEqual((statement.form, statement.quarter_start, statement.filed_on, statement.due()),
                          ("26Q", D(2026, 4, 1), D(2026, 8, 2), D(2026, 7, 31)))
         expect(page.get_by_role("button", name="Delete")).to_have_count(0)
 
         page.goto(f"{self.live_server_url}/app/accounts/tds-charges-owed?as_of=2026-08-03")
-        fee = page.locator("tbody tr", has_text="Form 26Q")
+        fee = page.locator("tbody tr", has_text="Form 140")
         expect(fee).to_contain_text("2 day(s)")
         expect(fee).to_contain_text("1,000.00")
         expect(fee).to_contain_text("400.00")
@@ -151,12 +152,12 @@ class StatementFeeInTheBrowserTests(BrowserMixin, ChargesCase, StaticLiveServerT
         # The Controller reads what is owed and is not offered to book it.
         controller = self.sign_in(self.login_for("Controller"), "/app/accounts/tds-charges-owed?as_of=2026-08-03",
                                   page=self.new_page())
-        row = controller.locator("tbody tr", has_text="Form 26Q")
+        row = controller.locator("tbody tr", has_text="Form 140")
         expect(row).to_contain_text("400.00")
         expect(self.links(row, "Book")).to_have_count(0)
         # And whoever books is offered it again, now that it is owed once more.
         page.goto(f"{self.live_server_url}/app/accounts/tds-charges-owed?as_of=2026-08-03")
-        expect(self.links(page.locator("tbody tr", has_text="Form 26Q"), "Book")).to_have_count(1)
+        expect(self.links(page.locator("tbody tr", has_text="Form 140"), "Book")).to_have_count(1)
         self.assertEqual(self.problems, [])
 
     def test_the_controller_keeps_a_tds_figure_and_the_ap_manager_reads_it(self):
