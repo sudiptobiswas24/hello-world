@@ -26,7 +26,6 @@ Withdrawing a complaint raised by mistake is the office's: it rejects it, saying
 from decimal import Decimal
 
 from django.contrib.staticfiles import finders
-from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -131,24 +130,12 @@ PAPERS = ("acknowledgement", "proforma")
 def refused_paper(order, kind):
     """
     Why the portal does not print `order` as `kind`, in the office's words, or "". The papers are the ones
-    SalesOrder.email_to_customer sends, so they are refused as it refuses them: nothing of a cancelled order, an
-    acknowledgement once confirmed, and never a line naming no tax on an item that bears it (refuse_untaxed_lines,
-    O671). Asked by the PDF and by the page's buttons (OrderSerializer.papers), so the page offers what this prints.
+    SalesOrder.email_to_customer sends, so they are refused by the same question, SalesOrder.refused_sending (O935):
+    nothing of a cancelled order, an acknowledgement once confirmed, and never a line naming no tax on an item that
+    bears it (refuse_untaxed_lines, O671). Asked by the PDF and by the page's buttons (OrderSerializer.papers), so
+    the page offers what this prints.
     """
-    from apps.accounting.gst import refuse_untaxed_lines
-
-    if order.status == OrderStatus.CANCELLED:
-        return "This order is cancelled; nothing of it is sent."
-    if kind == "acknowledgement" and order.status != OrderStatus.CONFIRMED:
-        return "An order is acknowledged once it is confirmed."
-    lines = list(order.lines.all())
-    if not lines:
-        return "The order has no lines yet; there is nothing to send."
-    try:
-        refuse_untaxed_lines(lines, order.customer, f"{order.number or 'This order'} is not sent")
-    except ValidationError as refusal:
-        return " ".join(refusal.messages)
-    return ""
+    return order.refused_sending(proforma=kind == "proforma")
 
 
 class OrderSerializer(ModelSerializer):

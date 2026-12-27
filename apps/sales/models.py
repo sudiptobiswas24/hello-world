@@ -1309,23 +1309,39 @@ class SalesOrder(PlacedWhereTheGoodsGo, Extensible, TaxesTakenUnder, TaxedDocume
         """
         from apps.core.mail import send_document
 
-        if not self.lines.exists():
-            raise ValidationError("The order has no lines yet; there is nothing to send.")
+        refused = self.refused_sending(proforma=proforma)
+        if refused:
+            raise ValidationError(refused)
+        what = "Proforma invoice" if proforma else "Order acknowledgement"
+        return send_document(self, self.customer, what, to=to, subject=subject, body=body, user=user,
+                             pdf=self.render_pdf(proforma=proforma),
+                             filename=f"{what} {self.number or 'draft'}.pdf")
+
+    def refused_sending(self, proforma=False):
+        """
+        Why the acknowledgement (or, with `proforma`, the proforma) is not sent, in words, or "". email_to_customer
+        raises it and the customer portal's papers ask it (portal.api.refused_paper): the portal kept a copy of
+        these checks, worded and ordered its own way, so a check added to one was missing from the other (O935,
+        mistake 5). Lines read through lines.all(), so a list that prefetched them asks nothing more of them.
+        """
+        lines = list(self.lines.all())
+        if not lines:
+            return "The order has no lines yet; there is nothing to send."
         if self.status == OrderStatus.CANCELLED:
-            raise ValidationError("This order is cancelled; nothing of it is sent.")
+            return "This order is cancelled; nothing of it is sent."
         if not proforma and self.status != OrderStatus.CONFIRMED:
-            raise ValidationError("An order is acknowledged once it is confirmed. Send a proforma before that.")
+            return "An order is acknowledged once it is confirmed. Send a proforma before that."
         # A proforma is the price a customer pays an advance against, and it goes before the confirmation that asks
         # refuse_untaxed_lines: a draft's 20,000 sacks naming no tax went out at 2,24,000.00 where 2,64,320.00 was
         # due (O671), as the quotation's had (O668). A confirmed order still takes lines, so the acknowledgement
         # asks it too.
         from apps.accounting.gst import refuse_untaxed_lines
 
-        refuse_untaxed_lines(self.lines.all(), self.customer, f"{self.number or 'This order'} is not sent")
-        what = "Proforma invoice" if proforma else "Order acknowledgement"
-        return send_document(self, self.customer, what, to=to, subject=subject, body=body, user=user,
-                             pdf=self.render_pdf(proforma=proforma),
-                             filename=f"{what} {self.number or 'draft'}.pdf")
+        try:
+            refuse_untaxed_lines(lines, self.customer, f"{self.number or 'This order'} is not sent")
+        except ValidationError as refusal:
+            return " ".join(refusal.messages)
+        return ""
 
     def refused_cancelling(self):
         """
