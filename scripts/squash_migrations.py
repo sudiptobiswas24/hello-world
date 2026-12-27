@@ -2,24 +2,35 @@
 Squash every project app's migration history into fresh migrations written from the models (O879).
 
     .venv/bin/python scripts/squash_migrations.py --check   # read the history against the classification only
-    .venv/bin/python scripts/squash_migrations.py           # the squash, on a clean checkout
+    git tag -a pre-squash-2026 -m "..." HEAD                # the last commit with the old history (step 0)
+    .venv/bin/python scripts/squash_migrations.py           # the squash, on a clean checkout at that tag
 
 Re-runnable on a clean checkout of any later tip. In order, stopping at the first refusal with nothing changed:
 
+0. Refuses (but with --check) unless classified.SQUASH_TAG names HEAD: a database stopped part-way through the
+   old history is sent to that tag (apps/core/squash_guard.py, RUNBOOK.md), so it must exist and be pushed with
+   the squash. --rehearsal skips this for a rehearsal on a branch that is never merged, and says so.
 1. Refuses while the models have a change no migration describes (`makemigrations --check`): the fresh history
    would take it in unseen.
 2. Reads the old history from disk (no database) and every special operation in it: RunPython, RunSQL,
-   SeparateDatabaseAndState, an operation class the autodetector does not write, a special AddIndex, db_comment /
-   db_collation / db_tablespace, managed=False or proxy, AlterModelTable(Comment), and any operation that names
-   project code outside a migrations package. Refuses, naming each, anything scripts/squash_classified.py does not
-   classify: UNCLASSIFIED (a new wave's operation), CHANGED (a classified file edited since it was read), STALE (a
-   classified operation that is no longer there), HELPER (a module in a migrations package), HOOK (a pre- or
-   post_migrate receiver of the project), NAMEREADER (project code reading django_migrations), CARRY (a carry-*
-   operation the frozen carries do not stand for, or one they stand for twice), FROZEN (a frozen carry that no
-   longer says what the history says: the guarded rights, the trigram columns). With --check it stops here.
+   SeparateDatabaseAndState, any operation whose class is not Django's own (one defined in a migration or in
+   project code, a subclass of a standard one, a contrib operation), a special AddIndex, db_comment / db_collation
+   / db_tablespace, managed=False or proxy, AlterModelTable(Comment), and any operation that names project code
+   outside a migrations package. And every migration shaped beyond a plain one (shape_problems): a class of its
+   own in the module, a Migration not based on migrations.Migration or with more than initial, dependencies and
+   operations in its body, run_before, atomic=False, replaces. Refuses, naming each, anything
+   scripts/squash_classified.py does not classify: UNCLASSIFIED (a new wave's operation or shape), CHANGED (a
+   classified file edited since it was read), STALE (a classified operation or shape that is no longer there),
+   HELPER (a module in a migrations package), HOOK (a pre- or post_migrate receiver of the project), NAMEREADER
+   (project code reading django_migrations), CARRY (a carry-* operation the frozen carries do not stand for, or
+   one they stand for twice), FROZEN (a frozen carry that no longer says what the history says: the guarded
+   rights, the trigram columns), FRESHREF (project code the fresh history would name that FRESH_REFS does not
+   list, or one it lists that nothing would name). With --check it stops here.
 3. Deletes every old migration file, its __pycache__, and each helper the classification says goes.
 4. Runs `makemigrations --name squashed_2026` for every app with a migrations package: 0001_squashed_2026, and
-   0002_squashed_2026_links and on where foreign keys between apps force the autodetector to split.
+   0002_squashed_2026_links and on where foreign keys between apps force the autodetector to split. The models
+   are written without their project mixins among their bases (leave_out_mixins): plain classes with no field,
+   which would otherwise tie every build from nothing to their names.
 5. Gives each fresh migration `replaces`: the old history of its app split between them, every old name once, so
    a database at the last commit before the squash finds every fresh migration applied and runs nothing (Django
    marks a replacing migration applied when every name it replaces is recorded, and records those names when it
@@ -28,11 +39,13 @@ Re-runnable on a clean checkout of any later tip. In order, stopping at the firs
 6. Writes, per app with something carried, 00NN_squashed_2026_special after its last fresh migration, from the
    frozen source in the classification; web's depends on the last fresh migration of every other app.
 7. Checks what it wrote: every fresh migration replaces something, the old names exactly once, no fresh name an old
-   one, one leaf an app, and `makemigrations --check` clean. Then prints what it did, and the files outside the
-   migrations that still name the old history (tests to delete or rewrite in the same change).
+   one, one leaf an app, the next number makemigrations gives past every replaced one (Django reads
+   "squashed_2026" as the last number squashed, so the next is 2027), the project code the fresh files name
+   exactly classified.FRESH_REFS, and `makemigrations --check` clean. Then prints what it did, and the lines in
+   apps/, scripts/ and docs/ that still name the old history (tests to delete or rewrite in the same change).
 
 A database that stopped part-way through the old history is refused at migrate (apps/core/squash_guard.py): it
-first reaches the last commit before the squash (RUNBOOK.md).
+first reaches the tag, and migrates there (RUNBOOK.md, "A database built before the squash").
 """
 
 import ast
@@ -126,14 +139,109 @@ def project_refs(value, seen=None):
     return found
 
 
+def is_project_mixin(base):
+    """A plain project class among a model's bases: no model, so no field, manager or Meta of its own to carry."""
+    from django.db import models
+
+    return isinstance(base, type) and not issubclass(base, models.Model) and base.__module__.startswith("apps.") \
+        and ".migrations" not in base.__module__
+
+
+def leave_out_mixins(state):
+    """
+    A ModelState without its project mixins among its bases. makemigrations writes a model's bases as they are
+    today (Django never records a change of them), so the fresh history would import every plain mixin the
+    models use, and renaming or moving one would break every build from nothing. Such a class carries no field
+    (CreateModel lists every field the model has) and no Meta (the options are written out), so the schema is
+    the same without it; what goes is only its methods on the historical model, which the fresh history's own
+    RunPython does not call (classified.FRESH_REFS).
+    """
+    from django.db import models
+
+    kept = tuple(base for base in state.bases if not is_project_mixin(base))
+    if not any(isinstance(base, str) or issubclass(base, models.Model) for base in kept):
+        kept = (models.Model,)
+    state.bases = kept
+    return state
+
+
+def mixins_left_out():
+    """makemigrations, in this interpreter, writing every model without its project mixins."""
+    from django.db.migrations.state import ModelState
+
+    from_model = ModelState.from_model.__func__
+
+    def without_mixins(cls, model, exclude_rels=False):
+        return leave_out_mixins(from_model(cls, model, exclude_rels))
+
+    ModelState.from_model = classmethod(without_mixins)
+
+
+def fresh_refs_expected(labels):
+    """
+    The project code the fresh history will name: what the models' states deconstruct to with their mixins left
+    out (field classes, upload_to and default callables, managers kept for migrations), and what the carries'
+    frozen source imports. Compared with classified.FRESH_REFS before anything changes, and the files written
+    are read again for it after (child_verify).
+    """
+    from django.apps import apps as registry
+    from django.db.migrations.state import ModelState
+
+    refs = set()
+    for label in labels:
+        for model in registry.get_app_config(label).get_models(include_auto_created=False):
+            state = leave_out_mixins(ModelState.from_model(model))
+            refs |= project_refs(list(state.fields.values()))
+            refs |= project_refs([manager for _name, manager in state.managers])
+            refs |= project_refs(list(state.bases)) | project_refs(dict(state.options))
+    for carry in classified.CARRIED.values():
+        refs |= source_refs(f"{carry['body']}\n\noperations = {carry['operations']}\n")
+    return refs
+
+
+def source_refs(text):
+    """
+    The project names a migration's source uses: `from apps.x import y` (at any depth, so inside a function too)
+    gives apps.x.y, and a dotted use of a module imported with `import apps.x` gives its full name. A parameter
+    called `apps` (RunPython's) is not a module and is not counted.
+    """
+    tree = ast.parse(text)
+    modules, refs, inner = set(), set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {alias.name for alias in node.names if alias.name.startswith("apps.")}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("apps."):
+            refs |= {f"{node.module}.{alias.name}" for alias in node.names}
+        elif isinstance(node, ast.Attribute):
+            inner.add(id(node.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and id(node) not in inner:
+            parts, value = [node.attr], node.value
+            while isinstance(value, ast.Attribute):
+                parts.append(value.attr)
+                value = value.value
+            if isinstance(value, ast.Name):
+                dotted = ".".join([value.id, *reversed(parts)])
+                if any(dotted.startswith(f"{module}.") for module in modules):
+                    refs.add(dotted)
+    return refs
+
+
 def special(op):
-    """The operation's class name when it is special (see the docstring), else None."""
+    """
+    The operation's class name when it is special (see the docstring), else None. Standard means Django's own
+    class, not one of the same name: a class defined elsewhere (in the migration, in project code, in a contrib
+    package) is special whatever it is called, and so is a subclass of a standard one.
+    """
     from django.db import migrations, models
 
-    name = type(op).__name__
+    kind = type(op)
+    name = kind.__name__
+    if not kind.__module__.startswith("django.db.migrations.operations."):
+        return f"{name} (a class of {kind.__module__}, not Django's own)"
     if isinstance(op, (migrations.RunPython, migrations.RunSQL, migrations.SeparateDatabaseAndState)):
         return name
-    if name not in STANDARD:
+    if name not in STANDARD or kind is not getattr(migrations, name, None):
         return name
     if isinstance(op, migrations.AddIndex):
         index = op.index
@@ -156,6 +264,52 @@ def special(op):
     if project_refs(op.deconstruct()):
         return name
     return None
+
+
+MIGRATION_BODY = {"initial", "dependencies", "operations"}
+READ_OFF_THE_OBJECT = {"atomic", "run_before", "replaces"}
+
+
+def shape_problems(app, name, migration, path):
+    """
+    What a migration module holds beyond a plain Migration, keyed for classified.SHAPES: a class of its own
+    anywhere in the module (an operation that keeps a standard name, a base), a Migration not based directly on
+    migrations.Migration, a Migration body with more than initial, dependencies and operations (atomic, run_before,
+    replaces, an apply() of its own), and what Django reads off the loaded migration: run_before, atomic=False,
+    replaces. Read from the source and from the object, so neither a base class nor a module trick hides one.
+    """
+    from django.db import migrations
+
+    found = {}
+    tree = ast.parse(path.read_text())
+    top = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Migration"]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node not in top:
+            found[f"class {node.name}"] = f"defines class {node.name} (line {node.lineno}); only Migration belongs here"
+    for node in top:
+        bases = [ast.unparse(base) for base in node.bases]
+        if bases != ["migrations.Migration"] or node.keywords or node.decorator_list:
+            found["Migration base"] = f"class Migration({', '.join(bases)}), not migrations.Migration"
+        for item in node.body:
+            if isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant) and isinstance(item.value.value, str):
+                continue
+            targets = item.targets if isinstance(item, ast.Assign) else [item.target] \
+                if isinstance(item, ast.AnnAssign) else []
+            names = [target.id for target in targets if isinstance(target, ast.Name)]
+            if names and len(names) == len(targets) and not set(names) - MIGRATION_BODY - READ_OFF_THE_OBJECT:
+                continue  # atomic, run_before and replaces are read off the loaded object below, base classes too
+            if not names or len(names) != len(targets) or set(names) - MIGRATION_BODY:
+                label = ", ".join(names) or getattr(item, "name", type(item).__name__)
+                found[f"Migration.{label}"] = f"Migration body has {label} (line {item.lineno})"
+    if type(migration).__bases__ != (migrations.Migration,):
+        found["Migration base"] = f"Migration based on {type(migration).__bases__}"
+    if migration.run_before:
+        found["run_before"] = f"run_before {migration.run_before}"
+    if migration.atomic is not True:
+        found["atomic"] = f"atomic = {migration.atomic!r}"
+    if migration.replaces:
+        found["replaces"] = f"replaces {len(migration.replaces)} migrations of its own"
+    return {f"{app}/{name}:{what}": said for what, said in found.items()}
 
 
 HEAVY = {"cursor": r"\bcursor\b", "execute": r"\.execute\(", "vendor": r"connection\.vendor",
@@ -205,7 +359,7 @@ def read_history():
 
     labels = migrated_labels()
     loader = MigrationLoader(None, ignore_no_migrations=True)
-    problems, found, files, old = [], {}, {}, {}
+    problems, found, files, old, shapes = [], {}, {}, {}, {}
     for (app, name), migration in sorted(loader.disk_migrations.items()):
         if app not in labels:
             continue
@@ -216,6 +370,7 @@ def read_history():
             kind = special(op)
             if kind:
                 found[f"{app}/{name}#{index}"] = (kind, op, path)
+        shapes.update({key: (said, path) for key, said in shape_problems(app, name, migration, path).items()})
     for key, (kind, op, path) in found.items():
         entry = classified.OPERATIONS.get(key)
         if entry is None:
@@ -228,7 +383,15 @@ def read_history():
     for key in classified.OPERATIONS:
         if key not in found:
             problems.append(f"STALE {key}: no such special operation now (renumbered, removed or squashed away)")
-    covered = {key.split("#")[0] for key in found}
+    for key, (said, path) in shapes.items():
+        if key not in classified.SHAPES:
+            problems.append(f"UNCLASSIFIED {key}: {said} {path.relative_to(ROOT)}")
+        elif classified.FILES.get(key.split(":")[0]) != sha(path):
+            problems.append(f"CHANGED {key}: {path.relative_to(ROOT)} is not the file classified; read it again")
+    for key in classified.SHAPES:
+        if key not in shapes:
+            problems.append(f"STALE {key}: the migration no longer has this shape")
+    covered = {key.split("#")[0] for key in found} | {key.split(":")[0] for key in shapes}
     for (app, name), path in files.items():
         signals = heavy_signals(path.read_text())
         if signals and f"{app}/{name}" not in covered:
@@ -252,6 +415,11 @@ def read_history():
         if re.search(r"MigrationRecorder|django_migrations", path.read_text()) and rel not in classified.NAME_READERS:
             problems.append(f"NAMEREADER {rel}: reads the migrations table at run time, unclassified")
     problems += carried_problems(found, loader)
+    problems += [f"FRESHREF {ref}: the fresh history would name this project code, and classified.FRESH_REFS does "
+                 "not list it (a base or field class, an upload_to, a default; say why it may stay, or leave it out)"
+                 for ref in sorted(fresh_refs_expected(labels) - set(classified.FRESH_REFS))]
+    problems += [f"FRESHREF {ref}: listed in classified.FRESH_REFS, and the fresh history would not name it"
+                 for ref in sorted(set(classified.FRESH_REFS) - fresh_refs_expected(labels))]
     return {"loader": loader, "found": found, "old": old, "labels": labels, "problems": problems}
 
 
@@ -303,6 +471,26 @@ def git_dirty():
     if done.returncode:
         return f"not a git checkout ({done.stderr.strip()})"
     return done.stdout.strip()
+
+
+def tag_refusal():
+    """
+    The squash runs on the last commit with the old history, and that commit carries classified.SQUASH_TAG: a
+    database stopped part-way through the old history is told to check it out (apps/core/squash_guard.py,
+    RUNBOOK.md "A database built before the squash"), and a tag found by describing the parent can be older than
+    the last old migration. Refused, nothing changed, until the tag names HEAD.
+    """
+    tag = classified.SQUASH_TAG
+    run = lambda *args: subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)  # noqa: E731
+    head, tagged = run("rev-parse", "HEAD"), run("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
+    if head.returncode:
+        return f"refused: no HEAD ({head.stderr.strip()})"
+    if tagged.returncode or tagged.stdout.strip() != head.stdout.strip():
+        return (f"refused: the tag {tag} must name this commit, the last with the old history, before the squash "
+                f"runs ({'it names ' + tagged.stdout.strip()[:12] if not tagged.returncode else 'there is none'}). "
+                f"git tag -a {tag} -m \"the last commit with the migration history before the squash of 2026\" HEAD; "
+                f"push the tag with the squash. Nothing was changed.")
+    return ""
 
 
 def partition(old_names, carried_files, schema_count):
@@ -445,6 +633,24 @@ def child_verify(old):
         leaves = loader.graph.leaf_nodes(app)
         if len(leaves) != 1:
             problems.append(f"{app}: {len(leaves)} leaves {leaves}")
+            continue
+        # What makemigrations numbers the app's next migration: past every name replaced, so no later migration
+        # can take one (a fresh database records them all, and a clash breaks the graph).
+        from django.db.migrations.autodetector import MigrationAutodetector
+
+        upto = max(MigrationAutodetector.parse_number(name) or 0 for name in old[app])
+        if (MigrationAutodetector.parse_number(leaves[0][1]) or 0) <= upto:
+            problems.append(f"{app}: makemigrations would number the next migration "
+                            f"{(MigrationAutodetector.parse_number(leaves[0][1]) or 0) + 1}, inside the replaced "
+                            f"history (up to {upto})")
+    named = set()
+    for (app, name), migration in loader.disk_migrations.items():
+        if app in old:
+            named |= source_refs(pathlib.Path(sys.modules[migration.__module__].__file__).read_text())
+    for ref in sorted(named - set(classified.FRESH_REFS)):
+        problems.append(f"{ref}: named by a fresh migration and not in classified.FRESH_REFS")
+    for ref in sorted(set(classified.FRESH_REFS) - named):
+        problems.append(f"{ref}: in classified.FRESH_REFS and named by no fresh migration")
     loader.project_state()  # the state renders
     if problems:
         print("\n".join(problems))
@@ -452,21 +658,33 @@ def child_verify(old):
     call_command("makemigrations", "--check", "--dry-run", verbosity=1)
     count = len([key for key in loader.disk_migrations if key[0] in old])
     print(f"verified: {len(seen)} old names each replaced once by {count} fresh migrations; one leaf an app; "
-          "makemigrations --check clean")
+          f"the next makemigrations past the replaced numbers; project code named: {len(named)}, each in "
+          "FRESH_REFS; makemigrations --check clean")
 
 
 def still_naming(old):
-    """Files outside the migrations that name an old migration: tests to delete or rewrite in the same change."""
+    """
+    Lines outside the migrations that name an old migration, as a tuple, a dotted module, a path, or "app 0042"
+    / "app.0042_name" in prose: tests to delete or rewrite in the same change, and comments and docs to read.
+    apps/, scripts/ and docs/ (but docs/handoff, the archived briefs, and the squash's own two files, which name
+    the old history by design).
+    """
     names = {(app, name) for app, names in old.items() for name in names}
+    numbers = {(app, name[:4]) for app, name in names}
+    left_out = {"scripts/squash_migrations.py", "scripts/squash_classified.py"}
     hits = []
-    for path in sorted((ROOT / "apps").rglob("*.py")):
+    paths = [*(ROOT / "apps").rglob("*.py"), *(ROOT / "scripts").rglob("*.py"), *(ROOT / "scripts").rglob("*.sh"),
+             *(ROOT / "docs").glob("*.md"), *ROOT.glob("*.md")]
+    for path in sorted(set(paths)):
         rel = path.relative_to(ROOT)
-        if "migrations" in rel.parts:
+        if "migrations" in rel.parts or str(rel) in left_out or "node_modules" in rel.parts:
             continue
         for number, line in enumerate(path.read_text().splitlines(), 1):
             named = [m.group(0) for m in TUPLE.finditer(line) if (m["app"], m["name"]) in names]
-            named += [m.group(0) for m in re.finditer(r"apps\.(\w+)\.migrations\.(\d{4}_\w+)", line)
+            named += [m.group(0) for m in re.finditer(r"apps[./](\w+)[./]migrations[./](\d{4}_\w+)", line)
                       if (m.group(1), m.group(2)) in names]
+            named += [m.group(0) for m in re.finditer(r"\b([a-z]+)[ .](\d{4})(?:_\w+)?\b", line)
+                      if (m.group(1), m.group(2)) in numbers and NAME not in m.group(0)]
             if named:
                 hits.append(f"  {rel}:{number}: {', '.join(sorted(set(named)))}")
     return hits
@@ -478,6 +696,7 @@ def main(args):
         if args[1] == "makemigrations":
             from django.core.management import call_command
 
+            mixins_left_out()
             call_command("makemigrations", *args[2:], name=NAME, interactive=False, verbosity=1)
         elif args[1] == "check-models":
             from django.core.management import call_command
@@ -492,6 +711,12 @@ def main(args):
         if dirty:
             raise SystemExit(f"refused: the checkout is not clean under apps/ and scripts/; the squash must be "
                              f"exactly what it writes:\n{dirty}")
+    if not check_only and "--rehearsal" in args:
+        print(f"rehearsal: the tag {classified.SQUASH_TAG} is not asked for")
+    elif not check_only:
+        refusal = tag_refusal()
+        if refusal:
+            raise SystemExit(refusal)
     setup_django()
     code, out = child("check-models")
     if code:
