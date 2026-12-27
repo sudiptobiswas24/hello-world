@@ -2025,11 +2025,18 @@ class ReorderRule(AuditModel):
         and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
         hand too (apps/planning/mrp.py). A shelf nobody may pick from holds nothing here, as available_at says.
         """
+        return self.on_hand() + self.on_order() + self.requisitioned() - self.committed()
+
+    def on_hand(self):
+        """
+        The shelf projected() starts from, and what the reorder screen and the night's requisition note show
+        beside it (O830): on hand, not available. Shown net of reservations beside Committed, reserved stock was
+        taken off twice on the screen, and On hand + On order + Requisitioned - Committed did not come to the
+        Projected shown.
+        """
         if self.warehouse.nobody_picks_from():
-            shelf = Decimal("0")
-        else:
-            shelf = Decimal(self.item.on_hand_at(self.warehouse))
-        return shelf + self.on_order() + self.requisitioned() - self.committed()
+            return Decimal("0")
+        return Decimal(self.item.on_hand_at(self.warehouse))
 
     def shortfall(self):
         projected = self.projected()
@@ -6865,7 +6872,7 @@ def reorder_suggestions(warehouse=None, on_date=None, rules=None):
             "rule": rule,
             "item": rule.item,
             "warehouse": rule.warehouse,
-            "on_hand": Decimal(rule.item.available_at(rule.warehouse)),
+            "on_hand": rule.on_hand(),
             "on_order": rule.on_order(),
             "requisitioned": rule.requisitioned(),
             "committed": rule.committed(),
