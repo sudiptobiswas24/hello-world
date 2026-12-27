@@ -24,6 +24,7 @@ made up for the tests: the plant's own is a dated row its accountant confirms.
 
 import datetime
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
@@ -294,6 +295,15 @@ class DayOfAcceptanceKeptTests(MsmeTestCase):
         Bill.objects.filter(pk=bill.pk).update(accepted_on=None)
         keep_unkept_due_dates()
         self.assertEqual(self.kept(bill), (day(2026, 6, 10), day(2026, 7, 25)))
+
+    def test_after_migrate_purchasing_zero_there_is_no_bill_to_keep(self):
+        # post_migrate is sent after `migrate purchasing zero` too, when the table is gone: it read purchasing_bill
+        # and the migrate ended in "relation purchasing_bill does not exist" (the squash review, R10).
+        from django.db import connection
+
+        with mock.patch.object(connection.introspection, "table_names", return_value=["purchasing_vendorprofile"]), \
+                mock.patch.object(Bill.objects, "filter", side_effect=AssertionError("read the bills")):
+            keep_unkept_due_dates(using="default")
 
 
 class AsThePeopleWhoDoItTests(MsmeTestCase):
