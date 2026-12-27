@@ -210,9 +210,14 @@ class CategoryLife(AuditModel):
         years = category.life_class.life_on(self.applies_from) if category.life_class_id else None
         return years * 12 if years else None
 
-    def _refuse_once_charged(self, since, doing):
-        """`doing` refused when an asset following the category is charged for a month from `since`."""
-        assets = list(following_assets(self.category))
+    def _refuse_once_charged(self, since, doing, categories=None):
+        """
+        `doing` refused when an asset following any of `categories` (its own, if none are named) is charged for a
+        month from `since`. Their assets are held in one call, in key order, whichever category each follows.
+        """
+        assets = {asset.pk: asset for category in (categories or [self.category])
+                  for asset in following_assets(category)}
+        assets = [assets[pk] for pk in sorted(assets)]
         lock_rows(*assets, refresh=False)
         charged = last_charged(assets, since)
         if charged is not None:
@@ -240,11 +245,13 @@ class CategoryLife(AuditModel):
                 f"a life of {self.life_months} months is used only with the justification Schedule II asks the "
                 "notes to disclose."]})
         if self.pk:
-            before = CategoryLife.objects.get(pk=self.pk)
+            before = CategoryLife.objects.select_related("category").get(pk=self.pk)
             if (before.category_id, before.applies_from, before.life_months) != (
                     self.category_id, self.applies_from, self.life_months):
-                self._refuse_once_charged(min(before.applies_from, self.applies_from),
-                                          f"{before} is not changed")
+                # Both categories: moved off one, its assets lose a life they were charged at; asked of the new one
+                # alone, a life charged at was taken from under them (the w3-acct review, finding 5).
+                self._refuse_once_charged(min(before.applies_from, self.applies_from), f"{before} is not changed",
+                                          categories=[before.category, self.category])
         else:
             self._refuse_once_charged(self.applies_from, f"{self.category} takes no life from "
                                                          f"{self.applies_from:%d %b %Y}")
@@ -252,7 +259,9 @@ class CategoryLife(AuditModel):
 
     @transaction.atomic
     def delete(self, *args, **kwargs):
-        self._refuse_once_charged(self.applies_from, f"{self} is not removed")
+        # As stored, not as this object was last changed in memory: what the charges read.
+        stored = CategoryLife.objects.select_related("category").get(pk=self.pk)
+        stored._refuse_once_charged(stored.applies_from, f"{stored} is not removed")
         return super().delete(*args, **kwargs)
 
 
