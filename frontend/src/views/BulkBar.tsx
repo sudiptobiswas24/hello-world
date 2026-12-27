@@ -85,8 +85,9 @@ export function BulkBar({ endpoint, fields, chosen, onDone }: {
   const [key, setKey] = useState(fields[0]?.key ?? "");
   const [value, setValue] = useState("");
   const [refused, setRefused] = useState<{ name: string; words: string[] }[]>([]);
-  // How far a choice sent in turns has got, and, where a turn failed, how many were left untried (O865).
-  const [progress, setProgress] = useState<{ done: number; of: number; stopped: boolean } | null>(null);
+  // How far a choice sent in turns has got, and, where a turn failed, how many were left untried (O865), and how
+  // many went in a turn that had no answer, which may have changed (O939).
+  const [progress, setProgress] = useState<{ done: number; of: number; stopped: boolean; unanswered: number } | null>(null);
   const field = fields.find((one) => one.key === key) ?? fields[0];
   if (!field) return null;
   const sent = (): unknown => {
@@ -104,7 +105,7 @@ export function BulkBar({ endpoint, fields, chosen, onDone }: {
     const changed: number[] = [];
     const turned: Outcome["refused"] = [];
     setRefused([]);
-    setProgress({ done: 0, of: ids.length, stopped: false });
+    setProgress({ done: 0, of: ids.length, stopped: false, unanswered: 0 });
     for (let start = 0; start < ids.length; start += MOST_AT_ONCE) {
       const last = start + MOST_AT_ONCE >= ids.length;
       const outcome = await act.run("POST", BULK, { endpoint, ids: ids.slice(start, start + MOST_AT_ONCE), field: field.key, value: sent() }, {
@@ -113,11 +114,16 @@ export function BulkBar({ endpoint, fields, chosen, onDone }: {
         onDone: (result) => { changed.push(...result.changed); turned.push(...result.refused); },
       });
       if (!outcome.ok) {
-        // Nothing of this turn or after it was changed by it: say how far it got, so nobody guesses which rows moved.
-        setProgress({ done: start, of: ids.length, stopped: true });
+        // Say how far it got, so nobody guesses which rows moved. A refusal of the request (4xx) came before any of
+        // its rows was touched, so they stand as they were. No answer (a timeout, a dropped connection) or a fault
+        // of the server's may have come after bulk.py saved some of them, each in its own transaction: those may have
+        // changed, and only a reload says which (O939).
+        const unanswered = outcome.error.kind === "offline" || outcome.error.kind === "server"
+          ? Math.min(MOST_AT_ONCE, ids.length - start) : 0;
+        setProgress({ done: start, of: ids.length, stopped: true, unanswered });
         break;
       }
-      setProgress({ done: Math.min(start + MOST_AT_ONCE, ids.length), of: ids.length, stopped: false });
+      setProgress({ done: Math.min(start + MOST_AT_ONCE, ids.length), of: ids.length, stopped: false, unanswered: 0 });
     }
     setRefused(turned.map((row) => ({ name: names.get(row.id) ?? `#${row.id}`, words: row.words })));
     if (changed.length) onDone(changed);
@@ -133,9 +139,12 @@ export function BulkBar({ endpoint, fields, chosen, onDone }: {
         onClick={() => void set()}>{t("Set on {n}", { n: count(chosen.length) })}</button>
       {progress && progress.of > MOST_AT_ONCE && (
         <span className="bulk-progress" role="status">
-          {progress.stopped
-            ? t("Stopped after {done} of {n}: the rest were not tried, and stand as they were.", { done: count(progress.done), n: count(progress.of) })
-            : t("{done} of {n} sent", { done: count(progress.done), n: count(progress.of) })}
+          {!progress.stopped
+            ? t("{done} of {n} sent", { done: count(progress.done), n: count(progress.of) })
+            : progress.unanswered
+              ? t("Stopped after {done} of {n}: the next {turn} had no answer and may have changed; reload the list to see which. Any after them were not tried.",
+                { done: count(progress.done), n: count(progress.of), turn: count(progress.unanswered) })
+              : t("Stopped after {done} of {n}: the rest were not tried, and stand as they were.", { done: count(progress.done), n: count(progress.of) })}
         </span>
       )}
       {refused.length > 0 && (

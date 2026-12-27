@@ -263,25 +263,48 @@ class BulkInTurnsTests(BrowserTestCase):
         self.assertEqual([len(ids) for ids in turns], [25, 5])
         self.assertEqual(Invoice.objects.filter(reference="PO-77").count(), 30)
 
-        # The second turn cut off (a timeout): the first 25 stand changed, the bar says the other 5 were not tried.
+        # The second turn's answer lost after the server saved its rows (a gateway's timeout): the bar cannot know
+        # what the turn did, so it says those 5 may have changed and to reload. Said to stand as they were, as before
+        # O939, it was wrong: all 30 changed.
         page.reload()
         expect(page.get_by_label(f"Choose #{self.drafts[-1].pk}")).to_be_visible()
         seen = []
 
-        def cut_off_the_second(route):
+        def lose_the_seconds_answer(route):
             seen.append(route.request)
             if len(seen) == 2:
-                route.abort("timedout")
+                route.fetch()  # the server does the turn
+                route.abort("timedout")  # and its answer never arrives
             else:
                 route.continue_()
 
-        page.route("**/api/web/bulk/", lambda route: cut_off_the_second(route) if route.request.method == "POST"
+        page.route("**/api/web/bulk/", lambda route: lose_the_seconds_answer(route) if route.request.method == "POST"
                    else route.continue_())
         bar = self.choose_all_and_set(page, "PO-78")
+        expect(bar.get_by_text("Stopped after 25 of 30: the next 5 had no answer and may have changed; reload the list "
+                               "to see which. Any after them were not tried.")).to_be_visible()
+        self.assertEqual(Invoice.objects.filter(reference="PO-78").count(), 30)
+        page.unroute("**/api/web/bulk/")
+
+        # The second turn refused whole (a 400, answered before any of its rows is touched): those 5 stand as they were.
+        page.reload()
+        expect(page.get_by_label(f"Choose #{self.drafts[-1].pk}")).to_be_visible()
+        seen.clear()
+
+        def refuse_the_second(route):
+            seen.append(route.request)
+            if len(seen) == 2:
+                route.fulfill(status=400, content_type="application/json", body='{"detail": "Refused by the test."}')
+            else:
+                route.continue_()
+
+        page.route("**/api/web/bulk/", lambda route: refuse_the_second(route) if route.request.method == "POST"
+                   else route.continue_())
+        bar = self.choose_all_and_set(page, "PO-79")
         expect(bar.get_by_text("Stopped after 25 of 30: the rest were not tried, and stand as they were.")).to_be_visible()
-        self.assertEqual(Invoice.objects.filter(reference="PO-78").count(), 25)
-        self.assertEqual(Invoice.objects.filter(reference="PO-77").count(), 5)
-        self.problems.clear()  # the aborted request is this test's own doing
+        self.assertEqual(Invoice.objects.filter(reference="PO-79").count(), 25)
+        self.assertEqual(Invoice.objects.filter(reference="PO-78").count(), 5)
+        self.problems.clear()  # the lost answer and the refusal are this test's own doing
 
 
 class RulesInTheBrowserTests(BrowserTestCase):

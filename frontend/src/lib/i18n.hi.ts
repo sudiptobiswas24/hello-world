@@ -192,4 +192,5 @@ export const HINDI: Record<string, string> = {
   "Refused, and left as they were:": "अस्वीकार, और जैसे थे वैसे ही छोड़े गए:",
   "{done} of {n} sent": "{n} में से {done} भेजे गए",
   "Stopped after {done} of {n}: the rest were not tried, and stand as they were.": "{n} में से {done} के बाद रुका: बाकी आज़माए नहीं गए, और जैसे थे वैसे ही हैं।",
+  "Stopped after {done} of {n}: the next {turn} had no answer and may have changed; reload the list to see which. Any after them were not tried.": "{n} में से {done} के बाद रुका: अगले {turn} का कोई उत्तर नहीं आया और वे बदल गए हो सकते हैं; कौन से, यह देखने के लिए सूची फिर से लोड करें। उनके बाद वाले आज़माए नहीं गए।",
 };
