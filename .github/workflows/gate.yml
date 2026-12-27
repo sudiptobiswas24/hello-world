@@ -141,7 +141,7 @@ jobs:
           - part: b
             labels: apps.manufacturing apps.inventory apps.hr apps.planning
           - part: c
-            labels: apps.quality apps.assets apps.imports apps.e2e apps.web
+            labels: apps.quality apps.assets apps.imports apps.portal apps.e2e apps.web
     services:
       postgres:
         image: postgres:16
