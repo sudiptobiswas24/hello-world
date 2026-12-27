@@ -607,6 +607,26 @@ class ReviewOfThePortalTests(PortalTestCase):
         self.assertEqual(refused.json(), {"currency": ["Your account has nothing in GBP; it is in USD, EUR."]})
 
 
+class TheOrderListReadsTheCustomerOnceTests(PortalTestCase):
+    def test_more_orders_read_the_party_no_more_often(self):
+        # O938: get_papers asks refused_paper of every order listed, which reads its customer; the queryset did not
+        # select it, so each order on the list read the party again.
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        ravi = self.portal(self.ravi)
+
+        def party_reads():
+            with CaptureQueriesContext(connection) as asked:
+                self.assertEqual(ravi.get(PORTAL + "orders/").status_code, 200)
+            return sum(1 for query in asked.captured_queries if 'FROM "core_party"' in query["sql"])
+
+        two = party_reads()
+        self.order_for(self.customer, "1", "10")
+        self.order_for(self.customer, "1", "10")
+        self.assertEqual(party_reads(), two)
+
+
 class ThePortalRefusesPapersAsTheOfficeDoesTests(PortalTestCase):
     """
     O935: the portal's refused_paper was a copy of SalesOrder.email_to_customer's checks, worded and ordered its

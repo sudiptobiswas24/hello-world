@@ -189,7 +189,10 @@ class OrderViewSet(PortalScopedMixin, viewsets.ReadOnlyModelViewSet):
     """The customer's orders once confirmed (a draft is the office's own), newest first, and each one's PDF."""
 
     serializer_class = OrderSerializer
-    queryset = SalesOrder.objects.exclude(status=OrderStatus.DRAFT).select_related("currency").prefetch_related(
+    # The customer, and the tax profile refuse_untaxed_lines reads of it, with each order: get_papers asks
+    # refused_paper of every order listed, which read the party once per order (O938).
+    queryset = SalesOrder.objects.exclude(status=OrderStatus.DRAFT).select_related(
+        "currency", "customer", "customer__tax_profile").prefetch_related(
         "lines__item", "lines__uom", "lines__charge", "lines__delivery_lines__delivery", "lines__taxes",
         "deliveries", "invoices").order_by("-order_date", "-pk")
 
