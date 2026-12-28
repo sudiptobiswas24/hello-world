@@ -70,6 +70,7 @@ def load(today=None):
 def load_incentives(today=None):
     from decimal import Decimal
 
+    from apps.accounting.money import hold_money_account
     from apps.purchasing.licences import RULES
     from apps.sales.exports import add_months
     from apps.sales.incentives import receive_drawback, sell
@@ -99,7 +100,10 @@ def load_incentives(today=None):
     bills = list(M("sales.ShippingBill").objects.filter(invoice__customer__code="C-GULF").order_by("sb_date", "pk"))
     bank = Account.objects.get(code="1010")
     # Booked as each bill was filed and cleared as customs paid, in the order of their days: the step is one
-    # transaction, and a period is never locked after a later one in it (apps.core.lock_order).
+    # transaction, and a period is never locked after a later one in it (apps.core.lock_order). Its bank is shared
+    # first for the same reason: booking an incentive takes its period, and the drawback received then shares the
+    # bank, which ranks before the period. A request does one or the other; this step does both (g135 pg-b).
+    hold_money_account(bank)
     if bills:
         first = bills[0]
         rodtep = Incentive.objects.create(shipping_bill=first, scheme="rodtep", booked_on=first.sb_date)
