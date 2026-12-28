@@ -42,7 +42,10 @@ Commit as `git -c user.name=Claude -c user.email=noreply@anthropic.com commit -F
 5. `python3 scripts/gate/gateline.py <prefix>` prints the Gate line, or
    what is not green.
 6. Write the Gate lines with `python3 scripts/gate/finalize.py <pushed base> <gated tip> <prefix>`.
-   Then fast-forward the branch to the new tip and push.
+   Then fast-forward the branch to the new tip and push. Since the squash of 2026 (O879), a tip
+   holding `apps/core/squash_guard.py` is refused by finalize.py until origin has the tag the guard
+   sends a part-way database to: `git push origin pre-squash-2026` first (`tagcheck.py`; squash
+   review SQ2). A push of the branch alone does not carry it.
 
 ## A hotfix, in under an hour
 

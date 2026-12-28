@@ -1,7 +1,8 @@
 """
 After one full gate on the newest commit, write every unpushed commit's
 Gate line and replay the chain with identical trees. Pushing is a
-separate, explicit step.
+separate, explicit step; a tip holding apps/core/squash_guard.py is refused
+until origin has the tag it names (tagcheck.py): push the tag first.
 
     python3 scripts/gate/finalize.py <pushed base sha> <gated tip sha> <gate prefix>
 
@@ -44,6 +45,14 @@ if git("status", "--short"):
 # Full ids: the tip is matched against `git log`'s full ids below, and a
 # short one never matched, so the gated tip was told it was not run (g17).
 base, tip = git("rev-parse", base), git("rev-parse", tip)
+# A tip holding the squash guard is pushed only once origin has the tag it sends a part-way database to
+# (squash review SQ2): the push of the branch does not carry it.
+sys.path.insert(0, str(HERE))
+import tagcheck  # noqa: E402
+
+untagged = tagcheck.problem(tip, TREE)
+if untagged:
+    raise SystemExit(untagged)
 # A mig lane run with GATE_BASE skipped apps on the strength of a range. It must be this gate's range:
 # ending at the gated tip, and starting at the pushed base or before it, so no commit pushed is left out.
 needed = os.path.join(os.environ.get("GATE_LOGS", "/tmp/gate-logs"), f"{prefix}_mig", "needed.txt")
