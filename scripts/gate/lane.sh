@@ -145,7 +145,8 @@ ui)
         echo "UI:"; (cd frontend && npx tsc -b && npx vite build > /dev/null && npx vitest run 2>&1 | grep -E "Tests |Test Files") || echo "UI FAILED"
         python3 "$HERE/names.py" apps/core/tests_roles.py apps/core/tests_settings.py
         # The gate's own tests ran only on GitHub until g60; the lane that sets the Gate line runs them too.
-        echo "gate tests: $(python3 -m unittest "$HERE/tests_migneeded.py" "$HERE/tests_lane.py" "$HERE/tests_depsaudit.py" 2>&1 \
+        echo "gate tests: $(python3 -m unittest "$HERE/tests_migneeded.py" "$HERE/tests_lane.py" "$HERE/tests_depsaudit.py" \
+            "$HERE/tests_tagcheck.py" 2>&1 \
             | grep -E '^Ran|^OK|^FAILED' | tr '\n' ' ')"
         python3 "$HERE/registercheck.py" origin/claude/erp-creation-guidance-ox5afo HEAD || echo "REGISTER FAILED"
         # Every pin asked of the published advisories (O689): one found fails the gate until it is bumped or allowed.

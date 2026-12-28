@@ -58,6 +58,14 @@ pg_isready -q || service postgresql start                              # role er
 
 ## 2. Next steps, in order
 
+**Pushing the squash of 2026 (O879): the tag goes first.** Any tip holding `apps/core/squash_guard.py`
+(`claude/erp-w123-int` and after) sends a database stopped part-way through the old history to the tag
+`pre-squash-2026` (420a39c7, annotated): the guard's refusal and RUNBOOK.md say `git fetch --tags` and
+`git checkout pre-squash-2026`. A push of the branch does not carry the tag, so push it first:
+`git push origin pre-squash-2026`, then the branch. `scripts/gate/finalize.py` refuses such a tip until
+`git ls-remote origin` names the tag at the commit it names here (`scripts/gate/tagcheck.py`, squash review SQ2).
+On 27 December 2026 origin had no tag at all.
+
 **g134 is pushed (d1445338, 20 December 2026), all six lanes green on one tip (gated as 33f1c6e1).** Six commits on
 41fbde67. O693: a station's PIN sign-in no longer waits behind a pay run (core.hold_apart, a PostgreSQL advisory lock,
 in place of the numbering row's lock). O715: a vendor's TDS year counts what the old books credited and deducted
