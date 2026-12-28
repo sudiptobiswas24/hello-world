@@ -13,9 +13,11 @@ import datetime
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.test import tag
 
 from apps.accounting.models import Account, AccountType, PartyTaxProfile
 from apps.core.models import Party, PartyRole, PartyRoleAssignment
+from apps.core.tests_squash_guard import ThroughTheSquashCase
 from apps.inventory.models import Item
 
 from .imports import BillOfEntry, EntryStatus
@@ -598,3 +600,28 @@ class LicenceApiTests(LicenceTestCase):
         shown = posted.json()
         self.assertEqual((shown["licence_number"], shown["foregone_total"], shown["duty_bill"]),
                          ("Advance Authorisation 0310123456", "1214364.00", None))
+
+
+@tag("migration")
+class SeedsCarriedMigrationTests(ThroughTheSquashCase):
+    """
+    purchasing 0002_squashed_2026_special carries two seeds (O879): the customs valuation default of 26 September
+    2017 (from 0087) and the Foreign Trade Policy 2023's two obligation rules (from 0111), each unconfirmed. Back past
+    it, none; forward, each once; back again, none; forward again, each once (squash review SQ1; the 0111 test at
+    the tag pre-squash-2026).
+    """
+
+    def test_loaded_once_and_unloaded(self):
+        def seeds(apps):
+            rules = apps.get_model("purchasing", "ObligationRule").objects.order_by("kind").values_list(
+                "kind", "valid_from", "months", "multiple", "first_block_months", "first_block_percent", "confirmed")
+            defaults = apps.get_model("purchasing", "CustomsValuationDefault").objects.values_list(
+                "valid_from", "freight_percent", "insurance_percent", "confirmed")
+            return list(rules), list(defaults)
+
+        before, carried, again, restored = self.through(("purchasing", "0001_squashed_2026"), seeds)
+        self.assertEqual((before, again, restored), (([], []), ([], []), carried))
+        self.assertEqual(carried, (
+            [("advance", datetime.date(2023, 4, 1), 18, None, None, None, False),
+             ("epcg", datetime.date(2023, 4, 1), 72, Decimal("6.00"), 48, Decimal("50.00"), False)],
+            [(datetime.date(2017, 9, 26), Decimal("20.000"), Decimal("1.125"), False)]))

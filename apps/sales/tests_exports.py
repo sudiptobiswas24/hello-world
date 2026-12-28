@@ -13,12 +13,14 @@ from decimal import Decimal as D
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.test import tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounting.gst import GstReturnFiled
 from apps.accounting.models import Account, AccountType, Payment, PaymentDirection, bank_movements
 from apps.core.models import Company, ExchangeRate
+from apps.core.tests_squash_guard import ThroughTheSquashCase
 from apps.gst.returns import gstr1, gstr1_json
 from apps.gst.tests import DAY, SEPTEMBER, GstReturnTestCase, gstin
 
@@ -685,6 +687,25 @@ class ExportApiTests(ExportTestCase):
         refused = ar.get(f"/api/sales/export-invoices/{invoice.pk}/packing_list/")
         self.assertEqual(refused.status_code, 400)
         self.assertIn("No posted delivery travelled under", str(refused.content))
+
+
+@tag("migration")
+class RealisationPeriodLoadedMigrationTests(ThroughTheSquashCase):
+    """
+    sales 0002_squashed_2026_special carries 0112's seed (O879): FEMA's period of nine months from 12 January 2016,
+    unconfirmed. Back past it, none; forward, once; back again, none; forward again, once (squash review SQ1; the
+    test at the tag pre-squash-2026).
+    """
+
+    def test_loaded_once_and_unloaded(self):
+        def periods(apps):
+            return list(apps.get_model("sales", "RealisationPeriod").objects.values_list(
+                "shipped_from", "months", "confirmed", "citation"))
+
+        before, carried, again, restored = self.through(("sales", "0001_squashed_2026"), periods)
+        self.assertEqual((before, again, restored), ([], [], carried))
+        self.assertEqual([row[:3] for row in carried], [(datetime.date(2016, 1, 12), 9, False)])
+        self.assertIn("regulation 9(1)", carried[0][3])
 
 
 class PapersPrintedTests(SalesTestCase):
