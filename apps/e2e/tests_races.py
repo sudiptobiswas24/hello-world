@@ -3765,15 +3765,23 @@ class TheGateRaceTests(RaceCase):
 
     def setUp(self):
         from django.contrib.auth.models import Permission, User
+        from django.utils import timezone
 
         from apps.core.models import Company, UnitOfMeasure
-        from apps.inventory.models import Item
+        from apps.inventory.models import Item, MovementType, StockMovement, Warehouse
 
         Company.objects.create(name="Plant")
         self.approver = User.objects.create_user("stores_manager")
         self.approver.user_permissions.add(Permission.objects.get(codename="approve_gatepass"))
         self.item = Item.objects.create(sku="ROLLER", name="Guide roller",
                                         uom=UnitOfMeasure.objects.create(code="pcs", name="Piece"))
+        # O730: a stocked item on a returnable pass leaves a shelf for the out-for-repair warehouse as the vehicle
+        # goes. Before it, this race sent stocked rollers out from no shelf, which was the defect.
+        self.store = Warehouse.objects.create(code="ST", name="General store")
+        self.repair = Warehouse.objects.create(code="REPAIR", name="Out for repair", is_out_for_repair=True)
+        StockMovement.objects.create(item=self.item, warehouse=self.store, uom=self.item.uom, quantity=Decimal("10"),
+                                     movement_type=MovementType.RECEIPT, unit_cost=Decimal("40"),
+                                     value=Decimal("400"), occurred_at=timezone.now())
 
     def visit(self, purpose):
         from apps.inventory.gate import GateVisit
@@ -3797,6 +3805,7 @@ class TheGateRaceTests(RaceCase):
             with self.subTest(approving_first=approving_first):
                 visit = self.visit("gate_pass")
                 made = GatePass.objects.create(kind="returnable", party_name="Rewinders", visit=visit,
+                                               from_warehouse=self.store,
                                                expected_return_date=datetime.date(2099, 1, 1))
                 GatePassLine.objects.create(gate_pass=made, item=self.item, quantity=Decimal("3"))
                 approve = lambda: GatePass.objects.get(pk=made.pk).approve(self.approver)
@@ -3811,11 +3820,17 @@ class TheGateRaceTests(RaceCase):
                     self.assertEqual((visit.status, made.status), (VisitStatus.OUT, PassStatus.OUT))
                     self.assertEqual(made.out_at, visit.out_at)
                     self.assertLess(made.approved_at, visit.out_at)
+                    # And the three rollers went with it, off the shelf onto the out-for-repair one.
+                    self.assertEqual((self.item.on_hand_at(self.store), self.item.on_hand_at(self.repair)),
+                                     (Decimal("7"), Decimal("3")))
                 else:
                     # It asked first, saw the pass unapproved, and stayed; the approval came after.
                     self.assertIn("is not approved", outcomes[0])
                     self.assertEqual(outcomes[1], "done")
                     self.assertEqual((visit.status, made.status), (VisitStatus.IN, PassStatus.APPROVED))
+                    # Nothing left the shelf: the pass never went out. The three are the first round's.
+                    self.assertEqual((self.item.on_hand_at(self.store), self.item.on_hand_at(self.repair)),
+                                     (Decimal("7"), Decimal("3")))
 
 
 @tag("race")
