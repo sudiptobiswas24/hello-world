@@ -49,6 +49,11 @@ class FigureRefusalTests(TestCase):
             interest(CASH, "2026-09", PAID)
 
     def test_a_day_no_row_covers(self):
+        # The kind's rows start on 5 Nov here. A migrated database carries the statutory file's 2017 row (gst 0003)
+        # and one built without migrations seeds it on first use: take it away on both. Nothing was worked at it.
+        figure_on(FigureKind.INTEREST, PAID)
+        for row in GstFigure.objects.filter(kind=FigureKind.INTEREST):
+            row.delete()
         figure(FigureKind.INTEREST, NOV_5, "12")  # the kind has rows, so nothing is seeded under it
         with self.assertRaisesMessage(ValidationError, "has no figure from 21 Oct 2026 or before"):
             interest(CASH, "2026-09", PAID)
@@ -75,6 +80,8 @@ class FigureRefusalTests(TestCase):
 
 class FiguresByTheirDaysTests(TestCase):
     def test_the_statutory_file_is_carried_where_a_kind_has_no_rows(self):
+        for row in GstFigure.objects.all():  # a migrated database carries them already (gst 0003)
+            row.delete()
         self.assertEqual(figure_on(FigureKind.INTEREST, PAID), D("18.0000"))
         row = GstFigure.objects.get(kind=FigureKind.INTEREST)
         self.assertEqual((row.applies_from, row.confirmed_by), (datetime.date(2017, 7, 1), None))
