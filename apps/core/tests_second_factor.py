@@ -18,13 +18,14 @@ import re
 import pyotp
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
-from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, tag
+from django.test import Client, SimpleTestCase, TestCase, tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from . import second_factor
 from .history import RecordEvent
 from .second_factor import SESSION_KEY, RecoveryCode, SecondFactor
+from .tests_squash_guard import ThroughTheSquashCase
 
 
 # For other tests too: a second factor given as a person at the door would give it.
@@ -99,37 +100,31 @@ def _seeded_by_migrations():
     return seeded
 
 
-def _kept(model):
-    return sorted(f"{row.permission.content_type.app_label}.{row.permission.codename}"
-                  for row in model.objects.select_related("permission__content_type"))
-
-
 @tag("migration")
-class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(TransactionTestCase):
+class TheGuardedRightsAreOnFileFromTheFirstMigrateTests(ThroughTheSquashCase):
     """Review F3, F10, g124: core's last migration of the squash puts every right the setup guards on file,
-    permissions made if missing, before setup_roles has run; reversed, they go."""
+    permissions made if missing, before setup_roles has run; reversed, they go. It also makes the company's one
+    numbering row (O257, from core 0042) where there is none; its reverse leaves the row, as the table stays, and
+    forward again over the row makes no second one (squash review SQ1: 0042's own test went with the squash)."""
 
     def test_seeded_forward_and_taken_back(self):
-        from django.db import connection
-        from django.db.migrations.executor import MigrationExecutor
-
         from .management.commands.setup_roles import SECOND_FACTOR
-        from .second_factor import GuardedRight
 
-        def to_the_end():
-            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+        def kept(apps):
+            rights = apps.get_model("core", "GuardedRight").objects.select_related("permission__content_type")
+            rows = apps.get_model("core", "DocumentNumbering").objects.values_list("pk", flat=True)
+            return sorted(f"{row.permission.content_type.app_label}.{row.permission.codename}" for row in rights), \
+                list(rows)
 
-        # A failure part-way leaves core before its seed, and the flush after the test then fails on whatever
-        # depends on it: put it back first, so the failure is the only thing reported.
-        self.addCleanup(to_the_end)
-        before, seeding = ("core", "0001_squashed_2026"), "0002_squashed_2026_special"
-        executor = MigrationExecutor(connection)
-        executor.migrate([before])
-        then = executor.loader.project_state(before).apps
-        self.assertEqual(then.get_model("core", "GuardedRight").objects.count(), 0)
-        to_the_end()
-        self.assertEqual(_kept(GuardedRight), _seeded_by_migrations()[seeding])
-        self.assertEqual(_kept(GuardedRight), sorted(SECOND_FACTOR))
+        def no_numbering_row(apps):
+            apps.get_model("core", "DocumentNumbering").objects.all().delete()
+
+        before, seeded, again, restored = self.through(("core", "0001_squashed_2026"), kept,
+                                                       emptied=no_numbering_row)
+        self.assertEqual(before, ([], []))
+        self.assertEqual(seeded, (_seeded_by_migrations()["0002_squashed_2026_special"], [1]))
+        self.assertEqual(seeded[0], sorted(SECOND_FACTOR))
+        self.assertEqual((again, restored), (([], [1]), seeded))
 
 
 class EveryGuardedRightIsSeededTests(SimpleTestCase):

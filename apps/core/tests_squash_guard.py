@@ -23,7 +23,7 @@ from django.db.migrations.autodetector import MigrationAutodetector
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 
 from .squash_guard import BEFORE_THE_SQUASH, a_history_stopped_part_way, stopped_part_way
 
@@ -158,3 +158,65 @@ class NoLaterMigrationTakesAReplacedNameTests(SimpleTestCase):
                        if key[0] == app for _app, name in names)
             with self.subTest(app=app):
                 self.assertGreater(MigrationAutodetector.parse_number(leaf[1]), upto)
+
+
+class ThroughTheSquashCase(TransactionTestCase):
+    """
+    A step the squash of 2026 carried into an app's special migration (a seed and its reverse), run through the
+    migration that holds it now, back and forth. A test that ran a carried step goes with the step: it is pointed at
+    the migration that carries it, not deleted with the old one (squash review SQ1). EveryCarriedStepIsRunTests names
+    the test of each.
+    """
+
+    def through(self, before, read, emptied=None):
+        """
+        `read(apps)`: what the carried step put on file, read through the historical models `apps`. Migrated back to
+        `before` (the app's migration before its special one), forward to the end, back again, and forward again
+        over what the reverse left: the four readings. `emptied(apps)`, given, runs at the first stop back, for a
+        step whose reverse leaves its row (core's numbering row), so that forward has to make it. Left at the end
+        whatever happens, so a failure part-way is the only thing reported.
+        """
+        def ends():
+            return MigrationExecutor(connection).loader.graph.leaf_nodes()
+
+        def at(targets, then=None):
+            MigrationExecutor(connection).migrate(targets)
+            apps = MigrationExecutor(connection).loader.project_state(targets).apps
+            if then is not None:
+                then(apps)
+            return read(apps)
+
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(ends()))
+        return at([before], emptied), at(ends()), at([before]), at(ends())
+
+
+# Each special migration whose operations run code of its own (a seed, a log), and the test that migrates through it.
+# The trigram indexes are apps.core.trigram's, and the fresh build compares them on PostgreSQL (tests_fresh_build).
+CARRIED_STEP_TESTS = {
+    ("core", "0002_squashed_2026_special"):
+        "apps.core.tests_second_factor.TheGuardedRightsAreOnFileFromTheFirstMigrateTests",
+    ("gst", "0003_squashed_2026_special"): "apps.gst.tests_figures_migration.FiguresCarriedAsDatedRowsTests",
+    ("purchasing", "0002_squashed_2026_special"): "apps.purchasing.tests_licences.SeedsCarriedMigrationTests",
+    ("sales", "0002_squashed_2026_special"): "apps.sales.tests_exports.RealisationPeriodLoadedMigrationTests",
+    ("web", "0001_squashed_2026_special"): "apps.web.tests_books_change_log.TheBooksLogMigrationTests",
+}
+
+
+class EveryCarriedStepIsRunTests(SimpleTestCase):
+    def test_each_special_migrations_own_code_has_a_migration_test(self):
+        # The squash deleted the load-and-unload tests of gst 0019, purchasing 0111 and sales 0112 with their old
+        # migrations while their steps stayed in the history, and core 0042's row with them: nothing ran the reverses
+        # (squash review SQ1). A carry a later squash writes needs its test named here.
+        from django.db.migrations.operations.special import RunPython
+        from django.utils.module_loading import import_string
+
+        loader = MigrationLoader(None, ignore_no_migrations=True)
+        carried = {key for key, migration in loader.disk_migrations.items() if migration.replaces and any(
+            isinstance(operation, RunPython) and operation.code.__module__ == type(migration).__module__
+            for operation in migration.operations)}
+        self.assertEqual(sorted(carried), sorted(CARRIED_STEP_TESTS))
+        for key, path in CARRIED_STEP_TESTS.items():
+            with self.subTest(migration=key):
+                test = import_string(path)
+                self.assertTrue(issubclass(test, TransactionTestCase), path)
+                self.assertIn("migration", getattr(test, "tags", set()), path)
