@@ -1,0 +1,120 @@
+Found 118 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+............................FF.....................EEE....................F...........................................
+======================================================================
+ERROR: test_a_whole_day_entered_with_no_shift_reads_against_both_shifts (apps.manufacturing.tests_targets.OutputBookedWithNoShiftTests.test_a_whole_day_entered_with_no_shift_reads_against_both_shifts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 427, in test_a_whole_day_entered_with_no_shift_reads_against_both_shifts
+    self.by_hand("240")
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 423, in by_hand
+    entry.post()
+  File "/home/user/work/w3-fix/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/apps/manufacturing/orders.py", line 3373, in post
+    self.stock_movement = StockMovement.objects.create(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1036, in save
+    self._check_tracking()
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1289, in _check_tracking
+    raise ValidationError(
+django.core.exceptions.ValidationError: ['TAPE-LOT - Tape by the batch is tracked by lot; this movement must say which.']
+
+======================================================================
+ERROR: test_what_no_shift_holds_is_read_against_the_shifts_that_booked_nothing (apps.manufacturing.tests_targets.OutputBookedWithNoShiftTests.test_what_no_shift_holds_is_read_against_the_shifts_that_booked_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 435, in test_what_no_shift_holds_is_read_against_the_shifts_that_booked_nothing
+    self.by_hand("90")
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 423, in by_hand
+    entry.post()
+  File "/home/user/work/w3-fix/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/apps/manufacturing/orders.py", line 3373, in post
+    self.stock_movement = StockMovement.objects.create(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1036, in save
+    self._check_tracking()
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1289, in _check_tracking
+    raise ValidationError(
+django.core.exceptions.ValidationError: ['TAPE-LOT - Tape by the batch is tracked by lot; this movement must say which.']
+
+======================================================================
+ERROR: test_with_every_shift_booked_it_has_none_to_be_read_against (apps.manufacturing.tests_targets.OutputBookedWithNoShiftTests.test_with_every_shift_booked_it_has_none_to_be_read_against)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 443, in test_with_every_shift_booked_it_has_none_to_be_read_against
+    self.by_hand("30")
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_targets.py", line 423, in by_hand
+    entry.post()
+  File "/home/user/work/w3-fix/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/apps/manufacturing/orders.py", line 3373, in post
+    self.stock_movement = StockMovement.objects.create(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1036, in save
+    self._check_tracking()
+  File "/home/user/work/w3-fix/apps/inventory/models.py", line 1289, in _check_tracking
+    raise ValidationError(
+django.core.exceptions.ValidationError: ['TAPE-LOT - Tape by the batch is tracked by lot; this movement must say which.']
+
+======================================================================
+FAIL: test_what_the_office_may_not_send (apps.manufacturing.tests_photo_checks.WhereNoStationCanTakeItTests.test_what_the_office_may_not_send)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_photo_checks.py", line 352, in test_what_the_office_may_not_send
+    self.assertIn(words, str(refused.content))
+AssertionError: "asks no check 'Bale strap'" not found in 'b\'{"check_name":["10 Weave on WO-2026-00002 asks no check \\\'Bale strap\\\'; it asks First metre against the standard, Selvedge."]}\''
+
+======================================================================
+FAIL: test_a_bag_with_no_artwork_on_record_is_not_printed_and_passes (apps.manufacturing.tests_job_view.APrintedBagIsReleasedOnlyToApprovedArtworkTests.test_a_bag_with_no_artwork_on_record_is_not_printed_and_passes)
+----------------------------------------------------------------------
+django.core.exceptions.ValidationError: ["Deccan Cement 50 kg (TAPE-1000 - PP tape, 1000 denier) was retired, and no artwork stands for CEM - Deccan Cement's bag in its place: record the artwork it prints now and have the customer approve it."]
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_job_view.py", line 248, in test_a_bag_with_no_artwork_on_record_is_not_printed_and_passes
+    with self.assertRaisesMessage(ValidationError, "was retired, and no artwork stands for Deccan Cement's bag"):
+  File "/usr/lib/python3.11/contextlib.py", line 158, in __exit__
+    self.gen.throw(typ, value, traceback)
+AssertionError: "was retired, and no artwork stands for Deccan Cement's bag" not found in '["Deccan Cement 50 kg (TAPE-1000 - PP tape, 1000 denier) was retired, and no artwork stands for CEM - Deccan Cement\'s bag in its place: record the artwork it prints now and have the customer approve it."]'
+
+======================================================================
+FAIL: test_another_customers_artwork_is_refused (apps.manufacturing.tests_cylinders.TheApprovalIsTheArtworksInSalesTests.test_another_customers_artwork_is_refused)
+----------------------------------------------------------------------
+django.core.exceptions.ValidationError: {'artwork': ["ACC 50 kg (BAG-LAM - Laminated sack) is ACC - ACC Cement's artwork, and this design is ULT - Ultratech's."]}
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_cylinders.py", line 236, in test_another_customers_artwork_is_refused
+    with self.assertRaisesMessage(ValidationError, "is ACC Cement's artwork, and this design is Ultratech's."):
+  File "/usr/lib/python3.11/contextlib.py", line 158, in __exit__
+    self.gen.throw(typ, value, traceback)
+AssertionError: "is ACC Cement's artwork, and this design is Ultratech's." not found in '{\'artwork\': ["ACC 50 kg (BAG-LAM - Laminated sack) is ACC - ACC Cement\'s artwork, and this design is ULT - Ultratech\'s."]}'
+
+----------------------------------------------------------------------
+Ran 118 tests in 72.536s
+
+FAILED (failures=3, errors=3)
+Destroying test database for alias 'default'...

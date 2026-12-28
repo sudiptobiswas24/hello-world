@@ -1,0 +1,26 @@
+review: O735 a store issue with no indent is held as a write-off is: the right, and approval above the limit
+
+An issue needed no indent, no approval and no value limit, and could
+name any expense account. Warehouse Staff, who hold no right to write
+stock off, posted 4 belts at 250 to 6200 Stock shrinkage: Dr 6200
+1,000.00 / Cr Inventory, a write-down with neither the write-off right
+nor the approval the Stores Manager would need for the same entry.
+
+Now an issue filling an approved indent answers to the indent, and one
+with none:
+- posts only for somebody who may write stock off (add_stockadjustment);
+- is ApprovedAboveALimit: above the company's limit, approved first by
+  somebody with approve_stockadjustment who did not write it (g105). Its
+  worth is StoreIssueLine.taking(), the costing post() books. A header
+  change or a line added, changed or deleted withdraws the approval.
+- API /store-issues/{id}/approve/, `approval` on the record; the issue
+  screen shows it and offers Approve; the Controller reads store issues.
+
+Failed without the fix: AnIssueWithNoIndentIsHeldAsAWriteOffIs,
+"AssertionError: 200 != 400" (Warehouse Staff posting) and
+"KeyError: 'approval'".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

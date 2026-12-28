@@ -1,0 +1,19 @@
+w3: a rate contract in no currency clashes with one in any currency over the same item (O852)
+
+refuse_two_agreed_prices compared currency_id exactly. A rate contract
+with no currency (what Tender.make_rate_contract makes) and one in INR
+could carry the same item over overlapping windows; both were offered
+to an INR order, and whichever had the later valid_from set the price.
+A contract in no currency is offered to an order in any currency, so it
+now clashes with a contract in any currency, and one in a currency with
+those in it or in none. EUR beside INR is still allowed: no order is
+offered both.
+
+Test that failed without it:
+  tests_rate_contracts WhatAContractAgreedStandsTests test_a_contract_in_no_currency_clashes_with_one_in_any
+    ValidationError not raised
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

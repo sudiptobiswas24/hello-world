@@ -1,0 +1,41 @@
+w3: export incentives and duty-free imports: RoDTEP and drawback on the shipping bill, scrips, Advance Authorisation and EPCG licences (L37)
+
+RoDTEP and duty drawback are booked on each shipping bill at the rate in
+force on its date (IncentiveRate, dated data with its source): FOB in
+rupees at customs' rate times the rate, or the quantity times the cap,
+to the rupee (Customs Act s.154A). Dr the scheme's receivable / Cr
+export incentive income, the rate and accounts kept. Voided while
+nothing clears it, dated by correction_date, and booked again.
+
+Drawback is received into the bank and a shortfall written off; RoDTEP
+is cleared by the e-scrip's lines when it is credited. A scrip is sold
+(the difference from face to loss on scrips), lapses after its expiry,
+or pays basic customs duty on a bill of entry's duty bill
+(BillScripPayment, counted as settled by the bill). Every clearing and
+use is reversed, never edited.
+
+Advance Authorisation and EPCG licences read their period, EPCG's
+multiple and first block from the obligation rule in force on the day
+of issue (ObligationRule, loaded by data migration 0111, unconfirmed).
+A bill of entry under a licence pays no basic duty or SWS, and no IGST
+where the licence exempts it, keeping what was foregone by line; an
+Advance Authorisation's inputs are held within its CIF and quantity
+caps. Shipping bills filed under the licence discharge it; the EODC
+redeems it and reopening withdraws it. The obligations near their end
+are listed (Purchasing > Reporting).
+
+Drawback received, a scrip sold and an IGST refund received (L20) are
+registered as bank movements, so a statement line is matched to them:
+the demo plant's bank statements refused the drawback received.
+
+Tests: sales.tests_incentives (15), purchasing.tests_licences (16, its
+migration test written and not run), apps.purchasing, apps.sales,
+core.tests_roles, web.tests, web.tests_load_demo, the incentive and
+export browser tests, the sales and buying sweep; audit_invariants
+clean, makemigrations --check clean, screenkeys 0 refused, tsc and
+vitest clean. Scenario table: calc_w3-trade/l37_scenarios.py.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

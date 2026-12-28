@@ -1,0 +1,333 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+DEBUG 400 http://localhost:35841/api/accounting/balance-confirmations/2/clear_item/ {"item":"1","date":"2026-12-26","note":"Posted as their bill of 27 Sep"} ["KP/77 is not cleared on 2026-12-26: that day has not come."]
+DEBUG problems ['Failed to load resource: the server responded with a status of 400 (Bad Request)']
+DEBUG main TC
+Home
+Sales
+Purchasing
+Production
+Accounts
+People
+Stores
+Settings
+A
+Test Co
+/
+Accounts
+Ledger ▾
+Assets ▾
+Period end ▾
+Reporting ▾
+Go to…
+Ctrl K
+?
+Confirmation letters
+›
+Letter BCR-2026-00001-2 · Kosi Polymers
+Letter BCR-2026-00001-2 · Kosi Polymers
+Differs
+Email
+Clear an item
+Withdraw reply
+Letter (PDF)
+Posted into 30 Sep 2026 since the letter: the books read 1,34,700.00 for that day now. The reply is weighed against 1,11,100.00, the balance the letter told.
+Clear an item
+ITEM
+KP/77 · 23,600.00
+CLEARED ON
+Empty: today
+WHAT WAS DONE
+The bill posted, the payment shown them
+Clear an item
+Not now
+RUN
+BCR-2026-00001
+PARTY
+V-KOSI · Kosi Polymers
+AS AT
+30 Sep 2026
+BALANCE AS TOLD
+1,11,100.00
+EMAILED TO
+accounts@kosi.example
+REPLIED ON
+10 Oct 2026
+THEIR BALANCE
+1,34,700.00
+DIFFERENCE
+23,600.00
+NOT EXPLAINED BY THEIR ITEMS
+0.00
+THE BOOKS FOR THE DAY NOW
+1,34,700.00
+THEIR NOTE
+—
+AS THE LETTER TOLD IT
+	OURS	THEIR REF.	DATED	CURRENCY	OPEN IN ITS CURRENCY	OPEN
+Open document	BILL-2026-00001	KP/61	15 Sep 2026		68,000.00	68,000.00
+Open document	BILL-2026-00002	KP/66	22 Sep 2026		53,100.00	53,100.00
+Paid on account	PAY-2026-00002		29 Sep 2026		-10,000.00	-10,000.00
+THEIR ITEMS
+THEIR REF.	DATED	AMOUNT	WHAT IT IS	CLEARED	WHAT WAS DONE		
+KP/77	27 Sep 2026	23,600.00					×
+Add their item
+Follow-ups
+Plan a follow-up
+Notes
+Add note
+Attachments
+
+None yet.
+
+Attach a file
+History
+26 Dec 2026, 16:02	bookkeeper	Reply
+26 Dec 2026, 16:02	bookkeeper	Changed
+replied on: nothing → 2026-10-10
+status: Awaiting reply → Differs
+their balance: nothing → 134700.00
+
+26 Dec 2026, 16:02	bookkeeper	Changed
+emailed at: nothing → 26 Dec 2026, 16:02
+emailed to: nothing → accounts@kosi.example
+
+26 Dec 2026, 16:02	bookkeeper	Sent — Balance confirmation to accounts@kosi.example
+26 Dec 2026, 16:02	bookkeeper	Made
+balance: nothing → 111100.00
+created by: nothing → bookkeeper
+number: nothing → BCR-2026-00001-2
+party: nothing → V-KOSI - Kosi Polymers
+run: nothing → BCR-2026-00001 as at 30 Sep 2026
+status: nothing → Awaiting reply
+updated by: nothing → bookkeeper
+F
+======================================================================
+FAIL: test_the_bookkeeper_writes_records_a_reply_that_differs_and_clears_it (apps.web.tests_browser_w3acct.ConfirmationsInTheBrowserTests.test_the_bookkeeper_writes_records_a_reply_that_differs_and_clears_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/web/tests_browser_w3acct.py", line 209, in test_the_bookkeeper_writes_records_a_reply_that_differs_and_clears_it
+    expect(page.locator(".toast, [role=status]").first).to_contain_text("Cleared")
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14961, in to_contain_text
+    self._sync(
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 303, in to_contain_text
+    await self._expect_impl(
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to contain text 'Cleared'
+Actual value:  
+Call log:
+  - Expect "to_contain_text" locator(".toast, [role=status]").first with timeout 15000ms
+  - waiting for locator(".toast, [role=status]").first
+    19 × locator resolved to <div role="status" class="toasts" aria-live="polite">…</div>
+       - unexpected value "KP/77 is not cleared on 2026-12-26: that day has not come.×"
+    13 × locator resolved to <div role="status" class="toasts" aria-live="polite"></div>
+       - unexpected value ""
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/receipts
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/work-orders
+  - link "Accounts":
+    - /url: /app/accounts/chart
+  - link "People":
+    - /url: /app/payroll/claims
+  - link "Stores":
+    - /url: /app/stores/on-hand
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Accounts
+  - navigation "Accounts screens":
+    - button "Ledger ▾"
+    - button "Assets ▾"
+    - button "Period end ▾"
+    - button "Reporting ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - article:
+    - navigation "Breadcrumb":
+      - link "Confirmation letters":
+        - /url: /app/accounts/confirmation-letters
+      - text: Letter BCR-2026-00001-2 · Kosi Polymers
+    - heading "Letter BCR-2026-00001-2 · Kosi Polymers" [level=1]
+    - text: Differs
+    - button "Email"
+    - button "Clear an item"
+    - button "Withdraw reply"
+    - link "Letter (PDF)":
+      - /url: /api/accounting/balance-confirmations/2/pdf/
+    - text: "Posted into 30 Sep 2026 since the letter: the books read 1,34,700.00 for that day now. The reply is weighed against 1,11,100.00, the balance the letter told."
+    - form "Clear an item":
+      - heading "Clear an item" [level=2]
+      - text: Item
+      - combobox "Item":
+        - option "KP/77 · 23,600.00" [selected]
+      - text: Cleared on
+      - textbox "Cleared on": 2026-12-26
+      - text: "Empty: today What was done"
+      - textbox "What was done": Posted as their bill of 27 Sep
+      - text: The bill posted, the payment shown them
+      - button "Clear an item"
+      - button "Not now"
+    - text: Run
+    - status "Run": BCR-2026-00001
+    - text: Party
+    - status "Party": V-KOSI · Kosi Polymers
+    - text: As at
+    - status "As at": 30 Sep 2026
+    - text: Balance as told
+    - status "Balance as told": 1,11,100.00
+    - text: Emailed to
+    - status "Emailed to": accounts@kosi.example
+    - text: Replied on
+    - status "Replied on": 10 Oct 2026
+    - text: Their balance
+    - status "Their balance": 1,34,700.00
+    - text: Difference
+    - status "Difference": 23,600.00
+    - text: Not explained by their items
+    - status "Not explained by their items": "0.00"
+    - text: The books for the day now
+    - status "The books for the day now": 1,34,700.00
+    - text: Their note
+    - status "Their note": —
+    - heading "As the letter told it" [level=2]
+    - table:
+      - rowgroup:
+        - row "Ours Their ref. Dated Currency Open in its currency Open":
+          - columnheader
+          - columnheader "Ours"
+          - columnheader "Their ref."
+          - columnheader "Dated"
+          - columnheader "Currency"
+          - columnheader "Open in its currency"
+          - columnheader "Open"
+      - rowgroup:
+        - row "Open document BILL-2026-00001 KP/61 15 Sep 2026 68,000.00 68,000.00":
+          - cell "Open document"
+          - cell "BILL-2026-00001"
+          - cell "KP/61"
+          - cell "15 Sep 2026"
+          - cell
+          - cell "68,000.00"
+          - cell "68,000.00"
+        - row "Open document BILL-2026-00002 KP/66 22 Sep 2026 53,100.00 53,100.00":
+          - cell "Open document"
+          - cell "BILL-2026-00002"
+          - cell "KP/66"
+          - cell "22 Sep 2026"
+          - cell
+          - cell "53,100.00"
+          - cell "53,100.00"
+        - row "Paid on account PAY-2026-00002 29 Sep 2026 -10,000.00 -10,000.00":
+          - cell "Paid on account"
+          - cell "PAY-2026-00002"
+          - cell
+          - cell "29 Sep 2026"
+          - cell
+          - cell "-10,000.00"
+          - cell "-10,000.00"
+    - heading "Their items" [level=2]
+    - table:
+      - rowgroup:
+        - row "Their ref. Dated Amount What it is Cleared What was done":
+          - columnheader "Their ref."
+          - columnheader "Dated"
+          - columnheader "Amount"
+          - columnheader "What it is"
+          - columnheader "Cleared"
+          - columnheader "What was done"
+          - columnheader
+          - columnheader
+      - rowgroup:
+        - row "KP/77 27 Sep 2026 23,600.00 Remove the line":
+          - cell "KP/77"
+          - cell "27 Sep 2026"
+          - cell "23,600.00"
+          - cell
+          - cell
+          - cell
+          - cell
+          - cell "Remove the line":
+            - button "Remove the line": ×
+    - button "Add their item"
+    - region "Follow-ups":
+      - heading "Follow-ups" [level=2]
+      - button "Plan a follow-up"
+    - region "Notes":
+      - heading "Notes" [level=2]
+      - textbox "A note":
+        - /placeholder: What was said, what was agreed…
+      - button "Add note" [disabled]
+    - region "Attachments":
+      - heading "Attachments" [level=2]
+      - paragraph: None yet.
+      - text: Attach a file
+    - region "History":
+      - heading "History" [level=2]
+      - table:
+        - rowgroup:
+          - row "26 Dec 2026, 16:02 bookkeeper Reply":
+            - cell "26 Dec 2026, 16:02"
+            - cell "bookkeeper"
+            - cell "Reply"
+          - 'row "26 Dec 2026, 16:02 bookkeeper Changed replied on: nothing → 2026-10-10 status: Awaiting reply → Differs their balance: nothing → 134700.00"':
+            - cell "26 Dec 2026, 16:02"
+            - cell "bookkeeper"
+            - 'cell "Changed replied on: nothing → 2026-10-10 status: Awaiting reply → Differs their balance: nothing → 134700.00"':
+              - text: Changed
+              - list:
+                - listitem: "replied on: nothing → 2026-10-10"
+                - listitem: "status: Awaiting reply → Differs"
+                - listitem: "their balance: nothing → 134700.00"
+          - 'row "26 Dec 2026, 16:02 bookkeeper Changed emailed at: nothing → 26 Dec 2026, 16:02 emailed to: nothing → accounts@kosi.example"':
+            - cell "26 Dec 2026, 16:02"
+            - cell "bookkeeper"
+            - 'cell "Changed emailed at: nothing → 26 Dec 2026, 16:02 emailed to: nothing → accounts@kosi.example"':
+              - text: Changed
+              - list:
+                - listitem: "emailed at: nothing → 26 Dec 2026, 16:02"
+                - listitem: "emailed to: nothing → accounts@kosi.example"
+          - row "26 Dec 2026, 16:02 bookkeeper Sent — Balance confirmation to accounts@kosi.example":
+            - cell "26 Dec 2026, 16:02"
+            - cell "bookkeeper"
+            - cell "Sent — Balance confirmation to accounts@kosi.example"
+          - 'row "26 Dec 2026, 16:02 bookkeeper Made balance: nothing → 111100.00 created by: nothing → bookkeeper number: nothing → BCR-2026-00001-2 party: nothing → V-KOSI - Kosi Polymers run: nothing → BCR-2026-00001 as at 30 Sep 2026 status: nothing → Awaiting reply updated by: nothing → bookkeeper"':
+            - cell "26 Dec 2026, 16:02"
+            - cell "bookkeeper"
+            - 'cell "Made balance: nothing → 111100.00 created by: nothing → bookkeeper number: nothing → BCR-2026-00001-2 party: nothing → V-KOSI - Kosi Polymers run: nothing → BCR-2026-00001 as at 30 Sep 2026 status: nothing → Awaiting reply updated by: nothing → bookkeeper"':
+              - text: Made
+              - list:
+                - listitem: "balance: nothing → 111100.00"
+                - listitem: "created by: nothing → bookkeeper"
+                - listitem: "number: nothing → BCR-2026-00001-2"
+                - listitem: "party: nothing → V-KOSI - Kosi Polymers"
+                - listitem: "run: nothing → BCR-2026-00001 as at 30 Sep 2026"
+                - listitem: "status: nothing → Awaiting reply"
+                - listitem: "updated by: nothing → bookkeeper"
+- status
+
+----------------------------------------------------------------------
+Ran 1 test in 48.571s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...

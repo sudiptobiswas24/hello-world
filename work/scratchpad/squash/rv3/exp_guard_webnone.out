@@ -1,0 +1,14 @@
+NOTICE:  database "sq_rv_g_webnone" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 3
+rows before: 620
+=== manage.py migrate --noinput
+exit=0 seconds=6.330925925
+rows after: 644
+=== manage.py migrate --noinput --skip-checks
+exit=0 seconds=7.773897250
+rows after: 644
+=== CALL
+exit=0 seconds=6.087922509
+rows after: 644

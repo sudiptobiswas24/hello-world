@@ -1,0 +1,7 @@
+# 8 non-Model class bases
+historical sales.invoicepayment: save from django.db.models.base.Model; delete from django.db.models.base.Model
+historical purchasing.billpayment: save from django.db.models.base.Model; delete from django.db.models.base.Model
+historical manufacturing.materialissue: save from django.db.models.base.Model; delete from django.db.models.base.Model
+historical sales.invoice: save from django.db.models.base.Model; delete from django.db.models.base.Model
+historical purchasing.purchaseorder: save from django.db.models.base.Model; delete from django.db.models.base.Model
+exit=0

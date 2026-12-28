@@ -1,0 +1,4 @@
+Found 27 test(s).
+Using existing test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).

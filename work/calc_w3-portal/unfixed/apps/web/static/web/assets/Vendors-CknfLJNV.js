@@ -1,0 +1,1 @@
+import{t as e}from"./PartyList-D5L95Ny-.js";import{dt as t}from"./Toasts-Fe_plIhm.js";var n=t();function r(){return(0,n.jsx)(e,{role:`vendor`,title:`Vendors`,base:`/purchasing/vendors`})}export{r as default};

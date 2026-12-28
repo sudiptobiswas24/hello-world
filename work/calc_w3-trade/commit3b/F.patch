@@ -1,0 +1,258 @@
+diff --git a/apps/purchasing/freight.py b/apps/purchasing/freight.py
+index 0e7b2bff..b648156f 100644
+--- a/apps/purchasing/freight.py
++++ b/apps/purchasing/freight.py
+@@ -14,6 +14,7 @@ from django.db import models, transaction
+ from django.db.models import Exists, OuterRef
+ 
+ from apps.core.models import AuditModel, lock_rows
++from apps.sales.freight import CUSTOMER_PAYS_THE_TRANSPORTER, borne_by_the_plant
+ 
+ 
+ class FreightDelivery(AuditModel):
+@@ -78,6 +79,13 @@ def carry(bill, delivery):
+             raise ValidationError("A debit note corrects the freight bill; name the deliveries on the bill.")
+         if delivery.transporter_id and delivery.transporter_id != bill.vendor_id:
+             raise ValidationError(f"{delivery.number} went with {delivery.transporter}, not {bill.vendor}.")
++        order = delivery.sales_order
++        if not borne_by_the_plant(order.freight_terms):
++            # O832: the customer pays the transporter (or collected): carried here, the plant paid it as well.
++            raise ValidationError(
++                f"{delivery.number} went on {order.number}'s "
++                f"{order.get_freight_terms_display().split(':')[0].lower()} terms: the "
++                "customer pays the transporter, so it is not carried on the plant's freight bill.")
+         taken = standing_charge(delivery)
+         if taken:
+             waiting = FreightRelease.objects.filter(charge=taken).select_related("debit_note").first()
+@@ -163,12 +171,14 @@ def take_back_the_rest_of_a_bill_debited_whole(debit_note):
+ 
+ 
+ def unbilled_freight(transporter=None, search=""):
+-    """Posted deliveries out, with a transporter, that no freight bill charges for now."""
++    """Posted deliveries out, with a transporter, that no freight bill charges for now and whose freight is the plant's."""
+     from apps.sales.models import Delivery
+ 
+     charged = standing(FreightDelivery.objects.filter(delivery=OuterRef("pk")))
++    # Sent ex works or to pay, the customer pays the transporter: never the plant's to bill (O832).
+     rows = Delivery.objects.filter(posted=True, reverses__isnull=True, transporter__isnull=False).filter(
+-        ~Exists(charged)).select_related("transporter", "sales_order__customer")
++        ~Exists(charged)).exclude(sales_order__freight_terms__in=CUSTOMER_PAYS_THE_TRANSPORTER).select_related(
++        "transporter", "sales_order__customer")
+     if transporter is not None:
+         rows = rows.filter(transporter=transporter)
+     if search:
+diff --git a/apps/purchasing/tests_freight.py b/apps/purchasing/tests_freight.py
+index b95be28d..47e31f14 100644
+--- a/apps/purchasing/tests_freight.py
++++ b/apps/purchasing/tests_freight.py
+@@ -92,6 +92,54 @@ class FreightTests(FreightCase):
+                          (datetime.date(2026, 3, 4), "GRN-881"))
+ 
+ 
++class FreightTheCustomerPaysTests(FreightCase):
++    """
++    O832: goods sent ex works or to pay, where the customer pays the transporter, are not the plant's to pay for. The
++    delivery is not offered in the freight bill's picker and is refused if carried; one sent on paid or FOR terms
++    (or none named) is the plant's as before.
++    """
++
++    def sent_on(self, terms, number):
++        from apps.accounting.trade_terms import FreightTerms
++
++        order = self.make_order("1", "100")
++        order.freight_terms = getattr(FreightTerms, terms)
++        order.save()
++        delivery = self.ship(order, "1")
++        delivery.record_transport(self.carrier, f"LR-{number}", datetime.date(2026, 3, 2), "mh 12 ab 1234")
++        return delivery
++
++    def test_ex_works_and_to_pay_are_neither_listed_nor_carried(self):
++        to_pay, ex_works, paid = self.sent_on("TO_PAY", 1), self.sent_on("EX_WORKS", 2), self.sent_on("PAID", 3)
++        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)],
++                         [self.delivery.number, paid.number])
++        bill = self.freight_bill()
++        for delivery, words in ((to_pay, "to pay terms: the customer pays the transporter"),
++                                (ex_works, "ex works terms: the customer pays the transporter")):
++            with self.assertRaisesMessage(ValidationError, words):
++                carry(bill, delivery)
++        carry(bill, paid)
++        self.assertEqual(list(bill.carried.values_list("delivery", flat=True)), [paid.pk])
++
++    def test_over_the_api_as_accounts(self):
++        from django.contrib.auth.models import Group, User
++        from django.core.management import call_command
++        from rest_framework.test import APIClient
++
++        call_command("setup_roles", verbosity=0)
++        user = User.objects.create_user("ap")
++        user.groups.add(Group.objects.get(name="AP Manager"))
++        accounts = APIClient()
++        accounts.force_authenticate(user)
++        to_pay = self.sent_on("TO_PAY", 1)
++        listed = accounts.get("/api/purchasing/purchasing-reports/unbilled-freight/").json()
++        self.assertEqual([row["number"] for row in listed], [self.delivery.number])
++        refused = accounts.post(f"/api/purchasing/bills/{self.freight_bill().pk}/carried/", {"delivery": to_pay.pk},
++                                format="json")
++        self.assertEqual(refused.status_code, 400, refused.content)
++        self.assertIn("the customer pays the transporter", str(refused.json()))
++
++
+ class PostedFreightBillStandsTests(FreightCase):
+     """O723: what a posted freight bill charges for is part of it; neither direction changes it."""
+ 
+diff --git a/apps/purchasing/views.py b/apps/purchasing/views.py
+index be7aa562..3e1dcaf1 100644
+--- a/apps/purchasing/views.py
++++ b/apps/purchasing/views.py
+@@ -477,13 +477,16 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+         to give back part of it; {"supplier_note_number", "supplier_note_date"}
+         record the supplier's credit note for it. On a freight bill, {"take_back": [delivery ids]} names the
+         deliveries it charged in error: posted, the note frees each to be carried on the bill that owes it.
++        {"draft": true} leaves the note a draft, posted later as a bill is (O831): its lines given back cut to what
++        goes back, and on a freight bill the deliveries it takes back named on it, where the screen can do both.
+         """
+         from apps.sales.models import Delivery
+ 
+         from .freight import release
+ 
+-        takes_only(request.data, "amount", "memo", "quantities", "supplier_note_date", "supplier_note_number",
+-                   "take_back")
++        takes_only(request.data, "amount", "draft", "memo", "quantities", "supplier_note_date",
++                   "supplier_note_number", "take_back")
++        as_draft = flag(request.data, "draft", False)
+         bill = self.get_object()
+         quantities = quantities_by_line(request.data.get("quantities"), bill.lines.all(), "bill")
+         amount = money_amount(request.data, "amount")  # a prepayment's, part of what is left
+@@ -500,10 +503,10 @@ class BillViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+                                                     quantities=quantities, amount=amount,
+                                                     supplier_note_number=request.data.get("supplier_note_number") or "",
+                                                     supplier_note_date=request.data.get("supplier_note_date") or None,
+-                                                    post=not deliveries)
+-                if deliveries:
+-                    for delivery in deliveries:
+-                        release(debit_note, delivery)
++                                                    post=not deliveries and not as_draft)
++                for delivery in deliveries:
++                    release(debit_note, delivery)
++                if deliveries and not as_draft:
+                     debit_note.post(memo=request.data.get("memo", "") or None)
+         except DjangoValidationError as exc:
+             raise DRFValidationError(exc.messages)
+diff --git a/apps/sales/freight.py b/apps/sales/freight.py
+index 0d563831..7fb28f1c 100644
+--- a/apps/sales/freight.py
++++ b/apps/sales/freight.py
+@@ -57,9 +57,16 @@ def is_freight(line, charge_id=None):
+     return line.charge_id == (charge_id if charge_id is not None else freight_charge_id())
+ 
+ 
++# Terms on which the customer pays the transporter, or collects the goods: no transporter's bill is the plant's.
++CUSTOMER_PAYS_THE_TRANSPORTER = (FreightTerms.EX_WORKS, FreightTerms.TO_PAY)
++
++
+ def borne_by_the_plant(terms):
+-    """Whether the transporter's bill for goods sent on `terms` is the plant's to pay."""
+-    return terms not in (FreightTerms.EX_WORKS, FreightTerms.TO_PAY)
++    """
++    Whether the transporter's bill for goods sent on `terms` is the plant's to pay. Purchasing's freight bill asks
++    it of each delivery it carries and lists (O832): sent ex works or to pay, the plant paid the freight too.
++    """
++    return terms not in CUSTOMER_PAYS_THE_TRANSPORTER
+ 
+ 
+ def refuse_freight_on(terms, document):
+diff --git a/apps/web/tests_browser_receiving.py b/apps/web/tests_browser_receiving.py
+index f6836521..7aede05e 100644
+--- a/apps/web/tests_browser_receiving.py
++++ b/apps/web/tests_browser_receiving.py
+@@ -121,6 +121,45 @@ class FreightBillInTheBrowserTests(BrowserTestCase):
+         expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text(note.number)
+         self.assertEqual(self.problems, [])
+ 
++    def test_part_of_it_debited_on_the_screen_with_one_delivery_taken_back(self):
++        """
++        O831: the March bill (4,500.00) charged two deliveries and is posted; one was charged in error, and half the
++        amount is owed back. Debit part drafts a note of all that is left; its line is cut to 0.5 (2,250.00), it
++        takes back LR-5522 alone, and posted, LR-5522 is unbilled again while LR-5521 stays charged.
++        """
++        from apps.purchasing.freight import carry, unbilled_freight
++
++        second = self.ship(self.make_order("5", "100"), "5")
++        second.record_transport(self.carrier, "LR-5522", datetime.date(2026, 3, 4), "MH12AB1234")
++        carry(self.bill, self.delivery)
++        carry(self.bill, second)
++        self.bill.post()
++        accounts = self.sign_in(self.person("AP Manager"), f"/app/purchasing/bills/{self.bill.pk}")
++        expect(panel(accounts, "Deliveries carried").locator("tbody")).to_contain_text("LR-5522")
++        accounts.get_by_role("button", name="Debit part").click()
++        self.toast(accounts, "Debit note drafted")
++        note = Bill.objects.get(debits=self.bill)
++        accounts.wait_for_url(re.compile(rf"/purchasing/bills/{note.pk}$"))
++        self.assertFalse(note.posted)
++        quantity = accounts.locator(".lines tbody tr", has_text="Freight").get_by_label("Quantity")
++        quantity.fill("0.5")
++        with accounts.expect_response(lambda reply: "/api/purchasing/bill-lines/" in reply.url
++                                      and reply.request.method == "PATCH" and reply.ok):
++            quantity.press("Enter")
++        taken_back = panel(accounts, "Deliveries taken back")
++        taken_back.get_by_role("button", name="Take back a delivery").click()
++        form = accounts.get_by_role("form", name="Take back a delivery")
++        form.get_by_label("Delivery").select_option(label=f"{second.number} · LR-5522")
++        form.get_by_role("button", name="Take back a delivery").click()
++        expect(taken_back.locator("tbody")).to_contain_text("LR-5522")
++        accounts.get_by_role("button", name="Post", exact=True).click()
++        self.toast(accounts, "posted")
++        note.refresh_from_db()
++        self.assertEqual((note.posted, note.total()), (True, Decimal("2250.00")))
++        self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)], [second.number])
++        expect(accounts.locator(".totals")).to_contain_text("2,250.00")
++        self.assertEqual(self.problems, [])
++
+     def test_the_purchase_manager_reads_it_and_charges_nothing(self):
+         from apps.purchasing.freight import carry
+ 
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index 1bb94a2a..a2f68e47 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -396,8 +396,6 @@ missing), **minor**.
+ | O822 | manufacturing, sales | A print design's approval is kept in two places: tooling.PrintDesign.approved_on/approved_by, which readiness() and planning read, and sales.Artwork's versions, which the artwork gate reads. A design approved on PrintDesign while the customer's v2 still waits on sales' artwork reads as ready to print. Wanted: PrintDesign.artwork as an FK to sales.Artwork, with its approval read from the latest version and its own fields retired | rule | open |
+ | O823 | manufacturing | Decision for the owner: Sales Rep and Sales Manager cannot read the WIP and sales-order job view (/api/manufacturing/work-orders/open-jobs/ needs manufacturing.view_workorder), so the sales desk cannot see where a customer's order is on the floor. If they should, setup_roles adds view("manufacturing", "workorder") to both roles | rule | open |
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+-| O831 | purchasing | The Debit note button on BillForm.tsx debits only the whole bill and posts at once. A partial debit of a freight bill that names some of its deliveries (debit_note with quantities and take_back) can only be made over the API, and the "Deliveries taken back" panel works only on a draft debit note, which no screen creates | minor | open |
+-| O832 | purchasing | freight.carry and unbilled_freight never check the sales order's freight terms. A delivery sent ex-works or to-pay, where the customer pays the transporter, is offered in the bill's picker and can be carried on the transporter's bill, so the plant pays the freight too. apps.sales.freight.borne_by_the_plant gives this answer, and nothing calls it | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O835 | sales | The freight_charge__isnull filter on DeliveryViewSet (sales/views.py:694) has meant "ever charged" since purchasing 0108 made FreightDelivery.delivery a ForeignKey. A delivery charged in error and taken back by a debit note still reads as charged, and =false lists a delivery charged twice once per charge. No screen uses it: drop it, or add .distinct() and filter through purchasing.freight.standing | minor | open |
+ | O836 | sales | A customer return credited by hand from its invoice can be replaced too. Delivery.is_credited and draft_replacement read the credit notes that name the return (Invoice.settles_return), which only create_return's own notes set, and the invoice's credit_note action accepts no settles_return. A return taken back without credit, then credited by AR from the invoice, reads not credited and can be replaced, so the customer keeps both the credit and the goods | rule | open |
+diff --git a/frontend/src/modules/purchasing/BillForm.tsx b/frontend/src/modules/purchasing/BillForm.tsx
+index b9c8f3d4..700d5326 100644
+--- a/frontend/src/modules/purchasing/BillForm.tsx
++++ b/frontend/src/modules/purchasing/BillForm.tsx
+@@ -236,6 +236,16 @@ export default function BillForm() {
+     if (outcome.ok) navigate(`/purchasing/bills/${outcome.data.id}`);
+   };
+ 
++  // Part of a bill (O831): a draft debit note of all that is left, whose lines are cut to what goes back and, on a
++  // freight bill, the deliveries it charged in error named on it ("Deliveries taken back"), then posted as a bill is.
++  // The Debit note button debits the whole and posts at once.
++  const draftDebit = async () => {
++    const outcome = await act.run("POST", `${ENDPOINT}${bill!.id}/debit_note/`, { draft: true }, {
++      done: "Debit note drafted: cut its lines to what goes back, name the deliveries it takes back, then post it",
++    });
++    if (outcome.ok) navigate(`/purchasing/bills/${outcome.data.id}`);
++  };
++
+   // A draft whose lines took the vendor's taxes under a position the vendor has since left is refused at posting
+   // (O446) until they are taken again: lines typed with their own taxes are left as typed.
+   const retake = () => void act.run("POST", `${ENDPOINT}${bill!.id}/retake_taxes/`, {}, {
+@@ -286,6 +296,10 @@ export default function BillForm() {
+         {bill?.posted && !bill.debits && can("purchasing.post_bill") && positive(minus(bill.total, bill.amount_debited)) && (
+           <ActionButton pending={act.pending} onClick={() => void debit()}>Debit note</ActionButton>
+         )}
++        {bill?.posted && !bill.debits && !bill.is_prepayment && can("purchasing.post_bill") && can("purchasing.change_bill")
++          && positive(minus(bill.total, bill.amount_debited)) && (
++          <ActionButton pending={act.pending} onClick={() => void draftDebit()}>Debit part</ActionButton>
++        )}
+         {bill?.debits && !draft.dirty && can("purchasing.post_bill") && (
+           <ActionButton pending={act.pending} onClick={() => void supplierNote()}>
+             {bill.supplier_note_number ? "Correct the supplier's note" : "Supplier's credit note"}

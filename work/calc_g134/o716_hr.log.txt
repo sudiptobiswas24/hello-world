@@ -1,0 +1,94 @@
+Found 708 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................................................................................................................................
+A1 final run took [Decimal('2181.82')]; advance balance 818.18000000000; ledger 818.18
+............M1 both posted: register LWF 18.00 PT 110.00; ledger 128.00
+M1 first voided: register LWF 0 PT 110.00; ledger 110.00
+M1 first again: register LWF 18.00 PT 110.00; ledger 128.00
+M1 second voided: register LWF 18.00 PT 0; ledger 18.00
+M1 second again: register LWF 18.00 PT 110.00; ledger 128.00
+...........................................................................................................................................................................................................................................
+PROBE p30 sqlite: calculate on 9.01s off 8.15s; post on 9.77s off 8.93s
+...................................books 0.00 advance 0.00 slip 0.00
+......recoverable 0.00 owed_back 0.00 line None advance balance 3860.00 ledger 3860.00
+...............................................FF..................................................................................................................................................
+======================================================================
+FAIL: test_a_fresh_install_has_its_components_and_statutory_loads_pt_and_lwf_on_its_first_run (apps.hr.tests_setup_payroll.SetupPayrollTests.test_a_fresh_install_has_its_components_and_statutory_loads_pt_and_lwf_on_its_first_run)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/unittest/case.py", line 57, in testPartExecutor
+    yield
+  File "/usr/lib/python3.11/unittest/case.py", line 623, in run
+    self._callTestMethod(testMethod)
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 579, in _callTestMethod
+    if method() is not None:
+    ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/g134/apps/hr/tests_setup_payroll.py", line 37, in test_a_fresh_install_has_its_components_and_statutory_loads_pt_and_lwf_on_its_first_run
+    self.assertEqual(marked, {
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 873, in assertEqual
+    assertion_func(first, second, msg=msg)
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 1172, in assertDictEqual
+    self.fail(self._formatMessage(msg, standardMsg))
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 703, in fail
+    raise self.failureException(msg)
+    ^^^^^^^^^^^^^^^^^
+AssertionError: {'BAS[26 chars]'', 'BONUS-PAID': '', 'PF': 'pf', 'PF-ER': 'pf[141 chars]tds'} != {'BAS[26 chars]'', 'PF': Statutory.PF, 'PF-ER': Statutory.PF_[183 chars]: ''}
+  {'BASIC': '',
+   'BONUS': '',
+   'BONUS-PAID': '',
+   'DA': '',
+-  'ESI': 'esi',
+-  'ESI-ER': 'esi_employer',
++  'ESI': Statutory.ESI,
++  'ESI-ER': Statutory.ESI_EMPLOYER,
+   'GRATUITY': '',
+   'HRA': '',
++  'LWF': Statutory.LWF,
++  'LWF-ER': Statutory.LWF_EMPLOYER,
++  'PF': Statutory.PF,
++  'PF-ER': Statutory.PF_EMPLOYER,
++  'PT': Statutory.PT}
+-  'LWF': 'lwf',
+-  'LWF-ER': 'lwf_employer',
+-  'PF': 'pf',
+-  'PF-ER': 'pf_employer',
+-  'PT': 'pt',
+-  'TDS': 'tds'}
+
+======================================================================
+FAIL: test_run_twice_it_adds_nothing (apps.hr.tests_setup_payroll.SetupPayrollTests.test_run_twice_it_adds_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/unittest/case.py", line 57, in testPartExecutor
+    yield
+  File "/usr/lib/python3.11/unittest/case.py", line 623, in run
+    self._callTestMethod(testMethod)
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 579, in _callTestMethod
+    if method() is not None:
+    ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/g134/apps/hr/tests_setup_payroll.py", line 64, in test_run_twice_it_adds_nothing
+    self.assertIn("0 seeded for the accountant to review, 23 kept.", again)
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 1140, in assertIn
+    self.fail(self._formatMessage(msg, standardMsg))
+    ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/case.py", line 703, in fail
+    raise self.failureException(msg)
+    ^^^^^^^^^^^^^^^^^
+AssertionError: '0 seeded for the accountant to review, 23 kept.' not found in 'kept as it was: account 2410\nkept as it was: account 2420\nkept as it was: account 2430\nkept as it was: account 2440\nkept as it was: account 2460\nkept as it was: account 6000\nkept as it was: account 6100\nkept as it was: account 2450\nkept as it was: account 6110\nkept as it was: account 2470\nkept as it was: account 6120\nkept as it was: pay component BASIC\nkept as it was: pay component DA\nkept as it was: pay component HRA\nkept as it was: pay component PF\nkept as it was: pay component PF-ER\nkept as it was: pay component ESI\nkept as it was: pay component ESI-ER\nkept as it was: pay component PT\nkept as it was: pay component LWF\nkept as it was: pay component LWF-ER\nkept as it was: pay component BONUS\nkept as it was: pay component BONUS-PAID\nkept as it was: pay component GRATUITY\nkept as it was: pay component TDS\n0 seeded for the accountant to review, 25 kept.\nThen: python manage.py setup_statutory, which loads professional tax and the welfare fund into the components marked as them.\n'
+
+----------------------------------------------------------------------
+Ran 708 tests in 430.763s
+
+FAILED (failures=2)
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...

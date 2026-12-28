@@ -1,0 +1,9 @@
+old history: 608 migration files in 12 apps; special operations: 94 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 75
+
+REFUSED: 6 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED inventory/0065_fake_lookalike#0: AddField (a class of apps.inventory.migrations.0065_fake_lookalike, not Django's own) apps/inventory/migrations/0065_fake_lookalike.py []
+  UNCLASSIFIED purchasing/0109_fake_subclass_index#0: AlterModelOptions (a class of apps.purchasing.migrations.0109_fake_subclass_index, not Django's own) apps/purchasing/migrations/0109_fake_subclass_index.py []
+  UNCLASSIFIED inventory/0065_fake_lookalike:class AddField: defines class AddField (line 5); only Migration belongs here apps/inventory/migrations/0065_fake_lookalike.py
+  UNCLASSIFIED manufacturing/0100_fake_run_before:run_before: run_before [('web', '0001_books_change_log')] apps/manufacturing/migrations/0100_fake_run_before.py
+  UNCLASSIFIED manufacturing/0100_fake_run_before:atomic: atomic = False apps/manufacturing/migrations/0100_fake_run_before.py
+  UNCLASSIFIED purchasing/0109_fake_subclass_index:class AlterModelOptions: defines class AlterModelOptions (line 5); only Migration belongs here apps/purchasing/migrations/0109_fake_subclass_index.py

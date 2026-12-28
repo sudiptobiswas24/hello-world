@@ -1,0 +1,33 @@
+Found 2 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FE
+======================================================================
+ERROR: test_goods_that_come_back_give_their_share_back_to_the_accounts_it_was_taken_from (apps.gst.tests_samples_credit.FreeSampleTakenBackTests.test_goods_that_come_back_give_their_share_back_to_the_accounts_it_was_taken_from)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst-proof/apps/gst/tests_samples_credit.py", line 154, in test_goods_that_come_back_give_their_share_back_to_the_accounts_it_was_taken_from
+    (back,) = review()
+    ^^^^^^^
+ValueError: not enough values to unpack (expected 1, got 0)
+
+======================================================================
+FAIL: test_a_free_sample_shipped_takes_its_goods_credit_back_in_4b1 (apps.gst.tests_samples_credit.FreeSampleTakenBackTests.test_a_free_sample_shipped_takes_its_goods_credit_back_in_4b1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst-proof/apps/gst/tests_samples_credit.py", line 127, in test_a_free_sample_shipped_takes_its_goods_credit_back_in_4b1
+    self.assertEqual([(row["delivery"], row["bill"], row["kind"], row["cgst"], row["sgst"])
+AssertionError: Lists differ: [] != [(1, None, 's17_5h', Decimal('72.00'), Decimal('72.00'))]
+
+Second list contains 1 additional elements.
+First extra element 0:
+(1, None, 's17_5h', Decimal('72.00'), Decimal('72.00'))
+
+- []
++ [(1, None, 's17_5h', Decimal('72.00'), Decimal('72.00'))]
+
+----------------------------------------------------------------------
+Ran 2 tests in 1.392s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...

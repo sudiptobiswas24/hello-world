@@ -1,0 +1,1 @@
+screens: 864 writes checked against their actions, 19 read by hand, 0 refused, unread or stale

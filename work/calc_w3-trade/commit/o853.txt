@@ -1,0 +1,13 @@
+w3: one list of freight terms, paid included, for both sides (O853)
+
+accounting's FreightTerms gains PAID and sales drops its SalesFreightTerms
+copy: a term added to one list was missing from the other. Sales models,
+freight.py and their tests use the one list; purchasing's choices move with
+it (migration 0109, choices only, no column changes) and the buy side's
+screen offers 'paid' as the vendor billing the freight. Purchasing never
+branches on the terms, so a purchase on 'paid' only prints them.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

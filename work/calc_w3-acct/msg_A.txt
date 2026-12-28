@@ -1,0 +1,23 @@
+w3 review: a part split off a capitalised machine stays on it, and an entry is undone with all that stands on it
+
+What was wrong: a part split off a capitalised draft shares the machine's capitalisation entry and bill line,
+but its `parent` stayed writable. Cleared (PATCH {"parent": null}, or 'Component of' emptied on screen), the
+part's own 'Undo the capitalisation' passed the split-off check, reversed the machine's whole entry and left
+the machine a capitalised draft at 80,000 on an asset account at nothing (register 80,000.00 against ledger
+0, and the machine could no longer be un-capitalised either). Review finding 1, probe p3.
+
+What is true now: save() refuses a change of machine for a part that stands on its machine's capitalisation
+("it stays a part of ... Rejoin it to undo the split"); rejoin() stays its reverse. uncapitalise() also asks
+the entry itself, not only the link: whatever else stands on the entry and is not its own draft part refuses
+the undo, so a row written around save() cannot reach the hole either. A part bought on a bill of its own is
+still linked to a machine and unlinked freely. The API gives `split_off`, and the asset screen shows
+'Component of' read-only for such a part.
+
+Failed without the fix: AfterReview ASplitPartStaysOnItsMachineTests.test_r1 (AssertionError: 200 != 400).
+apps.assets 232 OK; the schedule II browser tests 2 OK; audit_invariants clean; makemigrations --check clean;
+tsc -b clean, vitest 42 files 170 tests.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,74 @@
+diff --git a/apps/purchasing/models.py b/apps/purchasing/models.py
+index a39313a5..12fa13ef 100644
+--- a/apps/purchasing/models.py
++++ b/apps/purchasing/models.py
+@@ -2025,11 +2025,18 @@ class ReorderRule(AuditModel):
+         and netting both ordered the same stock twice (O687), the double count planning avoids by reading on
+         hand too (apps/planning/mrp.py). A shelf nobody may pick from holds nothing here, as available_at says.
+         """
++        return self.on_hand() + self.on_order() + self.requisitioned() - self.committed()
++
++    def on_hand(self):
++        """
++        The shelf projected() starts from, and what the reorder screen and the night's requisition note show
++        beside it (O830): on hand, not available. Shown net of reservations beside Committed, reserved stock was
++        taken off twice on the screen, and On hand + On order + Requisitioned - Committed did not come to the
++        Projected shown.
++        """
+         if self.warehouse.nobody_picks_from():
+-            shelf = Decimal("0")
+-        else:
+-            shelf = Decimal(self.item.on_hand_at(self.warehouse))
+-        return shelf + self.on_order() + self.requisitioned() - self.committed()
++            return Decimal("0")
++        return Decimal(self.item.on_hand_at(self.warehouse))
+ 
+     def shortfall(self):
+         projected = self.projected()
+@@ -6865,7 +6872,7 @@ def reorder_suggestions(warehouse=None, on_date=None, rules=None):
+             "rule": rule,
+             "item": rule.item,
+             "warehouse": rule.warehouse,
+-            "on_hand": Decimal(rule.item.available_at(rule.warehouse)),
++            "on_hand": rule.on_hand(),
+             "on_order": rule.on_order(),
+             "requisitioned": rule.requisitioned(),
+             "committed": rule.committed(),
+diff --git a/apps/purchasing/tests_reorder.py b/apps/purchasing/tests_reorder.py
+index dbf20a71..1649970f 100644
+--- a/apps/purchasing/tests_reorder.py
++++ b/apps/purchasing/tests_reorder.py
+@@ -125,6 +125,21 @@ class ProjectionTests(ReorderTestCase):
+         self.assertEqual(rule.projected(), Decimal("10"))
+         self.assertEqual(reorder_suggestions()[0]["quantity"], Decimal("90"))
+ 
++    def test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection(self):
++        """
++        O830: 150 on hand, 140 of it reserved for a confirmed sale. The row showed On hand 10 (available, net of the
++        reservation) beside Committed 140 and Projected 10, taking the 140 off twice: 10 + 0 + 0 - 140 is not 10.
++        On hand is 150 now, the shelf projected() starts from: 150 + 0 + 0 - 140 = 10.
++        """
++        self.test_stock_promised_to_customers_does_not_count_as_available()
++        SalesOrderLine.objects.update(warehouse=self.warehouse)
++        SalesOrder.objects.get().reserve_stock()
++        self.assertEqual(self.item.available_at(self.warehouse), Decimal("10"))
++        [row] = reorder_suggestions()
++        self.assertEqual((row["on_hand"], row["on_order"], row["requisitioned"], row["committed"], row["projected"]),
++                         (Decimal("150"), Decimal("0"), Decimal("0"), Decimal("140"), Decimal("10")))
++        self.assertEqual(row["on_hand"] + row["on_order"] + row["requisitioned"] - row["committed"], row["projected"])
++
+     def test_stock_sitting_in_quarantine_does_not_cover_a_shortage(self):
+         """It is owned, but it cannot be shipped and it may yet go back."""
+         quarantine = Warehouse.objects.create(
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index cf6ef2e6..1bb94a2a 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -396,7 +396,6 @@ missing), **minor**.
+ | O822 | manufacturing, sales | A print design's approval is kept in two places: tooling.PrintDesign.approved_on/approved_by, which readiness() and planning read, and sales.Artwork's versions, which the artwork gate reads. A design approved on PrintDesign while the customer's v2 still waits on sales' artwork reads as ready to print. Wanted: PrintDesign.artwork as an FK to sales.Artwork, with its approval read from the latest version and its own fields retired | rule | open |
+ | O823 | manufacturing | Decision for the owner: Sales Rep and Sales Manager cannot read the WIP and sales-order job view (/api/manufacturing/work-orders/open-jobs/ needs manufacturing.view_workorder), so the sales desk cannot see where a customer's order is on the floor. If they should, setup_roles adds view("manufacturing", "workorder") to both roles | rule | open |
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+-| O830 | purchasing | The reorder screen and the night's requisition note (purchasing/models.py reorder rows, "on_hand") show On hand as available_at(), which is net of reservations, beside Committed, while projected() uses on_hand_at(). Reserved stock is taken off twice on screen, so On hand + On order + Requisitioned - Committed does not add up to the Projected shown | minor | open |
+ | O831 | purchasing | The Debit note button on BillForm.tsx debits only the whole bill and posts at once. A partial debit of a freight bill that names some of its deliveries (debit_note with quantities and take_back) can only be made over the API, and the "Deliveries taken back" panel works only on a draft debit note, which no screen creates | minor | open |
+ | O832 | purchasing | freight.carry and unbilled_freight never check the sales order's freight terms. A delivery sent ex-works or to-pay, where the customer pays the transporter, is offered in the bill's picker and can be carried on the transporter's bill, so the plant pays the freight too. apps.sales.freight.borne_by_the_plant gives this answer, and nothing calls it | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |

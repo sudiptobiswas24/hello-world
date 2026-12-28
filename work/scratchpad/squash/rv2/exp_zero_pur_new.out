@@ -1,0 +1,5 @@
+NOTICE:  database "sq_rv_z_pur_new" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+before:
+  rows=644 squashed=21 triggers=456 trgm=22 tables=460 log=t

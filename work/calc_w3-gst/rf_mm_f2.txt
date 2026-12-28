@@ -1,0 +1,5 @@
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0111_tds_charge_on_a_broker_bill.py
+    - Remove constraint tds_charge_names_what_it_is_on from model tdscharge
+    + Add field broker_bill to tdscharge
+    + Create constraint tds_charge_names_what_it_is_on on model tdscharge

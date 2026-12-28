@@ -1,0 +1,44 @@
+tip b3bd0f2d; diff e4365bc3; start 04:20:00
+Found 243 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..........................................................................................................................................................PASS purchases keeps the draft's share after delete (stranded) 
+PASS third unit can be capitalised after the draft is deleted 
+PASS plant == sum of asset costs 
+.PASS after the counted draft posts: purchases 0 
+PASS AP net = 3000.03 - 1000.01 
+PASS plant == AP net 
+.PASS editing the counted draft to 2 units and posting 
+.PASS foreign capitalise-with-draft leaves purchases 0 and plant == AP net: 24 cases, 0 bad
+..................................................................................E.Fs
+======================================================================
+ERROR: test_a_disposal_reading_its_categorys_account_is_reported (apps.assets.tests_posted_facts.TheAuditAsksItTests.test_a_disposal_reading_its_categorys_account_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_posted_facts.py", line 215, in test_a_disposal_reading_its_categorys_account_is_reported
+    (said,) = self.findings("kept_settings_read_live", lambda text: text.replace(
+    ^^^^^^^
+ValueError: too many values to unpack (expected 1)
+
+======================================================================
+FAIL: test_the_asset_as_it_stands_is_not (apps.assets.tests_posted_facts.TheAuditAsksItTests.test_the_asset_as_it_stands_is_not)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_posted_facts.py", line 220, in test_the_asset_as_it_stands_is_not
+    self.assertEqual(self.findings("entries_kept_past_the_edit_guard") + self.findings("kept_settings_read_live"),
+AssertionError: Lists differ: ['assets.FixedAsset keeps its own method, [62 chars]ds.'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'assets.FixedAsset keeps its own method, but assets.notes.disclosure reads `category.method` as it stands.'
+
++ []
+- ['assets.FixedAsset keeps its own method, but assets.notes.disclosure reads '
+-  '`category.method` as it stands.']
+
+----------------------------------------------------------------------
+Ran 243 tests in 978.718s
+
+FAILED (failures=1, errors=1, skipped=1)
+Destroying test database for alias 'default'...
+exit=1 end 04:36:32

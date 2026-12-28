@@ -1,0 +1,20 @@
+w3: a draft order's lines choose on screen how each bills and ships (O840)
+
+A line's invoice_policy and shipping_policy (L22) could be set over the
+API, but no screen set them per line: OrderForm showed Ships read-only.
+A draft order now shows "How each line bills and ships", a Bills and a
+Ships choice per goods line (as the order does, as ordered, as
+delivered; in parts, complete), saved through the line's own endpoint,
+whose refusals stand. Offered to whoever may change the order
+(sales.change_salesorder); Warehouse Staff read the terms with nothing to
+choose, and a confirmed order offers no choice. The browser test drives
+it as the Sales Rep.
+
+Test that failed without it: tests_browser_sal
+ALinesTermsChosenOnTheOrderInTheBrowserTests (no "How each line bills
+and ships" table).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

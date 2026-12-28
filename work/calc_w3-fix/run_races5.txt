@@ -1,0 +1,12 @@
+Found 6 test(s).
+Using existing test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+......
+----------------------------------------------------------------------
+Ran 6 tests in 124.868s
+
+OK
+Preserving test database for alias 'default'...
+exit=0

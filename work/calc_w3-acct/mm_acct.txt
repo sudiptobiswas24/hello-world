@@ -1,0 +1,13 @@
+Migrations for 'accounting':
+  apps/accounting/migrations/0052_balance_confirmations_and_vendor_bank_files.py
+    + Add field number_at_bank to account
+    + Create model BalanceConfirmation
+    + Create model BalanceConfirmationLine
+    + Create model BalanceConfirmationRun
+    + Add field run to balanceconfirmation
+    + Create model ReplyItem
+    + Create model VendorTransferFile
+    + Create model VendorTransfer
+    + Create constraint one_letter_a_party_a_run on model balanceconfirmation
+    + Create constraint vendor_file_total_positive on model vendortransferfile
+    + Create constraint vendor_transfer_positive on model vendortransfer

@@ -1,0 +1,5 @@
+Operations to perform:
+  Target specific migration: 0002_squashed_2026_special, from sales
+Running migrations:
+  Rendering model states... DONE
+  Unapplying sales.0003_after_the_squash... OK

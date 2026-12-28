@@ -1,0 +1,191 @@
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging docs/RISKS.md
+CONFLICT (content): Merge conflict in docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+error: could not apply ca82fdb7... w2: O724 a cylinder's re-engraving restarts its life, and is voided when entered by mistake
+hint: After resolving the conflicts, mark them with
+hint: "git add/rm <pathspec>", then run
+hint: "git cherry-pick --continue".
+hint: You can instead skip this commit with "git cherry-pick --skip".
+hint: To abort and get back to the state before "git cherry-pick",
+hint: run "git cherry-pick --abort".
+Recreated 1 merge conflict
+docs/RISKS.md: 1 hunks resolved
+[detached HEAD b827a1f8] w2: O724 a cylinder's re-engraving restarts its life, and is voided when entered by mistake
+ Date: Fri Dec 25 10:25:57 2026 +0000
+ 16 files changed, 827 insertions(+), 23 deletions(-)
+ create mode 100644 apps/manufacturing/migrations/0093_tool_renewal.py
+ create mode 100644 apps/manufacturing/tests_tooling_browser.py
+ create mode 100644 frontend/src/modules/making/ToolRenewalForm.tsx
+ create mode 100644 frontend/src/modules/making/ToolRenewals.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 05735e65] w2: O736 production targets, yesterday by machine, shift and operator against target and norm, and wastage by stage
+ Date: Fri Dec 25 11:54:39 2026 +0000
+ 21 files changed, 1307 insertions(+), 15 deletions(-)
+ create mode 100644 apps/manufacturing/migrations/0094_production_targets.py
+ create mode 100644 apps/manufacturing/targets.py
+ create mode 100644 apps/manufacturing/tests_targets.py
+ create mode 100644 apps/manufacturing/tests_targets_browser.py
+ create mode 100644 frontend/src/modules/plant/AgainstTarget.tsx
+ create mode 100644 frontend/src/modules/plant/StageWastage.tsx
+ create mode 100644 frontend/src/modules/plant/TargetForm.tsx
+ create mode 100644 frontend/src/modules/plant/Targets.tsx
+Auto-merging docs/RISKS.md
+CONFLICT (content): Merge conflict in docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+error: could not apply 6958c43b... w2: O736 the run analyses no screen showed, each on a screen for whoever's data it is
+hint: After resolving the conflicts, mark them with
+hint: "git add/rm <pathspec>", then run
+hint: "git cherry-pick --continue".
+hint: You can instead skip this commit with "git cherry-pick --skip".
+hint: To abort and get back to the state before "git cherry-pick",
+hint: run "git cherry-pick --abort".
+Recreated 1 merge conflict
+docs/RISKS.md: 1 hunks resolved
+[detached HEAD 8ef933a3] w2: O736 the run analyses no screen showed, each on a screen for whoever's data it is
+ Date: Fri Dec 25 12:21:39 2026 +0000
+ 28 files changed, 1051 insertions(+), 16 deletions(-)
+ create mode 100644 apps/manufacturing/tests_analysis_browser.py
+ create mode 100644 apps/manufacturing/tests_analysis_floor_browser.py
+ create mode 100644 apps/manufacturing/tests_analysis_more_browser.py
+ create mode 100644 apps/planning/tests_analysis_browser.py
+ create mode 100644 frontend/src/modules/floor/FabricMetres.tsx
+ create mode 100644 frontend/src/modules/making/CrewOnADay.tsx
+ create mode 100644 frontend/src/modules/making/WearingOut.tsx
+ create mode 100644 frontend/src/modules/making/WhyItCosts.tsx
+ create mode 100644 frontend/src/modules/plant/IdleEnergy.tsx
+ create mode 100644 frontend/src/modules/production/ForecastCoverage.tsx
+ create mode 100644 frontend/src/modules/production/StillOut.tsx
+ create mode 100644 frontend/src/modules/production/Uncovered.tsx
+ create mode 100644 frontend/src/modules/production/runAnalysis.ts
+Auto-merging apps/web/management/commands/load_demo.py
+[detached HEAD 109c0562] w2: the demo shows O736 targets against yesterday and an O724 re-engraving, one of them voided
+ Date: Fri Dec 25 12:50:43 2026 +0000
+ 5 files changed, 102 insertions(+), 4 deletions(-)
+ create mode 100644 apps/manufacturing/tests_demo_mfg.py
+ create mode 100644 apps/web/demo_mfg.py
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD cec1b95e] w2: L29 BIS licence, scheme of testing by lot, bags or days, the ISI marking register and the records an inspection reads
+ Date: Fri Dec 25 13:27:09 2026 +0000
+ 22 files changed, 2013 insertions(+), 4 deletions(-)
+ create mode 100644 apps/quality/bis.py
+ create mode 100644 apps/quality/migrations/0011_bis_licence_and_isi_marking.py
+ create mode 100644 apps/quality/tests_bis.py
+ create mode 100644 apps/quality/tests_bis_browser.py
+ create mode 100644 frontend/src/modules/quality/BisDue.tsx
+ create mode 100644 frontend/src/modules/quality/BisLicenceForm.tsx
+ create mode 100644 frontend/src/modules/quality/BisLicences.tsx
+ create mode 100644 frontend/src/modules/quality/BisRecords.tsx
+ create mode 100644 frontend/src/modules/quality/BisTestForm.tsx
+ create mode 100644 frontend/src/modules/quality/BisTests.tsx
+ create mode 100644 frontend/src/modules/quality/IsiMarkingForm.tsx
+ create mode 100644 frontend/src/modules/quality/IsiMarkings.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 291403ed] w2: L25 machine counters, server side: loom picks and extruder kg posted by a counter bridge, counted on the run beside what was weighed
+ Date: Fri Dec 25 20:48:03 2026 +0000
+ 16 files changed, 1022 insertions(+), 1 deletion(-)
+ create mode 100644 apps/manufacturing/counters.py
+ create mode 100644 apps/manufacturing/counters_api.py
+ create mode 100644 apps/manufacturing/migrations/0095_counter_readings.py
+ create mode 100644 apps/manufacturing/tests_counters.py
+ create mode 100644 apps/manufacturing/tests_counters_browser.py
+ create mode 100644 frontend/src/modules/plant/CounterReadingForm.tsx
+ create mode 100644 frontend/src/modules/plant/CounterReadings.tsx
+ create mode 100644 frontend/src/modules/plant/MachineCounters.tsx
+ create mode 100644 frontend/src/modules/production/counters.ts
+[detached HEAD c099fb6e] w2: O736 a day's waste is read against the norms its run was released to, not the specification as edited since
+ Date: Fri Dec 25 21:47:55 2026 +0000
+ 4 files changed, 169 insertions(+), 27 deletions(-)
+ create mode 100644 apps/manufacturing/migrations/0096_run_norms_kept.py
+[detached HEAD 8d320d4e] w2: L25 a run's counters against what was weighed off it, on the run's screen
+ Date: Fri Dec 25 22:06:40 2026 +0000
+ 5 files changed, 61 insertions(+), 9 deletions(-)
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 189583b1] w2: L11 the equipment register: maker, serial, vendor, warranty and papers, kept by maintenance
+ Date: Fri Dec 25 22:32:46 2026 +0000
+ 13 files changed, 757 insertions(+), 2 deletions(-)
+ create mode 100644 apps/manufacturing/equipment.py
+ create mode 100644 apps/manufacturing/floor_api.py
+ create mode 100644 apps/manufacturing/migrations/0097_equipment_register.py
+ create mode 100644 apps/manufacturing/tests_equipment.py
+ create mode 100644 apps/manufacturing/tests_equipment_browser.py
+ create mode 100644 frontend/src/modules/plant/EquipmentForm.tsx
+ create mode 100644 frontend/src/modules/plant/EquipmentList.tsx
+ create mode 100644 frontend/src/modules/plant/WarrantiesEnding.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD f9d00a00] w2: L11 faults reported from the station, taken up as a job, declined or withdrawn
+ Date: Fri Dec 25 22:55:49 2026 +0000
+ 15 files changed, 972 insertions(+), 5 deletions(-)
+ create mode 100644 apps/manufacturing/maintenance_requests.py
+ create mode 100644 apps/manufacturing/migrations/0098_maintenance_requests.py
+ create mode 100644 apps/manufacturing/tests_maintenance_requests.py
+ create mode 100644 apps/manufacturing/tests_maintenance_requests_browser.py
+ create mode 100644 frontend/src/modules/plant/MaintenanceRequestForm.tsx
+ create mode 100644 frontend/src/modules/plant/MaintenanceRequests.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 4046826a] w2: L11 step instructions and photo checks on the station, kept on the run, a run not closed without them
+ Date: Fri Dec 25 23:56:05 2026 +0000
+ 23 files changed, 1110 insertions(+), 12 deletions(-)
+ create mode 100644 apps/manufacturing/migrations/0099_photo_checks.py
+ create mode 100644 apps/manufacturing/photo_checks.py
+ create mode 100644 apps/manufacturing/tests_photo_checks.py
+ create mode 100644 apps/manufacturing/tests_photo_checks_browser.py
+ create mode 100644 frontend/src/modules/making/RoutingStepForm.tsx
+ create mode 100644 frontend/src/modules/making/RoutingSteps.tsx
+ create mode 100644 frontend/src/modules/production/PhotoCheckForm.tsx
+ create mode 100644 frontend/src/modules/production/PhotoChecks.tsx
+ create mode 100644 frontend/src/modules/production/photoChecks.ts
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD fd5b7840] w2: the WIP and sales-order job view: each open order's runs, the stage each reached, its expected finish
+ Date: Sat Dec 26 00:11:10 2026 +0000
+ 7 files changed, 370 insertions(+), 1 deletion(-)
+ create mode 100644 apps/manufacturing/job_view.py
+ create mode 100644 apps/manufacturing/tests_job_view.py
+ create mode 100644 apps/manufacturing/tests_job_view_browser.py
+ create mode 100644 frontend/src/modules/production/OpenJobs.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+[detached HEAD c1256376] w2: L27 a recipe proposed from what a closed run used, as a change order the engineer applies or rejects
+ Date: Sat Dec 26 00:28:06 2026 +0000
+ 6 files changed, 262 insertions(+), 1 deletion(-)
+ create mode 100644 apps/manufacturing/bom_from_run.py
+ create mode 100644 apps/manufacturing/tests_bom_from_run.py
+ create mode 100644 apps/manufacturing/tests_bom_from_run_browser.py
+[detached HEAD 2f868184] w2: the demo shows L11: the equipment register, two faults from the floor, the weaving step's photo checks
+ Date: Sat Dec 26 01:03:07 2026 +0000
+ 2 files changed, 60 insertions(+)
+[detached HEAD ec182635] w2: the job view shows what came off each step as it shows every quantity, 1,800 and not 1800
+ Date: Sat Dec 26 01:03:07 2026 +0000
+ 4 files changed, 13 insertions(+), 3 deletions(-)
+[detached HEAD 417098d7] w2 review: L27 a recipe proposed from a run reads per what came off the machine, not per good output
+ Date: Sat Dec 26 01:33:00 2026 +0000
+ 2 files changed, 29 insertions(+), 6 deletions(-)
+[detached HEAD 6ebab892] w2 review: the job view reads what came off each step from the floor's counts and the run's output
+ Date: Sat Dec 26 01:34:02 2026 +0000
+ 3 files changed, 80 insertions(+), 2 deletions(-)
+ create mode 100644 apps/manufacturing/tests_job_view_station.py
+[detached HEAD 00d34a12] w2 review: L29 the ISI register counts a lot's bags by production output net of voids
+ Date: Sat Dec 26 01:40:48 2026 +0000
+ 5 files changed, 165 insertions(+), 17 deletions(-)
+ create mode 100644 apps/manufacturing/tests_isi_register.py
+[detached HEAD c29952e4] w2 review: L11 a run owes the photo checks of the steps that ran, and checks only where a station serves
+ Date: Sat Dec 26 01:44:41 2026 +0000
+ 4 files changed, 117 insertions(+), 5 deletions(-)
+DONE at c29952e4 w2 review: L11 a run owes the photo checks of the steps that ran, and checks only

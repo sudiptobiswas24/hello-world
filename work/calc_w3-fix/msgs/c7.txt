@@ -1,0 +1,28 @@
+w3: O818, O819 a photo check its station cannot serve is taken in the office
+
+A run is not closed until each step that ran has its photos, and a photo
+could only be taken at a station, for the run station.run_on picks. Two
+released runs on one weaving bank, neither naming the loom, made run_on
+refuse, so neither run's photo could be taken and neither closed (O818);
+a machine moved or taken off its station after release left the run
+owing photos nobody could take (O819).
+
+POST /api/manufacturing/photo-checks/take/ takes one check's photo in the
+office, naming who took it, for whoever may add a photo check (the
+production supervisor now may). It asks what a station's photo is asked:
+the run released, the check one the step asks and not standing, the
+person employed that day, the file a photograph, a machine of the step's
+section. It asks the right, not the reason: any released run may use
+it, and the docstrings say so rather than state a precondition nothing
+checks. The run's page offers it while a check is due; a photo taken
+badly is voided and taken again as before.
+
+Failed without the fix: tests_photo_checks WhereNoStationCanTakeItTests,
+all four: test_two_runs_on_one_bank_have_their_photos_taken_in_the_office
+"403 != 201 ... You do not have permission to perform this action." (no
+office path, and the supervisor held no right to one).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

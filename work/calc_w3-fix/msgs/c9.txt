@@ -1,0 +1,15 @@
+w3: O812 the lot screen shows the tape on a roll's loom while it was woven
+
+GET /api/manufacturing/lot-trace/<id>/doffs/ returned the doffs on a
+fabric roll's loom while it was woven, but the lot screen had no panel
+for it. It now has "Tape on its loom while it was woven" (inventory.view_lot,
+like the other trace panels): doff, side, kg and when it was loaded.
+
+Failed without the fix: tests_w3fix_browser TheTapeOnARollsLoomTests
+test_the_quality_manager_reads_the_doffs_on_its_loom ("Locator expected
+to have count '2'": no such panel on the roll's lot).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

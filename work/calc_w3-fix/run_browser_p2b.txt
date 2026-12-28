@@ -1,0 +1,26 @@
+Found 5 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E....
+======================================================================
+ERROR: test_the_planner_firms_a_make_and_follows_its_draft_run (apps.planning.tests_firm_browser.AFirmedRunIsNamedOnThePlanTests.test_the_planner_firms_a_make_and_follows_its_draft_run)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/planning/tests_firm_browser.py", line 36, in test_the_planner_firms_a_make_and_follows_its_draft_run
+    made.release()
+  File "/home/user/work/w3-fix/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/apps/manufacturing/orders.py", line 1307, in release
+    plan = planned_cost(
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-fix/apps/manufacturing/bom.py", line 906, in planned_cost
+    raise ValidationError(
+django.core.exceptions.ValidationError: ['TAPE-1000 - PP tape, 1000 denier has none of itself at P - Plant to take a cost from and no standard cost, so a run using it would be planned as though it were free. Set a standard cost.']
+
+----------------------------------------------------------------------
+Ran 5 tests in 80.077s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...
+exit=1

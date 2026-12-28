@@ -1,0 +1,10 @@
+old history: 611 migration files in 12 apps; special operations: 98 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 77
+
+REFUSED: 6 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED accounting/0052_tds_thresholds_dated#4: RunPython apps/accounting/migrations/0052_tds_thresholds_dated.py []
+  UNCLASSIFIED accounting/0053_duedaterule_tdsfigure_tdsstatement#0: CreateModel apps/accounting/migrations/0053_duedaterule_tdsfigure_tdsstatement.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED accounting/0053_duedaterule_tdsfigure_tdsstatement#1: CreateModel apps/accounting/migrations/0053_duedaterule_tdsfigure_tdsstatement.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED gst/0019_dated_figures_and_rates#0: CreateModel apps/gst/migrations/0019_dated_figures_and_rates.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED gst/0019_dated_figures_and_rates#1: CreateModel apps/gst/migrations/0019_dated_figures_and_rates.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED gst/0019_dated_figures_and_rates#2: RunPython apps/gst/migrations/0019_dated_figures_and_rates.py ['import apps.accounting.dated_rates']
+exit=1

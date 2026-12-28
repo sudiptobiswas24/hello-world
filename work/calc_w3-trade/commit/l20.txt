@@ -1,0 +1,25 @@
+w3: export papers: shipping bill and GSTR-1 6A, packing list, certificate of origin, proceeds to realisation, IGST refund claim (L20)
+
+- The shipping bill (number, date, port) on a posted export invoice, typed
+  again until a filed GSTR-1 or a standing refund claim has read it;
+  GSTR-1 table 6A and its JSON carry it, and warn where none is recorded.
+- The IGST on an export made on payment of it moves off the buyer to the
+  IGST refund receivable the sales settings name, as the invoice posts (or
+  later by Claim IGST back); a credit note gives its share back first.
+- Proceeds realised with the eBRC, the receipt applied by the existing
+  allocation path that books the exchange difference; withdrawn, the
+  allocation it made goes with it. The FEMA period (nine months from the
+  shipping bill, FEMA 23(R)/2015-RB reg. 9(1)) is dated data, loaded by
+  migration 0112, with an overdue list.
+- The IGST refund claim: shipping bills lodged together, refunds booked
+  against each and reversed, the claim voided while none stands.
+- Packing list and certificate of origin printed from the deliveries the
+  invoice's goods travelled under, a bale a package.
+- Screens: Export invoices, IGST refund claims, Export proceeds, FEMA
+  realisation periods; roles for the AR Manager, GST Officer, Controller
+  and Sales Manager; demo data in apps/web/demo_w3trade.py.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

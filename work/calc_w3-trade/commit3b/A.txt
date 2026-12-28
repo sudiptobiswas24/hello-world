@@ -1,0 +1,41 @@
+w3: the pending reports replay their day, read each line's figures once and write quantities at their places (O829, O837, O838, O839)
+
+The sales pending-orders and purchasing pending-lines reports, from the
+wave 2 register:
+
+- O838: ?as_of= moved only the day lateness was counted to. Both reports
+  now replay that day: orders placed after it are left out, and each
+  line's delivered, received, invoiced and billed figures are what the
+  posted documents dated on or before it give, net of returns, credit
+  and debit notes. A line closed short after the day is still listed.
+- O837: sales read three queries per open line. Its deliveries and
+  invoice lines are prefetched with the customer's profile, so the
+  tolerance a line is met within is read off the selected row
+  (SalesOrderLine._tolerances reads the cached profile).
+- O839: both wrote their own workbook through accounting's money cell,
+  so 1,000 kg read 1,000.00. They write through apps/core/xlsx.py, each
+  figure at its own places, as the shared export does. Two tests encoded
+  the money style (<v>600.00</v>) and are rewritten to the quantity's
+  own places (<v>600</v>).
+- O829: ?warehouse= on pending lines matched the line's own warehouse
+  only; a line naming none is in its default warehouse's list, as
+  Warehouse.named_or_defaulted reads everywhere else.
+
+Tests that failed without it:
+  tests_pending_orders test_as_of_a_past_day_the_report_is_that_days
+    Tuples differ: ('400.0000', '400.0000', '600.0000') != ('0.0000', '0.0000', '1000.0000')
+  tests_pending_orders test_the_figures_are_read_once_not_three_queries_a_line
+    AssertionError: 83 != 23
+  tests_pending_lines AsOfADayTests test_what_came_and_was_billed_by_that_day
+    [(400.0000, 300.0000, 600.0000)] != [(0, 0, 1000)]
+  tests_pending_lines AsOfADayTests test_an_order_placed_after_the_day_is_not_listed
+    5 unexpectedly found in [4, 1, 3, 5, 2]
+  tests_pending_lines TheDefaultWarehouseTests test_a_line_naming_none_is_listed_under_the_default
+    Lists differ: [] != [1]
+  tests_browser_pur2 PendingOrderLinesInTheBrowserTests and the sales
+  workbook test: the old writer wrote <v>600.00</v>, not <v>600</v>.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

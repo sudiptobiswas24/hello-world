@@ -1,0 +1,21 @@
+merge: the suite on waves 1 and 2 together, its seven failures, each read before it was changed
+
+The full suite on the merged tree (10,880 tests) failed seven; none was in a wave's own tests, because each wave
+ran its own modules:
+- Three browser tests asked for the field labelled "For" and found the help button too, whose name "Help for
+  this screen" (wave 2, on every screen) holds the word: they ask for the whole label now (exact=True).
+- sales.brokercommission books against an invoice, so the restatement sentinel asked whether it asks. It is
+  accrued, or taken back by a note, inside Invoice.post after Invoice.post asked, and moves rupees between
+  brokerage expense and accrued brokerage: nothing the invoice has open changes. Exempted, with that reason.
+- BillSerializer returns two more lists since d2ec3d72 (a freight debit note's released and releasable), and
+  declares them in read_back_lists; the test's pin of today's list fields still read ["carried"].
+- The demo's tender named a losing bidder "Deccan Woven", a word only the demo company may carry. Narmada Woven.
+- The vendor scorecard counts confirmed orders only since O725 (bf48a2d6), and its Ordered column is a value: the
+  browser test's draft order was not placed, and its 100 is 500.00 now (100 at 5.00, base currency).
+O878 registered: reading the scorecard's conversion, a foreign line with no rate on its day and no receipt is
+weighed at 1.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

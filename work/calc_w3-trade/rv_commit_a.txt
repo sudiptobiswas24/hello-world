@@ -1,0 +1,21 @@
+w3 review: a re-assessed bill of entry under an Advance Authorisation is not counted beside the one it replaces
+
+What was wrong: BillOfEntry.post asked the licence's caps before it superseded the entry it re-assesses, and the
+licence counted every posted entry under it, the superseded one included. The receipt-clash check three lines above
+left that entry out; the licence check did not. A re-assessment of BE 4417823 (43,78,456.25 CIF, 43,000 kg, under an
+AA of 60,00,000.00 and 52,000 kg) read 43,78,456.25 cleared beside its own 43,78,456.25 and was refused, as every BE
+above half a cap would be.
+
+What is true now: the cap check is one method on the licence, Licence.refuse_past_its_inputs, which leaves out the
+entry being replaced (imported(replacing=...)); the bill of entry asks it as it posts. The re-assessment posts and the
+licence counts the goods once (43,78,456.25 and 43,000 kg, one entry). A re-assessment past the cap on its own (at
+120.0000, 62,47,500.00) is still refused, reading 0 cleared beside it.
+
+Test that failed without the fix: apps.purchasing.tests_licences.UnderTheLicenceTests.
+test_a_reassessment_is_not_counted_beside_what_it_replaces ("... 4378456.25 is cleared under it, and this bill of
+entry's 6247500.00 would take it past" where 0 was expected).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

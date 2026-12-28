@@ -1,0 +1,29 @@
+Found 29 test(s).
+Creating test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+.............F...............
+======================================================================
+FAIL: test_with_the_lock_taken_away_the_closed_run_owes_the_photo_it_was_closed_on (apps.e2e.tests_races.NoPhotoLandsOnARunAsItEndsRaceTests.test_with_the_lock_taken_away_the_closed_run_owes_the_photo_it_was_closed_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/e2e/tests_races.py", line 4509, in test_with_the_lock_taken_away_the_closed_run_owes_the_photo_it_was_closed_on
+    self.assertEqual(outcomes, ["done", "done"], outcomes)
+AssertionError: Lists differ: ['done', "refused: ['WO-2026-00002 is closed; reop[45 chars].']"] != ['done', 'done']
+
+First differing element 1:
+"refused: ['WO-2026-00002 is closed; reop[44 chars]n.']"
+'done'
+
++ ['done', 'done']
+- ['done',
+-  "refused: ['WO-2026-00002 is closed; reopen it before voiding a photo it was "
+-  "closed on.']"] : ['done', "refused: ['WO-2026-00002 is closed; reopen it before voiding a photo it was closed on.']"]
+
+----------------------------------------------------------------------
+Ran 29 tests in 682.609s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+exit=1

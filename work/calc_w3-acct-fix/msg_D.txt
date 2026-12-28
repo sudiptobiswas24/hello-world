@@ -1,0 +1,21 @@
+w3 review: a life charged at stays in its category; moved, both categories are asked
+
+What was wrong: CategoryLife.save on an edit asked only the category the row joins whether its assets had
+been charged at it, never the one it leaves. A 120-month life from 1 Jun 2026 on PLANT, at which a machine
+of 1,20,000 (6,000 residual, in service 15 Apr 2026) was charged 954.10 a month June to December, was
+moved to another category over the API by a Controller (200). January then fell back to 633.34 on the
+180-month curve, with no dated change of life. Review finding 5. delete() asked the row as last changed
+in memory, not as stored.
+
+What is true now: an edit asks both the category the row leaves and the one it joins; their assets are
+held in one lock_rows call, in key order. delete() asks the row as stored. A row nothing was charged at
+still moves freely.
+
+Failed without the fix: ALifeStaysWhereItWasChargedTests.test_r5 ("AssertionError: 200 != 400").
+December and January both stay 954.10 (1,13,028.89 from June over 118 7/15 months).
+TESTS_LINE
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

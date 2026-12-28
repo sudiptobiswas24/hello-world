@@ -1,0 +1,36 @@
+w3: O848 credit on goods given away as free samples taken back under s.17(5)(h) in GSTR-3B 4(B)(1)
+
+What was wrong: s.17(5)(h) blocks input tax on goods given away as free samples, but nothing reversed
+it. sales/samples.py books the goods' cost to samples, and gst/reversals.py's CreditReversal reversed
+only a bill's credit, so GSTR-3B 4(B)(1) showed nothing for samples sent free and the credit stayed
+claimed.
+
+What is true now:
+- The credit review takes the credit on a free sample's posted delivery back (s17_5h, 4(B)(1)). It
+  moves the credit from the input tax accounts to the blocked-credit expense. It gives back the share
+  of any goods that came back (s17_5h_reclaim, 4(B)(1) negative), to the accounts it was taken from.
+  This is the one difference path that the other kinds already use (_settle), so the forward and the
+  reverse cannot drift apart.
+- Each line is worked on the cost it booked (its allocations) less what posted returns brought back,
+  at the goods' own GST taxes. The whole cost is taxed first and each head is rounded once per line:
+  7 sacks at 12.35 give 7.78 a head. The rates are read when the delivery's reversal is first booked
+  and are kept on it (`worked`). A later change to the item's taxes moves nothing that is booked, and
+  a return is given back at the kept rates (14.40, not the 4.00 today's 2.5% would give).
+- Reported in the first open GSTR-3B from the delivery's day, or from its latest return's: a filed
+  month is not moved.
+- CreditReversal names a bill or a delivery, never both or neither (check constraint). The list,
+  the review panel and the API show the delivery's number and the customer.
+- Nothing is taken back for a billed sample (output tax is charged on its invoice), for an order that
+  is not a sample, for a delivery that is not posted, or for goods that bear no GST.
+
+Figures (calc_w3-gst/part3_o848.py): 200 widgets at 4.00 shipped free = 800.00, so 72.00 CGST and
+72.00 SGST are taken back. 40 come back, so 14.40 a head is given back, leaving 57.60 a head.
+
+Test that failed without the fix: apps.gst.tests_samples_credit, with the review's free-sample
+step taken out: FreeSampleTakenBackTests.test_a_free_sample_shipped_takes_its_goods_credit_back_in_4b1
+"AssertionError: Lists differ: [] != [(1, None, 's17_5h', Decimal('72.00'), Decimal('72.00'))]".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

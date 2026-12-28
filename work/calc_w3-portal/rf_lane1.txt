@@ -1,0 +1,38 @@
+Found 51 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.......EE..........................................
+======================================================================
+ERROR: test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told (apps.core.tests_whatsapp.RuleMakerReviewTests.test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_whatsapp.py", line 658, in test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told
+    todo = FollowUp.objects.get(assigned_to=keeper)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+apps.core.chatter.FollowUp.DoesNotExist: FollowUp matching query does not exist.
+
+======================================================================
+ERROR: test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told (apps.core.tests_whatsapp.RuleMakerReviewTests.test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_whatsapp.py", line 684, in test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told
+    todo = FollowUp.objects.get(assigned_to=keeper)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+apps.core.chatter.FollowUp.DoesNotExist: FollowUp matching query does not exist.
+
+----------------------------------------------------------------------
+Ran 51 tests in 1073.487s
+
+FAILED (errors=2)
+Destroying test database for alias 'default'...
+exit=1

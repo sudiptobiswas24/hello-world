@@ -1,0 +1,5 @@
+old history: 608 migration files in 13 apps; special operations: 93 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 76
+
+REFUSED: 1 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED core/0063_one_unread_notification_a_key#0: RunPython apps/core/migrations/0063_one_unread_notification_a_key.py []
+exit=1

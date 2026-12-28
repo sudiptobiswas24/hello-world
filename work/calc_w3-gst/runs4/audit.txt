@@ -1,0 +1,3 @@
+plain FOR UPDATE: gst form26as.py:178 save() takes select_for_update() without no_key=True, outside a delete(): FOR UPDATE makes a deferred foreign-key check of a row inserted elsewhere wait, which deadlocked against the numbering row (O257). Take FOR NO KEY UPDATE, or lock in the delete() that deletes the row.
+
+1 finding(s).

@@ -1,0 +1,13 @@
+merge: the demo plant loads from 25 to 31 December: its leave requests are kept inside one year
+
+Lakshmi's earned leave was dated five to seven days on. Loaded from 25 December that crosses into the next
+year, which a leave request may not (an allowance is annual), so load_demo stopped part way and every test that
+loads the demo errored on those days: the five errors in the merged tree's suite run on 25 December. Ravi's sick
+leave, nine to eight days back, crosses it loaded on 9 January. inside_one_year() moves a span that would cross
+back to end on 31 December. LoadDemoTestsAtTheYearEnd loads the plant on 26 December two years on, and failed
+without it with the year-end refusal.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

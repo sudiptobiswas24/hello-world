@@ -1,0 +1,29 @@
+Found 569 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...............F..................ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.sss.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss........................0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+...........................................................................................................sss....The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+....................s.sss.................................................................
+======================================================================
+FAIL: test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/web/tests.py", line 432, in test_no_browser_test_asks_a_link_absent_by_role
+    self.assertEqual(found, [])
+AssertionError: Lists differ: ['manufacturing/tests_w3fix_browser.py:64'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'manufacturing/tests_w3fix_browser.py:64'
+
+- ['manufacturing/tests_w3fix_browser.py:64']
++ []
+
+----------------------------------------------------------------------
+Ran 260 tests in 1931.656s
+
+FAILED (failures=1, skipped=161)
+Destroying test database for alias 'default'...

@@ -1,0 +1,5 @@
+HEAD 44b22f8a9fa08852ea77b1b1ff55650c6070fa72 dirty=0 lane=pg-a
+pg A exit=0
+Found 5195 test(s).
+Ran 5195 tests in 6004.305s
+OK (skipped=1, expected failures=1)

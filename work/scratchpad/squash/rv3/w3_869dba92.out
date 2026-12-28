@@ -1,0 +1,6 @@
+old history: 607 migration files in 12 apps; special operations: 94 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 77
+
+REFUSED: 2 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED manufacturing/0100_print_design_artwork#1: RunPython apps/manufacturing/migrations/0100_print_design_artwork.py []
+  UNCLASSIFIED manufacturing/0101_counter_reading_taken_and_running#2: RunPython apps/manufacturing/migrations/0101_counter_reading_taken_and_running.py []
+exit=1

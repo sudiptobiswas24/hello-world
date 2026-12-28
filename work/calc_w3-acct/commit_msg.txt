@@ -1,0 +1,40 @@
+w3: balance confirmations for vendors and customers; vendor payments by NEFT/RTGS bank file, returned as a bounce
+
+Balance confirmations (accounting/confirmations.py): a run for a day and a side
+makes a letter for each chosen party, its balance in the ledger at the close of
+the day with the documents open behind it, worked out once and kept (mistake
+4). The letter prints on the letterhead and is emailed from its page. The reply
+is agreed, or differs by their balance with their list of items; it is weighed
+against the balance the letter told, never the books as they read later, and
+the books for the day now are shown beside it. Differences to clear list every
+item not cleared and what their items do not explain (screen and Excel).
+Reverse paths: a reply is withdrawn (not while an item is cleared); an item is
+un-cleared; a letter not emailed or answered is deleted, and a run none of whose
+letters is. Items lock their letter, so a withdraw racing an add cannot leave an
+item on a letter awaiting a reply.
+
+Vendor bank files (accounting/bank_file.py): the shared part of the salary file
+moved to accounting (file and row bases, the cell guard, layouts and writing,
+the refusals for missing and unconfirmed accounts, a return once and on its
+day); hr/bank_file.py keeps only the salary file's own rules, its words and CSV
+unchanged. A vendor file pays draft payments from one bank account by NEFT or
+RTGS, each to the party's confirmed PartyBankAccount, refusing an unconfirmed
+one, an RTGS row under its dated floor, an account without its number at the
+bank. While unsent, its drafts keep what it was written with (edit, posting
+alone and delete refused); reverse: delete the file. Mark sent posts every
+payment on the value date. A transfer the bank sends back is returned through
+cheques.returned_unpaid, the one core the cheque bounce now uses too: voided on
+the day with the bank's charges, so its allocations stop counting and the bill
+is owed again (mistake 1). A sent transfer recalled by a plain void reads
+voided, not returned.
+
+Screens: Vendor bank files (Ledger); Balance confirmations, Confirmation
+letters, Confirmation differences (Period end); Number at the bank on the
+account. Roles: AP Manager and Controller for files, Bookkeeper and Controller
+for confirmations. Demo: vendors confirmed at last month's end with one reply
+differing, and a NEFT file for two vendors (demo_w3acct.load_money).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

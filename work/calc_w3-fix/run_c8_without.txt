@@ -1,0 +1,36 @@
+Found 11 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.........FF
+======================================================================
+FAIL: test_a_step_counted_twice_over_is_not_added_up (apps.manufacturing.tests_job_view.WhatTheFloorCountedTests.test_a_step_counted_twice_over_is_not_added_up)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_job_view.py", line 173, in test_a_step_counted_twice_over_is_not_added_up
+    self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1500")))
+AssertionError: Tuples differ: ('10 Extrude', Decimal('1800.0000')) != ('10 Extrude', Decimal('1500'))
+
+First differing element 1:
+Decimal('1800.0000')
+Decimal('1500')
+
+- ('10 Extrude', Decimal('1800.0000'))
+?                          ^^^^^^
+
++ ('10 Extrude', Decimal('1500'))
+?                          ^
+
+
+======================================================================
+FAIL: test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none (apps.manufacturing.tests_job_view.WhatTheFloorCountedTests.test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_job_view.py", line 186, in test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none
+    self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("400"))
+AssertionError: Decimal('600.0000') != Decimal('400')
+
+----------------------------------------------------------------------
+Ran 11 tests in 59.115s
+
+FAILED (failures=2)
+Destroying test database for alias 'default'...

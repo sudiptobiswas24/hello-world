@@ -1,0 +1,27 @@
+O715: a vendor's TDS year counts what the old books credited before a mid-year go-live
+
+What was wrong: _owed counted only bills posted in this system, opening balances left out (O711), and nothing
+brought in what the old books had credited to a vendor earlier in the financial year. After a mid-year go-live a
+vendor near or past a threshold was under-deducted. Under 194C, an old 90,000 left untaxed and a new 20,000 pass
+the year's 1,00,000, and tax is due on the whole 1,10,000 (2,200 at 2%), which the code left at nil. 194Q's 50 lakh
+counted from nothing.
+
+What is true now: purchasing.TdsYearToDate, one row per vendor, section and financial year, holds what the old
+books credited in the year before go-live and how much of it no tax was deducted on (untaxed within credited, by a
+check constraint). _owed adds credited to the year's total and the untaxed part to what a deduction past the
+threshold catches up. A deduction that takes it in says so (TdsDeduction.took_year_to_date), and no later one
+takes it in again while that one stands; reversed, it is untaxed again. It is brought in once by the go-live import
+tds_year_to_date (IMPORT.md, the template, PILOT.md); STATUTORY_REVIEW.md section 16 asks the accountant to confirm
+the catch-up. Opening balances stay out of the year: the year to date already counts them, paid or not.
+
+Tests (apps.purchasing.tests_tds.TheOldBooksYearTests): the untaxed 90,000 and a new 20,000 deduct 2,200 on
+1,10,000, and the next 15,000 deducts 300 on itself; 1,20,000 taxed there and a new 10,000 deduct 200; 194Q's 48
+lakh there and a new 5 lakh deduct 300 on 3 lakh; a catch-up reversed leaves it to the next bill, 2,500 on 1,25,000;
+untaxed above credited refused by the database; the import brings it in, once, refusing untaxed above credited.
+With the caught-up-once guard taken out a test failed. apps.purchasing, apps.imports and
+apps.accounting: 2,258 tests OK.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

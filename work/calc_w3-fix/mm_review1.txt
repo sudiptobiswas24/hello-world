@@ -1,0 +1,4 @@
+Migrations for 'manufacturing':
+  apps/manufacturing/migrations/0102_workorder_cancelled_and_reopened_at.py
+    + Add field cancelled_at to workorder
+    + Add field reopened_at to workorder

@@ -1,0 +1,153 @@
+diff --git a/apps/sales/documents.py b/apps/sales/documents.py
+index 6f58fd48..1eedfd23 100644
+--- a/apps/sales/documents.py
++++ b/apps/sales/documents.py
+@@ -11,10 +11,12 @@ from reportlab.lib.units import mm
+ 
+ from apps.accounting.trade_terms import freight_meta
+ from apps.core.documents import (
+-    bold, contacts, counted, lines, money, printed_footer, registered_gstin, render_document, rupees_in_words,
++    CURRENT, bold, contacts, counted, lines, money, printed_footer, registered_gstin, render_document, rupees_in_words,
+ )
+ from apps.core.models import Company, to_date
+ 
++from .samples import SampleKind
++
+ 
+ COPIES = {
+     "original": "Original for recipient",
+@@ -125,6 +127,8 @@ def issued_particulars(invoice, posting=False):
+             "tax_id": registered_gstin(company),
+             # Kept with the rest, so the foot of a reprint is what was issued, not today's phone (O566).
+             "contacts": contacts(company),
++            # And the head's logo (None: issued without one), so a reprint draws the one it was issued with (O841).
++            "logo": company.logo_id,
+         },
+         "recipient": {
+             "name": customer.legal_name or customer.name,
+@@ -424,6 +428,9 @@ def render_invoice_pdf(invoice, copy="original"):
+         heading=printed["heading"], subheading=printed["copy"],
+         document=invoice, party=invoice.customer, address=invoice.billing_address,
+         letterhead_text=_letterhead_text(printed["supplier"]),
++        # The logo it was issued under (O841); kept before the logo was kept: the logo as it stands, as such an
++        # invoice always printed.
++        logo=printed["supplier"]["logo"] if "logo" in printed["supplier"] else CURRENT,
+         party_text=_party_text(printed["recipient"]),
+         meta=meta, totals=totals, note=note, qr=qr, table=table, currency=currency,
+         blocks=blocks, signatory=printed["signatory"],
+@@ -633,11 +640,21 @@ def render_delivery_pdf(delivery):
+         total += line.quantity_shipped
+     if not rows:
+         rows.append(["No lines", "", "", ""])
++    blocks = []
++    if order.sample == SampleKind.FREE and not delivery.reverses_id:
++        # A free sample leaves on this challan alone, with no invoice (O849): the paper the lorry carries says the
++        # goods go free, and why no tax invoice travels with them. Goods given with no consideration to one who is
++        # not related are no supply (Schedule I; CBIC Circular 92/11/2019-GST), so they move on a delivery challan
++        # under rule 55(1)(c). The wording is the tax adviser's to confirm (reports/w3-trade-part3.md, left).
++        meta.append(["Sent", "Free sample: no consideration"])
++        blocks.append(("Free sample", "Goods sent free of cost as samples, not for sale: no consideration is charged "
++                                      "and no tax invoice is issued. Not a supply; moved under this delivery "
++                                      "challan, rule 55(1)(c) of the CGST Rules, 2017."))
+     return render_document(
+         heading="Return" if delivery.reverses_id else "Delivery Challan", document=delivery, party=customer,
+         address=delivery.shipping_address or customer.shipping_address(), party_label="DELIVER TO",
+         meta=meta, totals=[["Total quantity", counted(total)]],
+-        table=(header, rows, [92 * mm, 32 * mm, 28 * mm, 22 * mm]),
++        table=(header, rows, [92 * mm, 32 * mm, 28 * mm, 22 * mm]), blocks=blocks,
+         note="Received the above goods in good condition." if not delivery.reverses_id else None,
+     )
+ 
+diff --git a/apps/sales/tests_documents.py b/apps/sales/tests_documents.py
+index 29cd0611..4623c8b9 100644
+--- a/apps/sales/tests_documents.py
++++ b/apps/sales/tests_documents.py
+@@ -102,6 +102,33 @@ class InvoicePdfTests(SalesDocumentTestCase):
+         self.assertTrue(pdf.startswith(b"%PDF-"))
+         self.assertGreater(len(pdf), 1000)
+ 
++    def test_a_reprint_draws_the_logo_it_was_issued_with(self):
++        """
++        O841: posted with no logo, an invoice reprints with none; posted under logo A, it prints A, and once logo B is
++        uploaded its reprint still draws A, not B. The logo is kept with the rest of what was issued.
++        """
++        from unittest import mock
++
++        from apps.core import company_logo
++        from apps.core.tests_company_logo import picture
++
++        bare = self.make_invoice()
++        first = company_logo.upload(Company.get(), picture(), name="a.png")
++        under_a = self.make_invoice()
++        drawn, real = [], company_logo.drawing
++
++        def seen(logo):
++            drawn.append(logo)
++            return real(logo)
++
++        with mock.patch.object(company_logo, "drawing", side_effect=seen):
++            under_a.render_pdf()
++            second = company_logo.upload(Company.get(), picture(80, 40), name="b.png")
++            Invoice.objects.get(pk=under_a.pk).render_pdf()
++            Invoice.objects.get(pk=bare.pk).render_pdf()
++        self.assertNotEqual(first.pk, second.pk)
++        self.assertEqual(drawn, [first.pk, first.pk, None])
++
+     def test_a_draft_invoice_can_be_previewed(self):
+         invoice = self.make_invoice(post=False)
+         self.assertTrue(invoice.render_pdf().startswith(b"%PDF-"))
+diff --git a/apps/sales/tests_samples.py b/apps/sales/tests_samples.py
+index eb5195ac..0552bd5c 100644
+--- a/apps/sales/tests_samples.py
++++ b/apps/sales/tests_samples.py
+@@ -131,3 +131,31 @@ class SamplesOverTheApiTests(SampleTestCase):
+         self.assertEqual(SalesOrder.objects.get(pk=made.json()["id"]).sample, SampleKind.FREE)
+         refused = rep.patch(f"/api/sales/sales-orders/{made.json()['id']}/", {"sample": "given away"}, format="json")
+         self.assertEqual(refused.status_code, 400)
++
++
++class TheChallanSaysTheGoodsGoFreeTests(SampleTestCase):
++    """
++    O849: a free sample leaves on the delivery challan alone, and the challan says so: free of cost, no
++    consideration, no tax invoice, moved under rule 55(1)(c). A billed sample's challan and an ordinary one say
++    nothing of it, nor does the challan of free goods coming back.
++    """
++
++    def printed(self, delivery):
++        from apps.core.documents import printed_text
++
++        from .documents import render_delivery_pdf
++
++        with printed_text() as seen:
++            self.assertTrue(render_delivery_pdf(delivery).startswith(b"%PDF-"))
++        return "\n".join(seen)
++
++    def test_a_free_samples_challan_says_the_goods_go_free(self):
++        delivery = self.ship(self.sample_order(SampleKind.FREE), "50")
++        text = self.printed(delivery)
++        self.assertIn("Free sample: no consideration", text)
++        self.assertIn("Goods sent free of cost as samples, not for sale", text)
++        self.assertIn("rule 55(1)(c) of the CGST Rules, 2017", text)
++        back = delivery.create_return(quantities={delivery.lines.get(): Decimal("10")})
++        self.assertNotIn("free of cost", self.printed(back))
++        billed = self.ship(self.sample_order(SampleKind.BILLED, price="12"), "50")
++        self.assertNotIn("free of cost", self.printed(billed))
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index e1936f70..fdc3a230 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -398,14 +398,12 @@ missing), **minor**.
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+-| O841 | sales | A reprinted tax invoice prints today's logo. issued_particulars freezes the supplier block without the logo, and render_invoice_pdf passes none, so render_document draws company.logo_id as it stands. Upload logo A, post and print; upload logo B; the reprint draws B. The fix is written out in reports/w2-plat-fix.md (F6): the logo kept in particulars["supplier"] and passed as logo= | rule | open |
+ | O842 | sales | Quotation._convert_to_order confirms the order unconditionally. With stage 1 Sales Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00 quotation accepted with approve_as a Sales Manager gets stage 1, then confirm() refuses for stage 2, so the whole acceptance is refused and no AR Manager ever has an order to approve. Wanted: leave the order a draft awaiting its stage (reports/w2-plat-fix.md, F3 sales half) | rule | open |
+ | O843 | sales | Decision for the owner: SalesOrder.margin_percent and cost_total leave out broker commission, so an order at 12% gross margin that pays a broker 10% clears a 10% margin floor. Should the commission count against the floor? | rule | open |
+ | O844 | sales | brokers.accrue returns nothing for a sales debit note (invoice.debits_id), though a credit note takes commission back. A price raised by a 10,000.00 debit note on an order paying 2% brokerage accrues no 200.00 | books | open |
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |
+-| O849 | sales | A free sample leaves on the delivery challan alone, and the challan (sales/documents.py) does not say the goods go free. A challan for goods sent free (rule 55) should say so; the tax adviser to confirm the wording | statutory | open |
+ | O850 | sales | TenderForm.tsx offers "Take back the order" whenever the tender has an order, but Tender.take_back_what_it_made refuses unless that order is a draft, so on a confirmed order the button always fails | minor | open |
+ | O852 | sales | refuse_two_agreed_prices compares currency_id exactly. A rate contract with no currency (what Tender.make_rate_contract creates) and one in INR can carry the same item over overlapping windows; applicable_price_lists offers both to an INR order, and whichever has the later valid_from sets the price | rule | open |
+ | O854 | core | PartyRole has no broker role: a broker is any party with the vendor role (sales/brokers.py settle_the_orders_broker requires VENDOR), so brokers cannot be listed apart from suppliers, and any supplier can be picked as an order's broker | minor | open |

@@ -1,0 +1,21 @@
+w3: O816 output booked with no shift is read against the shifts that booked none
+
+daily_against_target keyed a machine's output booked naming no shift as
+(machine, None) with no target, and gave every active shift of that
+machine an empty row at 0%. A machine that made its whole target read 0%
+on each shift beside a row holding the output with no target.
+
+That output is now read against the targets of the machine's shifts that
+booked nothing of their own, added where they share a unit, and those
+shifts are not listed apart: 240 kg by hand against two shifts of 120
+reads 100.00%; a day doff of 56 plus 90 by hand reads D 46.67% and the
+rest 75.00% of the night's 120.
+
+Failed without the fix: tests_targets OutputBookedWithNoShiftTests
+test_a_whole_day_entered_with_no_shift_reads_against_both_shifts read
+D 0 of 120 kg 0.00%, N 0 of 120 kg 0.00%, and a row of 240 with no target.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

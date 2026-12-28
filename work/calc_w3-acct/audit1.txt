@@ -1,0 +1,8 @@
+uncalled method: accounting.VendorTransferFile.is_sent() (bank_file.py:292) is asked for by nothing outside its tests: built, and not wired to anything. Wire it, remove it, or say in CALLED_FROM_OUTSIDE who calls it by name.
+document silent on its closed states: accounting.BalanceConfirmation has a status and lines written by their own route (accounting.ReplyItem), and declares no CLOSED_STATES: say the states its lines take no change in.
+unconstrained number: accounting.BalanceConfirmation.number has no partial unique constraint — two documents can share a number.
+unsigned money: accounting.BalanceConfirmationLine.amount has no check constraint on its sign.
+unsigned money: accounting.ReplyItem.amount has no check constraint on its sign.
+number kept past a rollback: accounting confirmations.py:168 save() numbers the object in hand outside @serialised or @numbered_in_one_transaction: rolled back, the sequence gives the number to the next document and this object keeps it, so a retry carries a number another document holds (O380). Decorate the method, or number inside `with gives_back_its_number(self)`.
+
+6 finding(s).

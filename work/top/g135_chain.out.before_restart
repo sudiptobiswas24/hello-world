@@ -1,0 +1,5 @@
+05:42 HEAD 3a4d6ddec04c58bffdb53e0a11bab87b8616bacc
+05:42 start ui (MemAvailable 13.9 GB)
+05:54 ui passed
+05:54 start mig (MemAvailable 13.3 GB)
+05:54 start pg-a (MemAvailable 13.2 GB)

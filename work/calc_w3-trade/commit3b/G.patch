@@ -1,0 +1,235 @@
+diff --git a/apps/purchasing/models.py b/apps/purchasing/models.py
+index 12fa13ef..89d40f93 100644
+--- a/apps/purchasing/models.py
++++ b/apps/purchasing/models.py
+@@ -7061,6 +7061,26 @@ def orders_to_receive(orders):
+         if line.quantity_open() > 0})
+ 
+ 
++def _drop_ship_cost_by_delivery(parts):
++    """
++    {sales delivery: {cost of sales account: amount}}: what a drop-ship receipt's return took back from cost of sales
++    for the goods each sales delivery gives back (O845). `parts` is {receipt line: [(sales delivery, quantity)]}, its
++    cost split by what each delivery takes: each part at the line's frozen unit cost, the last taking what is left
++    of drop_ship_cost(), so the parts add to the paisa the receipt's entry booked.
++    """
++    split = defaultdict(lambda: defaultdict(Decimal))
++    for line, given in parts.items():
++        item = line.order_line.item
++        if not item.track_inventory:
++            continue
++        whole, used = line.drop_ship_cost(), Decimal("0")
++        for index, (delivery, taken) in enumerate(given):
++            share = whole - used if index == len(given) - 1 else round_money(taken * line.accrued_unit_cost)
++            used += share
++            split[delivery][cogs_account_for(item)] += share
++    return {delivery: dict(accounts) for delivery, accounts in split.items()}
++
++
+ def drop_ship_awaited(sales_line_ids, excluding=None):
+     """
+     {sales order line pk: what open drop-ship lines are still to deliver
+@@ -8711,6 +8731,7 @@ class GoodsReceipt(AuditModel):
+             # nothing at all.
+             made_by = self.reverses.number
+             taking = defaultdict(dict)
++            parts = defaultdict(list)  # each receipt line's (delivery, quantity) it gives back: its cost follows (O845)
+             for line in sales_lines:
+                 remaining = line.quantity_received
+                 shipped = DeliveryLine.objects.filter(
+@@ -8728,9 +8749,11 @@ class GoodsReceipt(AuditModel):
+                         continue
+                     taken = min(left, remaining)
+                     taking[row.delivery][row] = taking[row.delivery].get(row, Decimal("0")) + taken
++                    parts[line].append((row.delivery, taken))
+                     remaining -= taken
++            cost = _drop_ship_cost_by_delivery(parts)
+             for delivery, quantities in taking.items():
+-                delivery.create_return(credit_invoices=False, quantities=quantities)
++                delivery.create_return(credit_invoices=False, quantities=quantities, drop_ship_cost=cost.get(delivery))
+         elif sales_lines:
+             delivery = Delivery.objects.create(
+                 sales_order=self.purchase_order.drop_ship_for,
+@@ -8743,7 +8766,13 @@ class GoodsReceipt(AuditModel):
+                     delivery=delivery, order_line=line.order_line.sales_order_line,
+                     warehouse=line.warehouse, quantity_shipped=line.quantity_received,
+                 )
+-            delivery.post()
++            # What this receipt booked to cost of sales for the goods, which a sample's cost moves from (O845): the
++            # delivery's own entry books nothing for a drop-ship.
++            cost = defaultdict(Decimal)
++            for line in sales_lines:
++                if line.order_line.item.track_inventory:
++                    cost[cogs_account_for(line.order_line.item)] += line.drop_ship_cost()
++            delivery.post(drop_ship_cost=dict(cost))
+ 
+         self.posted = True
+         self.posted_at = timezone.now()
+diff --git a/apps/purchasing/tests_drop_ship.py b/apps/purchasing/tests_drop_ship.py
+index 71a44f50..482f9eb1 100644
+--- a/apps/purchasing/tests_drop_ship.py
++++ b/apps/purchasing/tests_drop_ship.py
+@@ -456,3 +456,43 @@ class ADropShipOrderKeepsTheSalesOrderItDeliversToTests(PurchasingLifecycleTestC
+             order.save()
+         GoodsReceipt.objects.get(pk=receipt.pk).create_return(debit_bills=False)
+         self.assertEqual(sale.lines.get().quantity_shipped(), Decimal("0"))
++
++
++class ADropShippedSampleTests(DropShipTestCase):
++    """
++    O845: 10 of the item at 6.00 drop-shipped to a customer as a free sample. The vendor's receipt charges 60.00 to
++    cost of sales, and the sample moves it to samples, as a sample shipped from the shelf moves its delivery's cost:
++    the delivery's own entry books nothing for a drop-ship, so the cost stayed in cost of sales. 4 sent back to the
++    vendor take 24.00 back from cost of sales on the receipt's return, and the sample's return takes the 24.00 back
++    from samples: 36.00 left there, cost of sales 0.00 throughout.
++    """
++
++    def setUp(self):
++        from apps.sales.models import SalesSettings
++
++        super().setUp()
++        self.samples = Account.objects.create(code="5700", name="Samples", account_type=AccountType.EXPENSE)
++        settings = SalesSettings.get()
++        settings.samples_account = self.samples
++        settings.save()
++
++    def test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods(self):
++        from apps.sales.samples import SampleKind
++
++        sale = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 1, 1),
++                                         currency=self.usd, sample=SampleKind.FREE)
++        SalesOrderLine.objects.create(order=sale, item=self.item, uom=self.uom, quantity=Decimal("10"),
++                                      unit_price=Decimal("0"), revenue_account=self.revenue)
++        sale.confirm()
++        order = PurchaseOrder.create_for_drop_ship(sale, self.vendor, order_date=datetime.date(2026, 1, 2))
++        order.confirm()
++        receipt = self.receive(order, "10")
++        self.assertEqual(receipt.journal_entry.lines.get(account=self.cogs).debit, Decimal("60.00"))
++        delivery = Delivery.objects.get(sales_order=sale, is_drop_ship=True, reverses__isnull=True)
++        self.assertEqual(delivery.samples_entry.lines.get(account=self.samples).debit, Decimal("60.00"))
++        self.assertEqual((self.balance(self.cogs), self.balance(self.samples)), (Decimal("0"), Decimal("60.00")))
++        GoodsReceipt.objects.get(pk=receipt.pk).create_return(quantities={receipt.lines.get(): Decimal("4")},
++                                                               debit_bills=False)
++        returned = Delivery.objects.get(sales_order=sale, reverses=delivery)
++        self.assertEqual(returned.samples_entry.lines.get(account=self.samples).credit, Decimal("24.00"))
++        self.assertEqual((self.balance(self.cogs), self.balance(self.samples)), (Decimal("0"), Decimal("36.00")))
+diff --git a/apps/sales/models.py b/apps/sales/models.py
+index 16e307d6..be7aff9b 100644
+--- a/apps/sales/models.py
++++ b/apps/sales/models.py
+@@ -5716,10 +5716,14 @@ class Delivery(AuditModel):
+ 
+     @serialised("posted", held_first=True)
+     @takes_back(when=lambda self: self.is_return())
+-    def post(self, by=None):
++    def post(self, by=None, drop_ship_cost=None):
+         """
+         Ship it. A load the customer's credit refuses (refuse_dispatch_beyond_credit) goes only as accounts let it
+         go beforehand (release_credit), and is shipped by somebody else.
++
++        `drop_ship_cost`, from the vendor's drop-ship receipt that raises and posts this delivery: {cost of sales
++        account: amount} it booked for these goods, which a sample's cost is moved from (samples.py, O845). A
++        drop-ship's own entry books nothing: the receipt charged cost of sales.
+         """
+         if self.posted:
+             raise ValidationError("This delivery is already posted.")
+@@ -6073,7 +6077,7 @@ class Delivery(AuditModel):
+                            "returned_under_release", "journal_entry", "updated_at"]
+         )
+         # A sample's goods cost a selling expense, not a sale's cost: moved off its own entry (samples.py).
+-        self.samples_entry = book_to_samples(self, is_return)
++        self.samples_entry = book_to_samples(self, is_return, booked=drop_ship_cost if self.is_drop_ship else None)
+         if self.samples_entry is not None:
+             super(Delivery, self).save(update_fields=["samples_entry", "updated_at"])
+         # Billed before it shipped (an order invoiced on order): the truck travels on that invoice.
+@@ -6198,7 +6202,8 @@ class Delivery(AuditModel):
+ 
+     @serialised("posted", held_first="locked_before_returning")
+     @takes_back
+-    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None):
++    def create_return(self, credit_invoices=True, quantities=None, post_notes=True, reason="", note="", into=None,
++                      drop_ship_cost=None):
+         """
+         Take goods back: reverse the stock movement and, unless this is a
+         replacement rather than a refund, credit whatever was invoiced for
+@@ -6283,7 +6288,8 @@ class Delivery(AuditModel):
+             hold_with_what_they_draw(Invoice.objects.filter(posted=True, credits__isnull=True,
+                                                             lines__order_line__in=self.lines.values("order_line"))
+                                      .distinct().order_by("pk"))
+-        customer_return.post()
++        # A drop-ship's goods went back to the vendor, whose receipt return took back the cost of sales (O845).
++        customer_return.post(drop_ship_cost=drop_ship_cost)
+         # Credited for what came back on this return, not for everything
+         # the delivery carried.
+         # Each names the return it credits (Invoice.settles_return), so a replacement is never drafted for goods
+diff --git a/apps/sales/samples.py b/apps/sales/samples.py
+index 367659c5..faee5596 100644
+--- a/apps/sales/samples.py
++++ b/apps/sales/samples.py
+@@ -5,8 +5,9 @@ An order marked as a sample is either free (sent for the customer to try: never
+ any order). Either way what the goods cost is a selling expense, not the cost of a sale: as its delivery posts,
+ the cost it booked to cost of sales is moved to the samples account named in the sales settings, Dr Samples /
+ Cr Cost of sales, line for line with what the delivery's own entry booked (read off that entry, not worked out
+-again). A return of sample goods takes the same back: Dr Cost of sales / Cr Samples. The entry is kept on the
+-delivery (samples_entry).
++again), or for a drop-ship what the vendor's receipt booked to cost of sales for the goods (O845). A return of
++sample goods takes the same back: Dr Cost of sales / Cr Samples. The entry is kept on the delivery
++(samples_entry).
+ 
+ Fixed once anything has shipped or been invoiced on the order: the goods went out, and were costed, as one or
+ the other.
+@@ -43,25 +44,33 @@ def refuse_changing_the_kind(order, before):
+                                           "and which kind, stands now."]})
+ 
+ 
+-def book_to_samples(delivery, is_return):
++def book_to_samples(delivery, is_return, booked=None):
+     """
+     Delivery.post asks it after its own entry: the cost of a sample's goods moved from cost of sales to samples.
+     Returns the entry, or None where the order is no sample or nothing was costed.
++
++    `booked` is {cost of sales account: amount} where the delivery's own entry did not book the cost: a drop-ship,
++    whose vendor's receipt charged cost of sales (purchasing's _post_drop_ship, which passes what it booked for
++    these goods). Read off the delivery's entry, a drop-shipped sample's cost stayed in cost of sales (O845).
+     """
+     from apps.accounting.models import JournalEntry, JournalLine
+ 
+     from .sales_settings import SalesSettings
+ 
+     order = delivery.sales_order
+-    if not order.sample or delivery.journal_entry_id is None:
++    if not order.sample:
+         return None
+-    booked = {}
+-    # The delivery's entry is cost of sales against inventory (post_inventory_entry, "out"): shipped, the cost side
+-    # is its debits; returned, its credits. Read off what it booked, never the item's accounts as they stand now.
+-    for line in delivery.journal_entry.lines.select_related("account"):
+-        amount = line.credit if is_return else line.debit
+-        if amount:
+-            booked[line.account] = booked.get(line.account, ZERO) + amount
++    if booked is not None:
++        booked = {account: amount for account, amount in booked.items() if amount}
++    elif delivery.journal_entry_id is not None:
++        booked = {}
++        # The delivery's entry is cost of sales against inventory (post_inventory_entry, "out"): shipped, the cost
++        # side is its debits; returned, its credits. Read off what it booked, never the item's accounts as they
++        # stand now.
++        for line in delivery.journal_entry.lines.select_related("account"):
++            amount = line.credit if is_return else line.debit
++            if amount:
++                booked[line.account] = booked.get(line.account, ZERO) + amount
+     if not booked:
+         return None
+     samples = SalesSettings.account("samples", f"{delivery.number} ships samples costing {sum(booked.values())}")
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index a2f68e47..305a0f0a 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -404,7 +404,6 @@ missing), **minor**.
+ | O842 | sales | Quotation._convert_to_order confirms the order unconditionally. With stage 1 Sales Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00 quotation accepted with approve_as a Sales Manager gets stage 1, then confirm() refuses for stage 2, so the whole acceptance is refused and no AR Manager ever has an order to approve. Wanted: leave the order a draft awaiting its stage (reports/w2-plat-fix.md, F3 sales half) | rule | open |
+ | O843 | sales | Decision for the owner: SalesOrder.margin_percent and cost_total leave out broker commission, so an order at 12% gross margin that pays a broker 10% clears a 10% margin floor. Should the commission count against the floor? | rule | open |
+ | O844 | sales | brokers.accrue returns nothing for a sales debit note (invoice.debits_id), though a credit note takes commission back. A price raised by a 10,000.00 debit note on an order paying 2% brokerage accrues no 200.00 | books | open |
+-| O845 | sales | samples.book_to_samples moves cost only from the delivery's own journal entry. A drop-shipped sample delivery has none, because the vendor's receipt charged cost of sales, so its cost stays in cost of sales instead of going to samples | books | open |
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |

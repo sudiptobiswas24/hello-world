@@ -1,0 +1,125 @@
+Found 26 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FF........................
+======================================================================
+FAIL: test_a_clerk_is_not_offered_it (apps.web.tests_browser_w3gst_annual.AnnualReturnInTheBrowserTests.test_a_clerk_is_not_offered_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests_browser_w3gst_annual.py", line 82, in test_a_clerk_is_not_offered_it
+    expect(self.links(page, "Purchase orders")).not_to_have_count(0)  # the rail is drawn: an absence means something
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14170, in not_to_have_count
+    self._sync(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 479, in not_to_have_count
+    await self._not.to_have_count(count, timeout)
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 465, in to_have_count
+    await self._expect_impl(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected not to have count '0'
+Actual value: 0 
+Call log:
+  - Expect "not_to_have_count" locator("a").filter(has_text=re.compile(r"^\s*Purchase\ orders\s*$")) with timeout 15000ms
+  - waiting for locator("a").filter(has_text=re.compile(r"^\s*Purchase\ orders\s*$"))
+    30 × locator resolved to 0 elements
+       - unexpected value "0"
+
+
+======================================================================
+FAIL: test_the_gst_officer_reads_9_and_9c_and_records_9_filed (apps.web.tests_browser_w3gst_annual.AnnualReturnInTheBrowserTests.test_the_gst_officer_reads_9_and_9c_and_records_9_filed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests_browser_w3gst_annual.py", line 50, in test_the_gst_officer_reads_9_and_9c_and_records_9_filed
+    expect(page.locator("tbody tr", has_text="Turnover (revenue from operations)")).to_contain_text("1,12,500.00")
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14961, in to_contain_text
+    self._sync(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 303, in to_contain_text
+    await self._expect_impl(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-gst/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to contain text '1,12,500.00'
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_contain_text" locator("tbody tr").filter(has_text="Turnover (revenue from operations)") with timeout 15000ms
+  - waiting for locator("tbody tr").filter(has_text="Turnover (revenue from operations)")
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: DP
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/unacknowledged
+  - link "Purchasing":
+    - /url: /app/purchasing/bills
+  - link "Production":
+    - /url: /app/production/still-out
+  - link "Accounts":
+    - /url: /app/accounts/chart
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Deccan Polysacks / Accounts
+  - navigation "Accounts screens":
+    - button "Ledger ▾"
+    - button "GST ▾"
+    - link "Statutory calendar":
+      - /url: /app/accounts/statutory-calendar
+    - button "Reporting ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - heading "GSTR-9C reconciliation" [level=1]
+  - text: Year
+  - combobox "Year":
+    - option "2025-26" [selected]
+    - option "2024-25"
+    - option "2023-24"
+    - option "2022-23"
+    - option "2021-22"
+    - option "2020-21"
+  - table:
+    - rowgroup:
+      - row "Table Description Amount IGST CGST SGST Cess":
+        - columnheader "Table"
+        - columnheader "Description"
+        - columnheader "Amount"
+        - columnheader "IGST"
+        - columnheader "CGST"
+        - columnheader "SGST"
+        - columnheader "Cess"
+    - rowgroup:
+      - row:
+        - cell
+        - cell
+        - cell
+        - cell
+        - cell
+        - cell
+        - cell
+- status
+
+----------------------------------------------------------------------
+Ran 26 tests in 557.553s
+
+FAILED (failures=2)
+Destroying test database for alias 'default'...
+exit=1

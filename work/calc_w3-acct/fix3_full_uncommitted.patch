@@ -1,0 +1,311 @@
+diff --git a/apps/accounting/confirmations.py b/apps/accounting/confirmations.py
+index a3fe945e..a1f25811 100644
+--- a/apps/accounting/confirmations.py
++++ b/apps/accounting/confirmations.py
+@@ -253,9 +253,12 @@ class BalanceConfirmation(AuditModel):
+                 items.append({"kind": LineKind.OTHER, "reference": "",
+                               "their_reference": "", "date": None, "currency_code": "", "open_in_currency": None,
+                               "amount": gap})
+-            count = cls.objects.filter(run=run).count()
+-            made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
+-                                      **audit)
++            # From a sequence, which never gives a number back: counted from the letters standing, a letter deleted
++            # unsent (its reverse) made the next one take a number already used, and every letter after it in the run
++            # was refused. A printed letter may have gone by post under the number of one deleted since.
++            number = DocumentSequence.next_for("accounting.balanceconfirmation", run.as_at,
++                                               name="Balance confirmation letters", prefix="BC-")
++            made = cls.objects.create(run=run, party=party, number=number, balance=balance, **audit)
+             BalanceConfirmationLine.objects.bulk_create([BalanceConfirmationLine(
+                 confirmation=made, kind=row["kind"], reference=row["reference"][:64],
+                 their_reference=(row["their_reference"] or "")[:64], date=row["date"],
+diff --git a/apps/accounting/tests_balance_confirmations.py b/apps/accounting/tests_balance_confirmations.py
+index 49d7fb0c..edb91eb3 100644
+--- a/apps/accounting/tests_balance_confirmations.py
++++ b/apps/accounting/tests_balance_confirmations.py
+@@ -324,3 +324,35 @@ class OverTheApi(ConfirmationTestCase):
+         self.assertEqual(keeper.get("/api/accounting/balance-confirmations/differences/").json()["count"], 0)
+         self.assertEqual(self.as_("Purchasing Clerk").post(f"/api/accounting/balance-confirmations/{pk}/withdraw_reply/",
+                                                            {}, format="json").status_code, 403)
++
++
++class ANumberIsNeverUsedTwice(OverTheApi):
++    """The review's p6: a letter deleted unsent left its run numbering into a number already taken."""
++
++    def test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted(self):
++        run = self.make_run()
++        with on(OCT5):
++            kosi = BalanceConfirmation.make(run, self.kosi)
++            ganga = BalanceConfirmation.make(run, self.ganga)
++        deleted = kosi.number
++        kosi.delete()  # not emailed, not answered: its reverse
++        with on(OCT5):
++            again = BalanceConfirmation.make(run, self.kosi)
++        self.assertNotIn(again.number, (deleted, ganga.number))
++        self.assertEqual(again.balance, Decimal("111100.00"))
++        third = self.vendor("V-THIRD", "Third Weavers", "")
++        self.bill(third, D(2026, 9, 20), "TW/1", "1000")
++        fourth = self.vendor("V-FOURTH", "Fourth Films", "")
++        self.bill(fourth, D(2026, 9, 21), "FF/9", "2000")
++        keeper = self.as_("Bookkeeper")
++        with on(D(2026, 10, 6)):
++            one = keeper.post("/api/accounting/balance-confirmations/", {"run": run.pk, "party": third.pk},
++                              format="json")
++            every = keeper.post(f"/api/accounting/balance-confirmation-runs/{run.pk}/add_every_party/", {},
++                                format="json")
++        self.assertEqual(one.status_code, 201, one.content)
++        self.assertEqual(one.json()["balance"], "1000.00")
++        self.assertEqual(every.status_code, 200, every.content)
++        numbers = list(BalanceConfirmation.objects.filter(run=run).values_list("number", flat=True))
++        self.assertEqual((len(numbers), len(set(numbers)), deleted in numbers), (4, 4, False))
++        self.assertEqual(BalanceConfirmation.objects.get(run=run, party=fourth).balance, Decimal("2000.00"))
+diff --git a/apps/assets/models.py b/apps/assets/models.py
+index 1642d768..31bafbd1 100644
+--- a/apps/assets/models.py
++++ b/apps/assets/models.py
+@@ -304,6 +304,10 @@ class FixedAsset(Extensible, AuditModel):
+         "assets.UsefulLifeClass", null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+         help_text="Its Schedule II Part C class: its category's when it went into service. Whether it earns extra "
+                   "shift depreciation is read from this, not from what the category says by then.")
++    residual_justification = models.TextField(
++        blank=True, editable=False,
++        help_text="Why its residual is above 5% of cost: its category's justification when it went into service, "
++                  "which the notes print for the years it is charged. Empty for a residual within 5%.")
+     parent = models.ForeignKey(
+         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="components",
+         help_text="The machine it is a component of (Schedule II Part A (4)): a significant part with a life of its "
+@@ -385,8 +389,9 @@ class FixedAsset(Extensible, AuditModel):
+     # Read through the category, these are what the next asset gets, not
+     # what this one stands on; `manage.py audit_invariants` refuses that read.
+     KEPT_FROM = {"category": STANDS_ON}
+-    # The category's own Part C class, read for the category's own rows: the life a category dates and what the
+-    # notes print beside it are the category's as it stands. An asset's class is its own (life_class_of).
++    # The category's own Part C class, read for the category's own rows: the life a category dates is measured
++    # against the category's class as it stands. An asset's class is its own (life_class_of), and the notes print
++    # the classes its assets kept (notes.disclosure).
+     KEPT_BY = ("statutory_class", "statutory_months")
+ 
+     # In a transaction of its own: a correction of the go-live figures holds the row (below).
+@@ -769,7 +774,8 @@ class FixedAsset(Extensible, AuditModel):
+         if opened is not None:
+             self.capitalisation_entry = opened
+         self.save(update_fields=["number", "in_service_date", "status", "capitalisation_entry",
+-                                 "depreciated_before", "opening_depreciation", "life_months", "updated_at"])
++                                 "depreciated_before", "opening_depreciation", "life_months",
++                                 "residual_justification", "updated_at"])
+         # Its parts go into service with it, each its own asset with its own charges.
+         for part in self.components.filter(status=AssetStatus.DRAFT).order_by("pk"):
+             part.place_in_service(on_date=in_service, _with_its_machine=True)
+@@ -853,6 +859,7 @@ class FixedAsset(Extensible, AuditModel):
+         """
+         method = self.stands_on("method")
+         if method not in schedule_ii.SCHEDULE_II_METHODS:
++            self.residual_justification = ""  # none asked: not one kept from a capitalisation undone since
+             return
+         category = self.category
+         if self.parent_id is None:
+@@ -868,6 +875,9 @@ class FixedAsset(Extensible, AuditModel):
+             raise ValidationError({"salvage_value": [
+                 f"A residual of {residual} is above 5% of its cost ({limit}): Schedule II allows that only with a "
+                 f"justification the notes disclose, set on {category}."]})
++        # Kept as it goes into service, as its method and class are: the notes print the justification its residual
++        # was allowed on, for every year it is charged, whatever the category says for assets to come.
++        self.residual_justification = category.residual_justification if residual > limit else ""
+         if method == DepreciationMethod.SCHEDULE_II_WDV and residual <= 0:
+             raise ValidationError({"salvage_value": [
+                 "A written-down value runs down to a residual: with none, the rate would be every rupee at once."]})
+diff --git a/apps/assets/notes.py b/apps/assets/notes.py
+index 38aa4c03..407ae9d2 100644
+--- a/apps/assets/notes.py
++++ b/apps/assets/notes.py
+@@ -20,7 +20,10 @@ from django.core.exceptions import ValidationError
+ 
+ from apps.core.models import to_date
+ 
+-from .models import AssetStatus, DepreciationEntry, FixedAsset, asset_register
++from apps.accounting.models import round_money
++
++from .models import AssetStatus, DepreciationEntry, DepreciationMethod, FixedAsset, asset_register
++from .schedule_ii import RESIDUAL_LIMIT_PERCENT
+ 
+ FIGURES = ("gross_opening", "additions", "disposals", "gross_adjustments", "gross_closing",
+            "depreciation_opening", "depreciation_for_period", "depreciation_on_disposals",
+@@ -44,13 +47,16 @@ def fixed_asset_schedule(start, end):
+         status=AssetStatus.DISPOSED, disposed_on__gte=start, disposed_on__lte=end)}
+     concerned = set(opening) | set(closing) | set(disposed)
+     assets = {asset.pk: asset for asset in FixedAsset.objects.select_related("category").filter(pk__in=concerned)}
++    by_category = {}
++    for pk in sorted(concerned):
++        by_category.setdefault(assets[pk].category_id, []).append(assets[pk])
+ 
+     rows = {}
+ 
+     def row_for(category):
+         if category.pk not in rows:
+             rows[category.pk] = {"category": category.code, "name": category.name, **{name: ZERO for name in FIGURES},
+-                                 **disclosure(category, start, end)}
++                                 **disclosure(category, start, end, by_category.get(category.pk, ()))}
+         return rows[category.pk]
+ 
+     for pk in sorted(concerned):
+@@ -88,11 +94,37 @@ def fixed_asset_schedule(start, end):
+     return {"start": start, "end": end, "rows": result, "totals": totals}
+ 
+ 
+-def disclosure(category, start, end):
+-    """What Schedule II asks the notes to say of a category, as it stood at the end of the period."""
+-    from .schedule_ii import statutory_class
++def justification_of(asset):
++    """Why its residual is above 5% of cost: kept as it went into service; a draft's is its category's, which it
++    would go into service on."""
++    if asset.status != AssetStatus.DRAFT:
++        return asset.residual_justification
++    over = (asset.salvage_value or ZERO) > round_money(asset.cost * RESIDUAL_LIMIT_PERCENT / 100)
++    return asset.category.residual_justification if over else ""
++
+ 
+-    life_class = statutory_class(category)
++def disclosure(category, start, end, assets=()):
++    """
++    What Schedule II asks the notes to say of a category for the period. The lives are the category's dated rows.
++    The method, Part C class, residual and its justification are what the period's `assets` were charged under:
++    each its own, kept as it went into service (a draft its category's). Read off the category as it stands, a
++    category set for assets to come rewrote the policy printed for years already charged (the w3-acct review,
++    finding 8). Where the assets differ, each is said: the methods and classes in turn, the highest residual, and
++    every justification kept.
++    """
++    from .schedule_ii import SCHEDULE_II_METHODS, life_class_of, statutory_class
++
++    assets = list(assets)
++    if assets:
++        methods = list(dict.fromkeys(asset.stands_on("method") for asset in assets))
++        classes = list(dict.fromkeys(kept for kept in map(life_class_of, assets) if kept is not None))
++    else:
++        methods = [category.method]
++        classes = [statutory_class(category)] if statutory_class(category) else []
++    life_class = classes[0] if len(classes) == 1 else None
++    by_schedule_ii = [asset for asset in assets if asset.stands_on("method") in SCHEDULE_II_METHODS and asset.cost]
++    residuals = [round_money((asset.salvage_value or ZERO) * 100 / asset.cost) for asset in by_schedule_ii]
++    justifications = list(dict.fromkeys(kept for kept in map(justification_of, by_schedule_ii) if kept.strip()))
+     in_force = category.lives.filter(applies_from__lte=end).order_by("-applies_from").first()
+     part_c_years = life_class.life_on(end) if life_class else None
+     changes = [
+@@ -101,13 +133,13 @@ def disclosure(category, start, end):
+         for row in category.lives.filter(applies_from__gte=start, applies_from__lte=end).order_by("applies_from")
+     ]
+     return {
+-        "method": category.get_method_display(),
++        "method": "; ".join(str(DepreciationMethod(method).label) for method in methods if method),
+         "life_months": in_force.life_months if in_force else category.default_life_months,
+-        "part_c": str(life_class) if life_class else "",
++        "part_c": "; ".join(str(kept) for kept in classes),
+         "part_c_life_years": part_c_years,
+         "life_justification": in_force.justification if in_force else "",
+         "life_changes": changes,
+-        "residual_percent": category.residual_percent if category.is_schedule_ii() else None,
+-        "residual_justification": category.residual_justification,
++        "residual_percent": max(residuals) if residuals else None,
++        "residual_justification": " ".join(justifications),
+     }
+ 
+diff --git a/apps/assets/schedule_ii.py b/apps/assets/schedule_ii.py
+index 3c229a89..9f59ece2 100644
+--- a/apps/assets/schedule_ii.py
++++ b/apps/assets/schedule_ii.py
+@@ -210,9 +210,14 @@ class CategoryLife(AuditModel):
+         years = category.life_class.life_on(self.applies_from) if category.life_class_id else None
+         return years * 12 if years else None
+ 
+-    def _refuse_once_charged(self, since, doing):
+-        """`doing` refused when an asset following the category is charged for a month from `since`."""
+-        assets = list(following_assets(self.category))
++    def _refuse_once_charged(self, since, doing, categories=None):
++        """
++        `doing` refused when an asset following any of `categories` (its own, if none are named) is charged for a
++        month from `since`. Their assets are held in one call, in key order, whichever category each follows.
++        """
++        assets = {asset.pk: asset for category in (categories or [self.category])
++                  for asset in following_assets(category)}
++        assets = [assets[pk] for pk in sorted(assets)]
+         lock_rows(*assets, refresh=False)
+         charged = last_charged(assets, since)
+         if charged is not None:
+@@ -240,11 +245,13 @@ class CategoryLife(AuditModel):
+                 f"a life of {self.life_months} months is used only with the justification Schedule II asks the "
+                 "notes to disclose."]})
+         if self.pk:
+-            before = CategoryLife.objects.get(pk=self.pk)
++            before = CategoryLife.objects.select_related("category").get(pk=self.pk)
+             if (before.category_id, before.applies_from, before.life_months) != (
+                     self.category_id, self.applies_from, self.life_months):
+-                self._refuse_once_charged(min(before.applies_from, self.applies_from),
+-                                          f"{before} is not changed")
++                # Both categories: moved off one, its assets lose a life they were charged at; asked of the new one
++                # alone, a life charged at was taken from under them (the w3-acct review, finding 5).
++                self._refuse_once_charged(min(before.applies_from, self.applies_from), f"{before} is not changed",
++                                          categories=[before.category, self.category])
+         else:
+             self._refuse_once_charged(self.applies_from, f"{self.category} takes no life from "
+                                                          f"{self.applies_from:%d %b %Y}")
+@@ -252,7 +259,9 @@ class CategoryLife(AuditModel):
+ 
+     @transaction.atomic
+     def delete(self, *args, **kwargs):
+-        self._refuse_once_charged(self.applies_from, f"{self} is not removed")
++        # As stored, not as this object was last changed in memory: what the charges read.
++        stored = CategoryLife.objects.select_related("category").get(pk=self.pk)
++        stored._refuse_once_charged(stored.applies_from, f"{stored} is not removed")
+         return super().delete(*args, **kwargs)
+ 
+ 
+diff --git a/apps/assets/serializers.py b/apps/assets/serializers.py
+index a0992e8f..1d4b6336 100644
+--- a/apps/assets/serializers.py
++++ b/apps/assets/serializers.py
+@@ -47,11 +47,11 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
+                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
+                   "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
+                   "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
+-                  "life_class", "life_class_name", "split_off"]
++                  "life_class", "life_class_name", "split_off", "residual_justification"]
+         read_only_fields = ["number", "bill_line", "status", "disposed_on",
+                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
+                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
+-                            "buyer", "proceeds_account", "retired_by", "life_class"]
++                            "buyer", "proceeds_account", "retired_by", "life_class", "residual_justification"]
+ 
+     def get_life_class_name(self, obj):
+         """Its Schedule II Part C class: kept as it went into service, its category's while a draft."""
+diff --git a/apps/assets/tests_schedule_ii.py b/apps/assets/tests_schedule_ii.py
+index f191e95d..b8309a90 100644
+--- a/apps/assets/tests_schedule_ii.py
++++ b/apps/assets/tests_schedule_ii.py
+@@ -696,3 +696,29 @@ class AShiftRecordAfterAPartWentTests(AfterReview):
+         ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+         line.depreciate(through=D(2026, 11, 30))
+         self.assertEqual(self.charged(line, EXTRA_SHIFT), [(D(2026, 11, 30), Decimal("211.11"))])
++
++
++class ALifeStaysWhereItWasChargedTests(AfterReview):
++    def test_r5_a_life_charged_at_is_not_moved_to_another_category(self):
++        row = CategoryLife.objects.create(category=self.category, applies_from=D(2026, 6, 1), life_months=120,
++                                          justification="Worn dies.")
++        asset = self.in_service("120000", D(2026, 4, 15), "6000")
++        asset.depreciate(through=D(2026, 12, 31))
++        other = AssetCategory.objects.create(
++            code="OTHER", name="Other", asset_account=self.plant, accumulated_account=self.accumulated,
++            expense_account=self.depreciation, disposal_account=self.disposal, default_life_months=60,
++            method=DepreciationMethod.SCHEDULE_II_SLM)
++        controller = self.as_role("Controller")
++        moved = controller.patch(f"/api/assets/category-lives/{row.pk}/", {"category": other.pk}, format="json")
++        self.assertEqual(moved.status_code, 400, moved.content)
++        self.assertIn("charged through 31 Dec 2026", str(moved.json()))
++        asset = FixedAsset.objects.get(pk=asset.pk)
++        asset.depreciate(through=D(2027, 1, 31))
++        # 1,13,028.89 from June over 118 7/15 months: December and January alike.
++        self.assertEqual(self.charged(asset)[-2:], [(D(2026, 12, 31), Decimal("954.10")),
++                                                    (D(2027, 1, 31), Decimal("954.10"))])
++        # A row nothing was charged at moves freely, either way.
++        later = CategoryLife.objects.create(category=self.category, applies_from=D(2027, 5, 1), life_months=120,
++                                            justification="Worn dies.")
++        self.assertEqual(controller.patch(f"/api/assets/category-lives/{later.pk}/", {"category": other.pk},
++                                          format="json").status_code, 200)

@@ -1,0 +1,12 @@
+NOTICE:  database "sq_fx_z" does not exist, skipping
+before: rows|fresh|triggers|trgm|tables = 644|21|455|22|460
+zero: exit=0 seconds=1216.883016914; 0 error lines; last:   Unapplying purchasing.0001_squashed_2026... OK
+after zero: 524|15|0|16|408
+back: exit=0 seconds=359.087269551; last:   Applying web.0001_squashed_2026_special... OK
+migrate --check exit=0
+after back: 644|21|455|22|460
+sq_fx_z {"col": 6152, "con": 3408, "db": 1, "defacl": 2, "ext": 2, "extfn": 2, "fn": 2, "idx": 3122, "nsp": 1, "rel": 919, "role": 1, "seq": 459, "trg": 456}
+pg_dump exit=0
+/tmp/claude-0/s/887869910331/scratchpad/squash/fx/z/dump_sq_fx_z.sql 67435 lines; 21330 normalised
+catalogue vs sq_fx_new: 0 lines differ
+normalised dump vs sq_fx_new: 0 lines differ

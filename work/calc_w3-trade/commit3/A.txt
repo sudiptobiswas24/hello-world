@@ -1,0 +1,29 @@
+w3: the pending reports replay their day, read each line's figures once and write quantities at their places (O829, O837, O838, O839)
+
+The sales pending-orders and purchasing pending-lines reports, from the
+wave 2 register:
+
+- O838: ?as_of= moved only the day lateness was counted to. Both reports
+  now replay that day: orders placed after it are left out, and each
+  line's delivered, received, invoiced and billed figures are what the
+  posted documents dated on or before it give, net of returns, credit
+  and debit notes. A line closed short after the day is still listed.
+- O837: sales read three queries per open line. Its deliveries and
+  invoice lines are prefetched with the customer's profile, so the
+  tolerance a line is met within is read off the selected row
+  (SalesOrderLine._tolerances reads the cached profile).
+- O839: both wrote their own workbook through accounting's money cell,
+  so 1,000 kg read 1,000.00. They write through apps/core/xlsx.py, each
+  figure at its own places, as the shared export does.
+- O829: ?warehouse= on pending lines matched the line's own warehouse
+  only; a line naming none is in its default warehouse's list, as
+  Warehouse.named_or_defaulted reads everywhere else.
+
+Tests: tests_pending_orders (as of a past day; the figures read in a
+fixed number of queries; the workbook's 1000 and its date serial) and
+tests_pending_lines (AsOfADayTests, TheDefaultWarehouseTests).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,4 @@
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0102_tds_year_to_date.py
+    + Add field took_year_to_date to tdsdeduction
+    + Create model TdsYearToDate

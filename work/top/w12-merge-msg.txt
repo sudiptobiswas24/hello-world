@@ -1,0 +1,19 @@
+merge: wave 2 on wave 1; the screen check follows an action's url, and the Hindi menu names wave 2's three menus
+
+The screen check read a declared action's path before its url, while RecordScreen posts to the url when one is
+given. So "Rejected" on an artwork version, which posts to decide/, was checked against every action named
+reject and refused, and an action whose url is a literal (a lead's "Plan calls and visits", posting to
+activity-plans/start/) was not checked at all. It now reads the url first, as the screen does: 61 more writes
+are checked. A planted extra key on "Rejected" is refused against ArtworkVersionViewSet.decide.
+
+Seven writes the check cannot read statically are listed with what each sends, read by hand against the
+action or serializer: capitalise and prepayment (bodies filtered to the filled fields), the corrective-action,
+activity and store-issue-line creates (a computed parent key, a field builder), the conditions editor's save
+and the logo upload.
+
+The Hindi catalogue names Brokers, Counters and BIS, which wave 2 added as menus.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

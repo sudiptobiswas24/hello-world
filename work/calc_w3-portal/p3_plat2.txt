@@ -1,0 +1,473 @@
+Found 11 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+....F......
+======================================================================
+FAIL: test_thirty_rows_go_in_two_turns_and_a_failed_turn_says_how_far_it_got (apps.web.tests_browser_plat2.BulkInTurnsTests.test_thirty_rows_go_in_two_turns_and_a_failed_turn_says_how_far_it_got)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/tests_browser_plat2.py", line 262, in test_thirty_rows_go_in_two_turns_and_a_failed_turn_says_how_far_it_got
+    expect(page.get_by_text("30 of 30 sent")).to_be_visible()
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14811, in to_be_visible
+    self._sync(
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 852, in to_be_visible
+    await self._expect_impl(
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to be visible
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_be_visible" get_by_text("30 of 30 sent") with timeout 15000ms
+  - waiting for get_by_text("30 of 30 sent")
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/pending-orders
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/profitability
+  - link "How it's made":
+    - /url: /app/making/cost-sheets
+  - link "Quality":
+    - /url: /app/quality/complaints
+  - link "Accounts":
+    - /url: /app/accounts/cheques
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Sales
+  - navigation "Sales screens":
+    - button "Orders ▾"
+    - button "Invoicing ▾"
+    - button "Customers ▾"
+    - button "Pricing ▾"
+    - button "Team ▾"
+    - link "Broker commission":
+      - /url: /app/sales/broker-commission
+    - button "Reporting ▾"
+    - button "Configuration ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - heading "Invoices" [level=1]
+  - link "New":
+    - /url: /app/sales/invoices/new
+  - button "CSV"
+  - button "Excel"
+  - button "Group"
+  - searchbox "Search invoices"
+  - text: /
+  - navigation "Pages":
+    - text: 1–30 of 30
+    - button "Previous page" [disabled]: ‹
+    - button "Next page" [disabled]: ›
+    - combobox "Rows a page":
+      - option "50 a page" [selected]
+      - option "100 a page"
+      - option "200 a page"
+  - group "Narrow the list":
+    - button "Drafts"
+    - button "Posted"
+    - button "Credit notes"
+    - button "Advances"
+  - table:
+    - rowgroup:
+      - row "Choose every row on this page Number Customer Date Due Total Due now State":
+        - columnheader "Choose every row on this page":
+          - checkbox "Choose every row on this page"
+        - columnheader "Number":
+          - button "Number"
+        - columnheader "Customer"
+        - columnheader "Date":
+          - button "Date"
+        - columnheader "Due":
+          - button "Due"
+        - columnheader "Total"
+        - columnheader "Due now"
+        - columnheader "State"
+    - rowgroup:
+      - 'row "Choose #36 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #36"':
+          - 'checkbox "Choose #36"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/36
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #35 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #35"':
+          - 'checkbox "Choose #35"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/35
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #34 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #34"':
+          - 'checkbox "Choose #34"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/34
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #33 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #33"':
+          - 'checkbox "Choose #33"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/33
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #32 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #32"':
+          - 'checkbox "Choose #32"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/32
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #31 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #31"':
+          - 'checkbox "Choose #31"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/31
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #30 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #30"':
+          - 'checkbox "Choose #30"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/30
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #29 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #29"':
+          - 'checkbox "Choose #29"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/29
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #28 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #28"':
+          - 'checkbox "Choose #28"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/28
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #27 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #27"':
+          - 'checkbox "Choose #27"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/27
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #26 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #26"':
+          - 'checkbox "Choose #26"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/26
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #25 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #25"':
+          - 'checkbox "Choose #25"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/25
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #24 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #24"':
+          - 'checkbox "Choose #24"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/24
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #23 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #23"':
+          - 'checkbox "Choose #23"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/23
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #22 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #22"':
+          - 'checkbox "Choose #22"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/22
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #21 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #21"':
+          - 'checkbox "Choose #21"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/21
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #20 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #20"':
+          - 'checkbox "Choose #20"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/20
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #19 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #19"':
+          - 'checkbox "Choose #19"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/19
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #18 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #18"':
+          - 'checkbox "Choose #18"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/18
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #17 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #17"':
+          - 'checkbox "Choose #17"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/17
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #16 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #16"':
+          - 'checkbox "Choose #16"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/16
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #15 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #15"':
+          - 'checkbox "Choose #15"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/15
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #14 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #14"':
+          - 'checkbox "Choose #14"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/14
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #13 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #13"':
+          - 'checkbox "Choose #13"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/13
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #12 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #12"':
+          - 'checkbox "Choose #12"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/12
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #11 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #11"':
+          - 'checkbox "Choose #11"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/11
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #10 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #10"':
+          - 'checkbox "Choose #10"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/10
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #9 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #9"':
+          - 'checkbox "Choose #9"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/9
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #8 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #8"':
+          - 'checkbox "Choose #8"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/8
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+      - 'row "Choose #7 Draft Acme 02 Mar 2026 100.00 100.00 Draft"':
+        - 'cell "Choose #7"':
+          - 'checkbox "Choose #7"'
+        - cell "Draft":
+          - link "Draft":
+            - /url: /app/sales/invoices/7
+        - cell "Acme"
+        - cell "02 Mar 2026"
+        - cell
+        - cell "100.00"
+        - cell "100.00"
+        - cell "Draft"
+- status
+
+----------------------------------------------------------------------
+Ran 11 tests in 230.227s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+EXIT 1

@@ -1,0 +1,149 @@
+[detached HEAD 213c6590] w2: O722 cancelling an order opens its quotation and opportunity again; an opportunity can be reopened
+ Date: Fri Dec 25 10:37:52 2026 +0000
+ 10 files changed, 413 insertions(+), 10 deletions(-)
+ create mode 100644 apps/sales/migrations/0099_opportunity_reopened.py
+ create mode 100644 apps/sales/tests_reopen.py
+ create mode 100644 apps/web/tests_browser_sal.py
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging docs/RISKS.md
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 7f545b2e] w2: L22 billing and shipping policy per item, kept on each order line and enforced at invoice and delivery
+ Date: Fri Dec 25 11:05:14 2026 +0000
+ 14 files changed, 588 insertions(+), 16 deletions(-)
+ create mode 100644 apps/sales/migrations/0100_billing_and_shipping_by_item.py
+ create mode 100644 apps/sales/terms_api.py
+ create mode 100644 apps/sales/tests_item_terms.py
+ create mode 100644 frontend/src/modules/sales/ItemTerms.tsx
+ create mode 100644 frontend/src/modules/sales/ItemTermsForm.tsx
+[detached HEAD dee3bb60] w2: rate contracts on the sales side: a customer's agreed price per item for a window, kept on the order line
+ Date: Fri Dec 25 11:33:19 2026 +0000
+ 11 files changed, 476 insertions(+), 10 deletions(-)
+ create mode 100644 apps/sales/migrations/0101_rate_contracts.py
+ create mode 100644 apps/sales/tests_rate_contracts.py
+Auto-merging apps/core/management/commands/audit_invariants.py
+Auto-merging apps/core/management/commands/setup_roles.py
+[detached HEAD 256a34e1] w2: a customer return waits in a bay for inspection, saying why it came back, and can be replaced instead of credited
+ Date: Fri Dec 25 11:54:56 2026 +0000
+ 12 files changed, 938 insertions(+), 14 deletions(-)
+ create mode 100644 apps/sales/migrations/0102_returns_wait_for_inspection.py
+ create mode 100644 apps/sales/returns.py
+ create mode 100644 apps/sales/returns_api.py
+ create mode 100644 apps/sales/tests_return_inspection.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD c468615b] w2: pending orders: every open order line with what is ordered, delivered, invoiced, due and how late, and its workbook
+ Date: Fri Dec 25 12:10:39 2026 +0000
+ 7 files changed, 351 insertions(+), 1 deletion(-)
+ create mode 100644 apps/sales/pending_orders.py
+ create mode 100644 apps/sales/tests_pending_orders.py
+ create mode 100644 frontend/src/modules/sales/PendingOrders.tsx
+Auto-merging apps/web/management/commands/load_demo.py
+[detached HEAD 86c0ba53] w2: the demo plant shows an item policy, a return waiting for inspection with its replacement, and a reopened opportunity
+ Date: Fri Dec 25 20:15:10 2026 +0000
+ 2 files changed, 47 insertions(+)
+ create mode 100644 apps/web/demo_sal.py
+[detached HEAD 6955c573] w2: rate contracts: a draft given another day asks its lines' contract again, and a contract is written as its customer is
+ Date: Fri Dec 25 20:58:41 2026 +0000
+ 4 files changed, 254 insertions(+), 12 deletions(-)
+[detached HEAD d49776c9] w2: undoing a return inspection asks the bin the goods found fit were put in, and says so
+ Date: Fri Dec 25 21:14:38 2026 +0000
+ 2 files changed, 45 insertions(+), 1 deletion(-)
+[detached HEAD a887feab] w2: a customer return on the books before replacements existed counts as credited, and is not replaced
+ Date: Fri Dec 25 21:34:00 2026 +0000
+ 2 files changed, 69 insertions(+)
+ create mode 100644 apps/sales/migrations/0103_returns_made_before_replacements_count_as_credited.py
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD cf263f53] w2: freight terms that change money: paid freight billed on the invoice at the goods' tax, FOR, ex-works and to-pay refused a freight line
+ Date: Fri Dec 25 22:42:59 2026 +0000
+ 17 files changed, 819 insertions(+), 7 deletions(-)
+ create mode 100644 apps/sales/freight.py
+ create mode 100644 apps/sales/migrations/0104_freight_terms_that_change_money.py
+ create mode 100644 apps/sales/sales_settings.py
+ create mode 100644 apps/sales/settings_api.py
+ create mode 100644 apps/sales/tests_freight.py
+ create mode 100644 apps/web/tests_browser_sal2.py
+ create mode 100644 frontend/src/modules/sales/SalesSettingsForm.tsx
+ create mode 100644 frontend/src/modules/sales/SalesSettingsList.tsx
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD c3db6392] w2: broker commission: a broker on the order, accrued as each invoice posts, taken back by its credit notes, billed with TDS under 194H
+ Date: Fri Dec 25 23:41:08 2026 +0000
+ 20 files changed, 1644 insertions(+), 5 deletions(-)
+ create mode 100644 apps/sales/brokers.py
+ create mode 100644 apps/sales/brokers_api.py
+ create mode 100644 apps/sales/migrations/0105_brokers_commission_and_their_bills.py
+ create mode 100644 apps/sales/tests_brokers.py
+ create mode 100644 frontend/src/modules/sales/BrokerBillForm.tsx
+ create mode 100644 frontend/src/modules/sales/BrokerBills.tsx
+ create mode 100644 frontend/src/modules/sales/BrokerCommissions.tsx
+ create mode 100644 frontend/src/modules/sales/BrokerSchemeForm.tsx
+ create mode 100644 frontend/src/modules/sales/BrokerSchemes.tsx
+ create mode 100644 frontend/src/modules/sales/brokerRefs.ts
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 834f48fc] w2: tender register: EMD paid as a deposit and refunded, forfeited or undone, bids ranked, won or lost, a win making its order or rate contract
+ Date: Sat Dec 26 00:53:39 2026 +0000
+ 16 files changed, 1761 insertions(+), 2 deletions(-)
+ create mode 100644 apps/sales/migrations/0106_tender_register.py
+ create mode 100644 apps/sales/tenders.py
+ create mode 100644 apps/sales/tenders_api.py
+ create mode 100644 apps/sales/tests_tenders.py
+ create mode 100644 frontend/src/modules/sales/TenderForm.tsx
+ create mode 100644 frontend/src/modules/sales/Tenders.tsx
+ create mode 100644 frontend/src/modules/sales/tenderRefs.ts
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 417e4113] w2: sample orders, free or billed, their cost booked to samples as they ship; artwork versions approved by the customer before a printed bag is released
+ Date: Sat Dec 26 01:46:46 2026 +0000
+ 20 files changed, 1253 insertions(+), 7 deletions(-)
+ create mode 100644 apps/sales/artwork.py
+ create mode 100644 apps/sales/artwork_api.py
+ create mode 100644 apps/sales/migrations/0107_samples_and_artwork.py
+ create mode 100644 apps/sales/samples.py
+ create mode 100644 apps/sales/tests_artwork.py
+ create mode 100644 apps/sales/tests_samples.py
+ create mode 100644 frontend/src/modules/sales/ArtworkForm.tsx
+ create mode 100644 frontend/src/modules/sales/ArtworkVersionForm.tsx
+ create mode 100644 frontend/src/modules/sales/Artworks.tsx
+ create mode 100644 frontend/src/modules/sales/artworkRefs.ts
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 51951709] w2: L13 CRM basics: quotation templates, section and note lines on a quotation, a lead merged and the merge undone, planned calls and visits
+ Date: Sat Dec 26 02:53:41 2026 +0000
+ 23 files changed, 1777 insertions(+), 17 deletions(-)
+ create mode 100644 apps/sales/crm_plans_api.py
+ create mode 100644 apps/sales/migrations/0108_crm_basics.py
+ create mode 100644 apps/sales/quotation_templates.py
+ create mode 100644 apps/sales/tests_crm_l13.py
+ create mode 100644 frontend/src/modules/sales/ActivityPlanForm.tsx
+ create mode 100644 frontend/src/modules/sales/ActivityPlans.tsx
+ create mode 100644 frontend/src/modules/sales/QuotationTemplateForm.tsx
+ create mode 100644 frontend/src/modules/sales/QuotationTemplates.tsx
+ create mode 100644 frontend/src/modules/sales/QuotationWording.tsx
+[detached HEAD 136edf64] w2: the demo shows part 2: a tender ranked L2, a broker's scheme, a free sample drafted, an approved artwork, a quotation template and a plan on a lead
+ Date: Sat Dec 26 03:01:15 2026 +0000
+ 1 file changed, 68 insertions(+)
+[detached HEAD 064edd99] w2 review: paid freight agreed once for the order is billed once; a price variation asks for no freight
+ Date: Sat Dec 26 03:36:59 2026 +0000
+ 3 files changed, 141 insertions(+), 2 deletions(-)
+[detached HEAD 257f0423] w2 review: a tender's rate contract is priced per stocking unit; its cancelled order frees it; taking back asks the delete permission
+ Date: Sat Dec 26 03:47:03 2026 +0000
+ 6 files changed, 152 insertions(+), 7 deletions(-)
+[detached HEAD eb19d866] w2 review: broker commission counted in sacks, accrued on any invoice of the order, recovered when more is taken back, billed in date order, fixed once confirmed
+ Date: Sat Dec 26 04:06:24 2026 +0000
+ 7 files changed, 366 insertions(+), 36 deletions(-)
+ create mode 100644 apps/sales/migrations/0109_broker_bill_recovery.py
+[detached HEAD d9c1283b] w2 review: a customer return is credited when a credit note for it stands, so a deleted draft leaves it to be replaced
+ Date: Sat Dec 26 04:18:34 2026 +0000
+ 4 files changed, 108 insertions(+), 10 deletions(-)
+ create mode 100644 apps/sales/migrations/0110_credit_note_names_its_return.py
+[detached HEAD 9d63bc56] w2 review: a retired artwork closes its customer's gate until another is approved, never opens it
+ Date: Sat Dec 26 04:27:04 2026 +0000
+ 3 files changed, 25 insertions(+), 4 deletions(-)

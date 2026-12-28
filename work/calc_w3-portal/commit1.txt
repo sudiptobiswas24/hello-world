@@ -1,0 +1,42 @@
+w3: customer portal: a customer's people read their own orders, invoices and statement, raise complaints, answer artwork
+
+A portal account (apps/portal) is a login that belongs to one customer, made, closed and reopened by
+the office with its history, never deleted. Its person signs in at /portal/ with a password and a
+code: a password alone never signs one in, it enrols its phone from outside the plant only while
+its invitation stands, and the sign-in lock holds for it as for everyone.
+
+The office refuses such a login everywhere: core's Gate asks apps/core/outside.py's fence before any
+view runs, so only views naming the portal, and the sign-in pages, reach it. An /api/ address or a
+write answers 403 and a page goes back to /portal/. It is proven over every address the resolver
+routes, every method (2,000+ requests), and over the views that let in anyone signed in. It holds no
+role, permission or admin standing, and is not among the office's logins.
+
+Every portal read is scoped by the account's party (PortalScopedMixin, in audit_invariants' scope
+check). Another customer's record, a draft or an unposted delivery answers 404, walked over every
+detail address of the portal's router. The office (superusers too) gets 403 from the portal.
+
+What the person sees: amount due and overdue (sales.outstanding_balance), orders and samples with
+what was sent and is to come, deliveries with their batches, invoices with what is left, the
+statement between dates, each with its PDF, and tenders, where our bid is hidden while the tender is
+open. What they do: raise a complaint through Complaint itself, naming only batches shipped to them
+(any other is refused in the same words), and reopen one; approve, reject or take back an artwork
+version through ArtworkVersion.decide and withdraw_decision. Each notifies the office.
+
+The portal is its own Vite entry (frontend/src/portal, built with the shared client and formatting).
+The office keeps accounts on Sales > Customers > Portal accounts: Sales Manager makes, closes and
+reopens them; AR Manager reads them. Demo: Narmada's buyer (apps/web/demo_w3portal.py).
+
+frontend/vite.config.ts is outside this builder's files: the second entry needs its input there.
+
+The palette test's 5 s limit timed out under load (passes alone in about 2 s): given 60 s.
+
+Tests: apps.portal 27, apps.web.tests_browser_portal 5 (also at GATE_BROWSER_SLOWDOWN=4), apps.web
+tests and tests_load_demo 83, apps.core 918 (two failures already failing on ce0df551: BillSerializer's
+read_back_lists, demo_sal naming the demo company), 364 route-walking and query-count tests in sales,
+purchasing, accounting, manufacturing and planning; audit_invariants clean; makemigrations --check
+clean; tsc and vitest 170; screenkeys 0 refused.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

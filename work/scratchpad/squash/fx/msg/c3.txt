@@ -1,0 +1,38 @@
+squash (O879): migrate itself refuses a history stopped part-way, at the tag pre-squash-2026
+
+After the independent review of the rehearsal (R4, R5, R6, R7, R11, R12):
+
+- apps/core/management/commands/migrate.py subclasses Django's migrate. Its handle() asks
+  squash_guard first, whatever skip_checks says, so --skip-checks and call_command("migrate") are
+  refused before anything reads the history. The pre_migrate receiver is gone: Django renders the
+  applied state before it sends that signal, and a history one migration short in sales or hr failed
+  there with a ValueError that named no cause. Check core.E879 stays.
+- The refusal, RUNBOOK.md and CLAUDE.md name the tag pre-squash-2026 instead of a describe pipeline
+  that found no tag. RUNBOOK.md also says to move data between the two histories only with
+  pg_dump/pg_restore: about 200 tables have the same columns in another order (196 of 460 measured).
+- tests_squash_guard tests the following:
+  - call_command("migrate") one name short in sales and in hr: Django's own command fails on the lazy
+    reference; ours refuses, naming the migration and the tag;
+  - no migration on disk takes a replaced name;
+  - makemigrations numbers past every replaced name.
+- tests_fresh_build pins the 22 trigram index names, read off a database built from the old history.
+  It asserts the application role's rights exactly: SELECT, INSERT, UPDATE and DELETE on every table
+  but the two logs; nothing more anywhere; every sequence; the two default-privilege rows.
+- RISKS: the cost the squash did not remove is registered as a new row. A build from the history is
+  per operation, and 1,389 operations remain.
+- tests_migneeded's inputs no longer use real old migration names.
+- apps/core/tests_squash_script.py tests the script's special() and shape_problems() on the review's
+  three fakes and four more. It also checks that the fresh files name exactly FRESH_REFS, and that the
+  script's tag is the guard's and the RUNBOOK's.
+
+Proved, on copies of a database built from the old history with one row deleted (sales 0110, hr
+0055, accounting 0051, web 0003): manage.py migrate, --skip-checks and call_command each exit=1
+naming pre-squash-2026, with 622 rows before and after, all 12 runs. The migration-tagged tests on
+PostgreSQL: "Ran 3 tests in 1637.936s" OK. SQLite core, accounting and web (fastsettings,
+--exclude-tag migration): "Ran 2106 tests in 4660.905s" "OK (skipped=328)". audit_invariants "No
+invariant findings."; makemigrations --check "No changes detected".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

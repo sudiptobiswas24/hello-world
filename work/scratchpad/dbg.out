@@ -1,0 +1,43 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+Traceback (most recent call last):
+  File "/home/user/work/w1-hr/apps/hr/tests_leave_year.py", line 152, in test_reopening_puts_back_what_stood_before
+    LeaveYearClose.objects.get(pk=close["id"]).reopen()
+  File "/home/user/work/w1-hr/apps/hr/leave_year.py", line 147, in reopen
+    row.save()
+  File "/home/user/work/w1-hr/apps/hr/models.py", line 737, in save
+    "employee_id", "policy_id", "year", "carried_over").first()
+                                                        ^^^^^^^
+  File "/home/user/work/w1-hr/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1106, in first
+    for obj in queryset[:1]:
+  File "/home/user/work/w1-hr/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w1-hr/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w1-hr/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 234, in __iter__
+    return compiler.results_iter(
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w1-hr/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w1-hr/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w1-hr/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: hr.leaveentitlement 1 locked after hr.leaveentitlement 2 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+F
+======================================================================
+FAIL: test_reopening_puts_back_what_stood_before (apps.hr.tests_leave_year.TheYearEndCarriesAndLapsesTests.test_reopening_puts_back_what_stood_before)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w1-hr/apps/hr/tests_leave_year.py", line 156, in test_reopening_puts_back_what_stood_before
+    self.assertEqual(answer.status_code, 200, answer.content)
+AssertionError: 500 != 200 : b'{"detail": "Something went wrong on the server. It has been logged as E-Q3HC2; tell whoever keeps the system that reference.", "error_id": "E-Q3HC2"}'
+
+----------------------------------------------------------------------
+Ran 1 test in 2.698s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...

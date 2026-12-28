@@ -1,0 +1,3 @@
+# Published vulnerabilities the gate lets through, each until a day and for a reason (scripts/gate/depsaudit.py).
+# One a line: the advisory's id, the last day it is allowed (YYYY-MM-DD), then why. Past its day it fails again.
+# Keep this empty: an entry is a decision someone signs, not a way past the gate.

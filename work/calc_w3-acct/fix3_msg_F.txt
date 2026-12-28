@@ -1,0 +1,21 @@
+w3 review: a balance confirmation letter takes its number from a sequence, never one used before
+
+What was wrong: BalanceConfirmation.make numbered a letter {run.number}-{count + 1}, counted from the
+letters standing. Deleting an unsent letter, its documented reverse, made the next letter take a number
+already used: adding the party again raised IntegrityError (UNIQUE on number), and over the API as a
+Bookkeeper both "Write to a party" and "Write to every party" returned 400. Once another letter of the
+run was emailed the run could not be deleted either, so it could take no further letter. Review finding 6.
+
+What is true now: a letter's number comes from DocumentSequence "accounting.balanceconfirmation"
+(prefix BC-), taken inside make()'s transaction, which never gives a number back. Letters already made
+keep their printed numbers.
+
+Failed without the fix: ANumberIsNeverUsedTwice ("sqlite3.IntegrityError: UNIQUE constraint failed:
+accounting_balanceconfirmation.number").
+Tests: apps.accounting 627 OK, apps.assets 240 OK (1 skipped), browser schedule II, w3-acct screens and load_demo 65 OK; audit_invariants no findings; makemigrations --check no changes.
+Run on the tree with the next commit's CategoryLife change (apps/assets only) beside it.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

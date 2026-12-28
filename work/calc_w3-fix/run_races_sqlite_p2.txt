@@ -1,0 +1,10 @@
+Found 192 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+ssssssssssssssssssssssssssssssssssssssssssssssssssssss.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+----------------------------------------------------------------------
+Ran 192 tests in 138.024s
+
+OK (skipped=191)
+Destroying test database for alias 'default'...
+exit=0

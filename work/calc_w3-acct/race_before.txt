@@ -1,0 +1,27 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+F
+======================================================================
+FAIL: test_the_same_days_keyed_twice_at_once_are_kept_once (apps.assets.tests_races.ShiftRecordRaceTests.test_the_same_days_keyed_twice_at_once_are_kept_once)
+The overlap is asked under the machine's lock: asked before it, both clerks' spans were kept.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_races.py", line 54, in test_the_same_days_keyed_twice_at_once_are_kept_once
+    self.once(race(ShiftWorking, key, key))
+  File "/home/user/work/w3-acct/apps/e2e/tests_races.py", line 349, in once
+    self.assertEqual(sorted(o == "done" for o in outcomes), [False, True], outcomes)
+AssertionError: Lists differ: [True, True] != [False, True]
+
+First differing element 0:
+True
+False
+
+- [True, True]
++ [False, True] : ['done', 'done']
+
+----------------------------------------------------------------------
+Ran 1 test in 28.349s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...

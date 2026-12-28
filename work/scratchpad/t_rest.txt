@@ -1,0 +1,1365 @@
+Excluding test tag(s): migration.
+Found 764 test(s).
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Operations to perform:
+  Synchronize unmigrated apps: accounting, admin, assets, auth, contenttypes, core, gst, hr, imports, inventory, manufacturing, messages, planning, purchasing, quality, rest_framework, sales, sessions, staticfiles, web
+  Apply all migrations: (none)
+Synchronizing apps without migrations:
+  Creating tables...
+    Creating table django_admin_log
+    Creating table auth_permission
+    Creating table auth_group
+    Creating table auth_user
+    Creating table django_content_type
+    Creating table django_session
+    Creating table core_country
+    Creating table core_currency
+    Creating table core_exchangerate
+    Creating table core_unitofmeasure
+    Creating table core_partytag
+    Creating table core_party
+    Creating table core_partyroleassignment
+    Creating table core_address
+    Creating table core_contact
+    Creating table core_partybankaccount
+    Creating table core_paymentterms
+    Creating table core_paymenttermsline
+    Creating table core_documentsequence
+    Creating table core_documentnumbering
+    Creating table core_loginfailure
+    Creating table core_documentsequenceyear
+    Creating table core_company
+    Creating table core_recordevent
+    Creating table core_attachment
+    Creating table core_integration
+    Creating table core_apikey
+    Creating table core_apikeyuse
+    Creating table core_guardedright
+    Creating table core_secondfactor
+    Creating table core_recoverycode
+    Creating table core_customfield
+    Creating table core_servererror
+    Creating table core_note
+    Creating table core_followup
+    Creating table core_savedfilter
+    Creating table core_licence
+    Creating table core_roleproposal
+    Creating table core_keptcredential
+    Creating table core_scheduledrun
+    Creating table core_downtimebook
+    Creating table core_spoiledleaf
+    Creating table core_notification
+    Creating table core_signinevent
+    Creating table core_preference
+    Creating table core_companylogo
+    Creating table core_rule
+    Creating table core_rulerun
+    Creating table core_approvalstage
+    Creating table core_stageapproval
+    Creating table inventory_warehouse
+    Creating table inventory_item
+    Creating table inventory_itemunit
+    Creating table inventory_stockmovement
+    Creating table inventory_storagebin
+    Creating table inventory_itemattribute
+    Creating table inventory_itemattributevalue
+    Creating table inventory_itemtemplate
+    Creating table inventory_itemvariantvalue
+    Creating table inventory_stockvaluationsnapshot
+    Creating table inventory_stockposition
+    Creating table inventory_lot
+    Creating table inventory_adjustmentreason
+    Creating table inventory_stockadjustment
+    Creating table inventory_stockadjustmentline
+    Creating table inventory_stockcount
+    Creating table inventory_stockcountline
+    Creating table inventory_stockreservation
+    Creating table inventory_stocktransfer
+    Creating table inventory_stocktransferline
+    Creating table inventory_stocktransferstep
+    Creating table inventory_stocktransfershortclose
+    Creating table inventory_gatevisit
+    Creating table inventory_weighing
+    Creating table inventory_gatepass
+    Creating table inventory_gatepassline
+    Creating table inventory_gatepassreturn
+    Creating table inventory_gatepassloss
+    Creating table inventory_scankey
+    Creating table inventory_indent
+    Creating table inventory_indentline
+    Creating table inventory_storeissue
+    Creating table inventory_storeissueline
+    Creating table inventory_storereturn
+    Creating table inventory_storereturnline
+    Creating table inventory_packagingtype
+    Creating table inventory_packagingmovement
+    Creating table inventory_classificationrun
+    Creating table inventory_itemclassification
+    Creating table accounting_account
+    Creating table accounting_accountingperiod
+    Creating table accounting_journalentry
+    Creating table accounting_journalline
+    Creating table accounting_taxgroup
+    Creating table accounting_tax
+    Creating table accounting_chargetype
+    Creating table accounting_fiscalposition
+    Creating table accounting_fiscalpositiontaxmapping
+    Creating table accounting_partytaxprofile
+    Creating table accounting_payment
+    Creating table accounting_bankstatement
+    Creating table accounting_bankcutoffitem
+    Creating table accounting_bankstatementline
+    Creating table accounting_gstsettings
+    Creating table accounting_letterofundertaking
+    Creating table accounting_gstreturnfiled
+    Creating table accounting_costcentre
+    Creating table accounting_budget
+    Creating table accounting_budgetline
+    Creating table accounting_recurringjournal
+    Creating table accounting_recurringjournalline
+    Creating table accounting_tdssection
+    Creating table accounting_tdsrate
+    Creating table accounting_bankrate
+    Creating table accounting_tcssection
+    Creating table accounting_tcsrate
+    Creating table accounting_tcsdeclaration
+    Creating table accounting_tcscertificate
+    Creating table accounting_seededdefault
+    Creating table accounting_booksopening
+    Creating table accounting_restatement
+    Creating table accounting_restatementrate
+    Creating table accounting_restatementline
+    Creating table accounting_prepaidschedule
+    Creating table accounting_prepaidrelease
+    Creating table accounting_bankrule
+    Creating table sales_pricelist
+    Creating table sales_pricelistitem
+    Creating table sales_approvalpolicy
+    Creating table sales_itemsalesterms
+    Creating table sales_customerprofile
+    Creating table sales_salesorder
+    Creating table sales_supplieditem
+    Creating table sales_salesorderline
+    Creating table sales_invoice
+    Creating table sales_invoiceline
+    Creating table sales_invoicelinetax
+    Creating table sales_invoicepayment
+    Creating table sales_depositapplication
+    Creating table sales_deposittaxreversal
+    Creating table sales_invoicediscount
+    Creating table sales_invoicewriteoff
+    Creating table sales_delivery
+    Creating table sales_deliveryline
+    Creating table sales_deliveryallocation
+    Creating table sales_dunninglevel
+    Creating table sales_dunningnotice
+    Creating table sales_quotation
+    Creating table sales_quotationline
+    Creating table sales_commissionplan
+    Creating table sales_salesrep
+    Creating table sales_recurringinvoice
+    Creating table sales_recurringinvoiceline
+    Creating table sales_thirdpartyrelease
+    Creating table sales_thirdpartyreleaseline
+    Creating table sales_calloff
+    Creating table sales_priceindex
+    Creating table sales_priceindexvalue
+    Creating table sales_pricevariationclause
+    Creating table sales_pricevariationbill
+    Creating table sales_pricevariationline
+    Creating table sales_customertds
+    Creating table sales_tcscollection
+    Creating table sales_tcsadvancecount
+    Creating table sales_tcschallan
+    Creating table sales_campaign
+    Creating table sales_lead
+    Creating table sales_opportunity
+    Creating table sales_activity
+    Creating table sales_leadmerge
+    Creating table sales_activityplan
+    Creating table sales_activityplanstep
+    Creating table sales_quotationtext
+    Creating table sales_quotationtemplate
+    Creating table sales_quotationtemplateline
+    Creating table sales_salesteam
+    Creating table sales_salestarget
+    Creating table sales_returninspection
+    Creating table sales_salessettings
+    Creating table sales_brokerscheme
+    Creating table sales_brokercommission
+    Creating table sales_brokerbill
+    Creating table sales_tender
+    Creating table sales_tenderline
+    Creating table sales_tenderbid
+    Creating table sales_emdmovement
+    Creating table sales_artwork
+    Creating table sales_artworkversion
+    Creating table purchasing_vendorprofile
+    Creating table purchasing_receivingtolerance
+    Creating table purchasing_vendorprice
+    Creating table purchasing_requestforquotation
+    Creating table purchasing_rfqline
+    Creating table purchasing_rfqinvitation
+    Creating table purchasing_rfqquote
+    Creating table purchasing_purchaserequisition
+    Creating table purchasing_purchaserequisitionline
+    Creating table purchasing_subcontractcomponent
+    Creating table purchasing_blanketorder
+    Creating table purchasing_blanketorderline
+    Creating table purchasing_purchaseapprovalpolicy
+    Creating table purchasing_budget
+    Creating table purchasing_reorderrule
+    Creating table purchasing_approvaltier
+    Creating table purchasing_purchaseorder
+    Creating table purchasing_purchaseorderline
+    Creating table purchasing_bill
+    Creating table purchasing_billline
+    Creating table purchasing_billlinetax
+    Creating table purchasing_prepaymentapplication
+    Creating table purchasing_billdiscount
+    Creating table purchasing_billpayment
+    Creating table purchasing_goodsreceipt
+    Creating table purchasing_goodsreceiptline
+    Creating table purchasing_landedbyitsbill
+    Creating table purchasing_capitalisedfromstock
+    Creating table purchasing_landedcostapplication
+    Creating table purchasing_receiptroutemove
+    Creating table purchasing_receiptinspection
+    Creating table purchasing_tdsyeartodate
+    Creating table purchasing_tdsdeduction
+    Creating table purchasing_tdschallan
+    Creating table purchasing_freightdelivery
+    Creating table purchasing_freightrelease
+    Creating table purchasing_weightclaim
+    Creating table purchasing_customsvaluationdefault
+    Creating table purchasing_billofentry
+    Creating table purchasing_billofentryline
+    Creating table purchasing_purchaseratecontract
+    Creating table purchasing_ratecontractline
+    Creating table purchasing_ratedifferencenote
+    Creating table purchasing_ratedifferenceline
+    Creating table hr_publicholiday
+    Creating table hr_department
+    Creating table hr_employee
+    Creating table hr_leaverloginswitch
+    Creating table hr_leavepolicy
+    Creating table hr_leavepolicyyear
+    Creating table hr_leaveentitlement
+    Creating table hr_leaverequest
+    Creating table hr_timesheet
+    Creating table hr_timesheetentry
+    Creating table hr_statutoryfigure
+    Creating table hr_minimumwage
+    Creating table hr_paycomponent
+    Creating table hr_paycomponentslab
+    Creating table hr_employeecompensation
+    Creating table hr_payrun
+    Creating table hr_payslip
+    Creating table hr_payslipline
+    Creating table hr_statutoryremittance
+    Creating table hr_attendanceday
+    Creating table hr_labourcontractor
+    Creating table hr_contractworker
+    Creating table hr_expenseclaim
+    Creating table hr_expenseline
+    Creating table hr_appraisal
+    Creating table hr_jobopening
+    Creating table hr_applicant
+    Creating table hr_employeepaydetails
+    Creating table hr_salaryadvance
+    Creating table hr_shortfallsettlement
+    Creating table hr_bonusdeclaration
+    Creating table hr_bonusdeclarationline
+    Creating table hr_gratuitypayout
+    Creating table hr_leaveyearclose
+    Creating table hr_leaveyearcloseline
+    Creating table hr_payrevision
+    Creating table hr_arrearsmonth
+    Creating table hr_salarytransferfile
+    Creating table hr_salarytransfer
+    Creating table hr_pfmonthcharge
+    Creating table hr_salarytaxschedule
+    Creating table hr_employeetaxyear
+    Creating table hr_fullandfinalsettlement
+    Creating table hr_settlementrecovery
+    Creating table hr_compoffgrant
+    Creating table hr_halfpunch
+    Creating table hr_employeedocument
+    Creating table hr_trainingrecord
+    Creating table hr_accident
+    Creating table manufacturing_billofmaterials
+    Creating table manufacturing_bomcomponent
+    Creating table manufacturing_bombyproduct
+    Creating table manufacturing_bomsubstitute
+    Creating table manufacturing_shift
+    Creating table manufacturing_downtimereason
+    Creating table manufacturing_downtime
+    Creating table manufacturing_scalereading
+    Creating table manufacturing_fabricroll
+    Creating table manufacturing_costversion
+    Creating table manufacturing_standardcost
+    Creating table manufacturing_materialrate
+    Creating table manufacturing_stagerate
+    Creating table manufacturing_quotepolicy
+    Creating table manufacturing_costsheet
+    Creating table manufacturing_costsheetline
+    Creating table manufacturing_printdesign
+    Creating table manufacturing_tool
+    Creating table manufacturing_toolusage
+    Creating table manufacturing_toolrenewal
+    Creating table manufacturing_manufacturingsettings
+    Creating table manufacturing_workcentre
+    Creating table manufacturing_workorder
+    Creating table manufacturing_workordercomponent
+    Creating table manufacturing_workordersubstitute
+    Creating table manufacturing_workorderoperation
+    Creating table manufacturing_addedcost
+    Creating table manufacturing_materialissue
+    Creating table manufacturing_materialissueline
+    Creating table manufacturing_productionentry
+    Creating table manufacturing_productionbyproduct
+    Creating table manufacturing_timebooking
+    Creating table manufacturing_outsidemovement
+    Creating table manufacturing_testcertificate
+    Creating table manufacturing_energymeter
+    Creating table manufacturing_meterreading
+    Creating table manufacturing_energytariff
+    Creating table manufacturing_bagcount
+    Creating table manufacturing_bale
+    Creating table manufacturing_baleline
+    Creating table manufacturing_scrapreason
+    Creating table manufacturing_productionscrap
+    Creating table manufacturing_operationreport
+    Creating table manufacturing_rebatch
+    Creating table manufacturing_rebatchline
+    Creating table manufacturing_machineclock
+    Creating table manufacturing_tapedoff
+    Creating table manufacturing_coatingcheck
+    Creating table manufacturing_rollmount
+    Creating table manufacturing_processroll
+    Creating table manufacturing_tapespecification
+    Creating table manufacturing_fabricspecification
+    Creating table manufacturing_bagspecification
+    Creating table manufacturing_bagcoatingline
+    Creating table manufacturing_filmspecification
+    Creating table manufacturing_linerspecification
+    Creating table manufacturing_filmroll
+    Creating table manufacturing_tapeload
+    Creating table manufacturing_machine
+    Creating table manufacturing_crewassignment
+    Creating table manufacturing_customermaterialreceipt
+    Creating table manufacturing_customermaterialreceiptline
+    Creating table manufacturing_customermaterialreturn
+    Creating table manufacturing_customermaterialreturnline
+    Creating table manufacturing_jobworkchallan
+    Creating table manufacturing_jobworkline
+    Creating table manufacturing_jobworkloss
+    Creating table manufacturing_setupfamily
+    Creating table manufacturing_changeoverrule
+    Creating table manufacturing_bomchangeorder
+    Creating table manufacturing_complaint
+    Creating table manufacturing_complaintlot
+    Creating table manufacturing_correctiveaction
+    Creating table manufacturing_complaintsettlement
+    Creating table manufacturing_qualityalert
+    Creating table manufacturing_loomstation
+    Creating table manufacturing_stationattempt
+    Creating table manufacturing_coretype
+    Creating table manufacturing_tapecount
+    Creating table manufacturing_loomwaste
+    Creating table manufacturing_maintenanceschedule
+    Creating table manufacturing_maintenancejob
+    Creating table manufacturing_maintenancelabour
+    Creating table manufacturing_spareissue
+    Creating table manufacturing_routing
+    Creating table manufacturing_routingoperation
+    Creating table manufacturing_alternaterouting
+    Creating table manufacturing_taperunsetting
+    Creating table manufacturing_packingline
+    Creating table manufacturing_balepacking
+    Creating table manufacturing_machineposition
+    Creating table manufacturing_spareplacement
+    Creating table manufacturing_productiontarget
+    Creating table manufacturing_counterreading
+    Creating table manufacturing_equipment
+    Creating table manufacturing_maintenancerequest
+    Creating table manufacturing_photocheck
+    Creating table quality_qualitysettings
+    Creating table quality_characteristic
+    Creating table quality_inspectionplan
+    Creating table quality_planline
+    Creating table quality_inspection
+    Creating table quality_reading
+    Creating table quality_instrument
+    Creating table quality_calibration
+    Creating table quality_suppliercertificate
+    Creating table quality_suppliercertificateline
+    Creating table quality_bislicence
+    Creating table quality_bistest
+    Creating table quality_isimarking
+    Creating table planning_forecast
+    Creating table planning_planningsettings
+    Creating table planning_transferroute
+    Creating table planning_planningrun
+    Creating table planning_plannedorder
+    Creating table planning_planningaction
+    Creating table planning_planneddemand
+    Creating table planning_masterscheduleentry
+    Creating table planning_shipmenthistory
+    Creating table assets_assetcategory
+    Creating table assets_fixedasset
+    Creating table assets_depreciationentry
+    Creating table assets_taxblock
+    Creating table assets_taxblockrate
+    Creating table assets_taxblockopening
+    Creating table assets_taxdepreciationyear
+    Creating table assets_taxblockline
+    Creating table gst_unitquantitycode
+    Creating table gst_einvoice
+    Creating table gst_ewaybill
+    Creating table gst_ewaybillupdate
+    Creating table gst_creditclaim
+    Creating table gst_gstr2bstatement
+    Creating table gst_gstr2bline
+    Creating table gst_gstr2bimport
+    Creating table gst_selfinvoice
+    Creating table gst_paymentvoucher
+    Creating table gst_gstcashpayment
+    Creating table gst_gstcashpaymentrow
+    Creating table gst_reversechargecredit
+    Creating table gst_filedreturnfigures
+    Creating table gst_gstledgers
+    Creating table gst_creditreversal
+    Creating table gst_blockedcredit
+    Creating table gst_gstsetoff
+    Creating table gst_gstfigure
+    Creating table gst_gstrate
+    Creating table gst_portalexchange
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
+test_a_receipt_into_the_card_is_recorded (apps.accounting.tests_money_accounts.FromTheOfficeTests.test_a_receipt_into_the_card_is_recorded) ... ok
+test_a_receipt_through_travel_is_refused_beside_the_field (apps.accounting.tests_money_accounts.FromTheOfficeTests.test_a_receipt_through_travel_is_refused_beside_the_field) ... ok
+test_the_picker_offers_the_open_banks_cash_and_cards (apps.accounting.tests_money_accounts.FromTheOfficeTests.test_the_picker_offers_the_open_banks_cash_and_cards) ... ok
+test_a_draft_is_not_moved_onto_an_expense (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_a_draft_is_not_moved_onto_an_expense) ... ok
+test_a_draft_through_an_account_closed_since_is_not_posted (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_a_draft_through_an_account_closed_since_is_not_posted) ... ok
+test_a_receipt_into_the_bank (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_a_receipt_into_the_bank) ... ok
+test_a_statement_is_of_an_account_money_moves_through (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_a_statement_is_of_an_account_money_moves_through) ... ok
+test_a_vendor_paid_by_card (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_a_vendor_paid_by_card) ... ok
+test_not_out_of_the_account_it_settles (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_not_out_of_the_account_it_settles) ... ok
+test_not_through_a_closed_account (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_not_through_a_closed_account) ... ok
+test_not_through_an_expense_account (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_not_through_an_expense_account) ... ok
+test_not_through_the_receivable (apps.accounting.tests_money_accounts.PaidThroughMoneyTests.test_not_through_the_receivable) ... ok
+test_a_bank_posted_through_is_renamed (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_a_bank_posted_through_is_renamed) ... ok
+test_a_bank_posted_through_stays_a_bank (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_a_bank_posted_through_stays_a_bank) ... ok
+test_a_new_overdraft_does (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_a_new_overdraft_does) ... ok
+test_an_account_posted_to_does_not_become_one (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_an_account_posted_to_does_not_become_one) ... ok
+test_an_expense_does_not (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_an_expense_does_not) ... ok
+test_not_one_the_company_keeps_what_customers_owe_on (apps.accounting.tests_money_accounts.WhatHoldsMoneyTests.test_not_one_the_company_keeps_what_customers_owe_on) ... ok
+test_a_bill_does_not_post_to_an_account_made_a_bank_since (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_a_bill_does_not_post_to_an_account_made_a_bank_since) ... ok
+test_a_bill_is_not_payable_by_card (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_a_bill_is_not_payable_by_card) ... ok
+test_a_recurring_invoice_is_not_receivable_in_the_bank (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_a_recurring_invoice_is_not_receivable_in_the_bank) ... ok
+test_a_tax_is_not_collected_into_the_bank (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_a_tax_is_not_collected_into_the_bank) ... ok
+test_a_tds_section_owes_nothing_in_the_bank (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_a_tds_section_owes_nothing_in_the_bank) ... ok
+test_an_invoice_does_not_post_to_an_account_made_a_bank_since (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_an_invoice_does_not_post_to_an_account_made_a_bank_since) ... ok
+test_an_invoice_is_not_receivable_in_the_bank (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_an_invoice_is_not_receivable_in_the_bank) ... ok
+test_nor_any_other_setting (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_nor_any_other_setting) ... ok
+test_the_company_keeps_no_receivable_in_the_bank (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_the_company_keeps_no_receivable_in_the_bank) ... ok
+test_the_companys_bank_holds_money (apps.accounting.tests_money_accounts.WhatIsOwedIsNotWhereTheMoneyIsTests.test_the_companys_bank_holds_money) ... ok
+test_a_fresh_install_gets_rupees_its_year_from_april_and_every_default_account (apps.accounting.tests_setup_books.AFreshInstallIsReadyToPostTests.test_a_fresh_install_gets_rupees_its_year_from_april_and_every_default_account) ... ok
+test_an_account_of_the_right_type_named_for_something_else_is_not_wired (apps.accounting.tests_setup_books.AFreshInstallIsReadyToPostTests.test_an_account_of_the_right_type_named_for_something_else_is_not_wired) ... ok
+test_what_the_company_already_says_is_kept_and_a_posted_year_is_not_moved (apps.accounting.tests_setup_books.AFreshInstallIsReadyToPostTests.test_what_the_company_already_says_is_kept_and_a_posted_year_is_not_moved) ... ok
+test_a_taken_code_of_another_purpose_is_reported_and_nothing_wired_into_it (apps.accounting.tests_setup_books.SetupIndianBooksTests.test_a_taken_code_of_another_purpose_is_reported_and_nothing_wired_into_it)
+Review F12: 2201 is the plant's Rent payable, 2260 an expense. ... ok
+test_gst_settings_only_where_there_are_none (apps.accounting.tests_setup_books.SetupIndianBooksTests.test_gst_settings_only_where_there_are_none) ... ok
+test_it_never_overwrites_and_a_second_run_adds_nothing (apps.accounting.tests_setup_books.SetupIndianBooksTests.test_it_never_overwrites_and_a_second_run_adds_nothing) ... ok
+test_seeded_is_listed_for_review_and_the_rate_is_not_confirmed (apps.accounting.tests_setup_books.SetupIndianBooksTests.test_seeded_is_listed_for_review_and_the_rate_is_not_confirmed) ... ok
+test_the_slabs_the_positions_and_the_tax_accounts (apps.accounting.tests_setup_books.SetupIndianBooksTests.test_the_slabs_the_positions_and_the_tax_accounts) ... ok
+test_a_mistyped_gstin_is_refused_in_a_line_before_anything_is_made (apps.accounting.tests_setup_books.TheExampleInItsOwnWordsRunsTests.test_a_mistyped_gstin_is_refused_in_a_line_before_anything_is_made)
+O464: the install dry run's typing slip printed a traceback, after the work had started. ... ok
+test_the_gstin_its_docstring_shows_is_taken (apps.accounting.tests_setup_books.TheExampleInItsOwnWordsRunsTests.test_the_gstin_its_docstring_shows_is_taken) ... ok
+test_the_challan_goes_out_numbered_with_the_job_workers_registration (apps.e2e.tests_plant_month.JobWorkOutAndBackTests.test_the_challan_goes_out_numbered_with_the_job_workers_registration) ... ok
+test_the_coating_accrues_into_the_run_and_the_bill_clears_it (apps.e2e.tests_plant_month.JobWorkOutAndBackTests.test_the_coating_accrues_into_the_run_and_the_bill_clears_it) ... ok
+test_the_run_closes_with_nothing_in_work_in_progress_and_the_shelf_foots (apps.e2e.tests_plant_month.JobWorkOutAndBackTests.test_the_run_closes_with_nothing_in_work_in_progress_and_the_shelf_foots) ... ok
+test_what_went_out_came_back (apps.e2e.tests_plant_month.JobWorkOutAndBackTests.test_what_went_out_came_back) ... ok
+test_a_rebatch_moves_stock_between_batches_and_no_value (apps.e2e.tests_plant_month.PlantFloorTests.test_a_rebatch_moves_stock_between_batches_and_no_value) ... ok
+test_regrind_and_cloth_go_on_the_shelf_at_their_cost (apps.e2e.tests_plant_month.PlantFloorTests.test_regrind_and_cloth_go_on_the_shelf_at_their_cost) ... ok
+test_the_bridge_posts_a_reading_once_whatever_it_resends (apps.e2e.tests_plant_month.PlantFloorTests.test_the_bridge_posts_a_reading_once_whatever_it_resends) ... ok
+test_the_off_denier_batch_was_held_for_the_quality_manager_and_decided (apps.e2e.tests_plant_month.PlantFloorTests.test_the_off_denier_batch_was_held_for_the_quality_manager_and_decided) ... ok
+test_the_recall_holds_the_cloth_woven_from_the_rejected_tape (apps.e2e.tests_plant_month.PlantFloorTests.test_the_recall_holds_the_cloth_woven_from_the_rejected_tape) ... ok
+test_the_roll_is_weighed_from_the_scale_and_credited_to_its_weaver (apps.e2e.tests_plant_month.PlantFloorTests.test_the_roll_is_weighed_from_the_scale_and_credited_to_its_weaver) ... ok
+test_the_runs_close_with_nothing_in_work_in_progress (apps.e2e.tests_plant_month.PlantFloorTests.test_the_runs_close_with_nothing_in_work_in_progress) ... ok
+test_the_shelf_moves_with_the_inventory_account (apps.e2e.tests_plant_month.PlantFloorTests.test_the_shelf_moves_with_the_inventory_account)
+O269: two doffs of 56 kg at the run's planned 95.83505100 a kilo are each 5,366.762856. ... ok
+test_the_weavers_piece_work_is_paid_in_the_run (apps.e2e.tests_plant_month.PlantFloorTests.test_the_weavers_piece_work_is_paid_in_the_run) ... ok
+test_a_return_credits_an_invoice_that_drew_an_advance (apps.e2e.tests_plant_month.PlantMonthTests.test_a_return_credits_an_invoice_that_drew_an_advance)
+Register row (this report): 200 kg returned on the delivery whose invoice drew down a 1,00,000.00 ... ok
+test_aging_foots_to_the_control_accounts (apps.e2e.tests_plant_month.PlantMonthTests.test_aging_foots_to_the_control_accounts) ... ok
+test_each_hand_does_only_its_own_part (apps.e2e.tests_plant_month.PlantMonthTests.test_each_hand_does_only_its_own_part) ... ok
+test_each_slip_is_what_the_month_owed (apps.e2e.tests_plant_month.PlantMonthTests.test_each_slip_is_what_the_month_owed) ... ok
+test_grni_clears (apps.e2e.tests_plant_month.PlantMonthTests.test_grni_clears) ... ok
+test_gstr1_reads_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_gstr1_reads_what_was_posted) ... ok
+test_gstr3b_reads_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_gstr3b_reads_what_was_posted) ... ok
+test_net_pay_payable_foots_to_the_slips_not_yet_paid (apps.e2e.tests_plant_month.PlantMonthTests.test_net_pay_payable_foots_to_the_slips_not_yet_paid) ... ok
+test_nothing_is_left_held_for_inspection (apps.e2e.tests_plant_month.PlantMonthTests.test_nothing_is_left_held_for_inspection) ... ok
+test_payroll_booked_its_cost (apps.e2e.tests_plant_month.PlantMonthTests.test_payroll_booked_its_cost) ... ok
+test_receivables_and_payables_foot_by_party (apps.e2e.tests_plant_month.PlantMonthTests.test_receivables_and_payables_foot_by_party) ... ok
+test_sweepings_counted_in_keep_the_cost_they_were_given (apps.e2e.tests_plant_month.PlantMonthTests.test_sweepings_counted_in_keep_the_cost_they_were_given)
+Register row (this report): 500 kg of sweepings, never stocked, counted in at 30.00. The line's ... ok
+test_tcs_collected_on_the_scrap_and_paid_over (apps.e2e.tests_plant_month.PlantMonthTests.test_tcs_collected_on_the_scrap_and_paid_over) ... ok
+test_tds_deducted_on_the_freight (apps.e2e.tests_plant_month.PlantMonthTests.test_tds_deducted_on_the_freight) ... ok
+test_the_advance_is_drawn_down_and_the_deposits_account_clears (apps.e2e.tests_plant_month.PlantMonthTests.test_the_advance_is_drawn_down_and_the_deposits_account_clears) ... ok
+test_the_advance_ledger_foots_to_the_employee_receivable (apps.e2e.tests_plant_month.PlantMonthTests.test_the_advance_ledger_foots_to_the_employee_receivable) ... ok
+test_the_bank_and_its_statement_agree (apps.e2e.tests_plant_month.PlantMonthTests.test_the_bank_and_its_statement_agree) ... ok
+test_the_bills_read_as_matched (apps.e2e.tests_plant_month.PlantMonthTests.test_the_bills_read_as_matched) ... ok
+test_the_bounced_cheque_leaves_the_invoice_owed_and_the_bank_where_it_was (apps.e2e.tests_plant_month.PlantMonthTests.test_the_bounced_cheque_leaves_the_invoice_owed_and_the_bank_where_it_was) ... ok
+test_the_control_accounts_stand_where_the_month_leaves_them (apps.e2e.tests_plant_month.PlantMonthTests.test_the_control_accounts_stand_where_the_month_leaves_them) ... ok
+test_the_ecr_reads_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_the_ecr_reads_what_was_posted) ... ok
+test_the_esi_file_reads_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_the_esi_file_reads_what_was_posted) ... ok
+test_the_export_is_paid_and_its_exchange_difference_booked (apps.e2e.tests_plant_month.PlantMonthTests.test_the_export_is_paid_and_its_exchange_difference_booked) ... ok
+test_the_loom_is_depreciated_for_october_and_the_register_foots (apps.e2e.tests_plant_month.PlantMonthTests.test_the_loom_is_depreciated_for_october_and_the_register_foots) ... ok
+test_the_masterbatch_bill_is_paid_and_not_late (apps.e2e.tests_plant_month.PlantMonthTests.test_the_masterbatch_bill_is_paid_and_not_late) ... ok
+test_the_micro_vendor_was_paid_inside_the_acts_days (apps.e2e.tests_plant_month.PlantMonthTests.test_the_micro_vendor_was_paid_inside_the_acts_days) ... ok
+test_the_month_is_closed (apps.e2e.tests_plant_month.PlantMonthTests.test_the_month_is_closed) ... ok
+test_the_polymer_stands_at_its_landed_cost (apps.e2e.tests_plant_month.PlantMonthTests.test_the_polymer_stands_at_its_landed_cost) ... ok
+test_the_pt_and_lwf_registers_read_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_the_pt_and_lwf_registers_read_what_was_posted) ... ok
+test_the_run_closed_with_nothing_in_work_in_progress (apps.e2e.tests_plant_month.PlantMonthTests.test_the_run_closed_with_nothing_in_work_in_progress) ... ok
+test_the_shelf_foots_to_the_inventory_account_item_by_item (apps.e2e.tests_plant_month.PlantMonthTests.test_the_shelf_foots_to_the_inventory_account_item_by_item) ... ok
+test_the_tds_and_tcs_returns_read_what_was_posted (apps.e2e.tests_plant_month.PlantMonthTests.test_the_tds_and_tcs_returns_read_what_was_posted) ... ok
+test_the_trial_balance_balances_and_the_profit_is_the_equity_it_made (apps.e2e.tests_plant_month.PlantMonthTests.test_the_trial_balance_balances_and_the_profit_is_the_equity_it_made) ... ok
+test_a_fresh_install_has_its_components_and_statutory_loads_pt_and_lwf_on_its_first_run (apps.hr.tests_setup_payroll.SetupPayrollTests.test_a_fresh_install_has_its_components_and_statutory_loads_pt_and_lwf_on_its_first_run) ... ok
+test_run_twice_it_adds_nothing (apps.hr.tests_setup_payroll.SetupPayrollTests.test_run_twice_it_adds_nothing) ... ok
+test_what_is_there_is_never_overwritten (apps.hr.tests_setup_payroll.SetupPayrollTests.test_what_is_there_is_never_overwritten) ... ok
+test_a_slab_a_posted_run_kept_says_why_it_stays_and_the_delete_says_the_same (apps.hr.tests_statutory_seed.AKeptSlabStaysTests.test_a_slab_a_posted_run_kept_says_why_it_stays_and_the_delete_says_the_same)
+O570: the slab list offered to remove a band a posted run was paid at, and the server refused it. The band ... ok
+test_a_bonus_rate_outside_the_laws_least_and_most_is_refused_and_the_terms_are_kept (apps.hr.tests_statutory_seed.BonusRuleTests.test_a_bonus_rate_outside_the_laws_least_and_most_is_refused_and_the_terms_are_kept) ... ok
+test_a_figure_a_posted_run_kept_says_why_it_stays_and_the_delete_says_the_same (apps.hr.tests_statutory_seed.BonusRuleTests.test_a_figure_a_posted_run_kept_says_why_it_stays_and_the_delete_says_the_same)
+O567: the screens offered Delete on a minimum wage or a figure a posted run was paid at, and the server ... ok
+test_a_run_posted_at_the_flat_ceiling_keeps_it_when_the_component_takes_the_rule (apps.hr.tests_statutory_seed.BonusRuleTests.test_a_run_posted_at_the_flat_ceiling_keeps_it_when_the_component_takes_the_rule) ... ok
+test_a_vda_revision_waiting_for_confirmation_stops_the_month_it_covers_only (apps.hr.tests_statutory_seed.BonusRuleTests.test_a_vda_revision_waiting_for_confirmation_stops_the_month_it_covers_only) ... ok
+test_the_ceiling_is_the_higher_of_the_floor_and_the_minimum_wage_up_to_the_eligibility (apps.hr.tests_statutory_seed.BonusRuleTests.test_the_ceiling_is_the_higher_of_the_floor_and_the_minimum_wage_up_to_the_eligibility) ... ok
+test_without_a_scheduled_employment_or_skill_the_bonus_is_refused_in_words (apps.hr.tests_statutory_seed.BonusRuleTests.test_without_a_scheduled_employment_or_skill_the_bonus_is_refused_in_words) ... ok
+test_a_run_before_the_change_and_a_run_after_it_each_read_their_own_rate (apps.hr.tests_statutory_seed.EsiReadsTheDatedRatesTests.test_a_run_before_the_change_and_a_run_after_it_each_read_their_own_rate) ... ok
+test_an_unconfirmed_rate_stops_the_month_it_covers (apps.hr.tests_statutory_seed.EsiReadsTheDatedRatesTests.test_an_unconfirmed_rate_stops_the_month_it_covers) ... ok
+test_past_the_dated_ceiling_there_is_no_esi_and_a_typed_rate_is_refused (apps.hr.tests_statutory_seed.EsiReadsTheDatedRatesTests.test_past_the_dated_ceiling_there_is_no_esi_and_a_typed_rate_is_refused) ... ok
+test_every_figure_the_pay_run_reads_is_in_its_engines_go_live_line (apps.hr.tests_statutory_seed.EveryEngineAsksWhatItReadsTests.test_every_figure_the_pay_run_reads_is_in_its_engines_go_live_line) ... ok
+test_audit_invariants_reports_a_figure_no_engine_reads (apps.hr.tests_statutory_seed.EveryFigureIsReadTests.test_audit_invariants_reports_a_figure_no_engine_reads) ... ok
+test_each_engine_needs_a_confirmed_figure_covering_today_and_a_planted_gap_fails_by_name (apps.hr.tests_statutory_seed.GoLiveStatutoryTests.test_each_engine_needs_a_confirmed_figure_covering_today_and_a_planted_gap_fails_by_name) ... ok
+test_a_figure_is_confirmed_by_the_controller_only_and_changed_it_waits_again (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_a_figure_is_confirmed_by_the_controller_only_and_changed_it_waits_again) ... ok
+test_a_levy_with_no_component_is_named_not_loaded (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_a_levy_with_no_component_is_named_not_loaded) ... ok
+test_a_loaded_ceiling_is_paid_at_by_no_run_until_the_controller_confirms_it (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_a_loaded_ceiling_is_paid_at_by_no_run_until_the_controller_confirms_it) ... ok
+test_a_loaded_schedule_is_paid_at_by_no_run_until_the_controller_confirms_it (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_a_loaded_schedule_is_paid_at_by_no_run_until_the_controller_confirms_it) ... ok
+test_every_file_is_loaded_unconfirmed_with_its_source_and_run_again_adds_nothing (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_every_file_is_loaded_unconfirmed_with_its_source_and_run_again_adds_nothing) ... ok
+test_maharashtras_schedule_loads_with_its_womens_bands_and_is_confirmed_from_the_list (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_maharashtras_schedule_loads_with_its_womens_bands_and_is_confirmed_from_the_list)
+O461 and O468: the file's Maharashtra rows, confirmed as the slab list showed them, tax men and women apart. ... ok
+test_the_welfare_fund_is_june_and_december_at_three_and_thirty (apps.hr.tests_statutory_seed.SetupStatutoryTests.test_the_welfare_fund_is_june_and_december_at_three_and_thirty) ... ok
+test_the_figure_and_wage_lists_ask_the_same_at_two_rows_and_at_five (apps.hr.tests_statutory_seed.TheListsAskWhichRunKeptEachRowOnceTests.test_the_figure_and_wage_lists_ask_the_same_at_two_rows_and_at_five) ... ok
+test_the_slab_panel_asks_which_run_kept_its_bands_once_and_says_so (apps.hr.tests_statutory_seed.TheListsAskWhichRunKeptEachRowOnceTests.test_the_slab_panel_asks_which_run_kept_its_bands_once_and_says_so) ... ok
+test_the_slab_panel_reads_each_schedule_once_for_the_page (apps.hr.tests_statutory_seed.TheListsAskWhichRunKeptEachRowOnceTests.test_the_slab_panel_reads_each_schedule_once_for_the_page)
+O591: each band's schedule_bands (what Confirm schedule sends back, O468) was read once a band. Now the ... ok
+test_a_payroll_officer_cannot_relink_and_the_controllers_relink_is_recorded (apps.hr.tests_statutory_seed.TheStatutoryLinkIsTheControllersTests.test_a_payroll_officer_cannot_relink_and_the_controllers_relink_is_recorded) ... ok
+test_go_live_counts_professional_tax_from_where_people_work_not_from_the_link (apps.hr.tests_statutory_seed.TheStatutoryLinkIsTheControllersTests.test_go_live_counts_professional_tax_from_where_people_work_not_from_the_link) ... ok
+test_a_maharashtra_run_with_the_fund_on_it_is_refused_until_its_schedule_is_confirmed_and_then_takes_it (apps.hr.tests_statutory_seed.TheWelfareFundIsItsStatesTests.test_a_maharashtra_run_with_the_fund_on_it_is_refused_until_its_schedule_is_confirmed_and_then_takes_it) ... ok
+test_a_state_with_no_slabs_has_none_and_the_fund_is_not_taken_in_words (apps.hr.tests_statutory_seed.TheWelfareFundIsItsStatesTests.test_a_state_with_no_slabs_has_none_and_the_fund_is_not_taken_in_words) ... ok
+test_west_bengals_unconfirmed_slabs_are_named_as_west_bengals (apps.hr.tests_statutory_seed.TheWelfareFundIsItsStatesTests.test_west_bengals_unconfirmed_slabs_are_named_as_west_bengals) ... ok
+test_committed_a_new_person_is_paid_to_their_account_and_it_is_sealed (apps.imports.tests_cutover_columns.NewEmployeesPayDetailsTests.test_committed_a_new_person_is_paid_to_their_account_and_it_is_sealed) ... ok
+test_each_problem_is_named_and_nothing_is_kept (apps.imports.tests_cutover_columns.NewEmployeesPayDetailsTests.test_each_problem_is_named_and_nothing_is_kept) ... ok
+test_committed_each_lot_sits_in_its_bin_with_its_dates (apps.imports.tests_cutover_columns.OpeningStockInItsBinWithItsDatesTests.test_committed_each_lot_sits_in_its_bin_with_its_dates) ... ok
+test_each_problem_is_named_and_nothing_moves (apps.imports.tests_cutover_columns.OpeningStockInItsBinWithItsDatesTests.test_each_problem_is_named_and_nothing_moves) ... ok
+test_the_same_lot_in_the_same_bin_comes_in_once (apps.imports.tests_cutover_columns.OpeningStockInItsBinWithItsDatesTests.test_the_same_lot_in_the_same_bin_comes_in_once) ... ok
+test_committed_the_vendor_carries_its_pan_section_msme_and_an_unconfirmed_account (apps.imports.tests_cutover_columns.VendorTaxAndBankColumnsTests.test_committed_the_vendor_carries_its_pan_section_msme_and_an_unconfirmed_account) ... ok
+test_each_problem_is_named_beside_its_column_and_nothing_is_kept (apps.imports.tests_cutover_columns.VendorTaxAndBankColumnsTests.test_each_problem_is_named_beside_its_column_and_nothing_is_kept) ... ok
+test_whoever_brought_an_account_in_cannot_confirm_it (apps.imports.tests_cutover_columns.VendorTaxAndBankColumnsTests.test_whoever_brought_an_account_in_cannot_confirm_it) ... ok
+test_01_tax_added_to_a_confirmed_line_is_asked_of_the_policy_like_a_price (apps.purchasing.tests_review_purch.APolicyAskedOfConfirmedOrderChangesTests.test_01_tax_added_to_a_confirmed_line_is_asked_of_the_policy_like_a_price)
+900 confirmed under a 1,000 limit; GST 18% takes it to 1,062: refused or needs approval. ... ok
+test_02_a_line_added_to_a_confirmed_order_past_the_limit_is_refused (apps.purchasing.tests_review_purch.APolicyAskedOfConfirmedOrderChangesTests.test_02_a_line_added_to_a_confirmed_order_past_the_limit_is_refused) ... ok
+test_03_a_vendor_price_dropping_after_the_order_does_not_block_an_unrelated_change (apps.purchasing.tests_review_purch.APolicyAskedOfConfirmedOrderChangesTests.test_03_a_vendor_price_dropping_after_the_order_does_not_block_an_unrelated_change) ... ok
+test_01_a_part_settled_by_tds_a_note_and_a_payment_is_paid_on_the_last_of_them (apps.purchasing.tests_review_purch.MsmePaidOnAndDueDeliveryByDeliveryTests.test_01_a_part_settled_by_tds_a_note_and_a_payment_is_paid_on_the_last_of_them)
+1,000 billed 1 Jun net 60 (due 16 Jul): TDS 100 on 10 Jun, note 300 on 20 Jun, 600 paid 25 Jul: 9 days late. ... ok
+test_02_a_part_settled_only_by_tds_and_a_note_is_paid_on_the_later_of_the_two (apps.purchasing.tests_review_purch.MsmePaidOnAndDueDeliveryByDeliveryTests.test_02_a_part_settled_only_by_tds_and_a_note_is_paid_on_the_later_of_the_two) ... ok
+test_03_a_reversed_deduction_does_not_count_as_a_settlement_and_the_part_is_unpaid (apps.purchasing.tests_review_purch.MsmePaidOnAndDueDeliveryByDeliveryTests.test_03_a_reversed_deduction_does_not_count_as_a_settlement_and_the_part_is_unpaid) ... ok
+test_04_objected_then_accepted_the_run_the_schedule_and_pay_by_agree (apps.purchasing.tests_review_purch.MsmePaidOnAndDueDeliveryByDeliveryTests.test_04_objected_then_accepted_the_run_the_schedule_and_pay_by_agree) ... ok
+test_05_once_the_first_part_is_paid_the_run_shows_the_second_parts_day (apps.purchasing.tests_review_purch.MsmePaidOnAndDueDeliveryByDeliveryTests.test_05_once_the_first_part_is_paid_the_run_shows_the_second_parts_day) ... ok
+test_01_case_and_whitespace_variants_are_one_invoice_and_other_separators_are_others (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_01_case_and_whitespace_variants_are_one_invoice_and_other_separators_are_others)
+The g22 decision: case and whitespace fold, separators do not. ... ok
+test_02_unicode_look_alikes_of_one_invoice_number_are_one_invoice (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_02_unicode_look_alikes_of_one_invoice_number_are_one_invoice)
+Pasted from a PDF or a spreadsheet: format characters, non-ASCII dashes, full-width forms (review F5). ... ok
+test_03_the_financial_year_boundary (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_03_the_financial_year_boundary) ... ok
+test_04_redating_a_draft_across_the_boundary_into_a_collision_is_refused (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_04_redating_a_draft_across_the_boundary_into_a_collision_is_refused) ... ok
+test_05_another_vendor_may_use_the_number (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_05_another_vendor_may_use_the_number) ... ok
+test_06_a_bill_fully_debited_still_holds_its_number (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_06_a_bill_fully_debited_still_holds_its_number)
+Q2, for the accountant: a cancelled invoice still holds its number (carried over, not new). A GST ... ok
+test_07_a_reference_with_no_letter_or_digit_is_refused (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_07_a_reference_with_no_letter_or_digit_is_refused)
+'-' and '/' and '.' as a placeholder: refused in words, so no two stand side by side (review F7). ... ok
+test_08_the_migrations_frozen_key_is_the_models (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_08_the_migrations_frozen_key_is_the_models) ... ok
+test_09_a_reference_that_folds_past_the_column_is_refused_in_words (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_09_a_reference_that_folds_past_the_column_is_refused_in_words)
+reference is 64 characters; folding can lengthen it (ﬃ -> FFI). Past 64 compared, refused, never a 500. ... ok
+test_10_a_long_reference_of_ligatures_is_refused_in_words_not_by_the_column (apps.purchasing.tests_review_purch.OneVendorInvoiceNumberTests.test_10_a_long_reference_of_ligatures_is_refused_in_words_not_by_the_column)
+On PostgreSQL the 95-character key overflows varchar(80): a DataError, a 500, not a ValidationError. ... ok
+test_01_a_return_between_two_bills_leaves_grni_clear_and_payables_at_what_the_goods_held_cost (apps.purchasing.tests_review_purch.ReturnsDebitTheBillsHoldingTheirGoodsTests.test_01_a_return_between_two_bills_leaves_grni_clear_and_payables_at_what_the_goods_held_cost) ... ok
+test_02_two_returns_of_two_receipts_each_debit_the_bill_that_paid_for_their_goods (apps.purchasing.tests_review_purch.ReturnsDebitTheBillsHoldingTheirGoodsTests.test_02_two_returns_of_two_receipts_each_debit_the_bill_that_paid_for_their_goods) ... ok
+test_03_returns_before_and_between_bills_find_the_bill_that_paid_for_each_receipt (apps.purchasing.tests_review_purch.ReturnsDebitTheBillsHoldingTheirGoodsTests.test_03_returns_before_and_between_bills_find_the_bill_that_paid_for_each_receipt) ... ok
+test_04_a_return_that_straddles_two_bills_of_one_receipt_debits_both_and_clears_grni (apps.purchasing.tests_review_purch.ReturnsDebitTheBillsHoldingTheirGoodsTests.test_04_a_return_that_straddles_two_bills_of_one_receipt_debits_both_and_clears_grni) ... ok
+test_01_set_once_on_a_posted_note_and_never_changed (apps.purchasing.tests_review_purch.SupplierCreditNoteNumberTests.test_01_set_once_on_a_posted_note_and_never_changed) ... ok
+test_02_a_full_save_cannot_slip_a_new_number_past_a_posted_note (apps.purchasing.tests_review_purch.SupplierCreditNoteNumberTests.test_02_a_full_save_cannot_slip_a_new_number_past_a_posted_note) ... ok
+test_03_the_key_is_kept_with_the_number_so_gstr2b_can_pair_it (apps.purchasing.tests_review_purch.SupplierCreditNoteNumberTests.test_03_the_key_is_kept_with_the_number_so_gstr2b_can_pair_it) ... ok
+test_04_two_notes_cannot_answer_one_credit_note (apps.purchasing.tests_review_purch.SupplierCreditNoteNumberTests.test_04_two_notes_cannot_answer_one_credit_note) ... ok
+test_05_a_number_given_without_its_date_is_completed_with_a_reason_by_whoever_posts_bills (apps.purchasing.tests_review_purch.SupplierCreditNoteNumberTests.test_05_a_number_given_without_its_date_is_completed_with_a_reason_by_whoever_posts_bills)
+Q1, decided: corrected by the role that posts bills, with a reason the history keeps; never cleared. ... ok
+test_01_the_bill_total_is_the_suppliers_to_the_paisa_and_the_ledger_agrees (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_01_the_bill_total_is_the_suppliers_to_the_paisa_and_the_ledger_agrees) ... ok
+test_02_three_notes_take_back_exactly_the_tcs_and_the_receivable_foots_to_the_bills (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_02_three_notes_take_back_exactly_the_tcs_and_the_receivable_foots_to_the_bills) ... ok
+test_03_a_note_for_a_third_of_the_bill_takes_a_third_of_the_tcs_not_all_of_it (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_03_a_note_for_a_third_of_the_bill_takes_a_third_of_the_tcs_not_all_of_it) ... ok
+test_04_a_return_to_vendor_takes_its_share_of_the_tcs_back (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_04_a_return_to_vendor_takes_its_share_of_the_tcs_back) ... ok
+test_05_the_payment_run_foots_to_the_payable_ledger_with_tcs_and_a_part_note (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_05_the_payment_run_foots_to_the_payable_ledger_with_tcs_and_a_part_note) ... ok
+test_06_tcs_cannot_be_booked_into_a_bank_or_cash_account (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_06_tcs_cannot_be_booked_into_a_bank_or_cash_account)
+A TCS receivable is a claim on the tax department; a Dr to the bank with no money moving breaks its reconciliation. ... ok
+test_07_a_posted_bills_tcs_cannot_be_changed_by_a_save (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_07_a_posted_bills_tcs_cannot_be_changed_by_a_save) ... ok
+test_08_a_debit_note_made_by_hand_cannot_take_back_more_tcs_than_is_left (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_08_a_debit_note_made_by_hand_cannot_take_back_more_tcs_than_is_left) ... ok
+test_09_grni_clears_when_a_tcs_bill_is_part_returned (apps.purchasing.tests_review_purch.TcsTheSupplierCollectedFootsTests.test_09_grni_clears_when_a_tcs_bill_is_part_returned) ... ok
+test_01_a_change_on_the_1st_and_one_mid_month_each_bill_takes_the_rate_of_its_own_day (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_01_a_change_on_the_1st_and_one_mid_month_each_bill_takes_the_rate_of_its_own_day)
+194C, 50,000 bills each taxed alone: 30 Jun 2% 1,000; 1 Jul 3% 1,500; 14 Jul 1,500; 15 Jul 4% 2,000; 31 Jul 2,000. ... ok
+test_02_a_bill_dated_before_the_change_and_deducted_after_it (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_02_a_bill_dated_before_the_change_and_deducted_after_it)
+Dated 30 Jun, deducted 2 Jul (the day the rate is 3%): the deduction is at 3% and dated 2 Jul. ... ok
+test_02b_a_deduction_cannot_be_dated_before_the_bill_it_deducts_from_to_pick_the_old_rate (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_02b_a_deduction_cannot_be_dated_before_the_bill_it_deducts_from_to_pick_the_old_rate)
+Bill 5 Jul (3% from 1 Jul); date 30 Jun is the old 2%: 1,000 deducted where 1,500 is owed, entry before the bill. ... ok
+test_03_a_rate_used_by_a_deduction_cannot_be_edited_moved_or_deleted (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_03_a_rate_used_by_a_deduction_cannot_be_edited_moved_or_deleted) ... ok
+test_04_the_return_and_the_challan_stand_at_the_rate_taken_after_a_new_rate_arrives (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_04_the_return_and_the_challan_stand_at_the_rate_taken_after_a_new_rate_arrives) ... ok
+test_05_the_no_pan_rate_is_kept_and_a_pan_given_later_moves_nothing_before_it (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_05_the_no_pan_rate_is_kept_and_a_pan_given_later_moves_nothing_before_it) ... ok
+test_06_194c_the_year_crossing_a_lakh_across_a_rate_change_takes_the_year_at_the_rate_of_the_day (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_06_194c_the_year_crossing_a_lakh_across_a_rate_change_takes_the_year_at_the_rate_of_the_day)
+25k + 25k + 25k in June pass nothing; 30k on 1 Jul takes the year (105,000) at that day's 3%: 3,150. ... ok
+test_07_194q_the_excess_over_50_lakh_across_a_rate_change_is_taxed_at_the_new_rate (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_07_194q_the_excess_over_50_lakh_across_a_rate_change_is_taxed_at_the_new_rate) ... ok
+test_08_a_rate_edited_while_untaken_needs_the_accountants_word_again (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_08_a_rate_edited_while_untaken_needs_the_accountants_word_again) ... ok
+test_09_confirming_vouches_for_the_figures_the_accountant_looked_at (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_09_confirming_vouches_for_the_figures_the_accountant_looked_at)
+A screen loaded at 2%; somebody edits the row to 20%; the confirm click must not confirm 20%. ... ok
+test_10_tcs_collected_by_the_supplier_is_not_part_of_the_tds_base (apps.purchasing.tests_review_purch.TdsRateOfTheDayItFallsDueTests.test_10_tcs_collected_by_the_supplier_is_not_part_of_the_tds_base) ... ok
+test_01_the_match_compares_net_prices_with_a_tolerance_on_the_net (apps.purchasing.tests_review_purch.TheMatchWeighsNetPricesTests.test_01_the_match_compares_net_prices_with_a_tolerance_on_the_net) ... ok
+test_01_goods_returned_unbilled_raise_no_debit_note_against_a_bill_that_paid_for_other_goods (apps.purchasing.tests_review_purch.UnbilledGoodsReturnedDebitNoBillTests.test_01_goods_returned_unbilled_raise_no_debit_note_against_a_bill_that_paid_for_other_goods)
+20 ordered at 5; R1 10 and R2 10 in; B1 bills 10 at 5.00 (R1's goods); R2's 4 go back before anything ... ok
+test_02_conservation_over_random_sequences_of_receipts_bills_and_returns (apps.purchasing.tests_review_purch.UnbilledGoodsReturnedDebitNoBillTests.test_02_conservation_over_random_sequences_of_receipts_bills_and_returns)
+GRNI = (net received - net billed) x order price after any sequence the system lets through. ... ok
+test_01_a_clerk_patching_tax_onto_a_confirmed_line_cannot_take_the_order_past_its_limit (apps.purchasing.tests_review_purch_roles.ConfirmedPurchaseOrderPathsTests.test_01_a_clerk_patching_tax_onto_a_confirmed_line_cannot_take_the_order_past_its_limit) ... ok
+test_02_a_clerk_raising_the_price_of_a_confirmed_line_past_the_limit_is_refused_in_words (apps.purchasing.tests_review_purch_roles.ConfirmedPurchaseOrderPathsTests.test_02_a_clerk_raising_the_price_of_a_confirmed_line_past_the_limit_is_refused_in_words) ... ok
+test_03_the_admin_changelist_cannot_delete_a_received_order_line_in_bulk (apps.purchasing.tests_review_purch_roles.ConfirmedPurchaseOrderPathsTests.test_03_the_admin_changelist_cannot_delete_a_received_order_line_in_bulk) ... ok
+test_01_tax_patched_onto_a_confirmed_sales_line_cannot_take_the_order_past_its_limit (apps.purchasing.tests_review_purch_roles.ConfirmedSalesOrderPathsTests.test_01_tax_patched_onto_a_confirmed_sales_line_cannot_take_the_order_past_its_limit) ... ok
+test_02_the_ar_manager_who_may_patch_it_cannot_take_the_order_past_its_limit (apps.purchasing.tests_review_purch_roles.ConfirmedSalesOrderPathsTests.test_02_the_ar_manager_who_may_patch_it_cannot_take_the_order_past_its_limit)
+The Sales Rep is refused the patch (403, test_01); the AR Manager may make it, and is asked the policy. ... ok
+test_01_tds_rates_who_reads_creates_and_confirms (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_01_tds_rates_who_reads_creates_and_confirms) ... ok
+test_02_a_rate_a_deduction_used_is_refused_in_words_over_the_api (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_02_a_rate_a_deduction_used_is_refused_in_words_over_the_api) ... ok
+test_03_who_records_the_suppliers_credit_note_number (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_03_who_records_the_suppliers_credit_note_number) ... ok
+test_04_a_purchasing_clerk_cannot_set_the_note_number_on_a_posted_note_by_a_plain_patch (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_04_a_purchasing_clerk_cannot_set_the_note_number_on_a_posted_note_by_a_plain_patch) ... ok
+test_05_tcs_on_a_posted_bill_is_not_patchable_and_a_clerk_can_key_it_on_a_draft (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_05_tcs_on_a_posted_bill_is_not_patchable_and_a_clerk_can_key_it_on_a_draft) ... ok
+test_06_deducting_tds_is_not_open_to_a_clerk_or_stores (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_06_deducting_tds_is_not_open_to_a_clerk_or_stores) ... ok
+test_07_whoever_may_not_post_bills_cannot_raise_a_posted_debit_note_by_returning_goods (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_07_whoever_may_not_post_bills_cannot_raise_a_posted_debit_note_by_returning_goods)
+Pre-existing: return_receipt asks post_goodsreceipt, and its default debits the bills (posted at once). ... ok
+test_08_a_rate_confirmed_twice_keeps_the_first_confirmer (apps.purchasing.tests_review_purch_roles.WhoMayKeepRatesNotesAndReturnsTests.test_08_a_rate_confirmed_twice_keeps_the_first_confirmer) ... ok
+test_part_then_whole (apps.purchasing.tests_tds.ABillWithTcsAndTdsSettlesAtNoExchangeTests.test_part_then_whole) ... ok
+test_a_row_at_a_nil_rate_counts_as_used (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_a_row_at_a_nil_rate_counts_as_used) ... ok
+test_a_term_typed_too_generously_is_put_right (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_a_term_typed_too_generously_is_put_right) ... ok
+test_an_amount_typed_too_long_is_lowered (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_an_amount_typed_too_long_is_lowered) ... ok
+test_once_tax_was_deducted_under_it_no_term_is_made_more_generous (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_once_tax_was_deducted_under_it_no_term_is_made_more_generous) ... ok
+test_over_the_api_the_gst_officer_is_refused_beside_the_number (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_over_the_api_the_gst_officer_is_refused_beside_the_number) ... ok
+test_the_officers_new_certificate_goes_in_under_its_own_number_and_the_old_one_is_not_entered_again (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_the_officers_new_certificate_goes_in_under_its_own_number_and_the_old_one_is_not_entered_again) ... ok
+test_with_its_tax_reversed_its_terms_may_be_put_right (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_with_its_tax_reversed_its_terms_may_be_put_right) ... ok
+test_withdrawn_it_is_removed_and_not_entered_again (apps.purchasing.tests_tds.ACertificateUsedKeepsItsTermsTests.test_withdrawn_it_is_removed_and_not_entered_again) ... ok
+test_covered_bills_sent_are_refused_beside_the_field (apps.purchasing.tests_tds.ADeductionsCoveredBillsSentAreRefusedTests.test_covered_bills_sent_are_refused_beside_the_field) ... ok
+test_a_bill_split_at_a_certificates_amount_through_the_api (apps.purchasing.tests_tds.ApiTests.test_a_bill_split_at_a_certificates_amount_through_the_api) ... ok
+test_a_row_at_nil_through_the_api (apps.purchasing.tests_tds.ApiTests.test_a_row_at_nil_through_the_api) ... ok
+test_deducted_paid_over_and_listed_for_the_quarter (apps.purchasing.tests_tds.ApiTests.test_deducted_paid_over_and_listed_for_the_quarter) ... ok
+test_the_vendors_terms_are_kept_on_its_tax_profile (apps.purchasing.tests_tds.ApiTests.test_the_vendors_terms_are_kept_on_its_tax_profile) ... ok
+test_a_basis_and_dates_without_a_rate (apps.purchasing.tests_tds.CertificateTests.test_a_basis_and_dates_without_a_rate) ... ok
+test_a_bill_past_the_certificate_needs_the_sections_rate_to_post (apps.purchasing.tests_tds.CertificateTests.test_a_bill_past_the_certificate_needs_the_sections_rate_to_post) ... ok
+test_a_certificate_ending_before_it_starts (apps.purchasing.tests_tds.CertificateTests.test_a_certificate_ending_before_it_starts) ... ok
+test_a_certificate_is_for_one_financial_year (apps.purchasing.tests_tds.CertificateTests.test_a_certificate_is_for_one_financial_year) ... ok
+test_a_certificate_names_both_its_days (apps.purchasing.tests_tds.CertificateTests.test_a_certificate_names_both_its_days) ... ok
+test_a_deductees_class_has_no_dates (apps.purchasing.tests_tds.CertificateTests.test_a_deductees_class_has_no_dates) ... ok
+test_a_rate_entered_before_the_basis_was_asked (apps.purchasing.tests_tds.CertificateTests.test_a_rate_entered_before_the_basis_was_asked) ... ok
+test_a_rate_says_what_it_rests_on (apps.purchasing.tests_tds.CertificateTests.test_a_rate_says_what_it_rests_on) ... ok
+test_deducted_at_the_certificate_only_between_its_days (apps.purchasing.tests_tds.CertificateTests.test_deducted_at_the_certificate_only_between_its_days) ... ok
+test_deducted_on_its_payment_day_at_what_stands_that_day (apps.purchasing.tests_tds.CertificateTests.test_deducted_on_its_payment_day_at_what_stands_that_day) ... ok
+test_a_challan_on_the_bank_statement_can_be_explained_and_closed (apps.purchasing.tests_tds.ChallanOnTheStatementTests.test_a_challan_on_the_bank_statement_can_be_explained_and_closed) ... ok
+test_a_challan_returned_unpaid_is_two_lines_matched (apps.purchasing.tests_tds.ChallanOnTheStatementTests.test_a_challan_returned_unpaid_is_two_lines_matched) ... ok
+test_the_obvious_one_is_matched_by_itself (apps.purchasing.tests_tds.ChallanOnTheStatementTests.test_the_obvious_one_is_matched_by_itself) ... ok
+test_what_is_refused (apps.purchasing.tests_tds.ChallanOnTheStatementTests.test_what_is_refused) ... ok
+test_a_bill_past_the_single_limit_is_taxed_alone (apps.purchasing.tests_tds.ContractTests.test_a_bill_past_the_single_limit_is_taxed_alone)
+s.194C(5): 20,000 (under 30,000, the year under a lakh: not taxed), then ... ok
+test_at_the_vendors_own_rate (apps.purchasing.tests_tds.ContractTests.test_at_the_vendors_own_rate) ... ok
+test_one_bill_past_the_single_limit (apps.purchasing.tests_tds.ContractTests.test_one_bill_past_the_single_limit) ... ok
+test_the_whole_year_once_the_annual_limit_is_passed (apps.purchasing.tests_tds.ContractTests.test_the_whole_year_once_the_annual_limit_is_passed) ... ok
+test_a_rate_not_confirmed_deducts_nothing (apps.purchasing.tests_tds.DatedRateTests.test_a_rate_not_confirmed_deducts_nothing) ... ok
+test_each_deduction_takes_the_rate_standing_on_its_day_and_keeps_it (apps.purchasing.tests_tds.DatedRateTests.test_each_deduction_takes_the_rate_standing_on_its_day_and_keeps_it) ... ok
+test_the_controller_confirms_a_rate_and_the_ap_manager_may_not (apps.purchasing.tests_tds.DatedRateTests.test_the_controller_confirms_a_rate_and_the_ap_manager_may_not) ... ok
+test_a_new_financial_year_starts_again (apps.purchasing.tests_tds.GoodsTests.test_a_new_financial_year_starts_again) ... ok
+test_on_what_the_year_passes_fifty_lakh_by (apps.purchasing.tests_tds.GoodsTests.test_on_what_the_year_passes_fifty_lakh_by) ... ok
+test_the_pan_inside_the_gstin_is_on_file (apps.purchasing.tests_tds.GoodsTests.test_the_pan_inside_the_gstin_is_on_file) ... ok
+test_whole_rupees_rounded_half_up (apps.purchasing.tests_tds.GoodsTests.test_whole_rupees_rounded_half_up) ... ok
+test_without_a_pan_at_the_no_pan_rate (apps.purchasing.tests_tds.GoodsTests.test_without_a_pan_at_the_no_pan_rate) ... ok
+test_a_challan_clears_the_month_and_voiding_it_owes_again (apps.purchasing.tests_tds.LedgerTests.test_a_challan_clears_the_month_and_voiding_it_owes_again) ... ok
+test_a_full_debit_note_after_the_tax_leaves_the_vendor_owing_it (apps.purchasing.tests_tds.LedgerTests.test_a_full_debit_note_after_the_tax_leaves_the_vendor_owing_it) ... ok
+test_not_paid_over_from_what_customers_owe (apps.purchasing.tests_tds.LedgerTests.test_not_paid_over_from_what_customers_owe) ... ok
+test_not_paid_over_from_where_it_is_owed (apps.purchasing.tests_tds.LedgerTests.test_not_paid_over_from_where_it_is_owed) ... ok
+test_paid_net_of_the_tax_it_is_off_every_open_list (apps.purchasing.tests_tds.LedgerTests.test_paid_net_of_the_tax_it_is_off_every_open_list) ... ok
+test_reversed_until_a_challan_pays_it (apps.purchasing.tests_tds.LedgerTests.test_reversed_until_a_challan_pays_it) ... ok
+test_the_bill_is_paid_net_and_both_accounts_clear (apps.purchasing.tests_tds.LedgerTests.test_the_bill_is_paid_net_and_both_accounts_clear) ... ok
+test_a_deduction_is_not_dated_before_its_bill (apps.purchasing.tests_tds.NoConfirmedRateRefusesThePostingTests.test_a_deduction_is_not_dated_before_its_bill) ... ok
+test_a_taxed_bill_waits_for_the_accountant_and_an_untaxed_one_posts (apps.purchasing.tests_tds.NoConfirmedRateRefusesThePostingTests.test_a_taxed_bill_waits_for_the_accountant_and_an_untaxed_one_posts) ... ok
+test_an_opening_bill_is_neither_caught_up_nor_counted_in_the_year (apps.purchasing.tests_tds.OpeningBalanceBillsTests.test_an_opening_bill_is_neither_caught_up_nor_counted_in_the_year) ... ok
+test_an_opening_bill_posts_with_no_rate_confirmed_on_its_day (apps.purchasing.tests_tds.OpeningBalanceBillsTests.test_an_opening_bill_posts_with_no_rate_confirmed_on_its_day) ... ok
+test_tax_is_not_deducted_from_an_opening_bill (apps.purchasing.tests_tds.OpeningBalanceBillsTests.test_tax_is_not_deducted_from_an_opening_bill) ... ok
+test_a_quarters_return_still_lists_what_its_books_hold_after_a_later_reversal (apps.purchasing.tests_tds.QuarterlyReturnTests.test_a_quarters_return_still_lists_what_its_books_hold_after_a_later_reversal) ... ok
+test_over_the_api_as_the_controller (apps.purchasing.tests_tds.QuarterlyReturnTests.test_over_the_api_as_the_controller) ... ok
+test_reversed_within_its_quarter_it_is_in_neither (apps.purchasing.tests_tds.QuarterlyReturnTests.test_reversed_within_its_quarter_it_is_in_neither) ... ok
+test_a_draft_bill (apps.purchasing.tests_tds.RefusalTests.test_a_draft_bill) ... ok
+test_a_foreign_bill (apps.purchasing.tests_tds.RefusalTests.test_a_foreign_bill) ... ok
+test_a_rate_of_its_own_needs_a_reason_and_a_pan (apps.purchasing.tests_tds.RefusalTests.test_a_rate_of_its_own_needs_a_reason_and_a_pan) ... ok
+test_a_second_deduction_on_one_bill (apps.purchasing.tests_tds.RefusalTests.test_a_second_deduction_on_one_bill) ... ok
+test_below_the_threshold_nothing_is_recorded (apps.purchasing.tests_tds.RefusalTests.test_below_the_threshold_nothing_is_recorded) ... ok
+test_more_than_is_left_to_pay (apps.purchasing.tests_tds.RefusalTests.test_more_than_is_left_to_pay) ... ok
+test_no_section_on_the_vendor (apps.purchasing.tests_tds.RefusalTests.test_no_section_on_the_vendor) ... ok
+test_the_ap_manager_books_it_through_the_api (apps.purchasing.tests_tds.TcsTheSupplierCollectedTests.test_the_ap_manager_books_it_through_the_api) ... ok
+test_the_bill_owes_what_the_supplier_invoiced_and_the_plant_claims_the_tcs (apps.purchasing.tests_tds.TcsTheSupplierCollectedTests.test_the_bill_owes_what_the_supplier_invoiced_and_the_plant_claims_the_tcs) ... ok
+test_the_refusals (apps.purchasing.tests_tds.TcsTheSupplierCollectedTests.test_the_refusals) ... ok
+test_a_bill_past_the_amount_needs_the_sections_rate_to_post (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_a_bill_past_the_amount_needs_the_sections_rate_to_post) ... ok
+test_a_part_that_comes_to_nothing_at_the_certificate_goes_at_the_sections_rate (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_a_part_that_comes_to_nothing_at_the_certificate_goes_at_the_sections_rate) ... ok
+test_a_rest_that_comes_to_nothing_at_the_sections_rate_is_no_row (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_a_rest_that_comes_to_nothing_at_the_sections_rate_is_no_row) ... ok
+test_health_lists_a_certificate_with_no_amount (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_health_lists_a_certificate_with_no_amount) ... ok
+test_paid_over_together_and_freed_together (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_paid_over_together_and_freed_together) ... ok
+test_past_the_amount_the_rest_is_deducted_at_the_sections_rate (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_past_the_amount_the_rest_is_deducted_at_the_sections_rate) ... ok
+test_the_amount_changed_and_a_new_certificate (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_the_amount_changed_and_a_new_certificate) ... ok
+test_the_two_rows_are_reversed_together_and_deducted_again_the_same (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_the_two_rows_are_reversed_together_and_deducted_again_the_same) ... ok
+test_what_is_refused (apps.purchasing.tests_tds.TheCertificatesAmountTests.test_what_is_refused) ... ok
+test_the_section_moved_after_the_deduction (apps.purchasing.tests_tds.TheChallanPaysFromTheAccountTheDeductionWentToTests.test_the_section_moved_after_the_deduction) ... ok
+test_a_bill_at_nil_is_not_deducted_twice (apps.purchasing.tests_tds.TheNilCertificateTests.test_a_bill_at_nil_is_not_deducted_twice) ... ok
+test_a_bill_past_the_amount_needs_the_sections_rate_to_post (apps.purchasing.tests_tds.TheNilCertificateTests.test_a_bill_past_the_amount_needs_the_sections_rate_to_post) ... ok
+test_a_closed_month_takes_no_row_at_nil_nor_its_reversal (apps.purchasing.tests_tds.TheNilCertificateTests.test_a_closed_month_takes_no_row_at_nil_nor_its_reversal) ... ok
+test_a_row_at_nil_reversed_after_its_quarter (apps.purchasing.tests_tds.TheNilCertificateTests.test_a_row_at_nil_reversed_after_its_quarter) ... ok
+test_a_row_at_nil_reversed_within_its_quarter_is_in_neither (apps.purchasing.tests_tds.TheNilCertificateTests.test_a_row_at_nil_reversed_within_its_quarter_is_in_neither) ... ok
+test_each_payment_is_a_row_at_nil_until_the_amount_then_the_sections_rate (apps.purchasing.tests_tds.TheNilCertificateTests.test_each_payment_is_a_row_at_nil_until_the_amount_then_the_sections_rate) ... ok
+test_no_challan_pays_a_row_at_nil (apps.purchasing.tests_tds.TheNilCertificateTests.test_no_challan_pays_a_row_at_nil) ... ok
+test_reversed_together_and_deducted_again_the_same (apps.purchasing.tests_tds.TheNilCertificateTests.test_reversed_together_and_deducted_again_the_same) ... ok
+test_the_database_holds_a_row_at_nil_to_its_shape (apps.purchasing.tests_tds.TheNilCertificateTests.test_the_database_holds_a_row_at_nil_to_its_shape) ... ok
+test_the_profile_asks_a_nil_rate_its_amount_and_health_lists_one_without (apps.purchasing.tests_tds.TheNilCertificateTests.test_the_profile_asks_a_nil_rate_its_amount_and_health_lists_one_without) ... ok
+test_under_the_threshold_there_is_still_nothing_to_deduct (apps.purchasing.tests_tds.TheNilCertificateTests.test_under_the_threshold_there_is_still_nothing_to_deduct) ... ok
+test_194q_counts_the_old_books_year (apps.purchasing.tests_tds.TheOldBooksYearTests.test_194q_counts_the_old_books_year) ... ok
+test_a_catch_up_reversed_leaves_the_old_books_part_to_catch_up_again (apps.purchasing.tests_tds.TheOldBooksYearTests.test_a_catch_up_reversed_leaves_the_old_books_part_to_catch_up_again) ... ok
+test_brought_in_by_the_go_live_import (apps.purchasing.tests_tds.TheOldBooksYearTests.test_brought_in_by_the_go_live_import) ... ok
+test_the_old_books_untaxed_part_is_caught_up_once (apps.purchasing.tests_tds.TheOldBooksYearTests.test_the_old_books_untaxed_part_is_caught_up_once) ... ok
+test_the_untaxed_part_is_within_what_was_credited (apps.purchasing.tests_tds.TheOldBooksYearTests.test_the_untaxed_part_is_within_what_was_credited) ... ok
+test_what_the_old_books_taxed_counts_towards_the_year_and_is_not_taxed_again (apps.purchasing.tests_tds.TheOldBooksYearTests.test_what_the_old_books_taxed_counts_towards_the_year_and_is_not_taxed_again) ... ok
+test_the_list_asks_the_same_at_two_rows_and_at_five (apps.purchasing.tests_tds.TheRateListAsksWhetherEachWasTakenOnceTests.test_the_list_asks_the_same_at_two_rows_and_at_five) ... ok
+test_the_right_to_record_one_does_not_undo_it (apps.purchasing.tests_tds.UndoingTakesTheDecisionRightTests.test_the_right_to_record_one_does_not_undo_it) ... ok
+test_a_confirmation_from_a_caller_that_names_no_thresholds_is_taken (apps.purchasing.tests_tds_dated.EditAndDeletePathTests.test_a_confirmation_from_a_caller_that_names_no_thresholds_is_taken) ... ok
+test_an_untaken_row_edited_waits_to_be_confirmed_again (apps.purchasing.tests_tds_dated.EditAndDeletePathTests.test_an_untaken_row_edited_waits_to_be_confirmed_again) ... ok
+test_an_untaken_row_is_deleted_and_the_old_one_stands_again (apps.purchasing.tests_tds_dated.EditAndDeletePathTests.test_an_untaken_row_is_deleted_and_the_old_one_stands_again) ... ok
+test_a_confirmation_that_read_other_thresholds (apps.purchasing.tests_tds_dated.RefusalTests.test_a_confirmation_that_read_other_thresholds) ... ok
+test_a_threshold_below_nothing (apps.purchasing.tests_tds_dated.RefusalTests.test_a_threshold_below_nothing) ... ok
+test_an_excess_section_row_without_the_years_threshold (apps.purchasing.tests_tds_dated.RefusalTests.test_an_excess_section_row_without_the_years_threshold) ... ok
+test_nor_those_a_deduction_at_a_partys_own_rate_was_worked_at (apps.purchasing.tests_tds_dated.RefusalTests.test_nor_those_a_deduction_at_a_partys_own_rate_was_worked_at) ... ok
+test_the_thresholds_of_a_row_a_deduction_was_made_at_are_not_edited (apps.purchasing.tests_tds_dated.RefusalTests.test_the_thresholds_of_a_row_a_deduction_was_made_at_are_not_edited) ... ok
+test_194q_counts_the_year_past_its_days_limit (apps.purchasing.tests_tds_dated.WorkedAtItsDaysRowTests.test_194q_counts_the_year_past_its_days_limit) ... ok
+test_a_bill_before_the_new_row_is_worked_at_the_old_one (apps.purchasing.tests_tds_dated.WorkedAtItsDaysRowTests.test_a_bill_before_the_new_row_is_worked_at_the_old_one) ... ok
+test_a_bill_on_or_after_it_is_worked_at_the_new_one (apps.purchasing.tests_tds_dated.WorkedAtItsDaysRowTests.test_a_bill_on_or_after_it_is_worked_at_the_new_one) ... ok
+test_a_row_made_without_thresholds_takes_the_sections_and_keeps_them (apps.purchasing.tests_tds_dated.WorkedAtItsDaysRowTests.test_a_row_made_without_thresholds_takes_the_sections_and_keeps_them) ... ok
+test_an_unconfirmed_new_row_refuses_the_bill_its_thresholds_tax (apps.purchasing.tests_tds_dated.WorkedAtItsDaysRowTests.test_an_unconfirmed_new_row_refuses_the_bill_its_thresholds_tax) ... ok
+test_a_commission_accrued_is_not_deleted (apps.sales.tests_brokers.AccruedAndTakenBackTests.test_a_commission_accrued_is_not_deleted) ... ok
+test_a_credit_note_takes_back_its_share_and_the_thirds_add_to_the_whole (apps.sales.tests_brokers.AccruedAndTakenBackTests.test_a_credit_note_takes_back_its_share_and_the_thirds_add_to_the_whole) ... ok
+test_per_unit_fifteen_paise_a_sack_and_three_hundred_back (apps.sales.tests_brokers.AccruedAndTakenBackTests.test_per_unit_fifteen_paise_a_sack_and_three_hundred_back) ... ok
+test_two_percent_of_the_goods_freight_earning_none (apps.sales.tests_brokers.AccruedAndTakenBackTests.test_two_percent_of_the_goods_freight_earning_none) ... ok
+test_a_rep_picks_the_managers_scheme_and_types_no_rate_nor_touches_a_confirmed_orders_broker (apps.sales.tests_brokers.BrokersOverTheApiTests.test_a_rep_picks_the_managers_scheme_and_types_no_rate_nor_touches_a_confirmed_orders_broker) ... ok
+test_accounts_bill_the_broker_and_a_rep_may_not (apps.sales.tests_brokers.BrokersOverTheApiTests.test_accounts_bill_the_broker_and_a_rep_may_not) ... ok
+test_a_bill_dated_before_the_brokers_latest_is_refused_and_the_year_deducts_480 (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_a_bill_dated_before_the_brokers_latest_is_refused_and_the_year_deducts_480) ... ok
+test_a_brokered_orders_line_billed_on_an_invoice_naming_no_order_accrues_20 (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_a_brokered_orders_line_billed_on_an_invoice_naming_no_order_accrues_20) ... ok
+test_a_per_unit_commission_on_goods_counted_in_two_kinds_of_unit_is_refused (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_a_per_unit_commission_on_goods_counted_in_two_kinds_of_unit_is_refused) ... ok
+test_fifteen_paise_a_sack_on_10_dozen_and_30_each_is_22_50_on_150_sacks (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_fifteen_paise_a_sack_on_10_dozen_and_30_each_is_22_50_on_150_sacks) ... ok
+test_more_taken_back_than_accrued_after_billing_is_recovered_and_the_accrual_clears (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_more_taken_back_than_accrued_after_billing_is_recovered_and_the_accrual_clears) ... ok
+test_one_invoice_billing_two_brokered_orders_is_refused (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_one_invoice_billing_two_brokered_orders_is_refused) ... ok
+test_ten_bales_of_500_sacks_earn_750 (apps.sales.tests_brokers.ReviewOfTheCommissionTests.test_ten_bales_of_500_sacks_earn_750) ... ok
+test_a_note_after_billing_is_netted_by_the_next_bill (apps.sales.tests_brokers.TheBrokersBillTests.test_a_note_after_billing_is_netted_by_the_next_bill) ... ok
+test_a_paid_bill_is_not_voided (apps.sales.tests_brokers.TheBrokersBillTests.test_a_paid_bill_is_not_voided) ... ok
+test_a_rate_the_accountant_has_not_confirmed_deducts_nothing_and_is_refused (apps.sales.tests_brokers.TheBrokersBillTests.test_a_rate_the_accountant_has_not_confirmed_deducts_nothing_and_is_refused) ... ok
+test_nothing_accrued_is_nothing_to_bill (apps.sales.tests_brokers.TheBrokersBillTests.test_nothing_accrued_is_nothing_to_bill) ... ok
+test_tax_deducted_once_the_year_passes_20000_and_the_first_bill_caught_up (apps.sales.tests_brokers.TheBrokersBillTests.test_tax_deducted_once_the_year_passes_20000_and_the_first_bill_caught_up) ... ok
+test_void_frees_the_accruals_and_uncovers_what_it_caught_up_later_first (apps.sales.tests_brokers.TheBrokersBillTests.test_void_frees_the_accruals_and_uncovers_what_it_caught_up_later_first) ... ok
+test_what_each_broker_is_owed (apps.sales.tests_brokers.TheBrokersBillTests.test_what_each_broker_is_owed) ... ok
+test_without_a_pan_twenty_percent (apps.sales.tests_brokers.TheBrokersBillTests.test_without_a_pan_twenty_percent) ... ok
+test_a_broker_carries_a_rate_and_a_rate_carries_a_broker (apps.sales.tests_brokers.TheOrdersBrokerTests.test_a_broker_carries_a_rate_and_a_rate_carries_a_broker) ... ok
+test_a_broker_is_a_party_paid_as_a_vendor (apps.sales.tests_brokers.TheOrdersBrokerTests.test_a_broker_is_a_party_paid_as_a_vendor) ... ok
+test_a_scheme_writes_its_terms_onto_the_order_and_a_later_change_moves_nothing (apps.sales.tests_brokers.TheOrdersBrokerTests.test_a_scheme_writes_its_terms_onto_the_order_and_a_later_change_moves_nothing) ... ok
+test_the_terms_are_fixed_once_confirmed_invoiced_or_not (apps.sales.tests_brokers.TheOrdersBrokerTests.test_the_terms_are_fixed_once_confirmed_invoiced_or_not) ... ok
+test_a_bad_gstin_is_refused_not_stored (apps.sales.tests_review_acct_roles.SetupBooks.test_a_bad_gstin_is_refused_not_stored) ... ok
+test_an_account_of_the_wrong_kind_is_not_used_for_the_tcs_payable (apps.sales.tests_review_acct_roles.SetupBooks.test_an_account_of_the_wrong_kind_is_not_used_for_the_tcs_payable) ... ok
+test_it_does_not_wire_the_new_taxes_to_accounts_that_are_something_else (apps.sales.tests_review_acct_roles.SetupBooks.test_it_does_not_wire_the_new_taxes_to_accounts_that_are_something_else)
+2201 is the plant's Rent payable. The seeded Output CGST 2.5 must not collect GST into it. ... ok
+test_it_never_marks_anything_confirmed_and_collects_nothing_until_confirmed (apps.sales.tests_review_acct_roles.SetupBooks.test_it_never_marks_anything_confirmed_and_collects_nothing_until_confirmed) ... ok
+test_on_a_company_with_accounts_and_taxes_it_overwrites_nothing (apps.sales.tests_review_acct_roles.SetupBooks.test_on_a_company_with_accounts_and_taxes_it_overwrites_nothing) ... ok
+test_twice_adds_nothing_and_lists_everything_it_made (apps.sales.tests_review_acct_roles.SetupBooks.test_twice_adds_nothing_and_lists_everything_it_made) ... ok
+test_a_gst_officer_does_not_post_a_credit_note_by_recording_a_portals_answer (apps.sales.tests_review_acct_roles.WhoMay.test_a_gst_officer_does_not_post_a_credit_note_by_recording_a_portals_answer)
+GST Officer is deliberately NOT given post_invoice: 'the person who files the return reports what was booked, and does not book it.' ... ok
+test_a_sales_rep_does_not_read_tcs_collections_or_the_return (apps.sales.tests_review_acct_roles.WhoMay.test_a_sales_rep_does_not_read_tcs_collections_or_the_return) ... ok
+test_a_stores_manager_cannot_switch_the_tcs_flag_on_the_scrap_item (apps.sales.tests_review_acct_roles.WhoMay.test_a_stores_manager_cannot_switch_the_tcs_flag_on_the_scrap_item) ... ok
+test_nobody_outside_accounts_cancels_an_irn_confirms_a_rate_records_a_declaration_or_pays_a_challan (apps.sales.tests_review_acct_roles.WhoMay.test_nobody_outside_accounts_cancels_an_irn_confirms_a_rate_records_a_declaration_or_pays_a_challan) ... ok
+test_the_invoice_json_a_rep_reads_does_not_carry_buyers_pan_or_the_kept_particulars_of_others (apps.sales.tests_review_acct_roles.WhoMay.test_the_invoice_json_a_rep_reads_does_not_carry_buyers_pan_or_the_kept_particulars_of_others) ... ok
+test_the_pdf_in_three_copies_for_those_who_read_invoices_and_not_for_others (apps.sales.tests_review_acct_roles.WhoMay.test_the_pdf_in_three_copies_for_those_who_read_invoices_and_not_for_others) ... ok
+test_who_does_get_through (apps.sales.tests_review_acct_roles.WhoMay.test_who_does_get_through) ... 
+ROLE MATRIX (403 = refused): {'cancel': {'Controller': 403, 'AR Manager': 403, 'GST Officer': 400, 'Sales Rep': 403, 'Bookkeeper': 403}, 'confirm': {'Controller': 400, 'AR Manager': 403, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'declare': {'Controller': 400, 'AR Manager': 400, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'pay': {'Controller': 400, 'AR Manager': 400, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'void': {'Controller': 403, 'AR Manager': 404, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}}
+ok
+test_a_cancelled_invoice_does_not_print_as_a_tax_invoice (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_a_cancelled_invoice_does_not_print_as_a_tax_invoice) ... ok
+test_a_cancelled_invoice_takes_no_credit_note (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_a_cancelled_invoice_takes_no_credit_note) ... ok
+test_a_cancelled_invoice_takes_no_payment (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_a_cancelled_invoice_takes_no_payment) ... ok
+test_cancelling_twice (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_cancelling_twice) ... ok
+test_scrap_invoice_gst_and_tcs_both_undone_and_the_returns_follow (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_scrap_invoice_gst_and_tcs_both_undone_and_the_returns_follow) ... ok
+test_the_books_reversal_note_is_not_printed_as_a_credit_note_under_section_34 (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_the_books_reversal_note_is_not_printed_as_a_credit_note_under_section_34) ... ok
+test_the_books_reversal_note_is_not_sendable_as_a_credit_note (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_the_books_reversal_note_is_not_sendable_as_a_credit_note) ... ok
+test_the_month_of_the_cancellation_shows_nothing_either (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_the_month_of_the_cancellation_shows_nothing_either) ... ok
+test_the_same_month_cancellation (apps.sales.tests_review_acct_tcs.CancellingUndoesEverything.test_the_same_month_cancellation) ... ok
+test_a_credit_note_gives_back_at_the_rate_collected_after_the_rate_moved (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_a_credit_note_gives_back_at_the_rate_collected_after_the_rate_moved) ... ok
+test_a_draft_that_is_deleted_collects_none_and_a_refused_post_leaves_no_number_or_row (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_a_draft_that_is_deleted_collects_none_and_a_refused_post_leaves_no_number_or_row) ... ok
+test_a_no_pan_buyer_credit_by_thirds (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_a_no_pan_buyer_credit_by_thirds) ... ok
+test_an_unconfirmed_future_rate_does_not_touch_earlier_days (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_an_unconfirmed_future_rate_does_not_touch_earlier_days) ... ok
+test_another_buyers_declaration_exempts_nobody_else (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_another_buyers_declaration_exempts_nobody_else) ... ok
+test_form_127_in_force_expired_given_after_and_boundary (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_form_127_in_force_expired_given_after_and_boundary) ... ok
+test_rate_changes_on_the_first_and_mid_month (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_rate_changes_on_the_first_and_mid_month) ... ok
+test_the_credit_notes_in_a_different_order (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_the_credit_notes_in_a_different_order) ... ok
+test_the_credit_notes_share_the_whole_and_no_more (apps.sales.tests_review_acct_tcs.CollectedOnlyWhereTheLawSaysAndAsItStood.test_the_credit_notes_share_the_whole_and_no_more) ... ok
+test_a_challan_cannot_be_dated_before_the_tax_was_collected (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_challan_cannot_be_dated_before_the_tax_was_collected) ... ok
+test_a_challan_cannot_be_paid_out_of_an_account_that_is_not_money (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_challan_cannot_be_paid_out_of_an_account_that_is_not_money) ... ok
+test_a_challan_is_not_edited_or_deleted (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_challan_is_not_edited_or_deleted) ... ok
+test_a_challan_paid_twice_voided_and_paid_again (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_challan_paid_twice_voided_and_paid_again) ... ok
+test_a_paid_collection_is_not_released_from_its_challan_by_hand (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_paid_collection_is_not_released_from_its_challan_by_hand)
+Review F16: refused in words; the row stays on its challan. ... ok
+test_a_voided_challan_is_not_voided_before_it_was_paid_or_after_today (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_a_voided_challan_is_not_voided_before_it_was_paid_or_after_today) ... ok
+test_each_challan_is_the_payable_balance_at_the_months_end_and_clears_it (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_each_challan_is_the_payable_balance_at_the_months_end_and_clears_it) ... ok
+test_the_quarters_rows_foot_to_what_was_collected_less_what_was_given_back (apps.sales.tests_review_acct_tcs.TheMonthFootsToThePayableAccount.test_the_quarters_rows_foot_to_what_was_collected_less_what_was_given_back) ... ok
+test_credit_note_names_its_invoice_and_says_what_it_gives_back (apps.sales.tests_review_acct_tcs.ThePrintOfAScrapInvoice.test_credit_note_names_its_invoice_and_says_what_it_gives_back) ... ok
+test_every_copy_of_a_tcs_invoice_prints_the_tcs (apps.sales.tests_review_acct_tcs.ThePrintOfAScrapInvoice.test_every_copy_of_a_tcs_invoice_prints_the_tcs) ... ok
+test_the_credit_note_recipient_is_the_invoices_recipient_after_a_rename (apps.sales.tests_review_acct_tcs.ThePrintOfAScrapInvoice.test_the_credit_note_recipient_is_the_invoices_recipient_after_a_rename)
+Rule 53: a credit note carries the particulars of the invoice it corrects. ... ok
+test_24_hour_window_edges_in_the_plants_zone (apps.sales.tests_review_acct_tcs.WindowAndRefusals.test_24_hour_window_edges_in_the_plants_zone) ... ok
+test_a_payment_that_lands_between_the_request_and_the_portals_answer_does_not_strand_the_books (apps.sales.tests_review_acct_tcs.WindowAndRefusals.test_a_payment_that_lands_between_the_request_and_the_portals_answer_does_not_strand_the_books)
+The portal has cancelled; the books refuse to follow. Unproven as a defect: what is the way out? ... ok
+test_refused_with_a_payment_against_it (apps.sales.tests_review_acct_tcs.WindowAndRefusals.test_refused_with_a_payment_against_it) ... ok
+test_refused_with_a_tcs_challan_against_it (apps.sales.tests_review_acct_tcs.WindowAndRefusals.test_refused_with_a_tcs_challan_against_it) ... ok
+test_the_portals_own_time_is_held_to_the_window_when_it_is_recorded_late (apps.sales.tests_review_acct_tcs.WindowAndRefusals.test_the_portals_own_time_is_held_to_the_window_when_it_is_recorded_late) ... ok
+test_p17_march_collections_paid_in_april_are_named_as_the_return_names_them (apps.sales.tests_review_statutory.TcsChallanProbes.test_p17_march_collections_paid_in_april_are_named_as_the_return_names_them) ... ok
+test_refused_in_words_until_the_deposit_is_credited_back (apps.sales.tests_screens_api.ACancelThatHoldsADepositThroughTheApiTests.test_refused_in_words_until_the_deposit_is_credited_back) ... ok
+test_the_line_is_refused_beside_its_words_and_left_as_it_was (apps.sales.tests_screens_api.ACutUnderTheDepositThroughTheApiTests.test_the_line_is_refused_beside_its_words_and_left_as_it_was) ... ok
+test_the_line_and_the_challan_name_each_batch_that_left (apps.sales.tests_screens_api.BatchesShippedTests.test_the_line_and_the_challan_name_each_batch_that_left) ... ok
+test_a_new_customer_is_in_the_customer_list (apps.sales.tests_screens_api.CustomerWithItsRoleTests.test_a_new_customer_is_in_the_customer_list) ... ok
+test_a_refused_party_leaves_no_role_behind (apps.sales.tests_screens_api.CustomerWithItsRoleTests.test_a_refused_party_leaves_no_role_behind) ... ok
+test_a_role_that_is_not_trading_is_refused_and_nothing_is_made (apps.sales.tests_screens_api.CustomerWithItsRoleTests.test_a_role_that_is_not_trading_is_refused_and_nothing_is_made) ... ok
+test_without_a_role_none_is_given (apps.sales.tests_screens_api.CustomerWithItsRoleTests.test_without_a_role_none_is_given) ... ok
+test_a_negative_quantity_on_a_delivery_line (apps.sales.tests_screens_api.DatabaseRulesInWordsTests.test_a_negative_quantity_on_a_delivery_line) ... The database refused a write: CHECK constraint failed: shipped_quantity_positive
+ok
+test_a_list_filtered_from_no_such_day (apps.sales.tests_screens_api.DatesInWordsTests.test_a_list_filtered_from_no_such_day) ... ok
+test_a_shipment_on_no_such_day (apps.sales.tests_screens_api.DatesInWordsTests.test_a_shipment_on_no_such_day) ... ok
+test_an_empty_date_box_means_today (apps.sales.tests_screens_api.DatesInWordsTests.test_an_empty_date_box_means_today) ... ok
+test_an_invoice_on_no_such_day (apps.sales.tests_screens_api.DatesInWordsTests.test_an_invoice_on_no_such_day) ... ok
+test_to_date (apps.sales.tests_screens_api.DatesInWordsTests.test_to_date) ... ok
+test_a_customer_with_orders_is_refused_in_words (apps.sales.tests_screens_api.DeletingWhatIsUsedTests.test_a_customer_with_orders_is_refused_in_words) ... ok
+test_a_draft_with_no_lines_prints_too (apps.sales.tests_screens_api.DeliveryChallanPdfTests.test_a_draft_with_no_lines_prints_too) ... ok
+test_the_challan_prints_for_the_warehouse_and_not_for_payroll (apps.sales.tests_screens_api.DeliveryChallanPdfTests.test_the_challan_prints_for_the_warehouse_and_not_for_payroll) ... ok
+test_shipping_and_sending_are_the_deliverys_history (apps.sales.tests_screens_api.DeliveryMailAndHistoryTests.test_shipping_and_sending_are_the_deliverys_history) ... ok
+test_a_line_added_with_only_an_item_is_called_by_the_item (apps.sales.tests_screens_api.NamesOnListsTests.test_a_line_added_with_only_an_item_is_called_by_the_item) ... ok
+test_a_receipt_names_its_payer_and_what_it_paid (apps.sales.tests_screens_api.NamesOnListsTests.test_a_receipt_names_its_payer_and_what_it_paid) ... ok
+test_the_lists_do_not_ask_once_per_row (apps.sales.tests_screens_api.NamesOnListsTests.test_the_lists_do_not_ask_once_per_row) ... ok
+test_an_amount_is_read_to_the_paisa_and_refused_beside_its_field (apps.sales.tests_screens_api.PartOfADepositThroughTheApiTests.test_an_amount_is_read_to_the_paisa_and_refused_beside_its_field) ... ok
+test_a_party_made_in_the_office_says_who_made_it (apps.sales.tests_screens_api.ReviewFindingsTests.test_a_party_made_in_the_office_says_who_made_it) ... ok
+test_an_id_that_is_not_a_number_is_refused_by_its_field (apps.sales.tests_screens_api.ReviewFindingsTests.test_an_id_that_is_not_a_number_is_refused_by_its_field) ... ok
+test_a_draft_order_is_not_shipped (apps.sales.tests_screens_api.ShipRefusalTests.test_a_draft_order_is_not_shipped) ... ok
+test_a_line_from_no_warehouse_is_refused_by_the_field (apps.sales.tests_screens_api.ShipRefusalTests.test_a_line_from_no_warehouse_is_refused_by_the_field) ... ok
+test_a_rep_who_may_not_ship_is_refused (apps.sales.tests_screens_api.ShipRefusalTests.test_a_rep_who_may_not_ship_is_refused) ... ok
+test_an_unknown_warehouse_is_not_found (apps.sales.tests_screens_api.ShipRefusalTests.test_an_unknown_warehouse_is_not_found) ... ok
+test_nothing_left_is_said_so (apps.sales.tests_screens_api.ShipRefusalTests.test_nothing_left_is_said_so) ... ok
+test_one_draft_waits_at_a_time (apps.sales.tests_screens_api.ShipRefusalTests.test_one_draft_waits_at_a_time) ... ok
+test_after_part_shipped_drafts_the_rest (apps.sales.tests_screens_api.ShipTests.test_after_part_shipped_drafts_the_rest) ... ok
+test_an_unposted_return_is_not_a_shipment_waiting (apps.sales.tests_screens_api.ShipTests.test_an_unposted_return_is_not_a_shipment_waiting) ... ok
+test_charges_and_closed_lines_are_not_drafted (apps.sales.tests_screens_api.ShipTests.test_charges_and_closed_lines_are_not_drafted) ... ok
+test_drafts_what_is_owed_and_moves_nothing (apps.sales.tests_screens_api.ShipTests.test_drafts_what_is_owed_and_moves_nothing) ... ok
+test_the_draft_posts (apps.sales.tests_screens_api.ShipTests.test_the_draft_posts) ... ok
+test_the_lines_own_warehouse_wins (apps.sales.tests_screens_api.ShipTests.test_the_lines_own_warehouse_wins) ... ok
+test_what_came_back_is_owed_again (apps.sales.tests_screens_api.ShipTests.test_what_came_back_is_owed_again) ... ok
+test_every_way_of_settling (apps.sales.tests_screens_api.StillOwedAgreesWithAmountDueTests.test_every_way_of_settling) ... ok
+test_a_void_payment_makes_it_owed_again (apps.sales.tests_screens_api.StillOwedTests.test_a_void_payment_makes_it_owed_again) ... ok
+test_a_written_off_invoice_is_owed_no_longer (apps.sales.tests_screens_api.StillOwedTests.test_a_written_off_invoice_is_owed_no_longer) ... ok
+test_what_is_owed_and_nothing_else (apps.sales.tests_screens_api.StillOwedTests.test_what_is_owed_and_nothing_else) ... ok
+test_with_the_customer_filter (apps.sales.tests_screens_api.StillOwedTests.test_with_the_customer_filter) ... ok
+test_a_word_that_is_not_yes_or_no_is_refused (apps.sales.tests_screens_api.ToShipTests.test_a_word_that_is_not_yes_or_no_is_refused) ... ok
+test_false_lists_every_order (apps.sales.tests_screens_api.ToShipTests.test_false_lists_every_order) ... ok
+test_only_confirmed_orders_with_goods_owed (apps.sales.tests_screens_api.ToShipTests.test_only_confirmed_orders_with_goods_owed) ... ok
+test_a_payment_whose_entry_was_reversed_by_hand_meanwhile (apps.sales.tests_screens_api.VoidedSinceItWasReadTests.test_a_payment_whose_entry_was_reversed_by_hand_meanwhile) ... ok
+test_the_server_says_what_is_left_on_a_receipt (apps.sales.tests_screens_api.WhatIsLeftToApplyTests.test_the_server_says_what_is_left_on_a_receipt) ... ok
+test_collected_on_the_debit_note_and_given_back_by_its_reverse (apps.sales.tests_tcs.ADebitNoteOnScrapCollectsTcsTests.test_collected_on_the_debit_note_and_given_back_by_its_reverse) ... ok
+test_a_buyer_with_no_pan_is_collected_on_at_the_rate_for_no_pan (apps.sales.tests_tcs.ALowerRateCertificateTests.test_a_buyer_with_no_pan_is_collected_on_at_the_rate_for_no_pan) ... ok
+test_a_credit_note_gives_back_the_part_past_the_amount_first (apps.sales.tests_tcs.ALowerRateCertificateTests.test_a_credit_note_gives_back_the_part_past_the_amount_first) ... ok
+test_a_nil_certificate_collects_nothing_on_its_part_and_frees_it_when_credited (apps.sales.tests_tcs.ALowerRateCertificateTests.test_a_nil_certificate_collects_nothing_on_its_part_and_frees_it_when_credited) ... ok
+test_a_nil_part_given_back_is_returned_at_nothing_not_minus_nothing (apps.sales.tests_tcs.ALowerRateCertificateTests.test_a_nil_part_given_back_is_returned_at_nothing_not_minus_nothing) ... ok
+test_a_part_at_the_certificate_rounding_to_no_rupee_is_returned_at_nothing (apps.sales.tests_tcs.ALowerRateCertificateTests.test_a_part_at_the_certificate_rounding_to_no_rupee_is_returned_at_nothing) ... ok
+test_collected_at_its_rate_up_to_its_amount_then_at_the_sections (apps.sales.tests_tcs.ALowerRateCertificateTests.test_collected_at_its_rate_up_to_its_amount_then_at_the_sections) ... ok
+test_kept_and_read_through_the_api (apps.sales.tests_tcs.ALowerRateCertificateTests.test_kept_and_read_through_the_api) ... ok
+test_what_is_refused (apps.sales.tests_tcs.ALowerRateCertificateTests.test_what_is_refused) ... ok
+test_half_an_advance_past_the_amount_refunded_gives_back_the_part_past_it_first (apps.sales.tests_tcs.ALowerRateCertificateWithAnAdvanceTests.test_half_an_advance_past_the_amount_refunded_gives_back_the_part_past_it_first) ... ok
+test_the_advance_and_the_goods_at_the_certificate_and_all_given_back (apps.sales.tests_tcs.ALowerRateCertificateWithAnAdvanceTests.test_the_advance_and_the_goods_at_the_certificate_and_all_given_back) ... ok
+test_is_neither_printed_nor_filed_under_a_guess (apps.sales.tests_tcs.ARowTheUpgradeCouldNotTellTests.test_is_neither_printed_nor_filed_under_a_guess) ... ok
+test_each_is_matched_to_its_own_entry_and_the_statement_foots (apps.sales.tests_tcs.ATdsAndATcsChallanForOneMonthOnOneBankTests.test_each_is_matched_to_its_own_entry_and_the_statement_foots) ... ok
+test_collected_on_the_advance_and_counted_against_the_invoice (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_collected_on_the_advance_and_counted_against_the_invoice) ... ok
+test_drawn_down_across_two_invoices (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_drawn_down_across_two_invoices) ... ok
+test_part_credited_gives_back_its_own_first (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_part_credited_gives_back_its_own_first) ... ok
+test_the_advance_refunded_gives_its_tcs_back (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_the_advance_refunded_gives_its_tcs_back) ... ok
+test_the_invoice_that_drew_the_advance_credited_gives_both_back (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_the_invoice_that_drew_the_advance_credited_gives_both_back) ... ok
+test_the_rest_of_the_order_can_still_be_taken_ahead (apps.sales.tests_tcs.AnAdvanceOnAScrapOrderTests.test_the_rest_of_the_order_can_still_be_taken_ahead) ... ok
+test_a_give_back_after_its_month_was_paid_is_set_against_a_later_one (apps.sales.tests_tcs.ChallanTests.test_a_give_back_after_its_month_was_paid_is_set_against_a_later_one) ... ok
+test_the_month_net_of_what_was_given_back_and_its_void (apps.sales.tests_tcs.ChallanTests.test_the_month_net_of_what_was_given_back_and_its_void) ... ok
+test_a_buyer_with_no_pan_at_the_rate_for_no_pan (apps.sales.tests_tcs.CollectedOnTheInvoiceTests.test_a_buyer_with_no_pan_at_the_rate_for_no_pan) ... ok
+test_a_declaration_exempts_and_is_kept (apps.sales.tests_tcs.CollectedOnTheInvoiceTests.test_a_declaration_exempts_and_is_kept) ... ok
+test_collected_on_the_value_with_its_gst_and_owed_with_the_invoice (apps.sales.tests_tcs.CollectedOnTheInvoiceTests.test_collected_on_the_value_with_its_gst_and_owed_with_the_invoice) ... ok
+test_goods_it_does_not_apply_to_collect_nothing (apps.sales.tests_tcs.CollectedOnTheInvoiceTests.test_goods_it_does_not_apply_to_collect_nothing) ... ok
+test_beside_other_goods_by_their_value (apps.sales.tests_tcs.FreightOnAScrapInvoiceTests.test_beside_other_goods_by_their_value) ... ok
+test_on_an_invoice_of_scrap_alone (apps.sales.tests_tcs.FreightOnAScrapInvoiceTests.test_on_an_invoice_of_scrap_alone) ... ok
+test_at_the_rate_collected_and_the_last_takes_what_is_left (apps.sales.tests_tcs.GivenBackByTheCreditNoteTests.test_at_the_rate_collected_and_the_last_takes_what_is_left) ... ok
+test_the_advance_is_refused_naming_where (apps.sales.tests_tcs.NoConfirmedRateIsARefusalTests.test_the_advance_is_refused_naming_where) ... ok
+test_the_invoice_is_refused (apps.sales.tests_tcs.NoConfirmedRateIsARefusalTests.test_the_invoice_is_refused) ... ok
+test_the_print_and_the_registration_carry_it (apps.sales.tests_tcs.OnPaperAndInTheEInvoiceTests.test_the_print_and_the_registration_carry_it) ... ok
+test_a_changed_rate_waits_for_the_accountant_again (apps.sales.tests_tcs.RefusedTests.test_a_changed_rate_waits_for_the_accountant_again) ... ok
+test_a_rate_collected_at_is_not_changed (apps.sales.tests_tcs.RefusedTests.test_a_rate_collected_at_is_not_changed) ... ok
+test_not_at_a_rate_the_accountant_has_not_confirmed (apps.sales.tests_tcs.RefusedTests.test_not_at_a_rate_the_accountant_has_not_confirmed) ... ok
+test_not_before_any_rate_applies (apps.sales.tests_tcs.RefusedTests.test_not_before_any_rate_applies) ... ok
+test_part_then_whole_clears_the_receivable_at_what_each_side_booked (apps.sales.tests_tcs.SettledWithItsTcsAtNoExchangeTests.test_part_then_whole_clears_the_receivable_at_what_each_side_booked) ... ok
+test_tcs_on_a_foreign_currency_sale_is_refused (apps.sales.tests_tcs.SettledWithItsTcsAtNoExchangeTests.test_tcs_on_a_foreign_currency_sale_is_refused) ... ok
+test_gstr1_and_gstr3b_report_the_supply_and_the_invoice_value_carries_tcs (apps.sales.tests_tcs.TcsIsNoPartOfTheValueOfSupplyTests.test_gstr1_and_gstr3b_report_the_supply_and_the_invoice_value_carries_tcs) ... ok
+test_the_e_invoice_counts_it_only_in_the_invoice_value (apps.sales.tests_tcs.TcsIsNoPartOfTheValueOfSupplyTests.test_the_e_invoice_counts_it_only_in_the_invoice_value) ... ok
+test_the_e_way_bill_leaves_it_out_of_the_value_and_the_limit (apps.sales.tests_tcs.TcsIsNoPartOfTheValueOfSupplyTests.test_the_e_way_bill_leaves_it_out_of_the_value_and_the_limit) ... ok
+test_the_gst_computed_on_the_supply_alone (apps.sales.tests_tcs.TcsIsNoPartOfTheValueOfSupplyTests.test_the_gst_computed_on_the_supply_alone) ... ok
+test_a_challan_reading_the_sections_account_is_reported (apps.sales.tests_tcs.TheAuditSeesAPayableAccountReadLiveTests.test_a_challan_reading_the_sections_account_is_reported) ... ok
+test_the_list_asks_the_same_at_two_rows_and_at_four (apps.sales.tests_tcs.TheRateListAsksWhetherEachWasTakenOnceTests.test_the_list_asks_the_same_at_two_rows_and_at_four) ... ok
+test_an_edited_section_does_not_re_code_a_filed_quarter_or_a_paid_challan (apps.sales.tests_tcs.TheReturnAndTheChallanKeepTheirCodesTests.test_an_edited_section_does_not_re_code_a_filed_quarter_or_a_paid_challan) ... ok
+test_kept_on_each_collection_as_it_stood (apps.sales.tests_tcs.TheSectionTheLawNamesOnTheDayTests.test_kept_on_each_collection_as_it_stood) ... ok
+test_the_controller_confirms_and_receivables_pays_over (apps.sales.tests_tcs.ThroughTheApiTests.test_the_controller_confirms_and_receivables_pays_over) ... ok
+test_its_cin_stays_and_its_void_is_not_undone (apps.sales.tests_tcs_challan_cin.APaidChallanKeepsWhatItWasPaidWithTests.test_its_cin_stays_and_its_void_is_not_undone) ... ok
+test_a_challan_entered_again_pays_nothing_over (apps.sales.tests_tcs_challan_cin.OneChallanIsRecordedOnceTests.test_a_challan_entered_again_pays_nothing_over) ... ok
+test_a_tds_challan_holds_its_cin_against_a_tcs_one (apps.sales.tests_tcs_challan_cin.OneChallanIsRecordedOnceTests.test_a_tds_challan_holds_its_cin_against_a_tcs_one) ... ok
+test_the_exposure_endpoint_and_the_credit_check_agree_after_a_rate_change (apps.sales.tests_tcs_credit_and_access_facts.CreditLimitAcrossCurrencies.test_the_exposure_endpoint_and_the_credit_check_agree_after_a_rate_change) ... PASS O77 exposure in the base of an invoice already booked does not move with the rate  [134916.24 -> 134916.24 (booked rate 83.45678900)]
+PASS O77 the exposure endpoint reads what the check reads  [{'customer': 'MH-REG - MH-REG', 'outstanding': '134916.24', 'credit_limit': '100000.00', 'available': '-34916.24'}]
+ok
+test_a_part_refund_of_the_advance_then_the_goods (apps.sales.tests_tcs_credit_and_access_facts.TcsOnAScrapAdvance.test_a_part_refund_of_the_advance_then_the_goods) ... PASS O243 27,000 taken (270), 9,000 refunded (90 back), then 2,000 kg invoiced: 1,062 payable in all  [note tcs 90 after refund 180 total 1062 invoice tcs 882.00]
+ok
+test_random_sequences_keep_the_ledger_and_the_documents_in_step (apps.sales.tests_tcs_credit_and_access_facts.TcsOnAScrapAdvance.test_random_sequences_keep_the_ledger_and_the_documents_in_step) ... PASS O243 30 random sequences of invoice/credit/refund wind back to a zero TCS payable and the documents match AR  [0 bad: []]
+ok
+test_the_challan_clears_the_month_and_a_later_refund_is_not_lost (apps.sales.tests_tcs_credit_and_access_facts.TcsOnAScrapAdvance.test_the_challan_clears_the_month_and_a_later_refund_is_not_lost) ... PASS O243 the September challan pays 1,062 and clears the TCS payable  [challan 1062.00 ledger 0]
+PASS O243 (by design) a give-back after its month's challan is carried: account reads -1,062 and October's challan is refused in words  [note gave back 1062.00; account reads -1062 after the September challan; October challan refused: ["What is waiting under 206C(1) nets to -1062.00: more was given back than collected, and nothing is paid over. It is set against a later month's."]]
+ok
+test_the_rate_that_stood_on_the_receipts_day_is_kept_when_the_rate_moves (apps.sales.tests_tcs_credit_and_access_facts.TcsOnAScrapAdvance.test_the_rate_that_stood_on_the_receipts_day_is_kept_when_the_rate_moves) ... PASS O243 advance at 1% on its day (270), the rest at the 2% of the invoice's day (1,584): 1,854 payable  [advance 270.00@1.0000 invoice 1584.00@2.0000 base 79200.00 ledger 1854]
+PASS O243 goods credited (advance drawn down): one note gives back 1,584 at 2% and 270 at 1%, account 0  [note 1854.00 ledger 0]
+ok
+test_an_edited_section_name_does_not_change_a_filed_collection_or_its_challan_or_the_ledger_memo (apps.sales.tests_tcs_credit_and_access_facts.TheReturnAndTheChallan.test_an_edited_section_name_does_not_change_a_filed_collection_or_its_challan_or_the_ledger_memo) ... PASS O245 return rows keep the section the law named on the day after the section is edited  [{}]
+ok
+test_the_new_endpoints_by_role (apps.sales.tests_tcs_credit_and_access_facts.WhoMay.test_the_new_endpoints_by_role) ... ROLE MATRIX (403 = refused; 404/400/200/201 = let through to the object)
+                      debit_ credit take_d take_d bill m req su stmt u stmt r LUT li LUT cr seeded seeded tcs co
+AP Manager            403    403    403    404    404    404    403    403    403    403    403    403    403   
+AR Manager            404    404    404    403    403    403    403    403    403    403    403    403    200   
+Auditor               403    403    403    403    404    403    404    404    200    403    200    403    200   
+Bookkeeper            403    403    403    403    403    403    404    404    403    403    403    403    403   
+Controller            403    403    403    403    404    403    404    404    200    400    200    404    200   
+Counter bridge        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Director              403    403    403    403    404    403    404    404    200    403    200    403    200   
+Employee Self Service 403    403    403    403    403    403    403    403    403    403    403    403    403   
+GST Officer           403    403    403    403    404    403    403    403    200    400    403    403    403   
+HR Admin              403    403    403    403    403    403    403    403    403    403    403    403    403   
+Line Manager          403    403    403    403    403    403    403    403    403    403    403    403    403   
+Maintenance           403    403    403    403    403    403    403    403    403    403    403    403    403   
+Payroll Officer       403    403    403    403    403    403    403    403    403    403    403    403    403   
+Process Engineer      403    403    403    403    403    403    403    403    403    403    403    403    403   
+Production Planner    403    403    403    403    403    403    403    403    403    403    403    403    403   
+Production Supervisor 403    403    403    403    403    403    403    403    403    403    403    403    403   
+Purchase Manager      403    403    403    403    404    403    403    403    403    403    403    403    403   
+Purchasing Clerk      403    403    403    403    404    404    403    403    403    403    403    403    403   
+Quality Inspector     403    403    403    403    403    403    403    403    403    403    403    403    403   
+Quality Manager       403    403    403    403    403    403    403    403    403    403    403    403    403   
+Sales Manager         403    403    403    403    403    403    403    403    403    403    403    403    403   
+Sales Rep             403    403    403    403    403    403    403    403    403    403    403    403    403   
+Scale bridge          403    403    403    403    403    403    403    403    403    403    403    403    403   
+Security Guard        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Station               403    403    403    403    403    403    403    403    403    403    403    403    403   
+Stores Manager        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Warehouse Staff       403    403    403    403    403    403    403    403    403    403    403    403    403   
+debit_note allowed: ['AR Manager']
+credit_note allowed: ['AR Manager']
+take_discount(sales) allowed: ['AR Manager']
+take_discount(purch) allowed: ['AP Manager']
+LUT create allowed: ['Controller', 'GST Officer']
+seeded review allowed: ['Controller']
+PASS O235 who may raise a debit note is who may raise a credit note  [['AR Manager'] vs ['AR Manager']]
+ok
+test_not_booked_before_its_invoice_nor_on_a_day_to_come (apps.sales.tests_tds.CustomerTdsApiTests.test_not_booked_before_its_invoice_nor_on_a_day_to_come)
+O582 (probe /home/user/work/calc_g41_kept/probes/probe_o58x.py): booked on 20 February against the ... ok
+test_once_in_form_26as_it_stays (apps.sales.tests_tds.CustomerTdsApiTests.test_once_in_form_26as_it_stays) ... ok
+test_recorded_by_ar_and_confirmed_by_the_controller (apps.sales.tests_tds.CustomerTdsApiTests.test_recorded_by_ar_and_confirmed_by_the_controller) ... ok
+test_refusals (apps.sales.tests_tds.CustomerTdsApiTests.test_refusals) ... ok
+test_reversed_when_the_customer_never_files_it (apps.sales.tests_tds.CustomerTdsApiTests.test_reversed_when_the_customer_never_files_it) ... ok
+test_the_shortfall_is_a_claim_not_a_debt (apps.sales.tests_tds.CustomerTdsApiTests.test_the_shortfall_is_a_claim_not_a_debt) ... ok
+test_not_booked_before_its_invoice_nor_on_a_day_to_come (apps.sales.tests_tds.CustomerTdsTests.test_not_booked_before_its_invoice_nor_on_a_day_to_come)
+O582 (probe /home/user/work/calc_g41_kept/probes/probe_o58x.py): booked on 20 February against the ... ok
+test_once_in_form_26as_it_stays (apps.sales.tests_tds.CustomerTdsTests.test_once_in_form_26as_it_stays) ... ok
+test_refusals (apps.sales.tests_tds.CustomerTdsTests.test_refusals) ... ok
+test_reversed_when_the_customer_never_files_it (apps.sales.tests_tds.CustomerTdsTests.test_reversed_when_the_customer_never_files_it) ... ok
+test_the_shortfall_is_a_claim_not_a_debt (apps.sales.tests_tds.CustomerTdsTests.test_the_shortfall_is_a_claim_not_a_debt) ... ok
+test_what_it_booked_stands_and_it_is_still_confirmed_and_reversed (apps.sales.tests_tds_booked_kept.ACustomerTdsIsKeptAsBookedTests.test_what_it_booked_stands_and_it_is_still_confirmed_and_reversed) ... ok
+test_its_reversal_is_not_undone_and_the_invoice_still_reads_the_100_owed (apps.sales.tests_tds_kept.AReversedCustomerTdsStaysReversedTests.test_its_reversal_is_not_undone_and_the_invoice_still_reads_the_100_owed) ... ok
+test_the_hr_admin_reads_which_logins_have_ended (apps.core.tests_roles.ALoginReadsEndedOnceItsPersonHasLeftTests.test_the_hr_admin_reads_which_logins_have_ended) ... ok
+test_refuses_everybody_even_the_superuser (apps.core.tests_roles.AViewThatForgetsTests.test_refuses_everybody_even_the_superuser) ... ok
+test_a_report_says_what_reading_it_takes (apps.core.tests_roles.ActingTakesMoreThanAddingTests.test_a_report_says_what_reading_it_takes) ... ok
+test_cancelling_an_order_is_changing_it (apps.core.tests_roles.ActingTakesMoreThanAddingTests.test_cancelling_an_order_is_changing_it) ... ok
+test_depreciation_posts_so_it_takes_the_right_to_post (apps.core.tests_roles.ActingTakesMoreThanAddingTests.test_depreciation_posts_so_it_takes_the_right_to_post) ... ok
+test_drawing_consignment_buys_goods (apps.core.tests_roles.ActingTakesMoreThanAddingTests.test_drawing_consignment_buys_goods) ... ok
+test_writing_to_every_customer_is_not_setting_up_levels (apps.core.tests_roles.ActingTakesMoreThanAddingTests.test_writing_to_every_customer_is_not_setting_up_levels) ... ok
+test_the_bookkeeper_reads_it_and_others_do_not (apps.core.tests_roles.BooksOpeningTests.test_the_bookkeeper_reads_it_and_others_do_not) ... ok
+test_the_controller_sets_it_and_corrects_it (apps.core.tests_roles.BooksOpeningTests.test_the_controller_sets_it_and_corrects_it) ... ok
+test_but_books_nothing (apps.core.tests_roles.GstTests.test_but_books_nothing) ... ok
+test_nobody_else_compiles_them (apps.core.tests_roles.GstTests.test_nobody_else_compiles_them) ... ok
+test_the_officer_compiles_returns_from_what_was_booked (apps.core.tests_roles.GstTests.test_the_officer_compiles_returns_from_what_was_booked) ... ok
+test_a_login_alone_reads_nothing (apps.core.tests_roles.NobodyReadsWhatIsNotTheirsTests.test_a_login_alone_reads_nothing) ... ok
+test_no_plant_role_reads_pay_or_the_ledger (apps.core.tests_roles.NobodyReadsWhatIsNotTheirsTests.test_no_plant_role_reads_pay_or_the_ledger) ... ok
+test_self_service_reads_no_payslips_and_no_ledger (apps.core.tests_roles.NobodyReadsWhatIsNotTheirsTests.test_self_service_reads_no_payslips_and_no_ledger) ... ok
+test_a_rep_sees_the_items_they_sell (apps.core.tests_roles.OfficeRolesStillWorkTests.test_a_rep_sees_the_items_they_sell) ... ok
+test_the_warehouse_sees_what_to_receive_and_ship (apps.core.tests_roles.OfficeRolesStillWorkTests.test_the_warehouse_sees_what_to_receive_and_ship) ... ok
+test_but_records_nothing_the_floor_did (apps.core.tests_roles.PlanningTests.test_but_records_nothing_the_floor_did) ... ok
+test_the_planner_plans (apps.core.tests_roles.PlanningTests.test_the_planner_plans) ... ok
+test_but_does_not_change_what_was_specified (apps.core.tests_roles.ProductionTests.test_but_does_not_change_what_was_specified) ... ok
+test_the_station_login_does_nothing_but_the_station (apps.core.tests_roles.ProductionTests.test_the_station_login_does_nothing_but_the_station) ... ok
+test_the_supervisor_runs_the_floor (apps.core.tests_roles.ProductionTests.test_the_supervisor_runs_the_floor) ... ok
+test_a_failure_under_an_advisory_plan_is_the_managers_to_decide (apps.core.tests_roles.QualityTests.test_a_failure_under_an_advisory_plan_is_the_managers_to_decide)
+RISKS.md, decision 22: the Quality Manager decides; the Inspector does not. ... ok
+test_but_does_not_set_the_pass_mark (apps.core.tests_roles.QualityTests.test_but_does_not_set_the_pass_mark) ... ok
+test_the_inspector_inspects (apps.core.tests_roles.QualityTests.test_the_inspector_inspects) ... ok
+test_the_manager_does (apps.core.tests_roles.QualityTests.test_the_manager_does) ... ok
+test_those_told_of_it_can_open_it (apps.core.tests_roles.QualityTests.test_those_told_of_it_can_open_it) ... ok
+test_a_login_whose_person_left_yesterday_is_under_ended_and_not_active (apps.core.tests_roles.TheLoginsListFilesALoginWhereItsMarkSaysTests.test_a_login_whose_person_left_yesterday_is_under_ended_and_not_active) ... ok
+test_in_kolkata_the_day_turns_at_midnight_there_not_at_utc (apps.core.tests_roles.TheLoginsListFilesALoginWhereItsMarkSaysTests.test_in_kolkata_the_day_turns_at_midnight_there_not_at_utc) ... ok
+test_a_misspelt_permission_stops_it_and_changes_nothing (apps.core.tests_roles.TheRolesExistTests.test_a_misspelt_permission_stops_it_and_changes_nothing) ... ok
+test_the_plants_roles (apps.core.tests_roles.TheRolesExistTests.test_the_plants_roles) ... ok
+test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels (apps.web.tests.AFailedBrowserSubtestTravelsTests.test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels) ... ok
+test_every_search_filter_date_and_ordering_field_exists (apps.web.tests.DeclaredListFieldsTests.test_every_search_filter_date_and_ordering_field_exists) ... ok
+test_the_views_were_found (apps.web.tests.DeclaredListFieldsTests.test_the_views_were_found) ... ok
+test_every_adder_sends_each_field_its_list_requires (apps.web.tests.EveryAdderSendsWhatItsListRequiresTests.test_every_adder_sends_each_field_its_list_requires) ... ok
+test_every_api_path_in_the_office_application_resolves (apps.web.tests.EveryAddressAScreenAsksForExistsTests.test_every_api_path_in_the_office_application_resolves) ... ok
+test_every_collection_is_kept_on_a_screen_or_says_why_not (apps.web.tests.EveryCollectionIsKeptOnAScreenTests.test_every_collection_is_kept_on_a_screen_or_says_why_not) ... ok
+test_every_literal_link_is_registered_under_its_module (apps.web.tests.EveryLinkNamesAScreenTests.test_every_literal_link_is_registered_under_its_module) ... ok
+test_every_screen_is_grouped_once (apps.web.tests.EveryScreenIsInOneGroupTests.test_every_screen_is_grouped_once) ... ok
+test_every_count_asks_its_list_what_it_can_answer (apps.web.tests.EverySmartButtonNarrowsItsListTests.test_every_count_asks_its_list_what_it_can_answer) ... ok
+test_credit_notes_are_the_invoices_that_credit_one (apps.web.tests.HasOneFilterTests.test_credit_notes_are_the_invoices_that_credit_one) ... ok
+test_a_login_with_no_role_may_do_nothing (apps.web.tests.MeTests.test_a_login_with_no_role_may_do_nothing) ... ok
+test_it_cannot_be_written (apps.web.tests.MeTests.test_it_cannot_be_written) ... ok
+test_nobody_signed_in_is_nobody (apps.web.tests.MeTests.test_nobody_signed_in_is_nobody) ... ok
+test_the_screens_are_told_the_plants_time_zone (apps.web.tests.MeTests.test_the_screens_are_told_the_plants_time_zone) ... ok
+test_who_is_signed_in_and_what_they_may_do (apps.web.tests.MeTests.test_who_is_signed_in_and_what_they_may_do) ... ok
+test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role) ... ok
+test_a_write_without_the_csrf_token_is_refused (apps.web.tests.SignInTests.test_a_write_without_the_csrf_token_is_refused) ... ok
+test_signing_in_from_the_address_bar_lands_in_the_application (apps.web.tests.SignInTests.test_signing_in_from_the_address_bar_lands_in_the_application) ... ok
+test_signing_out_needs_the_form_and_ends_the_session (apps.web.tests.SignInTests.test_signing_out_needs_the_form_and_ends_the_session) ... ok
+test_the_page_speaks_to_whoever_is_signing_in (apps.web.tests.SignInTests.test_the_page_speaks_to_whoever_is_signing_in) ... ok
+test_any_address_under_the_application_is_the_same_page (apps.web.tests.ThePageTests.test_any_address_under_the_application_is_the_same_page) ... ok
+test_it_is_never_cached_and_hands_over_the_csrf_cookie (apps.web.tests.ThePageTests.test_it_is_never_cached_and_hands_over_the_csrf_cookie) ... ok
+test_it_may_load_and_talk_to_this_server_only (apps.web.tests.ThePageTests.test_it_may_load_and_talk_to_this_server_only) ... ok
+test_not_built_says_so_rather_than_a_blank_page (apps.web.tests.ThePageTests.test_not_built_says_so_rather_than_a_blank_page) ... ok
+test_signed_out_goes_to_sign_in_and_comes_back (apps.web.tests.ThePageTests.test_signed_out_goes_to_sign_in_and_comes_back) ... ok
+test_the_root_opens_the_application (apps.web.tests.ThePageTests.test_the_root_opens_the_application) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTests.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTests.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTests.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences)
+O613 (weight claims, rate differences, price clauses): worked in calc_g57/cases.py. The copolymer's challan ... ok
+test_a_split_batch_the_laminators_trim_and_a_shipments_certificate (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_split_batch_the_laminators_trim_and_a_shipments_certificate) ... ok
+test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone) ... ok
+test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes)
+O564: the bill for the raffia bought on the circular was typed as "GRAN/2610/118", the shape buy() gives every ... ok
+test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools) ... ok
+test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks) ... ok
+test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over) ... ok
+test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it) ... ok
+test_on_the_tenth_it_is_sahyadris_order_not_narmadas (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_tenth_it_is_sahyadris_order_not_narmadas) ... ok
+test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it) ... ok
+test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st) ... ok
+test_a_span_inside_one_year_is_kept (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_inside_one_year_is_kept) ... ok
+test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register) ... ok
+test_the_crews_hours_read_as_time_booked_and_operator_yield (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_crews_hours_read_as_time_booked_and_operator_yield) ... ok
+test_the_floor_kept_its_attendance_for_the_week (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_floor_kept_its_attendance_for_the_week) ... ok
+test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one) ... ok
+test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled) ... ok
+test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export) ... ok
+test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line) ... ok
+test_itc_04_lists_the_fabric_out_at_the_job_worker (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_itc_04_lists_the_fabric_out_at_the_job_worker) ... ok
+test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan) ... ok
+test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed) ... ok
+test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling) ... ok
+test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back) ... ok
+test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in) ... ok
+test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead) ... ok
+test_the_store_counted_wrote_off_and_moved (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_store_counted_wrote_off_and_moved) ... ok
+test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted) ... ok
+test_the_dealers_list_is_kept_and_is_nobodys_default (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_dealers_list_is_kept_and_is_nobodys_default) ... ok
+test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post) ... ok
+test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals) ... ok
+test_the_monthly_charge_waits_for_next_month (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_monthly_charge_waits_for_next_month) ... ok
+test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them)
+Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in ... ok
+test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off) ... ok
+test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed) ... ok
+test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it)
+O560, worked in /home/user/work/calc_g40_people/o560.py. The demo seeded GRATUITY and gave it to nobody: ... ok
+test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none) ... ok
+test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it)
+O532, worked in /home/user/work/calc_g37_demo/o532.py. The demo took 12% of basic and HRA with no ceiling: ... ok
+test_the_executives_earn_commission_the_meters_are_read_and_leave_carries (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_executives_earn_commission_the_meters_are_read_and_leave_carries) ... ok
+test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed)
+demo_plat: views kept and shared, each login told its morning checks, a few days of sign-ins. ... ok
+test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released) ... ok
+test_a_party_updated_in_bulk_and_then_numbered_beside_a_posting_that_holds_it (apps.e2e.tests_races.ABulkUpdateBeforeANumberRaceTests.test_a_party_updated_in_bulk_and_then_numbered_beside_a_posting_that_holds_it) ... skipped 'races need PostgreSQL'
+test_it (apps.e2e.tests_races.ACostingMethodCannotChangeUnderAFirstReceiptRace.test_it) ... skipped 'races need PostgreSQL'
+test_corrected_first_the_opening_entry_posts_the_correction (apps.e2e.tests_races.AGoLiveCorrectionBesideTheFirstPostingRaceTests.test_corrected_first_the_opening_entry_posts_the_correction) ... skipped 'races need PostgreSQL'
+test_cost_corrected_first_the_opening_entry_posts_the_corrected_cost (apps.e2e.tests_races.AGoLiveCorrectionBesideTheFirstPostingRaceTests.test_cost_corrected_first_the_opening_entry_posts_the_corrected_cost) ... skipped 'races need PostgreSQL'
+test_put_in_service_first_a_cost_correction_is_refused (apps.e2e.tests_races.AGoLiveCorrectionBesideTheFirstPostingRaceTests.test_put_in_service_first_a_cost_correction_is_refused) ... skipped 'races need PostgreSQL'
+test_put_in_service_first_the_correction_is_refused (apps.e2e.tests_races.AGoLiveCorrectionBesideTheFirstPostingRaceTests.test_put_in_service_first_the_correction_is_refused) ... skipped 'races need PostgreSQL'
+test_a_key_share_of_the_row_is_not_kept_waiting (apps.e2e.tests_races.AKeptCredentialHeldBesideAKeyShareRaceTests.test_a_key_share_of_the_row_is_not_kept_waiting) ... skipped 'races need PostgreSQL'
+test_a_party_locked_by_a_query_of_its_own_and_then_numbered_beside_a_posting_that_holds_it (apps.e2e.tests_races.ALockOfItsOwnBeforeANumberRaceTests.test_a_party_locked_by_a_query_of_its_own_and_then_numbered_beside_a_posting_that_holds_it) ... skipped 'races need PostgreSQL'
+test_a_load_and_an_unlocked_move_of_one_doff (apps.e2e.tests_races.AMoveTakesItsOwnPositionsRaceTests.test_a_load_and_an_unlocked_move_of_one_doff) ... skipped 'races need PostgreSQL'
+test_a_rebatch_making_a_new_batch_beside_a_posting_that_holds_the_numbering_row_and_makes_it (apps.e2e.tests_races.ANewBatchCodeBeforeANumberRaceTests.test_a_rebatch_making_a_new_batch_beside_a_posting_that_holds_the_numbering_row_and_makes_it) ... skipped 'races need PostgreSQL'
+test_a_note_and_its_refund_and_a_receipt_through_the_same_bank_both_post (apps.e2e.tests_races.ANoteRefundedThroughTheBankBesideAPaymentRaceTests.test_a_note_and_its_refund_and_a_receipt_through_the_same_bank_both_post) ... skipped 'races need PostgreSQL'
+test_a_receipt_from_a_person_waits_for_them_before_its_bank_and_both_stand (apps.e2e.tests_races.APersonBeforeTheirBankRaceTests.test_a_receipt_from_a_person_waits_for_them_before_its_bank_and_both_stand) ... skipped 'races need PostgreSQL'
+test_a_receipt_is_not_applied_to_an_invoice_as_its_year_end_is_restated (apps.e2e.tests_races.ARestatementAndAPaymentOfWhatItRestatesRaceTests.test_a_receipt_is_not_applied_to_an_invoice_as_its_year_end_is_restated)
+g24: a USD 1,000 invoice booked at 83.3367 is restated as at 31 March while a receipt of 1,000 is ... skipped 'races need PostgreSQL'
+test_the_mount_and_the_draw_take_the_roll_once (apps.e2e.tests_races.ARollMountedBesideADrawOfItsLotRaceTests.test_the_mount_and_the_draw_take_the_roll_once) ... skipped 'races need PostgreSQL'
+test_a_second_integration_of_one_name_is_refused_in_words (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_a_second_integration_of_one_name_is_refused_in_words) ... skipped 'races need PostgreSQL'
+test_a_twin_bill_of_entry_made_at_once_is_refused_naming_the_first (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_a_twin_bill_of_entry_made_at_once_is_refused_naming_the_first) ... skipped 'races need PostgreSQL'
+test_two_first_asks_for_the_quality_settings_make_one (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_two_first_asks_for_the_quality_settings_make_one) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_both_stand (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_with_the_lock_taken_away_both_stand) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_each_makes_a_set (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_with_the_lock_taken_away_each_makes_a_set) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_the_database_refuses_its_login (apps.e2e.tests_races.ASecondMadeWhileTheFirstIsUncommittedRaceTests.test_with_the_lock_taken_away_the_database_refuses_its_login) ... skipped 'races need PostgreSQL'
+test_a_film_roll_is_not_withdrawn_once_it_is_mounted (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_a_film_roll_is_not_withdrawn_once_it_is_mounted) ... skipped 'races need PostgreSQL'
+test_a_mount_is_not_withdrawn_once_a_roll_is_weighed_off_it (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_a_mount_is_not_withdrawn_once_a_roll_is_weighed_off_it) ... skipped 'races need PostgreSQL'
+test_a_roll_is_not_withdrawn_once_it_is_mounted (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_a_roll_is_not_withdrawn_once_it_is_mounted) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_a_mounted_film_roll_is_withdrawn (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_with_the_lock_taken_away_a_mounted_film_roll_is_withdrawn) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_a_mounted_roll_is_withdrawn (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_with_the_lock_taken_away_a_mounted_roll_is_withdrawn) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_the_mount_goes_back_with_a_roll_made_from_it (apps.e2e.tests_races.AWithdrawalWhileSomethingIsMadeOnItRaceTests.test_with_the_lock_taken_away_the_mount_goes_back_with_a_roll_made_from_it) ... skipped 'races need PostgreSQL'
+test_a_write_off_waits_for_a_receipt_from_the_person_posting_and_reads_what_it_left (apps.e2e.tests_races.AWriteOffBesideMoneyPaidBackRaceTests.test_a_write_off_waits_for_a_receipt_from_the_person_posting_and_reads_what_it_left) ... skipped 'races need PostgreSQL'
+test_an_admin_edit_does_not_write_a_payment_back_to_draft_as_it_posts (apps.e2e.tests_races.AdminEditRaceTests.test_an_admin_edit_does_not_write_a_payment_back_to_draft_as_it_posts) ... skipped 'races need PostgreSQL'
+test_an_advances_payment_is_not_voided_while_a_run_recovers_from_it (apps.e2e.tests_races.AnAdvancesPaymentAndItsRecoveryRaceTests.test_an_advances_payment_is_not_voided_while_a_run_recovers_from_it) ... skipped 'races need PostgreSQL'
+test_the_same_file_imported_twice_at_once_adds_its_rows_once (apps.e2e.tests_races.BankImportRaceTests.test_the_same_file_imported_twice_at_once_adds_its_rows_once) ... skipped 'races need PostgreSQL'
+test_a_line_made_in_code_and_a_release_at_once_call_off_no_more_than_agreed (apps.e2e.tests_races.BlanketCallOffRaceTests.test_a_line_made_in_code_and_a_release_at_once_call_off_no_more_than_agreed) ... skipped 'races need PostgreSQL'
+test_a_raise_and_a_release_at_once_call_off_no_more_than_agreed (apps.e2e.tests_races.BlanketCallOffRaceTests.test_a_raise_and_a_release_at_once_call_off_no_more_than_agreed) ... skipped 'races need PostgreSQL'
+test_a_complaint_is_not_paid_for_and_rejected_at_once (apps.e2e.tests_races.ComplaintRaceTests.test_a_complaint_is_not_paid_for_and_rejected_at_once)
+settle() holds the complaint as reject() does, so one sees the other. ... skipped 'races need PostgreSQL'
+test_no_action_lands_on_a_complaint_as_it_closes (apps.e2e.tests_races.ComplaintRaceTests.test_no_action_lands_on_a_complaint_as_it_closes)
+Audit, 9 October: close() held the complaint and counted its actions; ... skipped 'races need PostgreSQL'
+test_no_batch_is_named_on_a_complaint_as_it_is_rejected (apps.e2e.tests_races.ComplaintRaceTests.test_no_batch_is_named_on_a_complaint_as_it_is_rejected)
+O150: reject() held the complaint; a batch added at the same moment ... skipped 'races need PostgreSQL'
+test_the_only_batch_is_not_taken_off_a_complaint_as_it_closes (apps.e2e.tests_races.ComplaintRaceTests.test_the_only_batch_is_not_taken_off_a_complaint_as_it_closes)
+O150: close() counts the batches under the complaint's lock; the removal now waits for it. ... skipped 'races need PostgreSQL'
+test_a_stoppage_corrected_as_its_repair_completes_is_not_a_deadlock (apps.e2e.tests_races.EditRaceTests.test_a_stoppage_corrected_as_its_repair_completes_is_not_a_deadlock)
+Completing the repair holds the job, then the stoppage; the stoppage's ... skipped 'races need PostgreSQL'
+test_two_people_editing_one_party_keep_both_changes (apps.e2e.tests_races.EditRaceTests.test_two_people_editing_one_party_keep_both_changes) ... skipped 'races need PostgreSQL'
+test_every_class_that_waits_by_until_set_is_a_race_case (apps.e2e.tests_races.EveryRaceThatWaitsIsARaceCaseTests.test_every_class_that_waits_by_until_set_is_a_race_case) ... ok
+test_disposed_first_the_filed_year_counts_it (apps.e2e.tests_races.FilingATaxYearAsAMachineIsDisposedOfRaceTests.test_disposed_first_the_filed_year_counts_it) ... skipped 'races need PostgreSQL'
+test_filed_first_the_disposal_is_refused (apps.e2e.tests_races.FilingATaxYearAsAMachineIsDisposedOfRaceTests.test_filed_first_the_disposal_is_refused) ... skipped 'races need PostgreSQL'
+test_a_challan_is_not_withdrawn_as_the_vendors_work_comes_back (apps.e2e.tests_races.FloorRaceTests.test_a_challan_is_not_withdrawn_as_the_vendors_work_comes_back)
+600 and 400 out; the 400 withdrawn as 700 comes back. The ... skipped 'races need PostgreSQL'
+test_a_challan_is_not_withdrawn_under_a_loss_recorded_as_it_goes (apps.e2e.tests_races.FloorRaceTests.test_a_challan_is_not_withdrawn_under_a_loss_recorded_as_it_goes)
+The same, the loss first: the withdrawal, holding the challan, finds the loss and stays (O662's mirror). ... skipped 'races need PostgreSQL'
+test_a_clock_does_not_start_on_a_run_as_it_closes (apps.e2e.tests_races.FloorRaceTests.test_a_clock_does_not_start_on_a_run_as_it_closes)
+C-1's clock started as its run closed. The close held the run and ... skipped 'races need PostgreSQL'
+test_a_count_is_not_voided_as_its_bundle_is_baled (apps.e2e.tests_races.FloorRaceTests.test_a_count_is_not_voided_as_its_bundle_is_baled)
+A bundle pressed into a bale as its count is voided. Packing held ... skipped 'races need PostgreSQL'
+test_a_load_is_not_withdrawn_as_the_output_draws_on_it (apps.e2e.tests_races.FloorRaceTests.test_a_load_is_not_withdrawn_as_the_output_draws_on_it)
+A load withdrawn as output on its backflushed run is booked. The ... skipped 'races need PostgreSQL'
+test_a_loss_is_refused_in_words_on_a_challan_withdrawn_as_it_is_recorded (apps.e2e.tests_races.FloorRaceTests.test_a_loss_is_refused_in_words_on_a_challan_withdrawn_as_it_is_recorded)
+A loss of 50 recorded as its challan is withdrawn, the withdrawal first. The loss read the challan as ... skipped 'races need PostgreSQL'
+test_two_challans_do_not_both_send_past_the_run (apps.e2e.tests_races.FloorRaceTests.test_two_challans_do_not_both_send_past_the_run)
+Two challans of 600 issued at once for a run that holds 1,100. Each ... skipped 'races need PostgreSQL'
+test_two_looms_do_not_both_load_the_whole_doff (apps.e2e.tests_races.FloorRaceTests.test_two_looms_do_not_both_load_the_whole_doff)
+One 100 kg doff loaded on two looms of two backflushed runs at once. ... skipped 'races need PostgreSQL'
+test_a_leaver_is_paid_once_by_two_payouts_at_once (apps.e2e.tests_races.GratuityPayoutRaceTests.test_a_leaver_is_paid_once_by_two_payouts_at_once)
+Two clerks each pay L 51,923.08 against 2470 and record it at once. save() holds L (hold_the_employee) ... skipped 'races need PostgreSQL'
+test_a_payout_is_voided_once_by_two_voids_at_once (apps.e2e.tests_races.GratuityPayoutRaceTests.test_a_payout_is_voided_once_by_two_voids_at_once)
+Two voids of L's payout at once. void is serialised on voided_at, holding its payment and L first: the ... skipped 'races need PostgreSQL'
+test_a_bill_of_entry_voided_as_its_duty_is_paid (apps.e2e.tests_races.ImportRaceTests.test_a_bill_of_entry_voided_as_its_duty_is_paid) ... skipped 'races need PostgreSQL'
+test_duty_paid_as_its_bill_of_entry_is_voided (apps.e2e.tests_races.ImportRaceTests.test_duty_paid_as_its_bill_of_entry_is_voided) ... skipped 'races need PostgreSQL'
+test_one_bill_of_entry_lands_its_duty_once (apps.e2e.tests_races.ImportRaceTests.test_one_bill_of_entry_lands_its_duty_once) ... skipped 'races need PostgreSQL'
+test_a_request_is_approved_once (apps.e2e.tests_races.LeaveRaceTests.test_a_request_is_approved_once)
+Two requests cannot share the last days even one after the other: ... skipped 'races need PostgreSQL'
+test_a_line_is_not_added_to_an_entry_as_it_posts (apps.e2e.tests_races.LedgerRaceTests.test_a_line_is_not_added_to_an_entry_as_it_posts)
+O125: a draft entry, Dr receivables 100 / Cr bank 100, posts while a ... skipped 'races need PostgreSQL'
+test_an_account_is_not_unmarked_as_money_while_a_payment_posts_through_it (apps.e2e.tests_races.LedgerRaceTests.test_an_account_is_not_unmarked_as_money_while_a_payment_posts_through_it)
+O16: a draft receipt of 1,000 into the bank account posts while the ... skipped 'races need PostgreSQL'
+test_a_rejection_and_an_accept_at_once (apps.e2e.tests_races.NoBatchClearedPastItsRejectionRaceTests.test_a_rejection_and_an_accept_at_once) ... skipped 'races need PostgreSQL'
+test_a_booking_voided_as_the_run_closes (apps.e2e.tests_races.NothingIsTakenBackOutOfARunAsItClosesTests.test_a_booking_voided_as_the_run_closes) ... skipped 'races need PostgreSQL'
+test_an_issue_voided_as_the_run_closes (apps.e2e.tests_races.NothingIsTakenBackOutOfARunAsItClosesTests.test_an_issue_voided_as_the_run_closes) ... skipped 'races need PostgreSQL'
+test_output_voided_as_the_run_closes (apps.e2e.tests_races.NothingIsTakenBackOutOfARunAsItClosesTests.test_output_voided_as_the_run_closes) ... skipped 'races need PostgreSQL'
+test_vendor_work_booked_as_the_run_closes (apps.e2e.tests_races.NothingIsTakenBackOutOfARunAsItClosesTests.test_vendor_work_booked_as_the_run_closes) ... skipped 'races need PostgreSQL'
+test_vendor_work_voided_as_the_run_closes (apps.e2e.tests_races.NothingIsTakenBackOutOfARunAsItClosesTests.test_vendor_work_voided_as_the_run_closes) ... skipped 'races need PostgreSQL'
+test_a_calibration_is_not_withdrawn_as_readings_come_to_rely_on_it (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_calibration_is_not_withdrawn_as_readings_come_to_rely_on_it)
+The inspection reads the calibration as standing, the void finds ... skipped 'races need PostgreSQL'
+test_a_charge_goes_on_the_goods_or_a_machine_not_both (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_charge_goes_on_the_goods_or_a_machine_not_both)
+Either wins; together they put 80.00 of freight in two places. ... skipped 'races need PostgreSQL'
+test_a_charge_is_capitalised_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_charge_is_capitalised_once) ... skipped 'races need PostgreSQL'
+test_a_charge_lands_on_the_goods_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_charge_lands_on_the_goods_once) ... skipped 'races need PostgreSQL'
+test_a_day_is_not_taken_off_as_it_is_marked_worked (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_day_is_not_taken_off_as_it_is_marked_worked)
+Each finds the other not there yet, and the day is paid twice. ... skipped 'races need PostgreSQL'
+test_a_delivery_leaves_one_backorder (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_delivery_leaves_one_backorder) ... skipped 'races need PostgreSQL'
+test_a_line_is_not_cut_below_a_call_off_written_at_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_line_is_not_cut_below_a_call_off_written_at_once)
+Cut to 80 as 20 more is called off: either stands, not 90 called off a line of 80. ... skipped 'races need PostgreSQL'
+test_a_line_on_a_draft_order_is_not_cut_below_a_call_off_written_at_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_line_on_a_draft_order_is_not_cut_below_a_call_off_written_at_once)
+O36: the same on an order still a draft. A line on a confirmed order is ... skipped 'races need PostgreSQL'
+test_a_quote_is_accepted_into_one_order (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_quote_is_accepted_into_one_order) ... skipped 'races need PostgreSQL'
+test_a_repair_closes_on_its_stoppage_as_it_stands (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_repair_closes_on_its_stoppage_as_it_stands)
+The stoppage corrected as the repair is closed: either the repair ... skipped 'races need PostgreSQL'
+test_a_schedule_puts_one_job_on_the_board (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_schedule_puts_one_job_on_the_board) ... skipped 'races need PostgreSQL'
+test_a_service_is_not_reopened_as_its_schedule_raises_the_next (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_service_is_not_reopened_as_its_schedule_raises_the_next)
+Both at once would leave the schedule with two jobs on the board. ... skipped 'races need PostgreSQL'
+test_a_settlement_discount_is_written_off_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_settlement_discount_is_written_off_once) ... skipped 'races need PostgreSQL'
+test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row)
+O693: identify() held the station's row to count each guess, and every row lock takes the company's ... skipped 'races need PostgreSQL'
+test_a_station_counts_each_guess_before_weighing_the_next (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_station_counts_each_guess_before_weighing_the_next)
+Four wrong PINs, then two more at once. Weighed together, both ... skipped 'races need PostgreSQL'
+test_a_transfer_leaves_the_shelf_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_transfer_leaves_the_shelf_once) ... skipped 'races need PostgreSQL'
+test_a_transfer_line_is_not_changed_as_the_transfer_dispatches (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_transfer_line_is_not_changed_as_the_transfer_dispatches)
+O435: 30 of 100 on a draft transfer; the line is raised to 50 as the ... skipped 'races need PostgreSQL'
+test_a_vendor_settlement_discount_is_taken_once (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_vendor_settlement_discount_is_taken_once) ... skipped 'races need PostgreSQL'
+test_a_week_is_committed_into_one_run (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_week_is_committed_into_one_run) ... skipped 'races need PostgreSQL'
+test_an_order_is_confirmed_once_on_one_number (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_an_order_is_confirmed_once_on_one_number) ... skipped 'races need PostgreSQL'
+test_two_call_offs_at_once_do_not_call_off_more_than_the_line (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_call_offs_at_once_do_not_call_off_more_than_the_line)
+100 ordered and 70 called off: two more of 20 at once each found 30 left. ... skipped 'races need PostgreSQL'
+test_two_fortnights_posted_at_once_do_not_both_pay_the_piece_work (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_fortnights_posted_at_once_do_not_both_pay_the_piece_work)
+Each run's piece work is what was made less what posted runs paid. Calculated before ... skipped 'races need PostgreSQL'
+test_two_orders_confirmed_at_once_do_not_both_fit_in_the_budget (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_orders_confirmed_at_once_do_not_both_fit_in_the_budget) ... skipped 'races need PostgreSQL'
+test_two_orders_confirmed_at_once_do_not_both_fit_under_the_credit_limit (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_orders_confirmed_at_once_do_not_both_fit_under_the_credit_limit) ... skipped 'races need PostgreSQL'
+test_two_runs_at_once_issue_one_months_invoice_not_two (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_runs_at_once_issue_one_months_invoice_not_two) ... skipped 'races need PostgreSQL'
+test_two_runs_at_once_take_one_month_not_two (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_two_runs_at_once_take_one_month_not_two) ... skipped 'races need PostgreSQL'
+test_two_rejections_at_once_on_two_sources_tell_once (apps.e2e.tests_races.OneRecallALotRaceTests.test_two_rejections_at_once_on_two_sources_tell_once) ... skipped 'races need PostgreSQL'
+test_two_opening_balance_files_at_once_post_the_bank_once (apps.e2e.tests_races.OpeningImportRaceTests.test_two_opening_balance_files_at_once_post_the_bank_once) ... skipped 'races need PostgreSQL'
+test_two_opening_stock_files_at_once_bring_the_stock_in_once (apps.e2e.tests_races.OpeningImportRaceTests.test_two_opening_stock_files_at_once_bring_the_stock_in_once) ... skipped 'races need PostgreSQL'
+test_one_order_wins_one_opportunity_at_once (apps.e2e.tests_races.OpportunityRaceTests.test_one_order_wins_one_opportunity_at_once)
+Two opportunities won with one order at the same moment: the order is held, one is refused. ... skipped 'races need PostgreSQL'
+test_a_bank_file_is_paid_once (apps.e2e.tests_races.PayrollOutputRaceTests.test_a_bank_file_is_paid_once) ... skipped 'races need PostgreSQL'
+test_a_slip_is_not_paid_by_the_file_and_by_a_payment_of_its_own (apps.e2e.tests_races.PayrollOutputRaceTests.test_a_slip_is_not_paid_by_the_file_and_by_a_payment_of_its_own) ... skipped 'races need PostgreSQL'
+test_an_advance_is_not_voided_as_a_run_recovers_it (apps.e2e.tests_races.PayrollOutputRaceTests.test_an_advance_is_not_voided_as_a_run_recovers_it) ... skipped 'races need PostgreSQL'
+test_one_payment_offered_to_the_file_and_to_a_slip_on_it_is_refused_in_words (apps.e2e.tests_races.PayrollOutputRaceTests.test_one_payment_offered_to_the_file_and_to_a_slip_on_it_is_refused_in_words)
+Each path held where the other would reach for what it holds: the file's past the payment, the ... skipped 'races need PostgreSQL'
+test_a_month_is_remitted_once (apps.e2e.tests_races.PayrollRaceTests.test_a_month_is_remitted_once) ... skipped 'races need PostgreSQL'
+test_a_pay_run_posts_once (apps.e2e.tests_races.PayrollRaceTests.test_a_pay_run_posts_once) ... skipped 'races need PostgreSQL'
+test_a_payslip_is_paid_once (apps.e2e.tests_races.PayrollRaceTests.test_a_payslip_is_paid_once) ... skipped 'races need PostgreSQL'
+test_a_run_is_not_voided_as_its_dues_are_paid_over (apps.e2e.tests_races.PayrollRaceTests.test_a_run_is_not_voided_as_its_dues_are_paid_over)
+Each held at its first write after deciding: the void at its reversal, the remittance at ... skipped 'races need PostgreSQL'
+test_two_fortnights_posted_at_once_take_the_months_pf_once (apps.e2e.tests_races.PayrollRaceTests.test_two_fortnights_posted_at_once_take_the_months_pf_once)
+O301: both fortnights of June at 8,000 calculated (each 960 alone) and posted at once. Each post works ... skipped 'races need PostgreSQL'
+test_a_day_entered_by_hand_is_not_written_over_by_the_punch_file (apps.e2e.tests_races.PunchFileRaceTests.test_a_day_entered_by_hand_is_not_written_over_by_the_punch_file)
+O18: 7 October imported present. It is entered by hand as absent while ... skipped 'races need PostgreSQL'
+test_a_bill_posts_once (apps.e2e.tests_races.PurchasingRaceTests.test_a_bill_posts_once) ... skipped 'races need PostgreSQL'
+test_a_line_added_to_a_bill_as_it_posts_is_on_what_posted (apps.e2e.tests_races.PurchasingRaceTests.test_a_line_added_to_a_bill_as_it_posts_is_on_what_posted)
+O106: 20 received @ 5; a draft bill of 10 posts while a second line of 10 is ... skipped 'races need PostgreSQL'
+test_a_line_added_to_a_receipt_as_it_posts_is_what_moved (apps.e2e.tests_races.PurchasingRaceTests.test_a_line_added_to_a_receipt_as_it_posts_is_what_moved)
+O106, the receipt: 20 ordered; a draft receipt of 10 posts while a second ... skipped 'races need PostgreSQL'
+test_a_payment_is_not_spent_on_two_bills (apps.e2e.tests_races.PurchasingRaceTests.test_a_payment_is_not_spent_on_two_bills) ... skipped 'races need PostgreSQL'
+test_a_return_and_a_debit_note_on_one_bill_do_not_deadlock (apps.e2e.tests_races.PurchasingRaceTests.test_a_return_and_a_debit_note_on_one_bill_do_not_deadlock)
+O137, the mirror: 10 received and billed @ 5; 3 sent back while 2 are ... skipped 'races need PostgreSQL'
+test_an_award_and_an_order_do_not_both_order_one_request (apps.e2e.tests_races.PurchasingRaceTests.test_an_award_and_an_order_do_not_both_order_one_request)
+O108: 10 asked for on one approved request, out for quotes and quoted ... skipped 'races need PostgreSQL'
+test_an_order_is_not_cancelled_as_its_draft_bill_posts (apps.e2e.tests_races.PurchasingRaceTests.test_an_order_is_not_cancelled_as_its_draft_bill_posts)
+Sales' race, mirrored: billed as ordered, nothing received, so only the order decides. ... skipped 'races need PostgreSQL'
+test_an_order_is_not_cut_under_a_prepayment_posting_at_once (apps.e2e.tests_races.PurchasingRaceTests.test_an_order_is_not_cut_under_a_prepayment_posting_at_once)
+Sales' race, mirrored: 10 x 5 cut to 5 while 40 is paid up front. ... skipped 'races need PostgreSQL'
+test_two_bills_do_not_both_catch_up_the_year (apps.e2e.tests_races.PurchasingRaceTests.test_two_bills_do_not_both_catch_up_the_year)
+Three untaxed bills of 25,000 under 194C, then two of 30,000 deducted ... skipped 'races need PostgreSQL'
+test_two_typed_bills_naming_no_order_do_not_both_bill_the_last_of_a_line (apps.e2e.tests_races.PurchasingRaceTests.test_two_typed_bills_naming_no_order_do_not_both_bill_the_last_of_a_line)
+O107: 10 @ 5 received; two typed bills naming no order, each for the 10. ... skipped 'races need PostgreSQL'
+test_a_draft_posted_as_it_is_voided_is_not_a_deadlock (apps.e2e.tests_races.QualityDecisionRaceTests.test_a_draft_posted_as_it_is_voided_is_not_a_deadlock)
+O242: the post held the draft, then its batch; the void held the batch, then the ... skipped 'races need PostgreSQL'
+test_two_quality_managers_deciding_at_once_one_wins (apps.e2e.tests_races.QualityDecisionRaceTests.test_two_quality_managers_deciding_at_once_one_wins) ... skipped 'races need PostgreSQL'
+test_one_bill_self_invoiced_twice_at_once_is_invoiced_once_and_refused_in_words (apps.e2e.tests_races.ReverseChargeRaceTests.test_one_bill_self_invoiced_twice_at_once_is_invoiced_once_and_refused_in_words) ... skipped 'races need PostgreSQL'
+test_two_challans_at_once_pay_the_month_once (apps.e2e.tests_races.ReverseChargeRaceTests.test_two_challans_at_once_pay_the_month_once) ... skipped 'races need PostgreSQL'
+test_two_self_invoices_at_once_take_consecutive_numbers (apps.e2e.tests_races.ReverseChargeRaceTests.test_two_self_invoices_at_once_take_consecutive_numbers) ... skipped 'races need PostgreSQL'
+test_a_run_does_not_post_over_an_absence_marked_as_it_posts (apps.e2e.tests_races.RunPostedAsTheRegisterChangesRaceTests.test_a_run_does_not_post_over_an_absence_marked_as_it_posts) ... skipped 'races need PostgreSQL'
+test_a_run_does_not_post_over_unpaid_leave_approved_as_it_posts (apps.e2e.tests_races.RunPostedAsTheRegisterChangesRaceTests.test_a_run_does_not_post_over_unpaid_leave_approved_as_it_posts) ... skipped 'races need PostgreSQL'
+test_nothing_lands_in_a_run_as_it_closes (apps.e2e.tests_races.RunRaceTests.test_nothing_lands_in_a_run_as_it_closes)
+Material issued while the order closes: either the issue waits and ... skipped 'races need PostgreSQL'
+test_a_deposit_is_drawn_down_once (apps.e2e.tests_races.SalesRaceTests.test_a_deposit_is_drawn_down_once) ... skipped 'races need PostgreSQL'
+test_a_journal_entry_posts_once (apps.e2e.tests_races.SalesRaceTests.test_a_journal_entry_posts_once) ... skipped 'races need PostgreSQL'
+test_a_payment_is_not_spent_twice (apps.e2e.tests_races.SalesRaceTests.test_a_payment_is_not_spent_twice) ... skipped 'races need PostgreSQL'
+test_a_payment_is_voided_once (apps.e2e.tests_races.SalesRaceTests.test_a_payment_is_voided_once) ... skipped 'races need PostgreSQL'
+test_a_payment_posts_once (apps.e2e.tests_races.SalesRaceTests.test_a_payment_posts_once) ... skipped 'races need PostgreSQL'
+test_a_return_and_a_credit_note_on_one_invoice_do_not_deadlock (apps.e2e.tests_races.SalesRaceTests.test_a_return_and_a_credit_note_on_one_invoice_do_not_deadlock)
+O137: 10 shipped and invoiced; 3 taken back while 2 are credited. The ... skipped 'races need PostgreSQL'
+test_a_write_off_is_recovered_once (apps.e2e.tests_races.SalesRaceTests.test_a_write_off_is_recovered_once) ... skipped 'races need PostgreSQL'
+test_an_invoice_against_no_order_posts_once (apps.e2e.tests_races.SalesRaceTests.test_an_invoice_against_no_order_posts_once) ... skipped 'races need PostgreSQL'
+test_an_invoice_is_credited_once (apps.e2e.tests_races.SalesRaceTests.test_an_invoice_is_credited_once) ... skipped 'races need PostgreSQL'
+test_an_invoice_is_not_paid_twice_over (apps.e2e.tests_races.SalesRaceTests.test_an_invoice_is_not_paid_twice_over) ... skipped 'races need PostgreSQL'
+test_an_invoice_posts_once (apps.e2e.tests_races.SalesRaceTests.test_an_invoice_posts_once) ... skipped 'races need PostgreSQL'
+test_an_irn_is_not_cancelled_as_a_payment_settles_its_invoice (apps.e2e.tests_races.SalesRaceTests.test_an_irn_is_not_cancelled_as_a_payment_settles_its_invoice)
+O220: the cancellation decides on what settles the invoice, and an allocation adds to it. Both ... skipped 'races need PostgreSQL'
+test_an_order_is_not_cancelled_as_its_draft_invoice_posts (apps.e2e.tests_races.SalesRaceTests.test_an_order_is_not_cancelled_as_its_draft_invoice_posts)
+Each held at its first write after deciding (any model's): the cancel at the order's ... skipped 'races need PostgreSQL'
+test_an_order_is_not_cut_under_a_deposit_posting_at_once (apps.e2e.tests_races.SalesRaceTests.test_an_order_is_not_cut_under_a_deposit_posting_at_once)
+10 x 100 cut to 5 while a deposit of 800 posts. The cut holds the line and the order ... skipped 'races need PostgreSQL'
+test_one_deposit_is_not_drawn_by_two_invoices_at_once (apps.e2e.tests_races.SalesRaceTests.test_one_deposit_is_not_drawn_by_two_invoices_at_once)
+Drawn by hand onto invoices of no order, where no order lock helps. ... skipped 'races need PostgreSQL'
+test_one_shipment_is_invoiced_once_at_once (apps.e2e.tests_races.SalesRaceTests.test_one_shipment_is_invoiced_once_at_once)
+O67: bill on delivery, 5 of 10 shipped, two drafts of 5 posting at once. ... skipped 'races need PostgreSQL'
+test_two_orders_do_not_both_ship_the_last_of_the_shelf (apps.e2e.tests_races.SalesRaceTests.test_two_orders_do_not_both_ship_the_last_of_the_shelf) ... skipped 'races need PostgreSQL'
+test_a_deduction_is_not_reversed_while_a_challan_pays_it_over (apps.e2e.tests_races.StatementAndChallanRaceTests.test_a_deduction_is_not_reversed_while_a_challan_pays_it_over)
+O64: 700 deducted under 194C on a bill of 35,000 in June. It is ... skipped 'races need PostgreSQL'
+test_a_statement_does_not_close_over_a_line_unmatched_at_that_moment (apps.e2e.tests_races.StatementAndChallanRaceTests.test_a_statement_does_not_close_over_a_line_unmatched_at_that_moment)
+O63: September's statement, 0 to 1,000, its one line matched to the ... skipped 'races need PostgreSQL'
+test_one_challan_is_not_recorded_under_two_sections_at_once (apps.e2e.tests_races.StatementAndChallanRaceTests.test_one_challan_is_not_recorded_under_two_sections_at_once)
+O633: June's 700 under 194C and 1,000 under 194Q, each entered as ... skipped 'races need PostgreSQL'
+test_a_count_is_not_posted_over_a_movement_that_landed_after_its_check_the_adjustment_first (apps.e2e.tests_races.StockAndPlantRaceTests.test_a_count_is_not_posted_over_a_movement_that_landed_after_its_check_the_adjustment_first) ... skipped 'races need PostgreSQL'
+test_a_count_is_not_posted_over_a_movement_that_landed_after_its_check_the_count_first (apps.e2e.tests_races.StockAndPlantRaceTests.test_a_count_is_not_posted_over_a_movement_that_landed_after_its_check_the_count_first) ... skipped 'races need PostgreSQL'
+test_an_adjustment_posts_once (apps.e2e.tests_races.StockAndPlantRaceTests.test_an_adjustment_posts_once) ... skipped 'races need PostgreSQL'
+test_an_asset_is_disposed_of_once (apps.e2e.tests_races.StockAndPlantRaceTests.test_an_asset_is_disposed_of_once) ... skipped 'races need PostgreSQL'
+test_two_dispatch_commits_of_the_same_runs_in_opposite_orders_both_go_through (apps.e2e.tests_races.StockAndPlantRaceTests.test_two_dispatch_commits_of_the_same_runs_in_opposite_orders_both_go_through) ... skipped 'races need PostgreSQL'
+test_two_first_numbers_while_the_companys_numbering_row_is_missing (apps.e2e.tests_races.StockAndPlantRaceTests.test_two_first_numbers_while_the_companys_numbering_row_is_missing) ... skipped 'races need PostgreSQL'
+test_two_write_offs_of_a_shelf_whose_position_row_is_not_made_yet (apps.e2e.tests_races.StockAndPlantRaceTests.test_two_write_offs_of_a_shelf_whose_position_row_is_not_made_yet) ... skipped 'races need PostgreSQL'
+test_two_certificates_posted_for_one_lot_at_once_one_wins (apps.e2e.tests_races.SupplierCertificateRaceTests.test_two_certificates_posted_for_one_lot_at_once_one_wins) ... skipped 'races need PostgreSQL'
+test_a_pass_approved_as_its_vehicle_leaves_goes_with_it_or_waits_for_the_next (apps.e2e.tests_races.TheGateRaceTests.test_a_pass_approved_as_its_vehicle_leaves_goes_with_it_or_waits_for_the_next) ... skipped 'races need PostgreSQL'
+test_a_vehicle_is_weighed_once_however_many_press_weigh (apps.e2e.tests_races.TheGateRaceTests.test_a_vehicle_is_weighed_once_however_many_press_weigh) ... skipped 'races need PostgreSQL'
+test_the_second_is_told_the_shipment_is_certified (apps.e2e.tests_races.TwoCertificatesIssuedAtOnceRaceTests.test_the_second_is_told_the_shipment_is_certified) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_the_second_asks_before_the_first_commits (apps.e2e.tests_races.TwoCertificatesIssuedAtOnceRaceTests.test_with_the_lock_taken_away_the_second_asks_before_the_first_commits)
+Soundness: with issue()'s lock taken away, the second asks before the first commits and finds none, waits on ... skipped 'races need PostgreSQL'
+test_the_second_on_one_version_is_told_the_first_is_open (apps.e2e.tests_races.TwoChangeOrdersRaisedAtOnceRaceTests.test_the_second_on_one_version_is_told_the_first_is_open) ... skipped 'races need PostgreSQL'
+test_two_on_two_versions_of_one_item_are_numbered_one_after_the_other (apps.e2e.tests_races.TwoChangeOrdersRaisedAtOnceRaceTests.test_two_on_two_versions_of_one_item_are_numbered_one_after_the_other) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_the_second_reads_before_the_first_commits (apps.e2e.tests_races.TwoChangeOrdersRaisedAtOnceRaceTests.test_with_the_lock_taken_away_the_second_reads_before_the_first_commits)
+Soundness: with raise_change's lock taken away, the second asks and numbers before the first commits, then ... skipped 'races need PostgreSQL'
+test_both_scans_land (apps.e2e.tests_races.TwoClerksScanningIntoOneCountTests.test_both_scans_land) ... skipped 'races need PostgreSQL'
+test_neither_deadlocks_and_each_type_counts_on_without_a_gap (apps.e2e.tests_races.TwoDocumentsNumberingEachOthersTypeRaceTests.test_neither_deadlocks_and_each_type_counts_on_without_a_gap) ... skipped 'races need PostgreSQL'
+test_two_dunning_runs_at_once_send_each_level_once_and_neither_fails (apps.e2e.tests_races.TwoDunningRunsAtOnceRaceTests.test_two_dunning_runs_at_once_send_each_level_once_and_neither_fails) ... skipped 'races need PostgreSQL'
+test_two_landed_costs_listing_two_lines_the_other_way_round_do_not_deadlock (apps.e2e.tests_races.TwoLandedCostsOnTheSameTwoReceiptLinesTests.test_two_landed_costs_listing_two_lines_the_other_way_round_do_not_deadlock) ... skipped 'races need PostgreSQL'
+test_the_second_is_refused_beside_its_code (apps.e2e.tests_races.TwoNewCustomersOfOneCodeRaceTests.test_the_second_is_refused_beside_its_code) ... skipped 'races need PostgreSQL'
+test_with_the_lock_taken_away_the_database_refuses_it (apps.e2e.tests_races.TwoNewCustomersOfOneCodeRaceTests.test_with_the_lock_taken_away_the_database_refuses_it) ... skipped 'races need PostgreSQL'
+test_two_returns_on_two_orders_of_one_invoice_do_not_deadlock (apps.e2e.tests_races.TwoReturnsOnAConsolidatedInvoiceTests.test_two_returns_on_two_orders_of_one_invoice_do_not_deadlock) ... skipped 'races need PostgreSQL'
+test_an_edit_does_not_hold_the_payment_an_allocation_named_before_it_was_re_pointed (apps.e2e.tests_races.WhatAChangeHoldsFirstRaceTests.test_an_edit_does_not_hold_the_payment_an_allocation_named_before_it_was_re_pointed) ... skipped 'races need PostgreSQL'
+test_01_two_bills_with_one_invoice_number_at_once (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_01_two_bills_with_one_invoice_number_at_once) ... skipped 'PostgreSQL only'
+test_02_a_rate_edited_as_a_bill_deducts_the_deduction_keeps_the_rate_its_row_holds (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_02_a_rate_edited_as_a_bill_deducts_the_deduction_keeps_the_rate_its_row_holds) ... skipped 'PostgreSQL only'
+test_03_a_rate_confirmed_as_a_bill_deducts_nothing_is_deducted_at_an_unconfirmed_row (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_03_a_rate_confirmed_as_a_bill_deducts_nothing_is_deducted_at_an_unconfirmed_row) ... skipped 'PostgreSQL only'
+test_04_a_credit_note_number_set_twice_at_once_is_set_once (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_04_a_credit_note_number_set_twice_at_once_is_set_once) ... skipped 'PostgreSQL only'
+test_05_o227_the_refutation_race_sees_nothing_deadlock_and_over_calls_nothing (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_05_o227_the_refutation_race_sees_nothing_deadlock_and_over_calls_nothing) ... skipped 'PostgreSQL only'
+test_06_o227_the_same_race_does_fail_when_the_agreements_lock_is_taken_away (apps.e2e.tests_review_purch_races.PurchasingReviewRaceTests.test_06_o227_the_same_race_does_fail_when_the_agreements_lock_is_taken_away)
+Soundness of the refutation's test: with the agreement never locked, both go through and 110 are called off. ... skipped 'PostgreSQL only'
+
+----------------------------------------------------------------------
+Ran 764 tests in 3606.536s
+
+OK (skipped=169)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...

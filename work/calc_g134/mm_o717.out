@@ -1,0 +1,5 @@
+Migrations for 'hr':
+  apps/hr/migrations/0048_remittance_challan.py
+    + Add field bsr_code to statutoryremittance
+    + Add field challan_date to statutoryremittance
+    + Add field challan_serial to statutoryremittance

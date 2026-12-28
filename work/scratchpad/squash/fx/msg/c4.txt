@@ -1,0 +1,16 @@
+squash (O879): migrate purchasing zero no longer reads the bills' table it has just dropped
+
+post_migrate is sent after every migrate, `migrate purchasing zero` included. keep_unkept_due_dates
+then queried purchasing_bill after it was gone, and the migrate ended in "relation purchasing_bill
+does not exist" (squash review, R10; this predates the squash). It now returns when the table is
+not there.
+
+Proved: the new test fails without the return ("AssertionError: read the bills"). On a copy of the
+fresh build: zero exit=0 in 1216.9 s, then 524 rows in django_migrations, 0 change-log triggers, 16
+trigram indexes and 408 tables. Back exit=0 in 359.1 s, then 644, 455, 22 and 460. migrate --check
+exit=0. Catalogue and normalised pg_dump against the fresh build: 0 and 0 lines differ.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

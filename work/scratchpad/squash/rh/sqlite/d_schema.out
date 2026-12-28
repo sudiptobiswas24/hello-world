@@ -1,0 +1,17 @@
+tables: old 459, new 459, only old 0, only new 0
+columns: old 6141, new 6141, only old 0, only new 0
+indexes: old 2551, new 2551, only old 0, only new 0
+index_columns: old 2551, new 2551, only old 10, only new 10
+   only old ('sqlite_autoindex_accounting_bankstatementline_1', ('returned_payment_id',))
+   only old ('sqlite_autoindex_accounting_bankstatementline_2', ('cut_off_item_id',))
+   only old ('sqlite_autoindex_gst_einvoice_1', ('invoice_id',))
+   only old ('sqlite_autoindex_gst_einvoice_2', ('cancellation_note_id',))
+   only old ('sqlite_autoindex_hr_employee_2', ('party_id',))
+   only new ('sqlite_autoindex_accounting_bankstatementline_1', ('cut_off_item_id',))
+   only new ('sqlite_autoindex_accounting_bankstatementline_2', ('returned_payment_id',))
+   only new ('sqlite_autoindex_gst_einvoice_1', ('cancellation_note_id',))
+   only new ('sqlite_autoindex_gst_einvoice_2', ('invoice_id',))
+   only new ('sqlite_autoindex_hr_employee_2', ('pin_digest',))
+fks: old 2178, new 2178, only old 0, only new 0
+checks: old 459, new 459, only old 0, only new 0
+indexes by table, unique, origin, partial and columns, autoindex numbers left out: old 2551, new 2551, only old 0, only new 0

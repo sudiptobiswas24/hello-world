@@ -1,0 +1,52 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E
+======================================================================
+ERROR: test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTests.test_a_whole_plant_loads_and_its_books_agree)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 36, in load
+    call_command("load_demo", **options)
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 117, in handle
+    raise CommandError(f"The demo loaded only in part; these sections failed: {', '.join(failed)}. "
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: The bank's statements from its cut-off to last month, matched to the books. Each is reported above.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 45, in test_a_whole_plant_loads_and_its_books_agree
+    load(password="Trial-2026", stdout=out, stderr=StringIO())
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 39, in load
+    raise CommandError(f"{refused}\n{why}") from refused
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: The bank's statements from its cut-off to last month, matched to the books. Each is reported above.
+    FAILED: ValidationError: ['JE-135 is not money moved through 1010 - HDFC Bank current account by hand or by a challan or a claim: match a payment as a payment, and post what nothing booked.']
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 135, in step
+    yield
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 1971, in load
+    line.match(payment) if payment is not None else line.match_entry(source)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/accounting/models.py", line 2713, in match_entry
+    raise ValidationError(f"JE-{entry.pk} is not money moved through {bank} by hand or by a challan or a "
+django.core.exceptions.ValidationError: ['JE-135 is not money moved through 1010 - HDFC Bank current account by hand or by a challan or a claim: match a payment as a payment, and post what nothing booked.']
+
+
+----------------------------------------------------------------------
+Ran 1 test in 168.834s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...
+exit 1

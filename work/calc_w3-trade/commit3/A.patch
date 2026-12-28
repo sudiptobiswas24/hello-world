@@ -1,0 +1,530 @@
+diff --git a/apps/purchasing/pending_lines.py b/apps/purchasing/pending_lines.py
+index aca9c2b0..7bf33d52 100644
+--- a/apps/purchasing/pending_lines.py
++++ b/apps/purchasing/pending_lines.py
+@@ -9,6 +9,14 @@ not listed; a draft has not been placed with the vendor and a cancelled order ow
+ returns and billed net of debit notes, each in the line's own unit. Due on is the line's expected date, else its
+ order's date (the vendor gave no day, so it is owed from the day it was ordered). Days late count from that day to
+ the day asked (the plant's today unless ?as_of= says otherwise), and are 0 until it has passed.
++
++As of a past day (O838) the report is that day's: orders placed after it are left out, what was received and billed
++counts only the receipts, returns, bills and debit notes dated on or before it, and a line closed short after it was
++still open then. What it cannot replay is a line's quantity edited since, or an order cancelled since (cancelling is
++refused once anything came, so such an order is left out with nothing received on it).
++
++?warehouse= lists the lines that belong to it as every other reader counts them (Warehouse.named_or_defaulted,
++O829): those naming it, and in the default receiving warehouse those naming none, which are received there.
+ """
+ 
+ from decimal import Decimal
+@@ -21,21 +29,36 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
+ from rest_framework.permissions import IsAuthenticated
+ from rest_framework.response import Response
+ 
+-from apps.accounting import xlsx
++from apps.core import xlsx
+ from apps.core.api import flag
++from apps.core.models import to_date
+ from apps.core.permissions import RequiredPermission
++from apps.inventory.models import Warehouse
+ 
+ from .models import BillLine, GoodsReceiptLine, OrderStatus, PurchaseOrderLine, not_received_in_full
+ 
+ 
++def _net(rows, quantity, dated, backwards, as_of):
++    """The posted rows dated on or before `as_of`, the ones that take back counted against the rest."""
++    return sum(((-quantity(row) if backwards(row) else quantity(row)) for row in rows
++                if dated(row) is not None and dated(row) <= as_of), Decimal("0"))
++
++
+ def pending_order_lines(as_of=None, vendor=None, buyer=None, item=None, warehouse=None, late_only=False):
+-    """The open lines of confirmed orders, oldest due first: one dict each, quantities in the line's unit."""
+-    as_of = as_of or timezone.localdate()
+-    lines = not_received_in_full(PurchaseOrderLine.objects.filter(order__status=OrderStatus.CONFIRMED)).select_related(
++    """The open lines of confirmed orders on `as_of`, oldest due first: one dict each, in the line's unit."""
++    today = timezone.localdate()
++    as_of = as_of or today
++    lines = PurchaseOrderLine.objects.filter(order__status=OrderStatus.CONFIRMED, charge__isnull=True,
++                                             order__order_date__lte=as_of)
++    if as_of >= today:
++        # Narrowed by what stands now only when now is the day asked: a line received in full since was open then.
++        lines = not_received_in_full(lines.filter(closed_short_at__isnull=True))
++    lines = lines.select_related(
+         "order", "order__vendor", "order__buyer", "item", "uom", "warehouse",
+     ).prefetch_related(
+-        Prefetch("receipt_lines", queryset=GoodsReceiptLine.objects.select_related("receipt")),
+-        Prefetch("bill_lines", queryset=BillLine.objects.select_related("bill")),
++        Prefetch("receipt_lines", queryset=GoodsReceiptLine.objects.filter(receipt__posted=True)
++                 .select_related("receipt")),
++        Prefetch("bill_lines", queryset=BillLine.objects.filter(bill__posted=True).select_related("bill")),
+     )
+     if vendor:
+         lines = lines.filter(order__vendor_id=vendor)
+@@ -44,10 +67,18 @@ def pending_order_lines(as_of=None, vendor=None, buyer=None, item=None, warehous
+     if item:
+         lines = lines.filter(item_id=item)
+     if warehouse:
+-        lines = lines.filter(warehouse_id=warehouse)
++        place = Warehouse.objects.filter(pk=warehouse).first()
++        lines = lines.filter(Warehouse.named_or_defaulted(place)) if place is not None else lines.none()
+     rows = []
+-    for line in lines:
+-        still = line.quantity_open()
++    for line in lines.order_by("pk"):
++        if line.closed_short_at is not None and to_date(line.closed_short_at) <= as_of:
++            continue
++        received = _net(line.receipt_lines.all(), lambda row: row.quantity_received,
++                        lambda row: row.receipt.receipt_date, lambda row: row.receipt.reverses_id is not None, as_of)
++        billed = _net(line.bill_lines.all(), lambda row: row.quantity, lambda row: row.bill.bill_date,
++                      lambda row: row.bill.debits_id is not None, as_of)
++        # quantity_open() at that day: met within its tolerance owes nothing (the rule both sides share, O834).
++        still = Decimal("0") if line.is_met(received) else max(line.quantity - received, Decimal("0"))
+         if still <= 0:
+             continue
+         order = line.order
+@@ -61,8 +92,8 @@ def pending_order_lines(as_of=None, vendor=None, buyer=None, item=None, warehous
+             "buyer": order.buyer_id, "buyer_name": order.buyer.name if order.buyer_id else "",
+             "item": line.label(), "unit": line.uom.code if line.uom_id else "",
+             "warehouse": line.warehouse.code if line.warehouse_id else "",
+-            "ordered": _places(line.quantity), "received": _places(line.quantity_received()),
+-            "billed": _places(line.quantity_billed()), "open": _places(still),
++            "ordered": _places(line.quantity), "received": _places(received),
++            "billed": _places(billed), "open": _places(still),
+             "due_on": due_on, "dated": line.expected_date is not None, "days_late": late,
+         })
+     rows.sort(key=lambda row: (row["due_on"], row["order_number"] or "", row["id"]))
+@@ -79,9 +110,16 @@ HEADINGS = ["Order", "Order date", "Vendor", "Buyer", "Item", "Unit", "Ordered",
+ 
+ 
+ def workbook_rows(rows, as_of):
++    """
++    Through the shared writer (O839): a date is a date, and each quantity at its own places, so 1,000 kg reads
++    1,000 and 12.3456 its four places, not every figure in the money style.
++    """
++    def shown(quantity):
++        return quantity.normalize() + 0
++
+     return [[xlsx.Bold(f"Pending order lines as of {as_of:%d-%m-%Y}")], [xlsx.Bold(h) for h in HEADINGS]] + [
+         [row["order_number"], row["order_date"], row["vendor_name"], row["buyer_name"], row["item"], row["unit"],
+-         row["ordered"], row["received"], row["billed"], row["open"],
++         shown(row["ordered"]), shown(row["received"]), shown(row["billed"]), shown(row["open"]),
+          # A line the vendor gave no day for is owed from its order's date: the workbook says which.
+          row["due_on"] if row["dated"] else f"{row['due_on']:%d-%m-%Y} (ordered)", row["days_late"]]
+         for row in rows]
+@@ -125,6 +163,7 @@ class PendingOrderLinesViewSet(viewsets.ViewSet):
+                                    warehouse=_id(params.get("warehouse"), "warehouse"),
+                                    late_only=flag(params, "late", False))
+         if params.get("download") == "xlsx":
+-            return xlsx.response(f"pending-order-lines-{as_of:%Y%m%d}.xlsx", "Pending order lines",
+-                                 workbook_rows(rows, as_of), widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 18, 9])
++            return xlsx.response(f"pending-order-lines-{as_of:%Y%m%d}", [xlsx.Sheet(
++                "Pending order lines", workbook_rows(rows, as_of), widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 18, 9],
++                header=2, filters=True)])
+         return Response(rows)
+diff --git a/apps/purchasing/tests_pending_lines.py b/apps/purchasing/tests_pending_lines.py
+index 1b1e3fd3..eb66c7ee 100644
+--- a/apps/purchasing/tests_pending_lines.py
++++ b/apps/purchasing/tests_pending_lines.py
+@@ -7,6 +7,7 @@ import datetime
+ import io
+ import zipfile
+ from decimal import Decimal
++from unittest import mock
+ 
+ from django.contrib.auth import get_user_model
+ from django.contrib.auth.models import Group
+@@ -25,6 +26,14 @@ AS_OF = datetime.date(2026, 3, 20)
+ URL = "/api/purchasing/pending-order-lines/"
+ 
+ 
++def on_the(day):
++    """The clock at ten in the morning of `day`, for what dates itself now (closing a line short)."""
++    from django.utils import timezone
++
++    moment = timezone.make_aware(datetime.datetime.combine(day, datetime.time(10)))
++    return mock.patch("django.utils.timezone.now", return_value=moment)
++
++
+ class PendingLinesTestCase(MatchTestCase):
+     def setUp(self):
+         super().setUp()
+@@ -89,8 +98,10 @@ class WhatIsNotListedTests(PendingLinesTestCase):
+         self.take_in(within, "9960")  # least accepted 9950
+         closed = self.order(("1000", datetime.date(2026, 3, 10))).lines.get()
+         self.take_in(closed, "300")
+-        closed.close_short("The mill stopped the grade.")
++        with on_the(datetime.date(2026, 3, 13)):
++            closed.close_short("The mill stopped the grade.")
+         self.assertEqual(pending_order_lines(as_of=AS_OF), [])
++        self.assertEqual(pending_order_lines(), [])  # today, as it stands
+ 
+     def test_a_charge_is_not_received(self):
+         freight = ChargeType.objects.create(code="FRT", name="Freight", expense_account=self.expense)
+@@ -100,18 +111,21 @@ class WhatIsNotListedTests(PendingLinesTestCase):
+         self.assertEqual(pending_order_lines(as_of=AS_OF), [])
+ 
+ 
+-class WhatIsListedTests(PendingLinesTestCase):
++class ListedCase(PendingLinesTestCase):
+     def setUp(self):
+         super().setUp()
+         self.a = self.order(("1000", datetime.date(2026, 3, 10)), ("200", datetime.date(2026, 3, 25)),
+                             ("80", AS_OF), buyer=self.dana)
+         self.p1, self.p2, self.p4 = self.a.lines.order_by("id")
+         receipt = self.take_in(self.p1, "500")
+-        receipt.create_return(quantities={receipt.lines.get(): Decimal("100")}, debit_bills=False)
++        receipt.create_return(quantities={receipt.lines.get(): Decimal("100")}, debit_bills=False,
++                              on_date=datetime.date(2026, 3, 13))
+         self.bill(self.p1, "300")
+         self.b = self.order(("50", None), vendor=self.other_vendor, buyer=self.mohan)
+         self.p3 = self.b.lines.get()
+ 
++
++class WhatIsListedTests(ListedCase):
+     def test_each_open_line_with_what_came_what_was_billed_and_how_late(self):
+         """P1 to P4, oldest due first: P3 (5 Mar, its order's date), P1 (10 Mar), P4 (today), P2 (25 Mar)."""
+         rows = pending_order_lines(as_of=AS_OF)
+@@ -150,10 +164,13 @@ class WhatIsListedTests(PendingLinesTestCase):
+         self.assertIn("pending-order-lines-20260320.xlsx", book["Content-Disposition"])
+         sheet = zipfile.ZipFile(io.BytesIO(book.content)).read("xl/worksheets/sheet1.xml").decode()
+         self.assertIn("Pending order lines as of 20-03-2026", sheet)
+-        self.assertIn("<v>600.00</v>", sheet)  # open on P1 (the writer's two places, apps/accounting/xlsx.py)
+-        self.assertIn("<v>400.00</v>", sheet)  # received, net of the 100 sent back
+-        self.assertIn("<v>300.00</v>", sheet)  # billed
+-        self.assertIn("10-03-2026", sheet)
++        # Through the shared writer (O839): each quantity at its own places, not the money style's 600.00, and the
++        # day a date (Excel's day 46091 is 10 March 2026), not text.
++        self.assertIn("<v>600</v>", sheet)  # open on P1
++        self.assertIn("<v>400</v>", sheet)  # received, net of the 100 sent back
++        self.assertIn("<v>300</v>", sheet)  # billed
++        self.assertNotIn("600.00", sheet)
++        self.assertIn("<v>46091</v>", sheet)
+         self.assertNotIn("Bag House", sheet)  # Mohan's order, filtered out
+ 
+     def test_refusals_over_the_api(self):
+@@ -176,6 +193,66 @@ class WhatIsListedTests(PendingLinesTestCase):
+         self.assertEqual(answer.status_code, 400)
+ 
+ 
++class AsOfADayTests(ListedCase):
++    """
++    O838: as of a past day the report is that day's. As of 11 March, before P1's receipt (12 Mar), its return
++    (13 Mar) and its bill (14 Mar): P1 has received and billed nothing and owes all 1,000. As of 12 March: 500
++    received, 500 open. An order placed on 21 March is not listed as of the 20th. A line closed short on 13 March
++    after 300 came is listed as of the 12th (300 received, 700 open) and not as of the 20th.
++    """
++
++    def first_line(self, as_of):
++        return [(row["received"], row["billed"], row["open"]) for row in pending_order_lines(as_of=as_of)
++                if row["id"] == self.p1.pk]
++
++    def test_what_came_and_was_billed_by_that_day(self):
++        self.assertEqual(self.first_line(datetime.date(2026, 3, 11)), [(Decimal("0"), Decimal("0"), Decimal("1000"))])
++        self.assertEqual(self.first_line(datetime.date(2026, 3, 12)), [(Decimal("500"), Decimal("0"), Decimal("500"))])
++        self.assertEqual(self.first_line(datetime.date(2026, 3, 14)), [(Decimal("400"), Decimal("300"), Decimal("600"))])
++
++    def test_an_order_placed_after_the_day_is_not_listed(self):
++        later = self.order(("70", None), day=datetime.date(2026, 3, 21)).lines.get()
++        self.assertNotIn(later.pk, [row["id"] for row in pending_order_lines(as_of=AS_OF)])
++        self.assertIn(later.pk, [row["id"] for row in pending_order_lines()])
++
++    def test_a_line_closed_short_after_the_day_was_open_on_it(self):
++        closed = self.order(("1000", datetime.date(2026, 3, 10))).lines.get()
++        self.take_in(closed, "300")
++        with on_the(datetime.date(2026, 3, 13)):
++            closed.close_short("The mill stopped the grade.")
++        on_the_12th = {row["id"]: row for row in pending_order_lines(as_of=datetime.date(2026, 3, 12))}
++        self.assertEqual((on_the_12th[closed.pk]["received"], on_the_12th[closed.pk]["open"]),
++                         (Decimal("300"), Decimal("700")))
++        self.assertNotIn(closed.pk, [row["id"] for row in pending_order_lines(as_of=AS_OF)])
++
++
++class TheDefaultWarehouseTests(PendingLinesTestCase):
++    """
++    O829: a line naming no warehouse is received at the default receiving warehouse and belongs to its list, as
++    every other reader counts it (Warehouse.named_or_defaulted). Another warehouse's list leaves it out.
++    """
++
++    def test_a_line_naming_none_is_listed_under_the_default(self):
++        from apps.inventory.models import Warehouse
++
++        self.warehouse.receives_by_default = True
++        self.warehouse.save()
++        other = Warehouse.objects.create(code="FG", name="Finished goods")
++        unnamed = self.order(("100", None)).lines.get()
++        self.assertIsNone(unnamed.warehouse_id)
++        named = PurchaseOrder.objects.create(vendor=self.vendor, order_date=datetime.date(2026, 3, 5))
++        there = PurchaseOrderLine.objects.create(order=named, item=self.item, uom=self.uom, quantity=Decimal("40"),
++                                                 unit_price=Decimal("5"), warehouse=other)
++        named.confirm()
++
++        def listed(warehouse):
++            return [row["id"] for row in pending_order_lines(as_of=AS_OF, warehouse=warehouse.pk)]
++
++        self.assertEqual(listed(self.warehouse), [unnamed.pk])
++        self.assertEqual(listed(other), [there.pk])
++        self.assertEqual(pending_order_lines(as_of=AS_OF, warehouse=999999), [])
++
++
+ class BuyerTests(PendingLinesTestCase):
+     def test_the_buyer_is_an_employee(self):
+         with self.assertRaisesMessage(ValidationError, "does not have the Employee role"):
+diff --git a/apps/sales/models.py b/apps/sales/models.py
+index 93674ce8..16e307d6 100644
+--- a/apps/sales/models.py
++++ b/apps/sales/models.py
+@@ -1879,7 +1879,12 @@ class SalesOrderLine(MetWithinItsTolerance, TaxedLineMixin, AuditModel):
+         """(over, under) as terms of this line: its own, or the customer's."""
+         profile = None
+         if self.over_delivery_percent is None or self.under_delivery_percent is None:
+-            profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
++            # Read with the order's customer where a list selected it (the pending orders, O837), else asked.
++            customer = self.order._state.fields_cache.get("customer")
++            if customer is not None and "customer_profile" in customer._state.fields_cache:
++                profile = customer._state.fields_cache["customer_profile"]
++            else:
++                profile = CustomerProfile.objects.filter(party_id=self.order.customer_id).first()
+         return (
+             self.over_delivery_percent if self.over_delivery_percent is not None
+             else (profile.over_delivery_percent if profile else Decimal("0")),
+diff --git a/apps/sales/pending_orders.py b/apps/sales/pending_orders.py
+index 51f26d76..7e105194 100644
+--- a/apps/sales/pending_orders.py
++++ b/apps/sales/pending_orders.py
+@@ -6,11 +6,20 @@ and read on the screen or downloaded as a workbook.
+ Open is quantity_open(): a line met within its tolerance, closed short, or a charge owes nothing and is not
+ listed. Due on is the line's promised date, else its order's date ("wanted now"). Days late count from that day
+ to the day asked (today in the plant, unless ?as_of= says otherwise), and are 0 until it has passed.
++
++As of a past day (O838) the report is that day's: orders placed after it are left out, what was delivered and
++invoiced counts only the deliveries, returns, invoices and credit notes dated on or before it, and a line closed
++short after it was still open then. What it cannot replay is a line's quantity edited since, or an order cancelled
++since (cancelling is refused once anything shipped, so such an order is left out with nothing delivered on it).
++
++The figures are read once for every line (O837): the lines with their deliveries and invoices prefetched, not
++three queries a line.
+ """
+ 
+ from decimal import Decimal
+ 
+ from django.core.exceptions import ValidationError
++from django.db.models import Prefetch
+ from django.utils import timezone
+ from django.utils.dateparse import parse_date
+ from rest_framework import viewsets
+@@ -18,20 +27,36 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
+ from rest_framework.permissions import IsAuthenticated
+ from rest_framework.response import Response
+ 
+-from apps.accounting import xlsx
++from apps.core import xlsx
+ from apps.core.api import flag
++from apps.core.models import to_date
+ from apps.core.permissions import RequiredPermission
+ from apps.core.scoping import scoped
+ 
+-from .models import OrderStatus, SalesOrderLine
++from .models import DeliveryLine, InvoiceLine, OrderStatus, SalesOrderLine
++
++
++def _net(rows, quantity, dated, backwards, as_of):
++    """The posted rows dated on or before `as_of`, the ones that take back counted against the rest."""
++    return sum(((-quantity(row) if backwards(row) else quantity(row)) for row in rows
++                if dated(row) is not None and dated(row) <= as_of), Decimal("0"))
+ 
+ 
+ def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, late_only=False):
+-    """The open lines `user` may read, oldest due first: one dict each, quantities in the line's unit."""
+-    as_of = as_of or timezone.localdate()
++    """The open lines `user` may read on `as_of`, oldest due first: one dict each, quantities in the line's unit."""
++    today = timezone.localdate()
++    as_of = as_of or today
+     lines = (SalesOrderLine.objects.filter(order__status=OrderStatus.CONFIRMED, item__isnull=False,
+-                                           closed_short_at__isnull=True)
+-             .select_related("order", "order__customer", "order__sales_rep", "item", "uom"))
++                                           order__order_date__lte=as_of)
++             # The customer's profile too: a line naming no tolerance takes the customer's (tolerances()).
++             .select_related("order", "order__customer__customer_profile", "order__sales_rep", "item", "uom")
++             .prefetch_related(
++                 Prefetch("delivery_lines", queryset=DeliveryLine.objects.filter(delivery__posted=True)
++                          .select_related("delivery")),
++                 Prefetch("invoice_lines", queryset=InvoiceLine.objects.filter(invoice__posted=True)
++                          .select_related("invoice"))))
++    if as_of >= today:
++        lines = lines.filter(closed_short_at__isnull=True)
+     lines = scoped(lines, user, path="order__customer")
+     if customer:
+         lines = lines.filter(order__customer_id=customer)
+@@ -40,8 +65,16 @@ def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, la
+     if item:
+         lines = lines.filter(item_id=item)
+     rows = []
+-    for line in lines:
+-        due = line.quantity_open()
++    for line in lines.order_by("pk"):
++        if line.closed_short_at is not None and to_date(line.closed_short_at) <= as_of:
++            continue
++        delivered = _net(line.delivery_lines.all(), lambda row: row.quantity_shipped,
++                         lambda row: row.delivery.delivery_date, lambda row: row.delivery.reverses_id is not None,
++                         as_of)
++        invoiced = _net(line.invoice_lines.all(), lambda row: row.quantity,
++                        lambda row: row.invoice.invoice_date, lambda row: row.invoice.credits_id is not None, as_of)
++        # quantity_open() at that day: met within its tolerance owes nothing (the rule both sides share, O834).
++        due = Decimal("0") if line.is_met(delivered) else max(line.quantity - delivered, Decimal("0"))
+         if due <= 0:
+             continue
+         due_on = line.delivery_date or line.order.order_date
+@@ -55,8 +88,8 @@ def pending_order_lines(user, as_of=None, customer=None, rep=None, item=None, la
+             "customer": line.order.customer_id, "customer_name": line.order.customer.name,
+             "rep": rep_party.pk if rep_party else None, "rep_name": rep_party.name if rep_party else "",
+             "item": line.label(), "unit": line.uom.code if line.uom_id else "",
+-            "ordered": _places(line.quantity), "delivered": _places(line.quantity_shipped()),
+-            "invoiced": _places(line.quantity_invoiced()), "due": _places(due), "due_on": due_on, "days_late": late,
++            "ordered": _places(line.quantity), "delivered": _places(delivered),
++            "invoiced": _places(invoiced), "due": _places(due), "due_on": due_on, "days_late": late,
+         })
+     rows.sort(key=lambda row: (row["due_on"], row["order_number"] or "", row["id"]))
+     return rows
+@@ -72,9 +105,17 @@ HEADINGS = ["Order", "Order date", "Customer", "Rep", "Item", "Unit", "Ordered",
+ 
+ 
+ def workbook_rows(rows, as_of):
++    """
++    Through the shared writer (O839): a date is a date, and each quantity at its own places, so 1,000 kg reads
++    1,000 and 12.3456 its four places, not every figure in the money style.
++    """
++    def shown(quantity):
++        return quantity.normalize() + 0
++
+     return [[xlsx.Bold(f"Pending orders as of {as_of:%d-%m-%Y}")], [xlsx.Bold(h) for h in HEADINGS]] + [
+         [row["order_number"], row["order_date"], row["customer_name"], row["rep_name"], row["item"], row["unit"],
+-         row["ordered"], row["delivered"], row["invoiced"], row["due"], row["due_on"], row["days_late"]]
++         shown(row["ordered"]), shown(row["delivered"]), shown(row["invoiced"]), shown(row["due"]), row["due_on"],
++         row["days_late"]]
+         for row in rows]
+ 
+ 
+@@ -112,6 +153,7 @@ class PendingOrdersViewSet(viewsets.ViewSet):
+         except ValidationError as exc:
+             raise DRFValidationError(exc.messages)
+         if params.get("download") == "xlsx":
+-            return xlsx.response(f"pending-orders-{as_of:%Y%m%d}.xlsx", "Pending orders", workbook_rows(rows, as_of),
+-                                 widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 11, 9])
++            return xlsx.response(f"pending-orders-{as_of:%Y%m%d}", [xlsx.Sheet(
++                "Pending orders", workbook_rows(rows, as_of), widths=[14, 11, 28, 18, 30, 8, 12, 12, 12, 12, 11, 9],
++                header=2, filters=True)])
+         return Response(rows)
+diff --git a/apps/sales/tests_pending_orders.py b/apps/sales/tests_pending_orders.py
+index 7040a52e..819923be 100644
+--- a/apps/sales/tests_pending_orders.py
++++ b/apps/sales/tests_pending_orders.py
+@@ -13,6 +13,7 @@ Not listed: a draft, a cancelled order, a line met in full, one closed short, on
+ import datetime
+ from decimal import Decimal
+ from io import BytesIO
++from unittest import mock
+ from zipfile import ZipFile
+ 
+ from django.contrib.auth.models import Group, User
+@@ -28,6 +29,14 @@ from .tests_base import SalesTestCase, carries_every_customer
+ AS_OF = "2026-03-20"
+ 
+ 
++def on_the(day):
++    """The clock at ten in the morning of `day`, for what dates itself now (closing a line short)."""
++    from django.utils import timezone
++
++    moment = timezone.make_aware(datetime.datetime.combine(day, datetime.time(10)))
++    return mock.patch("django.utils.timezone.now", return_value=moment)
++
++
+ class PendingOrdersTests(SalesTestCase):
+     def setUp(self):
+         super().setUp()
+@@ -54,7 +63,9 @@ class PendingOrdersTests(SalesTestCase):
+         self.order(self.customer, datetime.date(2026, 3, 1), "70", confirm=False)  # a draft
+         self.order(self.customer, datetime.date(2026, 3, 1), "80").cancel()
+         self.deliver(self.order(self.customer, datetime.date(2026, 3, 1), "20"), "20")  # met in full
+-        self.order(self.customer, datetime.date(2026, 3, 1), "90").lines.get().close_short("Customer took no more")
++        self.closed = self.order(self.customer, datetime.date(2026, 3, 1), "90").lines.get()
++        with on_the(datetime.date(2026, 3, 4)):
++            self.closed.close_short("Customer took no more")
+         tolerant = self.order(self.customer, datetime.date(2026, 3, 1), "50")
+         SalesOrderLine.objects.filter(order=tolerant).update(under_delivery_percent=Decimal("2"))
+         self.deliver(tolerant, "49")
+@@ -114,8 +125,51 @@ class PendingOrdersTests(SalesTestCase):
+         self.assertEqual(reply.status_code, 200)
+         self.assertIn("pending-orders-20260320.xlsx", reply["Content-Disposition"])
+         sheet = ZipFile(BytesIO(reply.content)).read("xl/worksheets/sheet1.xml").decode()
+-        for text in ("Pending orders as of 20-03-2026", self.so1.number, "Acme", "<v>1000.00</v>", "<v>400.00</v>",
+-                     "<v>600.00</v>",
+-                     "10-03-2026", "<v>10</v>"):
++        # Through the shared writer (O839): each quantity at its own places, not the money style's 1000.00, and the
++        # due day a date (Excel's day 46091 is 10 March 2026), not text.
++        for text in ("Pending orders as of 20-03-2026", self.so1.number, "Acme", "<v>1000</v>", "<v>400</v>",
++                     "<v>600</v>", "<v>46091</v>", "<v>10</v>"):
+             self.assertIn(text, sheet)
++        self.assertNotIn("1000.00", sheet)
+         self.assertNotIn(self.so2.number, sheet)
++
++    def test_as_of_a_past_day_the_report_is_that_days(self):
++        """
++        O838: as of 2 March, before SO-1's delivery and invoice (3 Mar), SO-1 had delivered and invoiced nothing and
++        owed all 1,000; SO-3 (placed 20 Mar) was not yet placed; the line closed short on 4 March was still owed its
++        90. As of 20 March, the figures above.
++        """
++        reply = self.manager.get("/api/sales/pending-orders/", {"as_of": "2026-03-02"})
++        rows = {row["id"]: row for row in reply.json()}
++        so1 = self.so1.lines.get()
++        self.assertEqual((rows[so1.pk]["delivered"], rows[so1.pk]["invoiced"], rows[so1.pk]["due"]),
++                         ("0.0000", "0.0000", "1000.0000"))
++        self.assertNotIn(self.so3.lines.get().pk, rows)
++        self.assertEqual(rows[self.closed.pk]["due"], "90.0000")
++        self.assertNotIn(self.closed.pk, [row["id"] for row in self.manager.get(
++            "/api/sales/pending-orders/", {"as_of": AS_OF}).json()])
++
++    def test_the_figures_are_read_once_not_three_queries_a_line(self):
++        """O837: ten more open lines cost no more queries than none."""
++        def queries():
++            from django.db import connection
++            from django.test.utils import CaptureQueriesContext
++
++            with CaptureQueriesContext(connection) as asked:
++                self.read(self.manager)
++            return len(asked)
++
++        from django.utils import timezone
++
++        from apps.inventory.models import MovementType, StockMovement
++
++        queries()  # the first read fills the permission and content-type caches
++        before = queries()
++        StockMovement.objects.create(item=self.item, warehouse=self.warehouse, movement_type=MovementType.RECEIPT,
++                                     uom=self.item.uom, quantity=Decimal("100"), unit_cost=Decimal("4"),
++                                     occurred_at=timezone.now())
++        for n in range(10):
++            order = self.order(self.customer, datetime.date(2026, 3, 5), "100")
++            self.deliver(order, "10")
++        self.assertEqual(len(self.read(self.manager)), 13)
++        self.assertEqual(queries(), before)
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index bf4ebb98..aa92f17f 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -400,16 +400,12 @@ missing), **minor**.
+ | O826 | purchasing | models.py PurchaseOrderLine._write_down_the_tolerance re-reads the tolerance only when a line's item changes. A draft order moved from a vendor who agreed 2% to one who agreed 0.5% keeps 2% on each line, so 10,000 kg may be received up to 10,200 from a supplier who agreed 10,050 (correct:pur probe VendorChangedOnADraft) | rule | open |
+ | O827 | purchasing | A draft receipt on a truck weighed for two orders is stuck once its order is cancelled after the other order's receipt has posted. Posting is refused (order cancelled), and deleting it or taking it off the truck is refused by GoodsReceipt._keep_the_trucks_split, whose message says "post this receipt as it stands". PurchaseOrder.refused_cancelling does not refuse an order whose draft receipt sits on a split truck (probe OneOfTheTruckOnACancelledOrder) | rule | open |
+ | O828 | purchasing | draw_consignment (purchasing/models.py) has no reverse. Drawing 500 kg in error from a vendor's consignment bay raises an order and a bill, and the only way back is a receipt return plus a debit note. That sends the goods to the vendor instead of putting them back on consignment in the bay where they still sit | rule | open |
+-| O829 | purchasing | pending_lines.pending_order_lines matches ?warehouse= against the line's own warehouse exactly. A line that names no warehouse and is received at the default warehouse is left out of that warehouse's list; every other reader uses Warehouse.named_or_defaulted | minor | open |
+ | O830 | purchasing | The reorder screen and the night's requisition note (purchasing/models.py reorder rows, "on_hand") show On hand as available_at(), which is net of reservations, beside Committed, while projected() uses on_hand_at(). Reserved stock is taken off twice on screen, so On hand + On order + Requisitioned - Committed does not add up to the Projected shown | minor | open |
+ | O831 | purchasing | The Debit note button on BillForm.tsx debits only the whole bill and posts at once. A partial debit of a freight bill that names some of its deliveries (debit_note with quantities and take_back) can only be made over the API, and the "Deliveries taken back" panel works only on a draft debit note, which no screen creates | minor | open |
+ | O832 | purchasing | freight.carry and unbilled_freight never check the sales order's freight terms. A delivery sent ex-works or to-pay, where the customer pays the transporter, is offered in the bill's picker and can be carried on the transporter's bill, so the plant pays the freight too. apps.sales.freight.borne_by_the_plant gives this answer, and nothing calls it | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O835 | sales | The freight_charge__isnull filter on DeliveryViewSet (sales/views.py:694) has meant "ever charged" since purchasing 0108 made FreightDelivery.delivery a ForeignKey. A delivery charged in error and taken back by a debit note still reads as charged, and =false lists a delivery charged twice once per charge. No screen uses it: drop it, or add .distinct() and filter through purchasing.freight.standing | minor | open |
+ | O836 | sales | A customer return credited by hand from its invoice can be replaced too. Delivery.is_credited and draft_replacement read the credit notes that name the return (Invoice.settles_return), which only create_return's own notes set, and the invoice's credit_note action accepts no settles_return. A return taken back without credit, then credited by AR from the invoice, reads not credited and can be replaced, so the customer keeps both the credit and the goods | rule | open |
+-| O837 | sales | pending_orders.pending_order_lines runs about three queries per open line (quantity_open, quantity_shipped, quantity_invoiced) with no prefetch, unlike purchasing's pending_lines. Fine at hundreds of lines, slow at a few thousand | minor | open |
+-| O838 | sales, purchasing | ?as_of= on the pending-orders and pending-lines reports (sales/pending_orders.py, purchasing/pending_lines.py) moves only the day lateness is counted to. The lines and their delivered, received, invoiced and billed figures are as they stand now, and orders placed after that day are listed, under a workbook heading "Pending ... as of <day>" | minor | open |
+-| O839 | sales, purchasing | Both pending reports write their own workbook through apps/accounting/xlsx.py, whose _cell writes every Decimal in the money style: 1,000 kg shows as 1,000.00, and a four-place quantity shows only two places. The shared export (web/export.py through apps/core/xlsx.py) writes each figure at its own places, and PendingOrders.tsx and the purchasing pending-lines screen could use it | minor | open |
+ | O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+ | O841 | sales | A reprinted tax invoice prints today's logo. issued_particulars freezes the supplier block without the logo, and render_invoice_pdf passes none, so render_document draws company.logo_id as it stands. Upload logo A, post and print; upload logo B; the reprint draws B. The fix is written out in reports/w2-plat-fix.md (F6): the logo kept in particulars["supplier"] and passed as logo= | rule | open |
+ | O842 | sales | Quotation._convert_to_order confirms the order unconditionally. With stage 1 Sales Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00 quotation accepted with approve_as a Sales Manager gets stage 1, then confirm() refuses for stage 2, so the whole acceptance is refused and no AR Manager ever has an order to approve. Wanted: leave the order a draft awaiting its stage (reports/w2-plat-fix.md, F3 sales half) | rule | open |

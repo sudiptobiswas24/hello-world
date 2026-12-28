@@ -1,0 +1,18 @@
+NOTICE:  database "sq_rv_g_s1sales" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 1
+rows before: 622
+=== manage.py migrate --noinput
+exit=1 seconds=5.911692800
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py),
+rows after: 622
+=== manage.py migrate --noinput --skip-checks
+exit=1 seconds=7.217427276
+ValueError: The field gst.EInvoice.cancellation_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+rows after: 622
+=== CALL
+exit=1 seconds=5.508524111
+ValueError: The field gst.EInvoice.cancellation_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+rows after: 622

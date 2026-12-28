@@ -1,0 +1,3 @@
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0113_purchase_order_remembers_its_bay.py
+    + Add field drawn_from to purchaseorder

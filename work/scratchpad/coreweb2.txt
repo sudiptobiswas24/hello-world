@@ -1,0 +1,35 @@
+Found 1243 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..............................................................369 objects imported automatically (use -v 2 for details).
+
+...sssss.s.....Internal Server Error: /api/boom/
+Traceback (most recent call last):
+  File "/home/user/work/w1-inv/.venv/lib/python3.11/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w1-inv/.venv/lib/python3.11/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w1-inv/apps/core/tests_errors.py", line 26, in boom
+    raise RuntimeError("the loom caught fire")
+RuntimeError: the loom caught fire
+...........................................................................................................................................................................................................................................O17-STATUSES [(('country', 'delete'), 404), (('country', 'patch'), 200), (('country', 'post'), 405), (('country', 'put'), 200), (('filter', 'post'), 400), (('tag', 'delete'), 204), (('tag', 'patch'), 200), (('tag', 'post'), 405)]
+.O17-STATUSES [(('einvoice', 'allow'), ''), (('einvoice', 'patch'), 404), (('einvoice', 'post'), 404), (('einvoice', 'put'), 404), (('eway', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('eway', 'patch'), 405), (('eway', 'post'), 405), (('eway', 'put'), 405), (('gstr2b', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('gstr2b', 'delete'), 204), (('gstr2b', 'patch'), 405), (('gstr2b', 'post'), 405), (('gstr2b', 'put'), 405)]
+.O17-STATUSES []
+.......................P07 routes tried: 2525
+P07 control (passed session) got 200 on 181; password-only reached 0
+.........................................s.......
+O45 posted models whose admin lacks the shared mixin: []
+................................................................................................................................................................................................................................................................sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss..............0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+.............................................................................................ssssss....The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+...........s.s...................................................................................................................................................s.................ssssssss................................................ss..............................................................
+----------------------------------------------------------------------
+Ran 1243 tests in 1769.910s
+
+OK (skipped=211)
+Destroying test database for alias 'default'...
+exit=0

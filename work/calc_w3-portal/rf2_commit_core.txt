@@ -1,0 +1,54 @@
+w3 review: O868 a WhatsApp rule's reading asked at each run, a maker who left told of, no resend to a contact gone
+
+Review of w3-portal, findings 4 to 8 (apps/core and its WhatsApp keys).
+
+Resending (4). Send again asked whether the opt-in stood and the template
+was on, not whether the contact was still active: a contact marked as gone,
+to whom a rule would write nothing, was sent the invoice's number, amount
+and due date again. refused_resending asks what a rule asks before it
+writes (opt-in standing, contact active, template on) and is asked by
+resend, holding the row and its opt-in, and by the screen's may_resend, so
+Send again is offered only where it is taken.
+
+A template's places (5). A template not yet sent could be given a fourth
+place while a rule filled three; the next event raised IndexError inside
+the on_commit callback, which robust=True swallowed: no message, no run,
+nobody told. The template's save now refuses a body with another count of
+places while a rule sends it (delete already asked about rules);
+send_for_a_rule refuses, in the rule's run, a count that reaches it all the
+same; and anything _whatsapp_later's send raises is kept on the rule's runs
+as "Not sent: ..." instead of vanishing.
+
+What a WhatsApp rule reads (6). The maker's right to read each kind a
+WhatsApp rule's places and party are read through was asked only at save.
+It moves from whatsapp.refused_for_a_rule into rules.refused_for_its_people
+(whatsapp.kinds_read), which check() asks at save and refused_now asks at
+every run: a maker who lost sales.view_salesorder no longer has the order's
+reference sent, and the run says why.
+
+A maker who left (7). Since O868 a rule acts only while its maker holds its
+rights, and has_perm is False for any login switched off, so every rule of
+someone who left stopped, its runs saying they "may not read" what their
+roles still let them, and nobody was told. maker_holds reads the rights of
+a login switched off from its roles and its own permissions, so their rules
+go on; and roles.lapse_with_the_setter (a login switched off, a right or a
+role taken) calls rules.maker_out_of_reach, which gives every remaining
+keeper of rules who can open the rule one to-do a rule: take it over or
+switch it off, saying whether it still acts and, where not, why. As
+api_keys.issuer_out_of_reach does for keys. A role narrowed now reaches the
+makers of active rules too.
+
+The keys (8). config/settings.py reads WHATSAPP_PROVIDER, _TOKEN,
+_PHONE_NUMBER_ID, _APP_SECRET, _VERIFY_TOKEN (and _API_BASE, _API_VERSION)
+from the environment; unset, they are empty and nothing is sent, as before.
+docker-compose.yml must pass them to the container; that file is not mine,
+and the line is asked for in the report.
+
+Tests: apps.core.tests_whatsapp WhatsAppReviewTests and
+RuleMakerReviewTests, each failing on the unfixed code; apps.core and the
+WhatsApp browser test green.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

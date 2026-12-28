@@ -1,0 +1,19 @@
+w3: O817 a production target is never entered from a day gone by
+
+ProductionTarget.save refused an edit and DatedRate.delete a target in
+force, but a new target dated in the past was accepted: entered on
+1 June from 2 May it re-read every day since in daily_against_target,
+which is what the refused edit would have done (mistake 1).
+
+A new target now starts today or on a day to come, refused beside
+valid_from otherwise, over the API too. Not correction_date(), which
+refuses a day still to come. The test fixture and manufacturing's demo
+enter their targets on the day they took effect.
+
+Failed without the fix: tests_targets test_one_from_a_day_gone_by_is_refused
+("ValidationError not raised").
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,87 @@
+diff --git a/apps/sales/tenders_api.py b/apps/sales/tenders_api.py
+index fcd5424e..0e34e59b 100644
+--- a/apps/sales/tenders_api.py
++++ b/apps/sales/tenders_api.py
+@@ -30,6 +30,8 @@ class TenderSerializer(ModelSerializer):
+     ranking = serializers.SerializerMethodField()
+     emd_state = serializers.SerializerMethodField()
+     sales_order_number = serializers.CharField(source="sales_order.number", read_only=True, default="")
++    # Taken back only while a draft (Tender.take_back_what_it_made): the screen offers it then alone (O850).
++    sales_order_status = serializers.CharField(source="sales_order.status", read_only=True, default="")
+     rate_contract_code = serializers.CharField(source="rate_contract.code", read_only=True, default="")
+ 
+     class Meta:
+@@ -37,7 +39,8 @@ class TenderSerializer(ModelSerializer):
+         read_back_lists = ["ranking"]
+         fields = ["id", "number", "customer", "customer_name", "reference", "title", "due_on", "status",
+                   "submitted_on", "emd_amount", "emd_state", "our_rank", "our_total", "ranking", "result_on",
+-                  "result_reason", "sales_order", "sales_order_number", "rate_contract", "rate_contract_code",
++                  "result_reason", "sales_order", "sales_order_number", "sales_order_status", "rate_contract",
++                  "rate_contract_code",
+                   "notes"]
+         read_only_fields = ["number", "status", "submitted_on", "result_on", "result_reason", "sales_order",
+                             "rate_contract"]
+diff --git a/apps/web/tests_browser_sal2.py b/apps/web/tests_browser_sal2.py
+index 2ad3eacc..160a4016 100644
+--- a/apps/web/tests_browser_sal2.py
++++ b/apps/web/tests_browser_sal2.py
+@@ -319,6 +319,32 @@ class TendersInTheBrowserTests(BrowserTestCase):
+         self.assertEqual(self.problems, [])
+ 
+ 
++class ATendersConfirmedOrderInTheBrowserTests(TendersInTheBrowserTests):
++    """
++    O850: a won tender's order, once confirmed, is not taken back from the tender (the server takes back only a
++    draft; a confirmed order is cancelled on its own), so the rep is offered no Take back the order for it.
++    """
++
++    def test_prepared_paid_ranked_won_ordered_and_each_taken_back(self):
++        pass  # the parent's walk is not run twice
++
++    def test_a_confirmed_order_is_offered_no_take_back(self):
++        from apps.sales.models import Tender, TenderLine
++
++        tender = Tender.objects.create(customer=self.customer, reference="BSNL/2026/115", title="HDPE sacks",
++                                       due_on=timezone.localdate() + datetime.timedelta(days=1))
++        TenderLine.objects.create(tender=tender, item=self.item, quantity=Decimal("1000"), rate=Decimal("9.85"))
++        tender.submit()
++        tender = Tender.objects.get(pk=tender.pk)
++        tender.record_result(True, reason="Matched at L1")
++        order = tender.make_order()
++        order.confirm()
++        rep = self.sign_in(self.person("Sales Rep"), f"/app/sales/tenders/{tender.pk}")
++        expect(rep.get_by_label("Order made")).to_have_text(order.number)
++        expect(rep.get_by_role("button", name="Take back the order")).to_have_count(0)
++        self.assertEqual(Tender.objects.get(pk=tender.pk).sales_order.status, "confirmed")
++
++
+ class SamplesInTheBrowserTests(BrowserTestCase):
+     """
+     A rep makes a free sample order and takes the choice back and forth while it is a draft. Once it ships, its
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index 492dc43a..b1be2053 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -402,7 +402,6 @@ missing), **minor**.
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |
+-| O850 | sales | TenderForm.tsx offers "Take back the order" whenever the tender has an order, but Tender.take_back_what_it_made refuses unless that order is a draft, so on a confirmed order the button always fails | minor | open |
+ | O852 | sales | refuse_two_agreed_prices compares currency_id exactly. A rate contract with no currency (what Tender.make_rate_contract creates) and one in INR can carry the same item over overlapping windows; applicable_price_lists offers both to an INR order, and whichever has the later valid_from sets the price | rule | open |
+ | O854 | core | PartyRole has no broker role: a broker is any party with the vendor role (sales/brokers.py settle_the_orders_broker requires VENDOR), so brokers cannot be listed apart from suppliers, and any supplier can be picked as an order's broker | minor | open |
+ | O855 | web | web/export.py workbook checks that the person may read the named list with its filters, then writes the rows the browser sent without comparing them with that list. A POST naming /api/sales/invoices/ with typed-in rows produces a workbook whose About sheet says "Read from /api/sales/invoices/" and "Downloaded by" for figures the server never produced | rule | open |
+diff --git a/frontend/src/modules/sales/TenderForm.tsx b/frontend/src/modules/sales/TenderForm.tsx
+index ed31727a..4fe745bf 100644
+--- a/frontend/src/modules/sales/TenderForm.tsx
++++ b/frontend/src/modules/sales/TenderForm.tsx
+@@ -61,8 +61,9 @@ export default function TenderForm() {
+           fields: [{ key: "code", label: "Code" }, { key: "valid_from", label: "From", kind: "date" }, { key: "valid_to", label: "To", kind: "date" }],
+           done: (row) => `${String(row.rate_contract_code)} made` },
+         // Taking back deletes what it made, so it asks the permission to delete that (the server asks it too).
++        // Only while the order is a draft, as the server takes it back (O850): a confirmed one is cancelled on its own.
+         { label: "Take back the order", path: "take_back_what_it_made", permission: "sales.delete_salesorder",
+-          when: (row) => Boolean(row.sales_order),
++          when: (row) => Boolean(row.sales_order) && row.sales_order_status === "draft",
+           done: (row) => `${String(row.number)}: what it made is taken back` },
+         { label: "Take back the rate contract", path: "take_back_rate_contract",
+           url: (row) => `/api/sales/tenders/${String(row.id)}/take_back_what_it_made/`, permission: "sales.delete_pricelist",

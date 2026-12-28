@@ -1,0 +1,7 @@
+old history: 607 migration files in 12 apps; special operations: 94 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 76
+
+REFUSED: 4 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  CHANGED accounting/0016_list_indexes#2: apps/accounting/migrations/0016_list_indexes.py is not the file classified; read it again
+  UNCLASSIFIED hr/0056_raw_sql_fake#0: RunSQL apps/hr/migrations/0056_raw_sql_fake.py []
+  UNCLASSIFIED sales/0111_wave3_fake_backfill#0: RunPython apps/sales/migrations/0111_wave3_fake_backfill.py []
+  HELPER apps/sales/migrations/_wave3_helper.py: a module in a migrations package that is not a migration

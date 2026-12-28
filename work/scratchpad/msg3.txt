@@ -1,0 +1,17 @@
+w3: O864 O866 O868 O869 a rule asks again of its people when it runs, names a follow-up login that cannot open its kind, is listed only to who may read that kind, and counts in one query
+
+O866: a follow-up rule naming a login who no longer signs in, or who may not
+read the kind it watches, is refused when it is saved, in words naming the
+login, rather than refused on every run afterwards.
+O868: what was asked of a rule's maker and notified role when it was saved is
+asked again each time it acts (rules.refused_now); a rule whose maker has
+since lost the right keeps its run, recorded as refused, and changes nothing.
+O869: the rules list shows only rules on kinds the reader may read, as the
+rule runs list already did (one readable_kinds() for both).
+O864: rules and approval stages count their runs and approvals by annotation,
+so the lists run the same queries for one row as for three.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

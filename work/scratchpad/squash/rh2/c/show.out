@@ -1,0 +1,55 @@
+accounting
+ [X] 0001_squashed_2026 (49 squashed migrations)
+ [X] 0002_squashed_2026_links (1 squashed migrations)
+ [X] 0003_squashed_2026_special (1 squashed migrations)
+admin
+ [X] 0001_initial
+ [X] 0002_logentry_remove_auto_add
+ [X] 0003_logentry_add_action_flag_choices
+assets
+ [X] 0001_squashed_2026 (8 squashed migrations)
+ [X] 0002_squashed_2026_links (1 squashed migrations)
+auth
+ [X] 0001_initial
+ [X] 0002_alter_permission_name_max_length
+ [X] 0003_alter_user_email_max_length
+ [X] 0004_alter_user_username_opts
+ [X] 0005_alter_user_last_login_null
+ [X] 0006_require_contenttypes_0002
+ [X] 0007_alter_validators_add_error_messages
+ [X] 0008_alter_user_username_max_length
+ [X] 0009_alter_user_last_name_max_length
+ [X] 0010_alter_group_name_max_length
+ [X] 0011_update_proxy_permissions
+ [X] 0012_alter_user_first_name_max_length
+contenttypes
+ [X] 0001_initial
+ [X] 0002_remove_content_type_name
+core
+ [X] 0001_squashed_2026 (58 squashed migrations)
+ [X] 0002_squashed_2026_special (3 squashed migrations)
+gst
+ [X] 0001_squashed_2026 (17 squashed migrations)
+ [X] 0002_squashed_2026_links (1 squashed migrations)
+hr
+ [X] 0001_squashed_2026 (55 squashed migrations)
+inventory
+ [X] 0001_squashed_2026 (63 squashed migrations)
+ [X] 0002_squashed_2026_special (1 squashed migrations)
+manufacturing
+ [X] 0001_squashed_2026 (99 squashed migrations)
+planning
+ [X] 0001_squashed_2026 (15 squashed migrations)
+ [X] 0002_squashed_2026_links (1 squashed migrations)
+purchasing
+ [X] 0001_squashed_2026 (106 squashed migrations)
+ [X] 0002_squashed_2026_special (2 squashed migrations)
+quality
+ [X] 0001_squashed_2026 (11 squashed migrations)
+sales
+ [X] 0001_squashed_2026 (109 squashed migrations)
+ [X] 0002_squashed_2026_special (1 squashed migrations)
+sessions
+ [X] 0001_initial
+web
+ [X] 0001_squashed_2026_special (3 squashed migrations)

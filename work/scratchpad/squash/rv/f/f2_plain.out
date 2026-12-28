@@ -1,0 +1,5 @@
+old history: 606 migration files in 13 apps; special operations: 93 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 76
+
+REFUSED: 1 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED zfake/0001_initial#1: RunPython apps/zfake/migrations/0001_initial.py []
+exit=1

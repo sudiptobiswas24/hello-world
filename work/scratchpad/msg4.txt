@@ -1,0 +1,19 @@
+w3: O870 O871 a confirmed order's own change is asked of the policy and the stages; one confirmed before a stage existed needs none
+
+O870: ChangesWithinItsApproval asked again only when lines or their taxes
+changed. A confirmed order's header change that moves what the policy weighs
+(on a EUR order, a new date and so a new exchange rate) could take it past a
+stage's amount unapproved. Its save now weighs the order as it stood before
+against what the save makes it, as a line change is weighed, and refuses in
+the stage's words: 4,000 at 100.00 EUR is 4,00,000.00 EUR, at 1.20 4,80,000.00,
+and stands redated under the same rate; redated into 1.30 it is 5,20,000.00,
+over stage 2 at 5,00,000.00, and is refused.
+O871: an order confirmed before a stage from an amount was set up read
+"Awaiting approval", which nothing could give. A confirmed order needs no
+approval it was not given (approval_decided), and its panel shows only the
+stages it was given.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,86 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.EF
+======================================================================
+ERROR: test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted (apps.accounting.tests_balance_confirmations.ANumberIsNeverUsedTwice.test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: UNIQUE constraint failed: accounting_balanceconfirmation.number
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/accounting/tests_balance_confirmations.py", line 340, in test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted
+    again = BalanceConfirmation.make(run, self.kosi)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/accounting/confirmations.py", line 257, in make
+    made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/home/user/work/w3-acct/apps/accounting/confirmations.py", line 272, in save
+    super().save(*args, **kwargs)
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 902, in save
+    self.save_base(
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1008, in save_base
+    updated = self._save_table(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1169, in _save_table
+    results = self._do_insert(
+              ^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1210, in _do_insert
+    return manager._insert(
+           ^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1873, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1882, in execute_sql
+    cursor.execute(sql, params)
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 366, in raw_shared_lock
+    result = execute(sql, params, many, context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: UNIQUE constraint failed: accounting_balanceconfirmation.number
+
+======================================================================
+FAIL: test_r5_a_life_charged_at_is_not_moved_to_another_category (apps.assets.tests_schedule_ii.ALifeStaysWhereItWasChargedTests.test_r5_a_life_charged_at_is_not_moved_to_another_category)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 713, in test_r5_a_life_charged_at_is_not_moved_to_another_category
+    self.assertEqual(moved.status_code, 400, moved.content)
+AssertionError: 200 != 400 : b'{"id":2,"category":2,"category_code":"OTHER","applies_from":"2026-06-01","life_months":120,"justification":"Worn dies.","statutory_months":null}'
+
+----------------------------------------------------------------------
+Ran 3 tests in 19.636s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...
+exit=1

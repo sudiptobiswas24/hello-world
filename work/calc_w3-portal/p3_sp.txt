@@ -1,0 +1,12 @@
+Found 408 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...................................................................................................................................The database refused a write: CHECK constraint failed: shipped_quantity_positive
+.....................................................................................................................................The database refused a write: CHECK constraint failed: received_quantity_positive
+................................................................................................................................................
+----------------------------------------------------------------------
+Ran 408 tests in 4756.674s
+
+OK
+Destroying test database for alias 'default'...
+EXIT 0

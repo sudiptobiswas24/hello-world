@@ -1,0 +1,60 @@
+NOTICE:  database "sq_fx_g_sales" does not exist, skipping
+== sales: sales.0110_credit_note_names_its_return
+DELETE 1
+rows before: 622
+--- manage.py migrate --noinput: exit=1 seconds=7.7488; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- manage.py migrate --noinput --skip-checks: exit=1 seconds=5.6358; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- CALL: exit=1 seconds=4.9479; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothin
+rows after: 622
+NOTICE:  database "sq_fx_g_hr" does not exist, skipping
+== hr: hr.0055_papers_training_accidents
+DELETE 1
+rows before: 622
+--- manage.py migrate --noinput: exit=1 seconds=7.1259; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (hr.0001_squashed_2026 replaces 55, 54 of them recorded, not hr.0055_papers_training_accidents). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- manage.py migrate --noinput --skip-checks: exit=1 seconds=5.2675; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (hr.0001_squashed_2026 replaces 55, 54 of them recorded, not hr.0055_papers_training_accidents). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- CALL: exit=1 seconds=4.8578; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (hr.0001_squashed_2026 replaces 55, 54 of them recorded, not hr.0055_papers_training_accidents). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migra
+rows after: 622
+NOTICE:  database "sq_fx_g_acct" does not exist, skipping
+== acct: accounting.0051_bank_rules
+DELETE 1
+rows before: 622
+--- manage.py migrate --noinput: exit=1 seconds=6.3634; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; gst.0002_squashed_2026_links reads as applied, but account
+rows after: 622
+--- manage.py migrate --noinput --skip-checks: exit=1 seconds=4.5723; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; gst.0002_squashed_2026_links reads as applied, but accounti
+rows after: 622
+--- CALL: exit=1 seconds=4.8998; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; gst.0002_squashed_2026_links re
+rows after: 622
+NOTICE:  database "sq_fx_g_web" does not exist, skipping
+== web: web.0003_every_table_logged
+DELETE 1
+rows before: 622
+--- manage.py migrate --noinput: exit=1 seconds=6.9923; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- manage.py migrate --noinput --skip-checks: exit=1 seconds=4.4473; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.
+rows after: 622
+--- CALL: exit=1 seconds=4.9141; names the tag: 1; lazy-reference ValueError: 0; Applying lines: 0
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migr
+rows after: 622

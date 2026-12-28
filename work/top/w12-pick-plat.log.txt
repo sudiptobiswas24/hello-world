@@ -1,0 +1,90 @@
+[detached HEAD 9d77be92] w2: L8 in part: every list and report downloads as Excel; lists grouped by two fields, totalled and charted; kept views shared with a role
+ Date: Fri Dec 25 21:08:35 2026 +0000
+ 21 files changed, 2071 insertions(+), 98 deletions(-)
+ create mode 100644 apps/core/migrations/0056_saved_filter_shared_with.py
+ create mode 100644 apps/core/xlsx.py
+ create mode 100644 apps/web/export.py
+ create mode 100644 apps/web/tests_browser_excel.py
+ create mode 100644 apps/web/tests_browser_shared_views.py
+ create mode 100644 apps/web/tests_export.py
+ create mode 100644 frontend/src/lib/excel.test.ts
+ create mode 100644 frontend/src/lib/excel.ts
+ create mode 100644 frontend/src/views/useExcel.ts
+[detached HEAD 339f9e2e] w2: a notification centre the morning checks tell, and every sign-in, failure and sign-out kept for its person and the login keeper
+ Date: Fri Dec 25 21:50:59 2026 +0000
+ 28 files changed, 1309 insertions(+), 4 deletions(-)
+ create mode 100644 apps/core/migrations/0057_notifications_sign_ins.py
+ create mode 100644 apps/core/notifications.py
+ create mode 100644 apps/core/sign_ins.py
+ create mode 100644 apps/core/tests_notifications.py
+ create mode 100644 apps/core/tests_sign_ins.py
+ create mode 100644 apps/web/demo_plat.py
+ create mode 100644 apps/web/tests_browser_bell_sign_ins.py
+ create mode 100644 frontend/src/shell/Bell.tsx
+ create mode 100644 frontend/src/views/MySignIns.tsx
+ create mode 100644 frontend/src/views/Notifications.tsx
+ create mode 100644 frontend/src/views/SignIns.tsx
+[detached HEAD ad9e923c] w2: a grouped list in two currencies names each amount's currency, so 18,240.00 USD among rupee totals says it is dollars
+ Date: Fri Dec 25 22:20:59 2026 +0000
+ 4 files changed, 90 insertions(+), 23 deletions(-)
+[detached HEAD 51814c18] w2: Hindi for the shell and shared screens, the language kept on the server, and help on each screen
+ Date: Sat Dec 26 01:23:25 2026 +0000
+ 28 files changed, 1128 insertions(+), 94 deletions(-)
+ create mode 100644 apps/core/migrations/0058_person_preference.py
+ create mode 100644 apps/core/preferences.py
+ create mode 100644 apps/core/tests_preferences.py
+ create mode 100644 apps/web/tests_browser_plat2.py
+ create mode 100644 frontend/src/lib/i18n.hi.ts
+ create mode 100644 frontend/src/lib/i18n.test.ts
+ create mode 100644 frontend/src/lib/i18n.ts
+ create mode 100644 frontend/src/shell/Help.test.ts
+ create mode 100644 frontend/src/shell/Help.tsx
+ create mode 100644 frontend/src/shell/LanguageChoice.tsx
+[detached HEAD 395f7288] w2: the company's logo, uploaded once, at the head of every PDF the system prints
+ Date: Sat Dec 26 02:27:34 2026 +0000
+ 14 files changed, 709 insertions(+), 11 deletions(-)
+ create mode 100644 apps/core/company_logo.py
+ create mode 100644 apps/core/migrations/0059_company_logo.py
+ create mode 100644 apps/core/tests_company_logo.py
+ create mode 100644 frontend/src/views/Letterhead.tsx
+[detached HEAD 07fea7da] w2: bulk update on lists: choose rows, set one field the screen allows on all, each row as its own edit
+ Date: Sat Dec 26 04:20:45 2026 +0000
+ 10 files changed, 628 insertions(+), 2 deletions(-)
+ create mode 100644 apps/core/settable.py
+ create mode 100644 apps/web/bulk.py
+ create mode 100644 apps/web/tests_bulk.py
+ create mode 100644 frontend/src/views/BulkBar.tsx
+[detached HEAD bc777c72] w2: L10 the plant's rules: when a record is made, posted or a field changes and its conditions hold, tell a role, set a field or plan a follow-up
+ Date: Sat Dec 26 04:59:53 2026 +0000
+ 16 files changed, 1521 insertions(+), 11 deletions(-)
+ create mode 100644 apps/core/migrations/0060_rule_rulerun.py
+ create mode 100644 apps/core/rules.py
+ create mode 100644 apps/core/rules_api.py
+ create mode 100644 apps/core/tests_rules.py
+ create mode 100644 frontend/src/views/Conditions.tsx
+ create mode 100644 frontend/src/views/RuleForm.tsx
+ create mode 100644 frontend/src/views/Rules.tsx
+[detached HEAD a887260e] w2: L10 approval in stages: each stage a role, asked from an amount or on a condition, set up on screen
+ Date: Sat Dec 26 05:45:31 2026 +0000
+ 15 files changed, 962 insertions(+), 5 deletions(-)
+ create mode 100644 apps/core/approval_stages.py
+ create mode 100644 apps/core/migrations/0061_approvalstage_stageapproval_and_more.py
+ create mode 100644 apps/core/tests_approval_stages.py
+ create mode 100644 frontend/src/views/ApprovalStageForm.tsx
+ create mode 100644 frontend/src/views/ApprovalStages.tsx
+[detached HEAD f15ad524] w2 review: a stock adjustment's approval stage weighs what it moves, and asks nothing of a count, a standard's change or a posted adjustment
+ Date: Sat Dec 26 07:08:59 2026 +0000
+ 3 files changed, 107 insertions(+), 4 deletions(-)
+[detached HEAD 8d381296] w2 review: an approval stage with no amount is asked only of a document that needs approval, as its help text says
+ Date: Sat Dec 26 07:30:17 2026 +0000
+ 6 files changed, 99 insertions(+), 27 deletions(-)
+[detached HEAD 5939b2ff] w2 review: a confirmed order changed into a stage it was not approved under is refused, as a change past its policy is
+ Date: Sat Dec 26 07:44:32 2026 +0000
+ 3 files changed, 159 insertions(+), 12 deletions(-)
+[detached HEAD 087c1956] w2 review: a rule does what whoever sets it up may, tells only a role that reads what it is about, and its runs show their reader only what they may read
+ Date: Sat Dec 26 08:05:49 2026 +0000
+ 4 files changed, 102 insertions(+), 5 deletions(-)
+[detached HEAD be457ebb] w2 review: a rule's notification or follow-up opens the record's own screen, found by its kind in the registry
+ Date: Sat Dec 26 08:16:40 2026 +0000
+ 6 files changed, 81 insertions(+), 14 deletions(-)
+ create mode 100644 frontend/src/app/registry.test.ts

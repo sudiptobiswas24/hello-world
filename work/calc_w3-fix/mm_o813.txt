@@ -1,0 +1,4 @@
+Migrations for 'manufacturing':
+  apps/manufacturing/migrations/0101_counter_reading_taken_and_running.py
+    + Add field running to counterreading
+    + Add field taken_at to counterreading

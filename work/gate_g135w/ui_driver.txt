@@ -1,0 +1,18 @@
+HEAD 44b22f8a9fa08852ea77b1b1ff55650c6070fa72 dirty=0 lane=ui
+HEAD: 44b22f8a9fa08852ea77b1b1ff55650c6070fa72 dirty=0
+UI:
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 400 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+ Test Files  42 passed (42)
+      Tests  170 passed (170)
+names: clean
+gate tests: Ran 57 tests in 2.324s OK 
+register: 0 row(s) named fixed and still open
+deps: 11 Python pins, 14 shipped npm packages asked; 0 allowed; 0 refused
+screens: 831 writes checked against their actions, 19 read by hand, 0 refused, unread or stale
+AUDIT:
+No invariant findings.
+No changes detected

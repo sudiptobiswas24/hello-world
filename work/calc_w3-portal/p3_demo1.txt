@@ -1,0 +1,50 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E
+======================================================================
+ERROR: setUpClass (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/tests_load_demo.py", line 36, in load
+    call_command("load_demo", **options)
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/apps/web/management/commands/load_demo.py", line 117, in handle
+    raise CommandError(f"The demo loaded only in part; these sections failed: {', '.join(failed)}. "
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: Counters: LOOM-05's picks and EXT-1's kilogrammes, as their bridges post them. Each is reported above.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/tests_load_demo.py", line 689, in setUpTestData
+    load(password="Trial-2026", stdout=StringIO(), stderr=StringIO())
+  File "/home/user/work/w3-portal/apps/web/tests_load_demo.py", line 39, in load
+    raise CommandError(f"{refused}\n{why}") from refused
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: Counters: LOOM-05's picks and EXT-1's kilogrammes, as their bridges post them. Each is reported above.
+    FAILED: LockOrderViolation: manufacturing.machine 1 locked after manufacturing.machine 7 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/management/commands/load_demo.py", line 135, in step
+    yield
+  File "/home/user/work/w3-portal/apps/web/management/commands/load_demo.py", line 1196, in load
+    with step("Counters: LOOM-05's picks and EXT-1's kilogrammes, as their bridges post them"): __import__("apps.web.demo_mfg", fromlist=["counters"]).counters()  # noqa: E501,E701 O875
+                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/apps/web/demo_mfg.py", line 68, in counters
+    post_reading(machine, kind, first, key=f"demo-{machine}-1")
+  File "/home/user/work/w3-portal/apps/manufacturing/counters.py", line 200, in post_reading
+    lock_rows(machine, refresh=False)
+apps.core.lock_order.LockOrderViolation: manufacturing.machine 1 locked after manufacturing.machine 7 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+
+----------------------------------------------------------------------
+Ran 0 tests in 141.444s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...

@@ -1,0 +1,14 @@
+03:30 HEAD 33f1c6e197f08435b2d516e8ec624a30b159b47f
+03:30 start ui (MemAvailable 14.2 GB)
+03:35 ui passed
+03:35 start mig (MemAvailable 14.1 GB)
+03:35 start pg-a (MemAvailable 14.1 GB)
+04:44 pg-a passed
+04:44 start pg-b (MemAvailable 12.2 GB)
+05:36 pg-b passed
+10:24 mig passed
+10:24 start ist (MemAvailable 14.2 GB)
+10:25 start pg-c (MemAvailable 13.8 GB)
+12:09 pg-c passed
+12:12 ist passed
+12:12 chain done

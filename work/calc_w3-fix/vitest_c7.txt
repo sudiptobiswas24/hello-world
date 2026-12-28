@@ -1,0 +1,32 @@
+
+ RUN  v5.0.3 /home/user/work/w3-fix/frontend
+
+ ❯ src/shell/commands.test.ts (4 tests | 1 failed) 8518ms
+   ❯ the palette's New entry (4)
+     × comes first for 'new' and the name of every list a record is made on 8010ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/shell/commands.test.ts > the palette's New entry > comes first for 'new' and the name of every list a record is made on
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/shell/commands.test.ts:24:3
+     22|   });
+     23|
+     24|   it("comes first for 'new' and the name of every list a record is mad…
+       |   ^
+     25|     const made = modules.flatMap((module) => module.screens
+     26|       .filter((screen) => screen.detail && screen.create)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 41 passed (42)
+      Tests  1 failed | 169 passed (170)
+   Start at  21:00:11
+   Duration  231.58s (environment 69%, import 12%, transform 10%, tests 10%)
+
+Environment  jsdom was created 42 times · 418.97s total, 69% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

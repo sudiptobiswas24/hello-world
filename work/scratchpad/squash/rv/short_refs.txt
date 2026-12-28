@@ -1,0 +1,37 @@
+apps/core/chatter.py:144:    """When core 0047 was applied to this database, or None where no migration is recorded."""
+apps/core/chatter.py:161:    Until core 0047 a to-do the application raised (quality.decisions.tell)
+apps/core/history.py:236:    log is not yet built to this shape (a migration running before core 0043, or a test migrating back past it).
+apps/core/lock_order.py:495:    Checking it made every migration test that passes through manufacturing 0078 fail on an update
+apps/core/management/commands/audit_invariants.py:348:        "core.todos_from_before_the_rule": "go_live_check's line on to-dos from before core 0047 (O457; apps/imports/management), which is not audited",
+apps/core/tests_edit_log.py:221:        create_ledger_log(connection)  # made by migration web 0001; again here for a database built without it
+apps/sales/tcs.py:133:        upgrade could not tell (sales 0072): it collected nothing, before each row kept its section,
+apps/sales/tcs_api.py:20:    # The section the row kept when it was issued (sales 0072), not its section as it reads today.
+apps/sales/tests_tcs.py:653:    """sales 0072 leaves a row's section empty where the books cannot say it; it is never printed or filed blank."""
+apps/web/tests_books_change_log.py:2:Migration web 0001 (apps/core/ledger_log.py): its reverse drops the books tables' triggers and its functions and
+apps/web/tests_books_log_roles.py:22:        create(connection)  # made by migration web 0001; again for a database built without migrations
+deploy/scale_bridge/RUNBOOK.md:27:   Upgrading: migration manufacturing 0086 takes the right off the Station and Production Supervisor
+docs/HANDOFF.md:171:(StockAdjustmentLine.unit_cost at eight places, inventory 0053). O696: goods received and not yet billed come in as
+docs/HANDOFF.md:172:an opening receipt that moves no stock and puts them on GRNI, cleared by their bill (purchasing 0100), and go back
+docs/HANDOFF.md:227:g124, the four rights this batch added to the second-factor list on file from the first migrate (core 0055), as
+docs/HANDOFF.md:269:signed in on a password alone. g124 seeds them (core 0055); the test compares 0038 with its own list and the end
+docs/HANDOFF.md:1265:nobody earned); inventory 0040's half matters only to a database upgraded across it with data. No installation
+docs/HANDOFF.md:1300:numbering row is missing) and O377 (a receipt with two standard-costed lines; inventory 0040's net under one
+docs/HANDOFF.md:1436:  accounting 0042). A bill crossing what is left is deducted in two rows, at the certificate and past it at the
+docs/HANDOFF.md:1437:  section's confirmed rate; the two are one deduction, reversed and paid over together (purchasing 0097). Posting
+docs/HANDOFF.md:1439:- O618: a nil-rate certificate records each payment it covers as a row at nothing with no entry (purchasing 0098),
+docs/HANDOFF.md:1442:- O619: a scrap buyer's lower-collection certificate (206C(9), accounting.TcsCertificate, accounting 0044, sales
+docs/HANDOFF.md:1503:  (InvoiceLine.varies, BillLine.varies, sales 0089 and purchasing 0096), TaxedLineMixin.taxed_as() answers the item
+docs/HANDOFF.md:1521:ffd2589e and gates as g56 on bac7b9d; it adds accounting 0042 and purchasing 0097, so all 65 migration tests run.
+docs/HANDOFF.md:1630:  only (sales 0087, purchasing 0094), so a payment whose discount came back can earn again.
+docs/HANDOFF.md:1667:  sentinel refused the first version. sales 0088 and purchasing 0095 fill undone_amount from the notes posted
+docs/HANDOFF.md:1822:- O365: a run worked out for some people names only those chosen with no pay set up; hr 0043 marks as entered
+docs/HANDOFF.md:1955:only those; gst 0012 fills old rows from the settings of the day it ran, and says so; `kept_settings_read_live` now
+docs/HANDOFF.md:1979:anyone without it; `GratuityPayout` (hr 0041) pays a leaver exactly what gratuity_due owes on the leaving day, against
+docs/HANDOFF.md:2094:rate), O520 (a work centre may not be rated at nought; manufacturing 0090 stops on an existing zero), O521 (capacity
+docs/HANDOFF.md:2231:  IGST 0%; a position may not chain mappings), O386 (a filed GSTR-1/3B keeps its figures, gst/0010; no amendment
+docs/HANDOFF.md:2482:       - fix_books3: done, O329 in e7b400f (in g23btree; O375 left). Was: O329 (inventory 0040 gives rows what their documents
+docs/RISKS.md:86:- **Approvals seeded before sales 0064 whose notes name no figures**
+docs/RISKS.md:294:| O248 | purchasing | An approval given before purchasing 0075 has no kept figures: each change to such an order is held to the order as it stood just before that change, so a second change can be refused though the approval covered it (errs on refusing) (seen 2026-10-16, fix_purch) | rule | minor |
+docs/RISKS.md:299:| O377 | purchasing, inventory | Latent, on data no installation holds. First half, probed on 6224a3b (2026-11-25): a return of a receipt whose consumption reads as nobody's (_restore_components' legacy branch; the tests make one by renaming its consumption notes) with two standard-costed lines cannot read what went in off the receipt's entry (_standard_went_in answers only for a receipt's one standard line), so each component comes back at the rate it last arrived at. Frames 5 at 3 and 5 at 5 at the job worker, consumed at 40.00, came back at 50.00: the shelf and the books 10.00 up and a 10.00 variance gain nobody earned; at one arrival rate it nets to nothing. Second half: inventory 0040 reading the net of every entry under a reference matters only to a database upgraded across it with data, and no such path was found. No installation holds either: the first, on 2 November, started from nothing, after both (seen 2026-10-25, review_books3) | books | latent |
+docs/RISKS.md:409:| O835 | sales | The freight_charge__isnull filter on DeliveryViewSet (sales/views.py:694) has meant "ever charged" since purchasing 0108 made FreightDelivery.delivery a ForeignKey. A delivery charged in error and taken back by a debit note still reads as charged, and =false lists a delivery charged twice once per charge. No screen uses it: drop it, or add .distinct() and filter through purchasing.freight.standing | minor | open |
+scripts/gate/tests_migneeded.py:39:        self.assertIn("apps/hr/migrations/0039", need["hr"])

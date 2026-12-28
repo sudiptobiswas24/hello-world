@@ -1,0 +1,189 @@
+diff --git a/apps/gst/portal.py b/apps/gst/portal.py
+index 25227134..f7ae2496 100644
+--- a/apps/gst/portal.py
++++ b/apps/gst/portal.py
+@@ -318,12 +318,16 @@ def _answered_irn(record, exchange, answer, by_document):
+         return refused, False
+ 
+ 
+-def cancel_einvoice(record, reason, remarks="", now=None):
++def cancel_einvoice(record, reason, remarks="", now=None, follow=True):
+     """
+     Cancel the IRN through the GSP, within the portal's 24 hours (refused in words past them, before anything is
+     sent), and follow it in the books by the full credit note record_cancellation() posts. A cancellation the
+     portal made and the books could not follow (something settled the invoice meanwhile) is followed by the next
+     call, without asking the portal again.
++
++    With `follow` False the portal is asked and its answer kept, and the books wait: as by hand, the GST Officer
++    cancels the IRN and whoever posts invoices posts the credit note (follow_einvoice_cancellation), so neither
++    right alone cancels an invoice at the portal and in the books (review of w3-gst).
+     """
+     from .einvoice import EInvoice
+ 
+@@ -348,6 +352,8 @@ def cancel_einvoice(record, reason, remarks="", now=None):
+                     request = record.cancellation(reason, remarks, now, channel=PORTAL)
+                     exchange = _send(record, Operation.CANCEL_IRN, provider, request)
+         if made is not None:
++            if not follow:
++                raise ValidationError(_awaiting_the_books(record, made))
+             return _follow_cancellation(record, made)
+         if status_first:
+             answer = _call(exchange, lambda: provider.irn_by_document(doc_type, number, day))
+@@ -373,10 +379,43 @@ def cancel_einvoice(record, reason, remarks="", now=None):
+             continue
+         if refusal:
+             raise ValidationError(refusal)
++        if not follow:
++            return EInvoice.objects.get(pk=record.pk)
+         return _follow_cancellation(record, exchange)
+     raise ValidationError("The portal's answers went round without settling; look at the exchanges below.")
+ 
+ 
++def awaiting_the_books(record):
++    """Whether the portal cancelled `record`'s IRN and the books have not followed it by the credit note yet."""
++    return bool(record.cancelled_at is None and record.cancel_payload and _cancelled_on_the_portal(record))
++
++
++def _awaiting_the_books(record, exchange):
++    cancelled_at = gsp.portal_moment((exchange.read or {}).get("cancelled_at")) or exchange.answered_at
++    return (f"The portal cancelled IRN {record.irn[:12]}... at {timezone.localtime(cancelled_at):%d %b %Y %H:%M}; "
++            "the books follow it once whoever posts invoices posts the credit note.")
++
++
++def follow_einvoice_cancellation(record):
++    """
++    The books follow a cancellation the portal made through the GSP: the full credit note record_cancellation()
++    posts, at the portal's time, without asking the portal again. The second half of cancel_einvoice(follow=False),
++    for whoever posts invoices. Refused while the portal has not cancelled the IRN, and once the books follow it.
++    """
++    from .einvoice import EInvoice
++
++    with transaction.atomic():
++        record = _held(EInvoice, record)
++        if record.cancelled_at is not None:
++            raise ValidationError(f"{record.invoice.number}'s IRN was cancelled on "
++                                  f"{timezone.localtime(record.cancelled_at):%d %b %Y %H:%M}, and the books follow it.")
++        made = _cancelled_on_the_portal(record)
++        if made is None:
++            raise ValidationError(f"The portal has not cancelled {record.invoice.number}'s IRN: the GST Officer "
++                                  "cancels it through the GSP first.")
++    return _follow_cancellation(record, made)
++
++
+ def _cancelled_on_the_portal(record):
+     """The exchange in which the portal said the IRN is cancelled, or None."""
+     for exchange in record.exchanges.filter(operation__in=(Operation.CANCEL_IRN, Operation.IRN_STATUS),
+@@ -398,7 +437,7 @@ def _follow_cancellation(record, exchange):
+         raise ValidationError(
+             f"The portal cancelled IRN {record.irn[:12]}... at {timezone.localtime(cancelled_at):%d %b %Y %H:%M}, "
+             "and the books have not followed yet: " + " ".join(refused.messages)
+-            + " Put that right and cancel again: the portal is not asked again, the books follow it.")
++            + " Put that right and ask again: the portal is not asked again, the books follow it.")
+     return EInvoice.objects.get(pk=record.pk)
+ 
+ 
+diff --git a/apps/gst/serializers.py b/apps/gst/serializers.py
+index ab61b945..cd83a836 100644
+--- a/apps/gst/serializers.py
++++ b/apps/gst/serializers.py
+@@ -36,6 +36,7 @@ class PortalWayMixin(serializers.Serializer):
+ class EInvoiceSerializer(PortalWayMixin, ModelSerializer):
+     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
+     warnings = serializers.SerializerMethodField()
++    awaiting_books = serializers.SerializerMethodField()
+ 
+     class Meta:
+         # Method fields that return a list: sent, refused beside the field (apps.core.api, O587).
+@@ -43,13 +44,19 @@ class EInvoiceSerializer(PortalWayMixin, ModelSerializer):
+         model = EInvoice
+         fields = ["id", "invoice", "invoice_number", "payload", "irn", "ack_number",
+                   "ack_date", "signed_qr", "cancel_reason", "cancel_remarks", "cancel_payload",
+-                  "cancelled_at", "cancellation_note", "warnings", "way", "gsp", "exchanges", "created_at",
+-                  "updated_at"]
++                  "cancelled_at", "cancellation_note", "awaiting_books", "warnings", "way", "gsp", "exchanges",
++                  "created_at", "updated_at"]
+         read_only_fields = fields
+ 
+     def get_warnings(self, obj):
+         return obj.warnings()
+ 
++    def get_awaiting_books(self, obj) -> bool:
++        """The portal cancelled the IRN through the GSP and the credit note is still to be posted."""
++        from .portal import awaiting_the_books
++
++        return awaiting_the_books(obj)
++
+ 
+ class EwayBillSerializer(PortalWayMixin, ModelSerializer):
+     carried_on_number = serializers.CharField(source="carried_on.number", read_only=True, default="")
+diff --git a/apps/gst/views.py b/apps/gst/views.py
+index a85a893e..dc954843 100644
+--- a/apps/gst/views.py
++++ b/apps/gst/views.py
+@@ -185,9 +185,11 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
+     """
+     POST {invoice} builds the payload to register (again, until the portal
+     has answered). Through the GSP (gst.portal): register/ sends it and keeps
+-    the answer, cancel-on-portal/ cancels the IRN and posts the credit note.
+-    By hand: record/ keeps the portal's answer, checked against it; cancel/
+-    builds the cancellation and record_cancellation/ keeps its answer.
++    the answer; cancel-on-portal/ cancels the IRN (the GST Officer's, as
++    cancel/ is), and follow-cancellation/ posts the credit note that follows
++    it (whoever posts invoices, as record_cancellation/ is). By hand:
++    record/ keeps the portal's answer, checked against it; cancel/ builds the
++    cancellation and record_cancellation/ keeps its answer.
+     """
+ 
+     queryset = einvoice.EInvoice.objects.select_related("invoice")
+@@ -195,10 +197,12 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
+     filter_fields = ["invoice"]
+     search_fields = ["invoice__number", "irn", "ack_number"]
+     # Recording the portal's cancellation posts a full credit note: whoever posts invoices does it,
+-    # not the officer who files the return and books nothing (review F8). Through the GSP the same.
++    # not the officer who files the return and books nothing (review F8). Through the GSP the same two
++    # steps: the officer cancels the IRN, whoever posts invoices follows it in the books (review of w3-gst:
++    # one call checking only the right to post let the AR Manager cancel an IRN alone).
+     action_permission_map = {"record": "gst.change_einvoice", "cancel": "gst.change_einvoice",
+                              "record_cancellation": "sales.post_invoice", "register": "gst.change_einvoice",
+-                             "cancel_on_portal": "sales.post_invoice"}
++                             "cancel_on_portal": "gst.change_einvoice", "follow_cancellation": "sales.post_invoice"}
+ 
+     @action(detail=True, methods=["post"])
+     def register(self, request, pk=None):
+@@ -211,18 +215,31 @@ class EInvoiceViewSet(RowHeldViewSetMixin, mixins.ListModelMixin, mixins.Retriev
+     @action(detail=True, methods=["post"], url_path="cancel-on-portal")
+     def cancel_on_portal(self, request, pk=None):
+         """
+-        {reason, remarks}: cancel the IRN through the GSP, within 24 hours, and post the full credit note that
+-        follows it. Needs the right to post invoices and to read e-invoices, as recording one by hand does.
++        {reason, remarks}: cancel the IRN through the GSP, within 24 hours. The GST Officer's, as building the
++        cancellation by hand is. The books follow it by the full credit note in the same call only for someone who
++        may post invoices too; otherwise whoever posts invoices follows it (follow-cancellation/).
+         """
+         from .portal import cancel_einvoice
+ 
+-        if not request.user.has_perm("gst.view_einvoice"):
+-            raise PermissionDenied("Cancelling an IRN needs the e-invoices as well as the right to post.")
+         takes_only(request.data, "reason", "remarks")
+         record = cancel_einvoice(self.get_object(), str(request.data.get("reason", "")),
+-                                 str(request.data.get("remarks", "")))
++                                 str(request.data.get("remarks", "")),
++                                 follow=request.user.has_perm("sales.post_invoice"))
+         return Response(EInvoiceSerializer(record).data)
+ 
++    @action(detail=True, methods=["post"], url_path="follow-cancellation")
++    def follow_cancellation(self, request, pk=None):
++        """
++        {}: the books follow the cancellation the portal made through the GSP, by the full credit note. Needs the
++        right to post invoices and to read e-invoices, as recording one by hand does.
++        """
++        from .portal import follow_einvoice_cancellation
++
++        if not request.user.has_perm("gst.view_einvoice"):
++            raise PermissionDenied("Following a cancellation needs the e-invoices as well as the right to post.")
++        takes_only(request.data)
++        return Response(EInvoiceSerializer(follow_einvoice_cancellation(self.get_object())).data)
++
+     def create(self, request):
+         from apps.sales.models import Invoice
+ 

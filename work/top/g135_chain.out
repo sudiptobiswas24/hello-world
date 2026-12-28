@@ -1,0 +1,5 @@
+10:05 HEAD 3a4d6ddec04c58bffdb53e0a11bab87b8616bacc
+10:05 ui passed already
+10:05 start mig (MemAvailable 14.8 GB)
+10:05 start pg-a (MemAvailable 14.6 GB)
+12:10 stopped by hand: 4 builders slowed the gate ~3.5x (pg-a 1366 of ~4900 tests in 2h; mig accounting exit=124). Waves 1+2 to be gated together on a quiet machine.

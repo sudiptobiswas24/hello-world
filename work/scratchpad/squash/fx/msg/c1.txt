@@ -1,0 +1,33 @@
+squash (O879): the classification refuses lookalike operations, odd migrations and project code it does not list
+
+After the independent review of the rehearsal (R1, R2, R3, R5, R8, R9, R12):
+
+- special() takes an operation as standard only when its class is Django's own
+  (type(op) is getattr(django.db.migrations, name), defined in django.db.migrations.operations).
+  A class of the same name defined in a migration, a subclass of a standard one, or a contrib
+  operation is UNCLASSIFIED until classified.
+- shape_problems() refuses what a migration module holds beyond a plain Migration: another class,
+  another base, a body beyond initial, dependencies and operations, run_before, atomic=False,
+  replaces. classified.SHAPES lists the ones read: none in the history to 57248f7c (an AST scan of
+  the 605 modules found initial 11, dependencies 605, operations 605, nothing else).
+- makemigrations writes the fresh models without their project mixins among their bases
+  (leave_out_mixins). FRESH_REFS lists the project code the fresh history may name, each with its
+  reason and, for ledger_log and trigram, the rule that it must keep working at the squash's position.
+  --check and the closing verification refuse anything else both ways (FRESHREF).
+- The closing verification also checks that the next makemigrations is numbered past every replaced
+  name. Django reads "squashed_2026" as the last number squashed, so it writes 2027_..., never an
+  old name.
+- A real run is refused until the tag pre-squash-2026 names HEAD, the last commit with the old
+  history; --rehearsal skips it and says so.
+- still_naming() reads scripts/ and docs/ as well as apps/.
+- The Scale bridge DROP reason now says the migration also made the group on a fresh database.
+- The tests of these come with the guard's commit (apps/core/tests_squash_script.py).
+
+Proved: --check on the old history (scratch worktree at 57248f7c) exit=0, "605 migration files ...
+special operations: 92"; with the review's three fakes exit=1 "REFUSED: 6 problem(s)", each named;
+with a RunSQL and a RunPython fake as well exit=1 "REFUSED: 8 problem(s)".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

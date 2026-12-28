@@ -1,0 +1,31 @@
+w3 review: O813 a held reading is no run's when a run left or came back to the loom after it was taken
+
+What was wrong: running_when() took the run on the loom when a reading arrived as the run it was taken on, and
+refused it only when that run was released after the reading. A run released before the bridge lost touch (waiting
+in the bank, or named on another loom) passed. WO-A named on L-17, WO-B released at 07:00 for the bank; read live at
+09:00 on A; A closed at 10:00 while the bridge was out of touch; readings taken at 09:30, 09:50, 10:30 and 11:00
+arriving together all read as taken on B, and the 09:50, 10:30 and 11:00 movements went to B: 16.000 kg counted for
+B, 10.667 kg of it A's picks.
+
+What is true now: the run on the loom now is the run a reading was taken on only where nothing that decides which run
+is on it changed since: the run now on it was not released or reopened after the reading, and no run that could
+have been on it then (one naming the machine, or one left to its section's bank unless the run now on it is named
+on it) was closed or cancelled after it. Otherwise the reading is on no run known, saying which run left or came and
+when. A run now keeps when it was cancelled (cancelled_at) and when it was last reopened (reopened_at), as it kept
+when it was closed: a reopen clears closed_at, and cancel kept no moment at all. In the scenario B now counts 5.333
+kg, the 10:30 to 11:00 interval alone (calc_w3-fix/review_scenarios.py), and 09:30 and 09:50 read "<A> was closed
+at 10:00 ..., after the counter showed this: which run L-17 was on then is not known".
+
+Failed without the fix: tests_counters.AHeldReadingIsReadOnTheRunOnTheLoomWhenItWasTakenTests
+test_a_run_closed_after_the_counter_showed_a_reading_leaves_it_on_no_run_known: "First differing element 0:
+(Decimal('20000.000'), <WorkOrder: WO-2026-00002>, None, None) != (Decimal('20000'), None, None, None)", and the
+cancel and reopen tests (no moment kept). A bank run that left while a named run wove changes nothing for it
+(test_a_bank_run_that_left_changes_nothing_for_the_run_named_on_the_loom), passing before and after.
+
+Migration 0102 adds the two moments to workorder only (both operations name it); no data step: a run cancelled or
+reopened before it keeps none, and a reading held across the upgrade itself is the only one that could ask.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

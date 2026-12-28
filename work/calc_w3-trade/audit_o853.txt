@@ -1,0 +1,8 @@
+stale exemption: WRITES_AROUND_THE_MIXIN_ON_PURPOSE names core.PartyViewSet.perform_create, which no longer replaces the mixin's write
+stale exemption: WRITES_AROUND_THE_MIXIN_ON_PURPOSE names core.UserViewSet.perform_destroy, which no longer replaces the mixin's write
+stale exemption: WRITES_AROUND_THE_MIXIN_ON_PURPOSE names manufacturing.BomChangeOrderViewSet.create, which no longer replaces the mixin's write
+stale exemption: WRITES_AROUND_THE_MIXIN_ON_PURPOSE names manufacturing.CostSheetViewSet.create, which no longer replaces the mixin's write
+stale exemption: WRITES_AROUND_THE_MIXIN_ON_PURPOSE names manufacturing.TestCertificateViewSet.create, which no longer replaces the mixin's write
+
+5 finding(s).
+exit=0

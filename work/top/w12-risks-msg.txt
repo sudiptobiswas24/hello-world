@@ -1,0 +1,15 @@
+RISKS: O812 to O877 registered, what wave 2's builders and reviewers left; O721, L8, L10, L13, L27 cut down
+
+Each item the four wave 2 builders, their reviewers and their correctors reported as left was checked against the
+merged code: two fixed by a later commit were dropped, about forty duplicates kept once, about twenty-five notes
+that are not defects (tests not run, wishes) dropped. Sixty-six rows remain: rule 26, minor 30, statutory 5,
+books 3, race 2. Five are decisions for the owner or the accountant (O814, O815, O823, O824, O843) and three
+questions for the tax adviser (O847, O849, O851).
+
+O721 keeps only its complaint half; the return waiting in a quarantine bay was done in wave 2. L8 keeps the
+owner's dashboard, L10 BOM change orders in stages, L13 mail to a lead, L27 runs split and merged.
+
+Gate: documentation only (docs/). No application code or test changed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

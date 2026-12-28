@@ -1,0 +1,13 @@
+tip b3bd0f2d; diff e4365bc3; start 04:20:01
+Found 1 test(s).
+Creating test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+.
+----------------------------------------------------------------------
+Ran 1 test in 14.920s
+
+OK
+Destroying test database for alias 'default'...
+exit=0 end 05:05:49

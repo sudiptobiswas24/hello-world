@@ -1,0 +1,7 @@
+old history: 611 migration files in 12 apps; special operations: 95 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 77
+
+REFUSED: 3 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED purchasing/0111_obligation_rules_loaded#0: RunPython apps/purchasing/migrations/0111_obligation_rules_loaded.py []
+  UNCLASSIFIED sales/0111_export_papers#7: CreateModel apps/sales/migrations/0111_export_papers.py ['import apps.accounting.restatement']
+  UNCLASSIFIED sales/0112_realisation_period_loaded#0: RunPython apps/sales/migrations/0112_realisation_period_loaded.py []
+exit=1

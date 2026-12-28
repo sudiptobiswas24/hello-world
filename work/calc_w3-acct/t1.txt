@@ -1,0 +1,182 @@
+Found 32 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.....FF.F.F............F...F....
+======================================================================
+FAIL: test_a_machine_sold_takes_its_parts_and_brings_them_back_reinstated (apps.assets.tests_schedule_ii.ComponentTests.test_a_machine_sold_takes_its_parts_and_brings_them_back_reinstated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 434, in test_a_machine_sold_takes_its_parts_and_brings_them_back_reinstated
+    line.reinstate()
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 1332, in reinstate
+    part.reinstate(on_date=on_date, memo=memo or f"{part.number} reinstated with {self.number}",
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 1308, in reinstate
+    self.reinstatement_entry = self.disposal_entry.create_reversal(
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/models.py", line 387, in inner
+    lock_rows(self, refresh=False)
+  File "/home/user/work/w3-acct/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: accounting.journalentry 17 locked after accounting.journalentry 18 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+======================================================================
+FAIL: test_a_part_split_off_rejoins_its_draft_machine (apps.assets.tests_schedule_ii.ComponentTests.test_a_part_split_off_rejoins_its_draft_machine)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 408, in test_a_part_split_off_rejoins_its_draft_machine
+    screw.rejoin()
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 574, in rejoin
+    lock_rows(parent)
+  File "/home/user/work/w3-acct/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: assets.fixedasset 1 locked after assets.fixedasset 2 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+======================================================================
+FAIL: test_r12_a_replaced_part_comes_back_only_once_its_replacement_is_gone (apps.assets.tests_schedule_ii.ComponentTests.test_r12_a_replaced_part_comes_back_only_once_its_replacement_is_gone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 384, in test_r12_a_replaced_part_comes_back_only_once_its_replacement_is_gone
+    spare.place_in_service(on_date=D(2026, 11, 16))
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 758, in place_in_service
+    self.replaced_part.dispose(on_date=in_service, memo=f"{self.replaced_part.number} replaced by {self.number}",
+  File "/home/user/work/w3-acct/apps/core/models.py", line 387, in inner
+    lock_rows(self, refresh=False)
+  File "/home/user/work/w3-acct/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: assets.fixedasset 2 locked after assets.fixedasset 3 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+======================================================================
+FAIL: test_s4_a_part_replaced_goes_off_at_its_book_value_and_the_new_one_runs_its_own_life (apps.assets.tests_schedule_ii.ComponentTests.test_s4_a_part_replaced_goes_off_at_its_book_value_and_the_new_one_runs_its_own_life)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 357, in test_s4_a_part_replaced_goes_off_at_its_book_value_and_the_new_one_runs_its_own_life
+    spare.place_in_service(on_date=D(2026, 11, 16))
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 758, in place_in_service
+    self.replaced_part.dispose(on_date=in_service, memo=f"{self.replaced_part.number} replaced by {self.number}",
+  File "/home/user/work/w3-acct/apps/core/models.py", line 387, in inner
+    lock_rows(self, refresh=False)
+  File "/home/user/work/w3-acct/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: assets.fixedasset 2 locked after assets.fixedasset 3 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+======================================================================
+FAIL: test_the_controller_splits_a_part_off_a_draft_and_rejoins_it (apps.assets.tests_schedule_ii.ScheduleIIApiTests.test_the_controller_splits_a_part_off_a_draft_and_rejoins_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 507, in test_the_controller_splits_a_part_off_a_draft_and_rejoins_it
+    self.assertEqual(back.status_code, 200, back.content)
+AssertionError: 500 != 200 : b'{"detail": "Something went wrong on the server. It has been logged as E-SF9L6; tell whoever keeps the system that reference.", "error_id": "E-SF9L6"}'
+
+======================================================================
+FAIL: test_s2_a_disposal_in_the_year_is_charged_to_the_day_before_and_taken_back_with_it (apps.assets.tests_schedule_ii.StraightLineTests.test_s2_a_disposal_in_the_year_is_charged_to_the_day_before_and_taken_back_with_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 108, in test_s2_a_disposal_in_the_year_is_charged_to_the_day_before_and_taken_back_with_it
+    asset.reinstate()
+  File "/home/user/work/w3-acct/apps/core/models.py", line 390, in inner
+    return method(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/models.py", line 1314, in reinstate
+    part_month.reversal = part_month.journal_entry.create_reversal(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/models.py", line 387, in inner
+    lock_rows(self, refresh=False)
+  File "/home/user/work/w3-acct/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 307, in taken
+    raise LockOrderViolation(message)
+apps.core.lock_order.LockOrderViolation: accounting.journalentry 14 locked after accounting.journalentry 15 (select_for_update): rows of one model are taken in key order (apps.core.lock_order)
+
+----------------------------------------------------------------------
+Ran 32 tests in 34.238s
+
+FAILED (failures=6)
+Destroying test database for alias 'default'...

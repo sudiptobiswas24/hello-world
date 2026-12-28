@@ -1,0 +1,77 @@
+diff --git a/apps/sales/models.py b/apps/sales/models.py
+index eacbd320..98e01990 100644
+--- a/apps/sales/models.py
++++ b/apps/sales/models.py
+@@ -289,15 +289,21 @@ class PriceListItem(AuditModel):
+ 
+ def refuse_two_agreed_prices(price_list, items=None):
+     """
+-    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, in one currency,
+-    may not both carry an item, or which one an order took would be a matter of which was found first. Asked
+-    as a contract is saved and as an item is put on one, after the write and inside its transaction.
++    One agreed price for an item at a time: a customer's rate contracts whose windows overlap, that one order could
++    be offered (one currency, or either in none), may not both carry an item, or which one an order took would be a
++    matter of which was found first. Asked as a contract is saved and as an item is put on one, after the write and
++    inside its transaction.
+     """
+     if not price_list.customer_id or not price_list.is_active:
+         return
+     others = PriceList.objects.filter(
+-        customer_id=price_list.customer_id, is_active=True, currency_id=price_list.currency_id,
++        customer_id=price_list.customer_id, is_active=True,
+         valid_from__lte=price_list.valid_to, valid_to__gte=price_list.valid_from).exclude(pk=price_list.pk)
++    if price_list.currency_id is not None:
++        # A contract with no currency is in the base and offered to an order in any currency (applicable_price_lists),
++        # so it clashes with a contract in any currency, and one in a currency with those in it or in none (O852):
++        # compared exactly, one Tender.make_rate_contract made (no currency) and one in INR both priced an INR order.
++        others = others.filter(Q(currency_id=price_list.currency_id) | Q(currency__isnull=True))
+     items = items if items is not None else list(price_list.entries.values_list("item_id", flat=True))
+     clash = (PriceListItem.objects.filter(price_list__in=others, item_id__in=items)
+              .select_related("price_list", "item").order_by("price_list__valid_from", "pk").first())
+diff --git a/apps/sales/tests_rate_contracts.py b/apps/sales/tests_rate_contracts.py
+index 51a9d64c..b83753b0 100644
+--- a/apps/sales/tests_rate_contracts.py
++++ b/apps/sales/tests_rate_contracts.py
+@@ -104,6 +104,30 @@ class WhatAContractAgreedStandsTests(RateContractTestCase):
+         with self.assertRaisesMessage(ValidationError, "one agreed price for an item at a time"):
+             second.save()
+ 
++    def test_a_contract_in_no_currency_clashes_with_one_in_any(self):
++        """
++        O852: RC-ACME-MAR names no currency (as Tender.make_rate_contract makes one), so it is offered to an order in
++        any currency, and one in USD over part of March carrying Widget would price a USD order beside it: refused,
++        whichever is saved second. Contracts in two currencies never price one order, and stand together.
++        """
++        from apps.core.models import Currency
++
++        usd = PriceList.objects.create(code="RC-ACME-USD", name="Acme, USD", customer=self.customer,
++                                       currency=self.usd, valid_from=MARCH_20, valid_to=datetime.date(2026, 4, 15))
++        with self.assertRaisesMessage(ValidationError, "WDG-1 - Widget is agreed with C-1 - Acme on RC-ACME-MAR from "
++                                                       "01 Mar 2026 to 31 Mar 2026; one agreed price"):
++            PriceListItem.objects.create(price_list=usd, item=self.item, unit_price=Decimal("9.40"))
++        usd.valid_from = APRIL_1
++        usd.save()
++        PriceListItem.objects.create(price_list=usd, item=self.item, unit_price=Decimal("9.40"))
++        eur = Currency.objects.create(code="EUR", name="Euro")
++        other = PriceList.objects.create(code="RC-ACME-EUR", name="Acme, EUR", customer=self.customer, currency=eur,
++                                         valid_from=APRIL_1, valid_to=datetime.date(2026, 4, 30))
++        PriceListItem.objects.create(price_list=other, item=self.item, unit_price=Decimal("8.70"))
++        other.currency = None  # now offered to a USD order too, beside RC-ACME-USD
++        with self.assertRaisesMessage(ValidationError, "on RC-ACME-USD from 01 Apr 2026 to 15 Apr 2026; one agreed"):
++            other.save()
++
+     def test_a_contract_is_nobodys_default_runs_between_two_days_and_is_with_a_customer(self):
+         with self.assertRaisesMessage(ValidationError, "it is nobody's default"):
+             PriceList.objects.create(code="RC-X", name="x", customer=self.customer, is_default=True,
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index b1be2053..cd6cf59a 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -402,7 +402,6 @@ missing), **minor**.
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |
+-| O852 | sales | refuse_two_agreed_prices compares currency_id exactly. A rate contract with no currency (what Tender.make_rate_contract creates) and one in INR can carry the same item over overlapping windows; applicable_price_lists offers both to an INR order, and whichever has the later valid_from sets the price | rule | open |
+ | O854 | core | PartyRole has no broker role: a broker is any party with the vendor role (sales/brokers.py settle_the_orders_broker requires VENDOR), so brokers cannot be listed apart from suppliers, and any supplier can be picked as an order's broker | minor | open |
+ | O855 | web | web/export.py workbook checks that the person may read the named list with its filters, then writes the rows the browser sent without comparing them with that list. A POST naming /api/sales/invoices/ with typed-in rows produces a workbook whose About sheet says "Read from /api/sales/invoices/" and "Downloaded by" for figures the server never produced | rule | open |
+ | O856 | core | notifications.notify with a key reads for an unread notification, then creates one, with no lock and no unique constraint, so two calls at once for one person and key each create one. Only the morning checks use keys today | race | open |

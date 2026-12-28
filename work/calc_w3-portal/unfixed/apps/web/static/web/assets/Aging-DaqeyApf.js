@@ -1,0 +1,1 @@
+import{t as e}from"./Aging-C0AQ7sjv.js";import{dt as t}from"./Toasts-Fe_plIhm.js";var n=t();function r(){return(0,n.jsx)(e,{title:`Receivables by age`,endpoint:`/api/sales/invoices/aging/`,documents:`invoices`,document:`Invoice`,party:`customer`,href:e=>`/sales/invoices/${e}`})}export{r as default};

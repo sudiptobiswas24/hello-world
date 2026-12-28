@@ -1,0 +1,20 @@
+NOTICE:  database "sq_rv_oldcopy" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+before: 623|0
+migrate: exit=0 seconds=18.328692997
+Operations to perform:
+  Apply all migrations: accounting, admin, assets, auth, contenttypes, core, gst, hr, inventory, manufacturing, planning, purchasing, quality, sales, sessions, web
+Running migrations:
+  No migrations to apply.
+check: exit=0
+show: exit=0 [X] 39 [ ] 0 squashed lines 21
+mm: exit=0
+No changes detected
+after: 644|21
+sq_rv_oldcopy {"acl": 919, "column": 6152, "constraint": 3408, "dbacl": 1, "defacl": 2, "extension": 2, "function": 33, "index": 3122, "schemaacl": 1, "sequence": 459, "table": 460, "trigger": 456}
+sq_rv_oldcopy tables 460 with rows {"auth_group": 1, "auth_group_permissions": 1, "auth_permission": 1769, "core_documentnumbering": 1, "core_guardedright": 17, "core_recordevent": 7, "django_content_type": 426, "purchasing_customsvaluationdefault": 1}
+sq_rv_oldcopy django_migrations rows 644
+catalog diff vs sq_rv_old: 0 lines
+rows diff vs sq_rv_old: 0 lines
+migration names added: 21 removed: 0

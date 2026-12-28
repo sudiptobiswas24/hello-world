@@ -1,0 +1,5 @@
+stale exemption: gst.SelfInvoice.issue is exempted from correction_date() but is no longer a step that needs it.
+reported without the period: hr.PfMonthCharge is read by a GST return; PayRun posts no entry and never asks AccountingPeriod.refuse_closed(): issued or withdrawn in a closed month, that month's return changes.
+
+2 finding(s).
+exit=0

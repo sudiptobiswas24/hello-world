@@ -1,0 +1,4 @@
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash").

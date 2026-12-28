@@ -1,0 +1,56 @@
+[
+ {
+  "file": "apps/assets/models.py",
+  "severity": "important",
+  "summary": "The guard that stops a split-off part being un-capitalised on its own can be bypassed by clearing the part's `parent`. `parent` is writable on a capitalised draft: FIXED_ONCE_CAPITALISED does not list it, `_refuse_a_wrong_component` returns when parent is empty, and AssetForm shows 'Component of' as an editable pick. Once `parent` is empty, `uncapitalise()` reverses the whole bill capitalisation entry, but the machine stays a capitalised draft. (Mistake 3, and audit shape 'a reverse path skipping its forward check'.)",
+  "scenario": "Machine capitalised from a bill at 1,00,000 (residual 5,000). Split off the screw at 20,000 / 60 months, so the machine is 80,000. As Controller, PATCH /api/assets/assets/{screw}/ {\"parent\": null} returns 200. screw.uncapitalise() is then accepted. The plant account goes to 0 and the screw is cancelled, but the machine is still a capitalised draft at 80,000. register_against_ledger reports register 80,000.00 against ledger 0, a difference of -80,000.00. The machine can no longer be un-capitalised, because its entry is already reversed. The whole path can be done on screen: clear 'Component of', save, then 'Undo the capitalisation'. Probe p3, re-run by me: /home/user/work/calc_review_w3-acct/out_probe1_rerun.txt."
+ },
+ {
+  "file": "apps/assets/schedule_ii.py",
+  "severity": "important",
+  "summary": "In ShiftWorking.save the overlap check runs before the lock. The query for an overlapping span on the machine runs before `_refuse_on_charged_or_closed` locks the machine and its parts, and it is not asked again once the lock is held. Two people keying the same days at once both get through, and the extra shift is counted twice (audit shape 'a check made before the lock').",
+  "scenario": "Proved with race() on PostgreSQL (probe_w3acct_pg, re-run: out_pg_rerun.txt). Machine 1,20,000, residual 6,000, 180 months. Two clerks key a double shift for 1 to 31 Jan 2027 at the same moment: both saves report done and two identical spans exist. The January extra-shift charge is 633.33. By hand it should be 1,14,000 x 15.5 / (31 x 180) = 316.67, so it is charged twice."
+ },
+ {
+  "file": "apps/assets/models.py",
+  "severity": "important",
+  "summary": "reinstate() lets a replacement part be reinstated while the part it replaced is in service again, so the machine stands on both. The check runs only one way: the old part is refused while its replacement is in service. Nothing refuses, or retires the old part again, when the replacement comes back. place_in_service of the replacement makes sure one part fills the slot; its reverse does not.",
+  "scenario": "Extrusion line 80,000 plus screw 20,000 (60 months), in service 1 Apr 2026. A new screw at 24,000 replaces it on 16 Nov 2026, and the old screw is disposed of with retired_by set to the new one. The new screw is then disposed of on 1 Dec. The old screw is reinstated (allowed, since its replacement is gone). Then the new screw's disposal is reinstated: accepted, error=None. Both screws are now in service: 1,24,000 on the asset account for a machine with one screw, and both are depreciated. Probe p1, re-run."
+ },
+ {
+  "file": "apps/assets/models.py",
+  "severity": "important",
+  "summary": "reinstate() of a component never checks that its machine is still in service. place_in_service refuses a part whose machine is not in service (`_refuse_a_part_out_of_turn`), but reinstate checks only `retired_by`. A part scrapped on its own, or a replaced part whose replacement later went with the machine, comes back onto a machine that has been sold, and keeps being depreciated.",
+  "scenario": "(a) Screw (19,000 depreciable over 60 months, 2,216.67 charged to October) scrapped on 1 Nov 2026. The machine is sold on 1 Dec for 50,000. screw.reinstate() is accepted: the screw is in service, the machine disposed of, and the plant account holds 20,000. (b) Old screw replaced on 16 Nov. The machine is sold on 1 Jan 2027 and takes the new screw with it. Reinstating the old screw is accepted, and depreciate() then charges it 316.67, 316.66 and 316.67 for Jan to Mar 2027 on a machine that is gone. Probe q1/q1b: /home/user/work/calc_review_w3-acct/out_probe2.txt."
+ },
+ {
+  "file": "apps/assets/schedule_ii.py",
+  "severity": "important",
+  "summary": "Moving a CategoryLife to another category skips the charged-months check for the category it leaves. On edit, `_refuse_once_charged` runs on `self.category`, which is the new category, so the old category's assets are never checked. A life its assets were already charged at is removed from it. The docstring says a row is fixed once a month at it is charged.",
+  "scenario": "PLANT has 180 months from 2012, plus a row of 120 months from 1 Jun 2026 (justified). Machine 1,20,000 (residual 6,000), in service 15 Apr 2026. Jun to Dec are charged at 954.10, which is 1,13,028.89 over 118 7/15 months. As Controller, PATCH /api/assets/category-lives/{row}/ {\"category\": OTHER} returns 200. January is then charged at 633.34, back on the 180-month curve from the start, with no dated change of life. Probe p8, re-run."
+ },
+ {
+  "file": "apps/accounting/confirmations.py",
+  "severity": "important",
+  "summary": "BalanceConfirmation.make() numbers a letter as `{run.number}-{count + 1}`. Deleting an unsent letter, which is the documented reverse path, makes the next number collide with one already used. After that every further letter in the run fails, whether added by hand or with 'Write to every party'.",
+  "scenario": "Run BCR as at 30 Sep 2026. Kosi's letter is -1 and Ganga's is -2. Kosi's (not emailed) is deleted. Adding Kosi again raises IntegrityError, UNIQUE constraint on accounting_balanceconfirmation.number. Over the API as a Bookkeeper, both POST balance-confirmations/ and add_every_party/ return 400 {\"number\": [\"Another record already has this number.\"]}. If Ganga's letter was already emailed, the run cannot be deleted either, so no further letters can ever be added to it. Probe p6, re-run."
+ },
+ {
+  "file": "apps/assets/schedule_ii.py",
+  "severity": "important",
+  "summary": "After a part is disposed of or replaced in the middle of a month, the machine's shift record for that month is refused, although the machine's own month has not been charged. `_refuse_on_charged_or_closed` counts every component, including the disposed one, and the disposed part's charge to the day before (period_end on the 15th) blocks any span starting earlier. With the shift record keyed at month end, as the brief says, the machine's extra shift for the days before the replacement can never be charged.",
+  "scenario": "Machine 80,000 (residual 4,000, 180 months). Its screw is disposed of on 16 Nov 2026, or replaced by a new screw that day; the screw is charged to 15 Nov. The machine worked double shift all of November. Keying 1 to 30 Nov on the machine is refused: 'Screw and barrel is charged through 15 Nov 2026'. Only a span of 16 to 30 Nov is accepted, giving 105.56 instead of 76,000 x 15 / (30 x 180) = 211.11. Probes p2/p2c-e (re-run) and q2."
+ },
+ {
+  "file": "apps/assets/notes.py",
+  "severity": "important",
+  "summary": "The notes' disclosure() reads the method, the residual percentage and the Part C class from the category as it stands today. It does not use what the period's assets were charged under. Assets keep their own method and residual, so changing a category for assets to come rewrites the policy printed for past periods: a setting read live where a fact should be kept.",
+  "scenario": "An asset in PLANT is charged straight line at 5% residual through 2026-27. The category is then set to written-down value at 10% (justified) for assets to come. fixed_asset_schedule(1 Apr 2026, 31 Mar 2027) now prints method 'Written-down value, Schedule II' and residual 10.00 'Scrap by weight.' for 2026-27. It printed 'Straight line, Schedule II' and 5.00 before. Probe p4, re-run."
+ },
+ {
+  "file": "apps/purchasing/models.py",
+  "severity": "important",
+  "summary": "The 5% default residual does not reach the two main ways an asset is created. capitalise_as_asset defaults salvage_value=Decimal(\"0\") and passes Decimal(salvage_value). apps/imports/cutover.py:297 turns a blank cell into `or Decimal(\"0\")`. In both cases `_fill_from_the_category` sees a value and skips. The bill path is in the builder's Left list; the go-live import is not mentioned anywhere.",
+  "scenario": "A machine of 1,20,000 is capitalised from its bill into a Schedule II category without a residual. salvage_value is 0, not 6,000.00, so it depreciates to nothing (probe p5, re-run). In a written-down-value category the same asset is refused at place_in_service ('runs down to a residual') until someone types a residual. A go-live register row with salvage_value blank gives the same 0."
+ }
+]

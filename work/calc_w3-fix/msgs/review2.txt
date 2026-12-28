@@ -1,0 +1,25 @@
+w3 review: O822 a print design is approved by the artwork of the bag it prints, asked from both sides
+
+What was wrong: PrintDesign.save checked only that its artwork was the same customer's. D-ULT prints the laminated
+sack; Ultratech's 25 kg sack has its own artwork, v1 approved, while the laminated sack's v2 waits on the customer.
+Named on D-ULT (the design screen's picker lists every active artwork of the customer), the 25 kg artwork made
+D-ULT read approved and tooling_ready say the set is at the press, and the process engineer could do it over the API
+(PATCH answered 200, is_approved true, approved v1 of the 25 kg artwork). A specification naming a design whose
+artwork is another bag's was not asked either.
+
+What is true now: PrintDesign.refuse_another_bags_artwork(specifications, field) is the one rule: the design's
+artwork is the artwork of the bag of every specification printed with it. PrintDesign.save asks it of every
+specification naming the design (refused beside "artwork"); BagSpecification.save asks it of itself when it names a
+design (beside "print_design"). A design printing no bag yet may name any of its customer's artworks; the first
+specification to name it is asked. A design printing two different bags cannot name either's artwork, as the
+0100 data step already left such a design unlinked.
+
+Failed without the fix: tests_cylinders.ADesignIsApprovedByItsOwnBagsArtworkTests, all three:
+test_a_design_cannot_name_the_artwork_of_a_bag_it_does_not_print and
+test_nor_a_specification_name_a_design_of_another_bags_artwork ("ValidationError not raised"),
+test_the_engineer_is_refused_beside_the_field ("200 != 400").
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

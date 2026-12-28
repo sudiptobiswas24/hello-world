@@ -1,0 +1,11 @@
+tip b3bd0f2d; diff e4365bc3; start 04:20:01
+Found 60 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+............................................................
+----------------------------------------------------------------------
+Ran 60 tests in 1562.650s
+
+OK
+Destroying test database for alias 'default'...
+exit=0 end 04:46:18

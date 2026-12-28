@@ -1,0 +1,50 @@
+[
+ {
+  "file": "apps/portal/api.py",
+  "severity": "important",
+  "summary": "OrderViewSet.pdf (portal orders/{id}/pdf/, ?kind=proforma) gives out an Order Acknowledgement and a Proforma Invoice for a cancelled order. The office's own path for the same papers (SalesOrder.email_to_customer) refuses a cancelled order (\"This order is cancelled; nothing of it is sent.\"), refuses an acknowledgement before confirmation, and runs refuse_untaxed_lines. The portal path skips all three checks. frontend/src/portal/pages.tsx:177-178 shows both PDF buttons on every order, cancelled ones included. This is a reverse path (cancel) skipping the forward path's check, mirrored by copying rather than sharing (mistakes 2 and 5).",
+  "scenario": "Probe probe_w3portal.PortalProbe.test_p1: Acme's order of 4 x 100.00 is confirmed, then cancelled (status 'cancelled'). It is still listed on the portal. As Acme's portal person, GET /api/portal/orders/{id}/pdf/ returns 200 application/pdf and ?kind=proforma returns 200 application/pdf. Both papers carry the order's total: the acknowledgement says 'We acknowledge your order ... will advise dispatch', and the proforma says 'Please remit to <bank particulars>'. order.email_to_customer(proforma=True) on the same order raises 'This order is cancelled; nothing of it is sent.'"
+ },
+ {
+  "file": "apps/portal/api.py",
+  "severity": "important",
+  "summary": "SummaryViewSet.list calls _statement(party, {}), i.e. sales.customer_statement with no currency. That raises ValidationError for any customer with posted invoices or receipts in more than one currency. The portal shell (frontend/src/portal/Portal.tsx:63-71) renders neither navigation nor any page unless the summary succeeds, so for such a customer the whole portal is an error panel. StatementViewSet takes no currency parameter either, so the refusal's own advice ('ask for a statement in a specific currency') cannot be followed.",
+  "scenario": "Probe probe_w3portal.PortalCurrencyProbe.test_p2: on the part-1 fixture (Acme billed in USD), one more Acme order of 2 x 50.00 EUR (rate 1.10) is confirmed, shipped and invoiced (INV-2026-00003, 100.00 EUR). As Acme's portal person: GET summary/ returns 400 [\"C-1 - Acme has posted invoices in more than one currency; ask for a statement in a specific currency.\"] and GET statement/ returns the same 400, while invoices/ and orders/ return 200. The page waits on summary, so Acme's buyer sees no orders, invoices, complaints or artwork at all. A domestic INR customer with a single USD export invoice is enough to trigger this."
+ },
+ {
+  "file": "apps/web/export.py",
+  "severity": "important",
+  "summary": "O855's row was closed, but figures the server never produced can still be written under 'Read from <list>' and 'Downloaded by'. (1) The foot is never compared: compare_with_the_list and worked_out_on_the_screen look only at rows, and _rows([body['foot']]) is written bold as sent. (2) A cell is accepted if its figure appears anywhere in its row (_held walks every value, ids and nested lines included), not in that column's own field. So swapping columns, or putting a row's id in the Total column, passes the check.",
+  "scenario": "Probes probe_w3portal.ExportProbe e1 and e2, as the AR Manager on /api/sales/invoices/?posted=true, where the two rows have totals 300.00 and 1000.00. (e1) The exact rows and ids, sent with foot ['Total', '', {n: '99999999.00'}], return 200. The workbook's last row is (Total, None, 99,999,999.00), the About sheet says Read from /api/sales/invoices/, Downloaded by AR_Manager, and there is no 'Worked out on the screen' line. (e2) The Total column filled with each row's id (2 and 1 instead of 300.00 and 1000.00) also returns 200."
+ },
+ {
+  "file": "apps/core/whatsapp.py",
+  "severity": "important",
+  "summary": "WhatsAppMessage._resend asks whether the opt-in still stands and whether the template is on, but not whether the contact is still active. queue/standing_opt_ins (the forward path) leave out contacts whose is_active is False. Deactivating a contact does not withdraw their opt-in. So a failed message is sent again, with the customer's invoice number, amount and due date, to someone the customer no longer employs. WhatsAppMessageSerializer.may_resend also offers 'Send again' without regard to the opt-in, template or contact (frontend/src/views/WhatsAppMessageForm.tsx), so the screen offers what the server refuses for the first two.",
+  "scenario": "Probe probe_w3portal.WhatsAppProbe.test_w3: Sanjay opted in on 919876543210. An invoice-posted rule's first send is refused by the provider, so the message is 'failed'. Sanjay is then marked inactive, and standing_opt_ins(Acme) returns []: a rule would write to nobody. message.resend(by=Sales Manager) still makes the second try, and it is 'accepted' to 919876543210 (fake outbox 1), carrying ['INV-2026-00001', '1,000.00', '01 Apr 2026']."
+ },
+ {
+  "file": "apps/core/whatsapp.py",
+  "severity": "important",
+  "summary": "Silent skip (audit shape 7). WhatsAppTemplate.save lets a template that has not been sent yet change its body, and so its number of places, while a rule sends it. delete() asks about rules; save() does not. At the next event, send_for_a_rule calls queue(), where filled() indexes past the rule's parameters and raises IndexError. That exception is not caught. It escapes the on_commit callback registered with robust=True (rules._whatsapp_later), where it is swallowed. No message is kept, no RuleRun is written, nothing is shown in the rule's runs, and nobody is told.",
+  "scenario": "Probe probe_w3portal.WhatsAppProbe.test_w2: an invoice-posted rule fills 3 places (number, total, due_date) of invoice_sent. Before any send, the Controller corrects the template body to the approved text with ' Ref {{4}}.' (4 places), and the save is accepted. An invoice is then posted for Acme, whose contact has opted in. The request succeeds, but RuleRun for the rule is [], WhatsAppMessage count is 0 and the fake outbox is 0. Every later invoice is silently skipped the same way until someone happens to re-save the rule."
+ },
+ {
+  "file": "apps/core/rules.py",
+  "severity": "important",
+  "summary": "The O868 fix (refused_now, called from carry_out) asks again only refused_for_its_people. The WhatsApp action's own people check, 'a rule sends only what whoever sets it up may read' (whatsapp.refused_for_a_rule, run from check() only at save), is never asked again at run time. The action was added in the same range, and the commit claims what was asked of the maker is asked each time the rule acts. So a WhatsApp rule keeps sending fields of kinds its maker can no longer read.",
+  "scenario": "Probe probe_w3portal.RulesProbe.test_r2: maker 'vikram' holds sales.view_invoice, sales.view_salesorder, core.view_party and core.add_rule, and saves an invoice-posted WhatsApp rule filling [number, sales_order__reference, due_date]. sales.view_salesorder is then removed (has_perm returns False). The order's reference is SECRET-REF-77, and its invoice is posted. The run reads 'Sent Invoice sent to Acme. Sanjay Patil on 919876543210: accepted by the provider' and the message parameters are ['INV-2026-00001', 'SECRET-REF-77', '01 Apr 2026']. The rule would be refused at save today for the same maker."
+ },
+ {
+  "file": "apps/core/rules.py",
+  "severity": "important",
+  "summary": "Since O868, every rule acts only while its maker (updated_by or created_by) still has its rights. Django's has_perm is False for an inactive login, so when the person who set up the rules leaves, every rule they made (notify, set, follow-up, WhatsApp 'invoice sent') stops on its next event. Each run is recorded as 'Refused: <login> may not read invoices', which is wrong (the login has the right but has left). Nobody is told: no notification, no Health entry. Compare api_keys.issuer_out_of_reach, which keeps an issuer's keys working and gives every remaining administrator a to-do. This is a silent skip that this change introduced.",
+  "scenario": "Probe probe_w3portal.RulesProbe.test_r1: 'anita' holds sales.view_invoice and sets up 'Tell AR of posted invoices' (notify AR Manager). The first invoice's run is (True, 'Told 1 in AR Manager: ...'). anita.is_active is then set to False and a second invoice is posted. Its run is (False, 'Refused: anita may not read invoices; a rule tells whoever sets it up which of them it ran on, ...'). Notifications made: 0. No one is told that the rule has stopped."
+ },
+ {
+  "file": "config/settings.py",
+  "severity": "important",
+  "summary": "Inert feature (audit shape 2). whatsapp.current() and MetaCloud read WHATSAPP_PROVIDER, WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN from django.conf.settings, but config/settings.py defines none of them and reads no environment variable for them (grep finds WHATSAPP_ nowhere in config/). A deployment configured through its environment therefore can never switch WhatsApp on: every message is kept failed with NOT_SET_UP, and the webhook answers 403. Meanwhile docs/RISKS.md's roadmap marks L7 as done ('keys from the settings'), and no register row records the gap. The builder edited config/settings.py in part 1, so the file was within reach. The report lists the fix under 'What is left'.",
+  "scenario": "Production container with WHATSAPP_PROVIDER=meta, WHATSAPP_TOKEN=... and so on set in its environment. Posting an invoice under the demo's 'Invoice sent' rule, once switched on, keeps the message 'failed: WhatsApp is not set up on this server ... nothing was sent'. The provider's GET handshake on /api/core/whatsapp/webhook/ gets 403 'WhatsApp is not set up on this server.', so the webhook cannot even be subscribed."
+ }
+]

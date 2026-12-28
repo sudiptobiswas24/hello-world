@@ -1,0 +1,25 @@
+Found 284 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+............................................................................................................................................F...............................................................................................................................................
+======================================================================
+FAIL: test_every_path_that_settles_a_document_asks_it (apps.accounting.tests_restatement.EveryEventAsksTheRestatementTests.test_every_path_that_settles_a_document_asks_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/accounting/tests_restatement.py", line 463, in test_every_path_that_settles_a_document_asks_it
+    self.assertEqual(unasked(models), [])
+AssertionError: Lists differ: ['sales.brokercommission'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'sales.brokercommission'
+
+- ['sales.brokercommission']
++ []
+
+----------------------------------------------------------------------
+Ran 284 tests in 1964.796s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+exit=1

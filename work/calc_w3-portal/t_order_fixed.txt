@@ -1,0 +1,11 @@
+Found 4 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+P07 routes tried: 3009
+P07 control (passed session) got 200 on 221; password-only reached 0
+....
+----------------------------------------------------------------------
+Ran 4 tests in 287.003s
+
+OK
+Destroying test database for alias 'default'...

@@ -1,0 +1,85 @@
+diff --git a/apps/accounting/tds.py b/apps/accounting/tds.py
+index 1a109a21..b8e4a5b9 100644
+--- a/apps/accounting/tds.py
++++ b/apps/accounting/tds.py
+@@ -135,17 +135,18 @@ class TdsSection(AuditModel):
+             return self.single_threshold, self.annual_threshold
+         return row.single_threshold, row.annual_threshold
+ 
+-    def owed(self, rate, this, year_before, untaxed_before, thresholds=None):
++    def owed(self, rate, this, year_before, untaxed_before, *, thresholds):
+         """
+         (base, tax, caught up) on a bill of `this`, with `year_before` already
+         billed by the party this year and `untaxed_before` of it never taxed.
+         `caught up`: the base takes in those earlier bills, which are then
+         covered by this deduction. `thresholds`, (one bill, the year), are the
+-        bill's day's (thresholds_on); not given, the section's own, which a
+-        caller still to pass its day's reads (L14: sales.brokers).
++        bill's day's (thresholds_on), and must be given: the section's own are a
++        template a broker's bill read in their place, so the next budget's row
++        changed vendors' deductions and not brokers' (L14, review of w3-gst).
+         """
+         this, year_before = Decimal(this), Decimal(year_before)
+-        single, annual = thresholds if thresholds is not None else (self.single_threshold, self.annual_threshold)
++        single, annual = thresholds
+         if self.mode == ThresholdMode.EXCESS:
+             if annual is None:
+                 raise ValidationError(f"{self.code} taxes what the year passes its threshold by, and its rate row "
+diff --git a/apps/purchasing/tds.py b/apps/purchasing/tds.py
+index eefc3dc1..e43fecff 100644
+--- a/apps/purchasing/tds.py
++++ b/apps/purchasing/tds.py
+@@ -759,9 +759,26 @@ def tds_deposited(period):
+ 
+ # A deduction at a party's own rate is worked at its day's thresholds without naming the row (L14): registered with
+ # the rate rows so their thresholds stand once something was worked at them.
++def broker_bills_at_its_thresholds(row):
++    """
++    Whether a standing broker's bill (sales.brokers.BrokerBill) fell in `row`'s days under its section: worked at the
++    row's thresholds (L14), at the section's rate or the broker's own, so the row's figures are a fact for it as for a
++    deduction. A bill names its rate row only at the section's rate, and the row's deductions are none of a broker's.
++    """
++    from apps.sales.brokers import BrokerBill
++
++    later = row.section.rates.filter(applies_from__gt=row.applies_from).order_by("applies_from").first()
++    within = BrokerBill.objects.filter(section=row.section, bill_date__gte=row.applies_from, amount__gt=0,
++                                       voided_on__isnull=True)
++    if later is not None:
++        within = within.filter(bill_date__lt=later.applies_from)
++    return within.exists()
++
++
+ from apps.accounting.tds import register_threshold_use  # noqa: E402
+ 
+ register_threshold_use(worked_at_its_thresholds)
++register_threshold_use(broker_bills_at_its_thresholds)
+ 
+ 
+ # ---------------------------------------------------------------------------------------------------------------
+diff --git a/apps/sales/brokers.py b/apps/sales/brokers.py
+index 7594340d..ad243161 100644
+--- a/apps/sales/brokers.py
++++ b/apps/sales/brokers.py
+@@ -23,8 +23,8 @@ moves nothing already agreed. Freight and other charges billed beside the goods
+   next bill. Refused once paid (the payable no longer holds its net), and while a later bill of the year stands
+   (that bill's deduction counted this one: void the later first).
+ 
+-What is still to come here: the deductions are listed for 26Q and paid over by challan in purchasing, which knows
+-only its own bills; until it reads broker_tds_rows (left in the w2-sal report) a 194H challan pays only bills'.
++The deduction is worked at the thresholds of the section's rate row standing on the bill's day (L14). It is listed
++in 26Q, paid over by the month's 194H challan and charged interest when deposited late in purchasing/tds.py (O833).
+ """
+ 
+ from decimal import Decimal
+@@ -389,7 +389,10 @@ class BrokerBill(AuditModel):
+             if amount > 0:
+                 section, rate, pan, rate_row = deduction_terms(broker, section, bill_date)
+                 year_before = year.aggregate(total=Sum("amount"))["total"] or ZERO
+-                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO))
++                # At the thresholds of the rate row standing on the bill's day (L14), never the section's template:
++                # the next budget's row is a data entry for brokers as for vendors.
++                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO),
++                                                    thresholds=section.thresholds_on(bill_date))
+             else:
+                 # More taken back than accrued, after the broker billed it: a recovery (a debit note to the broker).
+                 # Left on brokerage accrued, the debit could be cleared only by a later bill large enough to net it,

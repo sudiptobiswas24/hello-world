@@ -1,0 +1,17 @@
+Migrations for 'core':
+  apps/core/migrations/0062_whatsapp.py
+    + Add field whatsapp_params to rule
+    + Add field whatsapp_to to rule
+    ~ Alter field action on rule
+    + Create model WhatsAppOptIn
+    + Create model WhatsAppMessage
+    + Create model WhatsAppReceipt
+    + Create model WhatsAppTemplate
+    + Add field template to whatsappmessage
+    + Add field whatsapp_template to rule
+    + Create constraint one_standing_whatsapp_opt_in_a_contact on model whatsappoptin
+    + Create constraint one_whatsapp_receipt_a_status on model whatsappreceipt
+    + Create constraint one_whatsapp_template_a_language on model whatsapptemplate
+    + Create index whatsapp_message_record on field(s) content_type, object_id of model whatsappmessage
+    + Create index whatsapp_message_status on field(s) status, -made_at of model whatsappmessage
+    + Create constraint one_whatsapp_message_a_provider_id on model whatsappmessage

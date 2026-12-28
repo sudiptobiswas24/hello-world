@@ -1,0 +1,13 @@
+g135 pg-b: the demo's incentive step shares its bank before it books anything
+
+On PostgreSQL the demo stopped at "Export incentives and licences": booking an incentive posts its entry and takes the
+period, and the drawback received then shared the bank (hold_money_account), which ranks before the period in
+apps.core.lock_order. A request does one or the other in its own transaction; the demo step does both in one, so it
+shares the bank first. SQLite takes no row lock, so only the PostgreSQL lane saw it: five errors in pg-b, every one
+the demo refusing to load. The demo-loading manufacturing and planning tests pass on PostgreSQL with migrations, and
+on SQLite.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

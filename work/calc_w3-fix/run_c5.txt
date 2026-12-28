@@ -1,0 +1,31 @@
+Found 38 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+EE....................................
+======================================================================
+ERROR: tests_wastage (unittest.loader._FailedTest.tests_wastage)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests_wastage
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/unittest/loader.py", line 162, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'apps.manufacturing.tests_wastage'
+
+
+======================================================================
+ERROR: tests_analytics (unittest.loader._FailedTest.tests_analytics)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests_analytics
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/unittest/loader.py", line 162, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'apps.manufacturing.tests_analytics'
+
+
+----------------------------------------------------------------------
+Ran 38 tests in 396.633s
+
+FAILED (errors=2)
+Destroying test database for alias 'default'...

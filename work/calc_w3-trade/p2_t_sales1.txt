@@ -1,0 +1,31 @@
+Found 514 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.......................................................................................................................................................................................................................................................................................................................................................PASS invoice total  
+PASS note total (26550 + 266 give-back)  
+PASS absorbed = invoice left 7262  
+PASS refund due 19554  
+PASS invoice due  
+PASS note due  
+PASS AR control  
+PASS TCS payable keeps collected less given back (796)  
+PASS after void of refund: AR == -(note due)   
+PASS after void: note due 19554  
+.PASS nothing absorbed  
+PASS refund = whole note 26816  
+PASS AR - after full pay, note refunded: AR == invoice residue of the other 1500kg  
+.PASS paid in full: 1000/50 
+PASS note total 600 (planted TCS has no collection to give back) 
+PASS whole period: 500/25 
+PASS April alone: -500/-25 
+PASS March alone: 1000/50 
+.PASS 12 paid (the TCS figure) counts as 12 of 1212: 10.00 
+PASS all paid: 1000 
+PASS May alone 990 
+........................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 514 tests in 1728.754s
+
+OK
+Destroying test database for alias 'default'...
+exit 0

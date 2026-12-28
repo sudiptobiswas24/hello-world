@@ -1,0 +1,664 @@
+{
+ "helpers": {
+  "apps/accounting/migrations/_holds_money.py": {
+   "reason": "mark(): used only by accounting 0023, hr 0019 and purchasing 0058, all DROP-ROWFIX. Nothing uses it after the squash: delete it with them. Underscore-named, so the loader never took it for a migration.",
+   "sha256": "e8ef1380a68649e54433bf53a2dbeacc4149342efa2c86fbf74798874a48fdb7"
+  }
+ },
+ "migration_name_readers": {
+  "apps/core/chatter.py": "rule_arrived() reads the django_migrations row core 0047_followup_raised_by_a_rule (chatter.py:138-150) for go_live_check's line on to-dos from before the rule. CHECK: see open questions.",
+  "apps/core/ledger_log.py": "Names django_migrations only to leave it out of the triggers (ledger_log.py:46-47); reads nothing."
+ },
+ "operations": {
+  "accounting/0016_list_indexes#2": {
+   "carry": "C1 trigram_indexes(('accounting_payment', 'number'), ('accounting_payment', 'reference'), ('accounting_payment', 'memo'), ('accounting_journalentry', 'reference'), ('accounting_journalentry', 'memo')); needs accounting_journalentry, accounting_payment; SQLite: returns at once (trigram.py:29-30).",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "pg_trgm and 5 GIN trigram indexes on UPPER(col::text) (apps/core/trigram.py:25-57), made by RunPython only: no model Meta declares them, so makemigrations cannot regenerate them; ?search= reads them (apps/core/api.py:646).",
+   "sha256": "6ce1f9e46fc5b5aba478dbced74084cc144e605939406b4e137a02c733ffb569"
+  },
+  "accounting/0023_account_holds_money#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Marks holds_money on accounts existing payments, statements and the company's bank named (_holds_money.mark). Fresh DB: no such rows at migrate time. setup_indian_books makes each account with holds_money set (setup_indian_books.py:278-298).",
+   "sha256": "e7eb8eb65038f960e360578c4e7162c3f6ad06ad24447b2f21f2e72b25804f26"
+  },
+  "accounting/0030_tds_rates_by_date#0": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (TdsRate bases=(apps.accounting.dated_rates.DatedRate, Model)); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "4aac87b3037c9cf6a9cb625f17aaba5e40d6c71197cfae30b9c01045b2186d50"
+  },
+  "accounting/0030_tds_rates_by_date#7": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "One unconfirmed TdsRate per existing TdsSection, from the section's old columns before they go. No migration makes a TdsSection; on a fresh DB sections and dated rates come together from statutory_load (statutory_load.py:107-121), via setup_indian_books / setup_statutory.",
+   "sha256": "4aac87b3037c9cf6a9cb625f17aaba5e40d6c71197cfae30b9c01045b2186d50"
+  },
+  "accounting/0033_reverse_charge_waiting_account_cutover#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Sets reverse_charge_waiting_account to 1319 on existing reverse-charge taxes. setup_indian_books does the same for new books (setup_indian_books.py:189-190).",
+   "sha256": "cc62ac82d445d93050527c251860ac81825dbc15e037bcabb61eb6d9ee144577"
+  },
+  "accounting/0035_tcs_declaration_form_follows_its_date#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Re-names TcsDeclaration.form by date on existing rows. save() sets it on every new row (accounting/tcs.py:149).",
+   "sha256": "bf5bae2c591210a75484f4be0087deb340680404a02ea3d3d81f6289f33de5bb"
+  },
+  "accounting/0039_bank_rate#0": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (BankRate bases DatedRate; table only, it seeds nothing: rows are entered by the accountant, accounting/bank_rate.py:1-11); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "c528495b9d0f6e3397b9321d67d87358b060fa4b52e5279a0101a2b6e9ae6c87"
+  },
+  "assets/0007_what_each_asset_stands_on#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Freezes asset account, accumulated account and method on existing fixed assets from their posted entries. Fresh DB: no such rows at migrate time.",
+   "sha256": "c0c97a0f08fcb9b5916c9f6ce3d74faa6002bca22ffadce64ba07091d0637df2"
+  },
+  "assets/0008_tax_depreciation_by_block#4": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases DatedRate; table only: blocks and rates come from load_tax_depreciation_rates.py:37-46); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "fa0f74818391ae7ca0bfb196d013128e878d051f95ed4cf2d4c8881d74e7c428"
+  },
+  "core/0017_sequence_counter_per_year#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Copies each existing yearly DocumentSequence counter into DocumentSequenceYear before current_year goes. Fresh DB: no such rows at migrate time.",
+   "sha256": "8b30f64f2888388b221165e0cc23169a7e321c1600a7700d1eb6cc8bdc91cc46"
+  },
+  "core/0023_attachments#0": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (upload_to=apps.core.attachments._path); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "3bdeb1bf86ff18023b34706d242a1341f3aa6f85eecf8b74b62ba5281c065c7c"
+  },
+  "core/0033_kept_credentials_digested#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Digests existing kept passwords; one KeptCredential per existing User. No migration makes a User. Fresh DB: no such rows at migrate time.",
+   "sha256": "356f090bbcda04280d7b726a27d00547bc149c4f8ea22922e8e6e08f561dd785"
+  },
+  "core/0034_kept_credentials_at_the_event#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Re-keeps existing KeptCredential rows at the event, from RecordEvent history. Fresh DB: no such rows at migrate time.",
+   "sha256": "aa628288b1799975c6e1b0286a8519c9e5b3fab816f072c6e69661c97663d88f"
+  },
+  "core/0038_guarded_rights_seeded#0": {
+   "carry": "C3, merged with core 0055: module-level GUARDED (17 tuples) + seed()/unseed() verbatim; the name GUARDED is read by tests_second_factor.py:88-99,144-151.",
+   "class": "CARRY-SEED",
+   "op_class": "RunPython",
+   "reason": "13 GuardedRight rows (Permission and ContentType made if missing) on file from the first migrate, before setup_roles: a database migrated and not yet set up signed a guarded right in on a password alone (review F3, F10). Nothing else makes them until setup_roles runs.",
+   "sha256": "38171ee3b23b7cd9e68c95878344e9f3c891435c2fed63298eadec8d7b2e5a94"
+  },
+  "core/0041_secondfactor_sealed_secret#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Seals existing SecondFactor.secret into sealed_secret before the clear column goes. Fresh DB: no such rows at migrate time.",
+   "sha256": "b646f64096ca1d568d92635c5903a389746fbcb7072dcab8fdd5e65df7cd95db"
+  },
+  "core/0042_documentnumbering#1": {
+   "carry": "C4 apps.get_model('core','DocumentNumbering').objects.get_or_create(pk=1); reverse noop; needs core.DocumentNumbering.",
+   "class": "CARRY-SEED",
+   "op_class": "RunPython",
+   "reason": "The DocumentNumbering row pk=1 (O257). post_migrate make_the_numbering_row also makes it (core/apps.py:15-29,274), so a full migrate is covered either way; carried for a partial migrate, at no cost.",
+   "sha256": "74450db0474ecaa088b10c029c1d87bfe85c5f0945a128aacbc03ce3f664a687"
+  },
+  "core/0043_edit_log#0": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "LedgerChange, managed=False, db_table core_ledgerchange (the default name), decoder=ledger_log._Exact: state only, makes no table. Regenerated from the model. The table itself is ledger_log.create()'s (C2).",
+   "sha256": "ff7bcd30bcce2517756191d43d88e3841477db10d8b45a33b8e3db0ad7871e42"
+  },
+  "core/0055_guarded_rights_added#0": {
+   "carry": "C3 (merged with core 0038).",
+   "class": "CARRY-SEED",
+   "op_class": "RunPython",
+   "reason": "4 more GuardedRight rows (confirm_partybankaccount, approve_purchaseorder, confirm_employeepaydetails, approve_stockadjustment): 0038+0055 = setup_roles.SECOND_FACTOR's 17.",
+   "sha256": "f1a74dc5c8562b24731b1a6d9520b7728a3578485f50c2c7c189c0eeb6cd8f4e"
+  },
+  "gst/0012_kept_as_issued#4": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Fills recipient_gstin and letterhead on existing self-invoices and payment vouchers from today's settings. Fresh DB: no such rows at migrate time.",
+   "sha256": "1e38701dffe94d465df700329b4be2dc43343d21cdfbef50421630af1459706c"
+  },
+  "hr/0009_statutory_contributions#12": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "posted_liability_account on lines of posted pay runs. Fresh DB: no such rows at migrate time.",
+   "sha256": "d6b058173e438568ee3375f68794d5268ea59ba1cd44b6650718111bad1ae18e"
+  },
+  "hr/0019_claims_paid_from_hold_money#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Marks holds_money on accounts existing claims were paid from (_holds_money.mark). Fresh DB: no such rows at migrate time.",
+   "sha256": "38a17c03927e983bad6795aba9205634134aefd21139809965d929828bc5cae0"
+  },
+  "hr/0021_a_claim_keeps_every_entry_it_posted#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Links existing claims to the entries they name. Fresh DB: no such rows at migrate time.",
+   "sha256": "eb896e8d4615ad5ea6a4df4b51f843f07b8a97e2747425202520ca70a89ae8eb"
+  },
+  "hr/0034_esi_reads_the_dated_rates#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Clears ESI components' ceilings; existing ESI compensation rows become 1. Fresh DB: no such rows at migrate time.",
+   "sha256": "54e607b8e20379bfb702cc6c17d7147a91c5ff0ab076af640336d5e2712db5ea"
+  },
+  "hr/0043_punched_days_a_hand_corrected#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Re-marks hand-corrected punched days as manual. Fresh DB: no such rows at migrate time.",
+   "sha256": "cc6f261513417f4f1ae52a648c968d24ffe2f62dbe139b66ee59a0d0c7eb35fa"
+  },
+  "hr/0045_seal_a_persons_particulars#0": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedCharField; column type TextField from get_internal_type, sealed.py:93-94); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#1": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedCharField); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#2": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedCharField); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#3": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedDateField); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#4": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedCharField); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#5": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "AlterField",
+   "reason": "State reference to project code (apps.core.sealed.SealedCharField); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "hr/0045_seal_a_persons_particulars#6": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Seals plaintext in 6 columns and scrubs them from core_recordevent.changes, by raw SQL (cursor; ::jsonb cast on PostgreSQL, hr 0045:41). Fresh DB: no plaintext, the field seals every value it saves (sealed.py:104-108).",
+   "sha256": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806"
+  },
+  "inventory/0009_stockmovement_document_quantity_stockmovement_uom_and_more#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "uom and document_quantity on existing movements. Fresh DB: no such rows at migrate time.",
+   "sha256": "cf693beaa89bb450379f60f66e2c7e67447b0cc2f036c8925279b22496f666d2"
+  },
+  "inventory/0030_refold_company_wide_valuation#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Deletes company-wide valuation snapshots, a cache the next read refolds. Fresh DB: no such rows at migrate time.",
+   "sha256": "780882878bd14d5e31e1abe9874958ab616a4eb1a5fda1ecbac188b6b11e3658"
+  },
+  "inventory/0033_list_indexes#3": {
+   "carry": "C1 trigram_indexes(('inventory_stockmovement', 'reference'), ('inventory_lot', 'code'), ('inventory_lot', 'supplier_reference')); needs inventory_lot, inventory_stockmovement; SQLite: returns at once (trigram.py:29-30).",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "pg_trgm and 3 GIN trigram indexes on UPPER(col::text) (apps/core/trigram.py:25-57), made by RunPython only: no model Meta declares them, so makemigrations cannot regenerate them; ?search= reads them (apps/core/api.py:646).",
+   "sha256": "bb242615d5635634a8734873b6b52229882d602effeca835e590c56525643c9f"
+  },
+  "inventory/0037_refold_below_zero_fifo_and_specific#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Deletes FIFO and specific snapshots (cache). Fresh DB: no such rows at migrate time.",
+   "sha256": "ab8a5467d96314fa6ed062c008a8fb0a49f9cae881759e01785309e09eadedcc"
+  },
+  "inventory/0039_moved_from#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "moved_from on existing arrivals. Fresh DB: no such rows at migrate time.",
+   "sha256": "75be328ee149bcdeff7935800d170beea09f8120bf6d9d0830d7f59df6486912"
+  },
+  "inventory/0040_movement_money#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Gives each existing movement its money by replay, deletes every snapshot, prints what it could not read. Fresh DB: no such rows at migrate time.",
+   "sha256": "86e4cd928b56a9b46e12489c41f12081a1cb2178645cbd242d36333b09f1c0de"
+  },
+  "inventory/0047_reason_follows_books_opening#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "The existing OPENING reason follows the books' opening account. setup_stores makes it with follows_books_opening (setup_stores.py:80).",
+   "sha256": "def624eca90156cd6e276a6d7bf6cd47904fff5483a45f34bcc556ad3d24ac25"
+  },
+  "inventory/0052_movement_booked_on#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "booked_on from occurred_at on existing movements; new rows set it. Fresh DB: no such rows at migrate time.",
+   "sha256": "5c76314276a309428c17fb3f8f645502d1155264564c8e9e7be8e3dfd546a052"
+  },
+  "inventory/0063_stockmovement_gives_back#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "gives_back on existing return-to-stores movements. Fresh DB: no such rows at migrate time.",
+   "sha256": "1012859c881555a4cb6d71fdbca21be563d650f3992ccc6233b24bcf59565788"
+  },
+  "manufacturing/0001_initial#3": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases apps.manufacturing.woven.SpecificationMixin); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "43681262353d4c571aec3ba2be587c3f03c7f7c6dc52d01c3ba330f094c14ecb"
+  },
+  "manufacturing/0001_initial#4": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases apps.manufacturing.woven.SpecificationMixin); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "43681262353d4c571aec3ba2be587c3f03c7f7c6dc52d01c3ba330f094c14ecb"
+  },
+  "manufacturing/0001_initial#5": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases apps.manufacturing.woven.SpecificationMixin); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "43681262353d4c571aec3ba2be587c3f03c7f7c6dc52d01c3ba330f094c14ecb"
+  },
+  "manufacturing/0032_fold_thread_colours_solvents#14": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Folds print colours on existing bag specifications. Fresh DB: no such rows at migrate time.",
+   "sha256": "43adfae480bbadec848328ec81b45535d6829fe1654aa4a9f3c9e27a18538fc4"
+  },
+  "manufacturing/0033_coating_blend#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "One coating line per existing specification with a lamination item. Fresh DB: no such rows at migrate time.",
+   "sha256": "85f37bee3e679d913bc3bd43f07a8192625ff2e20c0f100c5e131385d3a57a1a"
+  },
+  "manufacturing/0059_liner_line#1": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases apps.manufacturing.woven.SpecificationMixin); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "ff0b21f639127ee9c019b828368c3dcefef44d231d3dceb90637462b3fdcf2ab"
+  },
+  "manufacturing/0059_liner_line#2": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (bases apps.manufacturing.woven.SpecificationMixin); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "ff0b21f639127ee9c019b828368c3dcefef44d231d3dceb90637462b3fdcf2ab"
+  },
+  "manufacturing/0078_workorder_wip_account#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Freezes wip_account on existing released and closed runs. Fresh DB: no such rows at migrate time.",
+   "sha256": "efb84145cd16a5fbea3c5f7e8ab3b0fc7bafc98e6b9dbda77093eeb5115a7f6a"
+  },
+  "manufacturing/0086_scale_readings_are_the_bridges#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Moves add_scalereading from existing Station and Production Supervisor groups to Scale bridge. On a fresh DB it only makes the Scale bridge group (and the permission, named as create_permissions names it): setup_roles makes that group with that right (setup_roles.py:965) at every start (deploy/entrypoint.sh:21), as it makes every other role; every test using the role calls setup_roles.",
+   "sha256": "d0f99b9b57665daef757697ca4682e26e5e7de1139768d0ef63d138393b00d44"
+  },
+  "manufacturing/0088_scale_reading_names_its_weighing#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Repairs a never-released draft (g25 test and dev databases): carries inventory_weighing.gross/tare_reading_id across and drops them (raw ALTER on PostgreSQL, _remake_table on SQLite). Those columns never exist on a database built from the released history: elsewhere it introspects and returns.",
+   "sha256": "5b7cc6e33d74ec0f3506003a673b0c7388621573b4697def9a46d914d983ab75"
+  },
+  "manufacturing/0089_shift_code_unique_whatever_the_case#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Pre-check: refuses, changing nothing, when two shifts share a code in other letters. Fresh DB: no such rows at migrate time. The Lower(code) UniqueConstraint is in Meta and regenerated.",
+   "sha256": "65df772385e5dc70805061e58c726374019e68785bd2941b01ffd2031d9f4d7c"
+  },
+  "manufacturing/0090_work_centre_rate_positive#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Pre-check: refuses when a work centre is rated at nought or less. Fresh DB: no such rows at migrate time. The constraint is in Meta.",
+   "sha256": "e3d094625196477b7141e917945120ca05520979bbdea6f0cd4007d6295979b9"
+  },
+  "manufacturing/0099_photo_checks#4": {
+   "carry": "nothing: makemigrations",
+   "class": "REGENERATED",
+   "op_class": "CreateModel",
+   "reason": "State reference to project code (upload_to=apps.manufacturing.photo_checks._path); not a database object. The autodetector writes it again from the models (state diff old history vs models: no changes).",
+   "sha256": "9a6a9faa8620dd49821e3ac1ea06178bc8e287cab988a4955378a687476f4cb0"
+  },
+  "purchasing/0044_list_indexes#3": {
+   "carry": "C1 trigram_indexes(('purchasing_purchaseorder', 'number'), ('purchasing_purchaseorder', 'reference'), ('purchasing_bill', 'number'), ('purchasing_bill', 'reference'), ('purchasing_goodsreceipt', 'number'), ('purchasing_goodsreceipt', 'reference')); needs purchasing_bill, purchasing_goodsreceipt, purchasing_purchaseorder; SQLite: returns at once (trigram.py:29-30).",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "pg_trgm and 6 GIN trigram indexes on UPPER(col::text) (apps/core/trigram.py:25-57), made by RunPython only: no model Meta declares them, so makemigrations cannot regenerate them; ?search= reads them (apps/core/api.py:646).",
+   "sha256": "fe917b34e543c0eb59f7825683b0085d36b154ad5bb041ac74db70e039ea97c1"
+  },
+  "purchasing/0058_challans_paid_from_hold_money#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Marks holds_money on accounts existing TDS challans were paid from (_holds_money.mark). Fresh DB: no such rows at migrate time.",
+   "sha256": "930c8d120209a78b4b933dfa830b2c2cbda364631acb3f306ca162e1c289d938"
+  },
+  "purchasing/0060_allocation_dated_on_its_own_day#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "BillPayment.date from its payment's day. Fresh DB: no such rows at migrate time.",
+   "sha256": "b2541566f3788c950f002c23c2762d28ba26289e6e874bf7d60734c2c046f571"
+  },
+  "purchasing/0061_bill_keeps_its_msme_category#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "msme_category on posted bills from the vendor's profile. Fresh DB: no such rows at migrate time.",
+   "sha256": "6e9de821cc6925c255d4e2eade5d6c90387a5993024c3096ab0f5e741258c899"
+  },
+  "purchasing/0063_a_supplier_credit_note_is_one_in_its_year#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "supplier_note_key on existing debit notes; clashes printed, not merged. Fresh DB: no such rows at migrate time.",
+   "sha256": "22a774b1a009df50487ef3ccb202cf949674c49ff4aae53308b57e87454679ad"
+  },
+  "purchasing/0074_posted_account#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "posted_account on existing TDS deductions from their entries; refuses where an entry does not say. Fresh DB: no such rows at migrate time.",
+   "sha256": "ec75fdf9c0da9f3f909687ee502f3e66c50fa851626bef184c90eae36a3f3229"
+  },
+  "purchasing/0076_a_vendor_invoice_is_one_in_its_year#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "reference_key on existing bills. Fresh DB: no such rows at migrate time.",
+   "sha256": "724658daefe6fe2971e5e1b50563613179c2412c18e2b99aa73ff1bf2ab77e0a"
+  },
+  "purchasing/0079_document_numbers_keyed_by_one_rule#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Re-keys reference_key and supplier_note_key on every existing bill. Fresh DB: no such rows at migrate time.",
+   "sha256": "7f88ef347d18c1013a0f8a1b0557659befacec6686ff410de38511aa02479ff7"
+  },
+  "purchasing/0081_approved_figures_in_base#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "approved_figures put in the base currency on existing approved orders. Fresh DB: no such rows at migrate time.",
+   "sha256": "32aa996a7b6d83f704118578cefc1df86fd778d174dd5a713439c37777aa39c8"
+  },
+  "purchasing/0082_billlinetax_owed_account#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "owed_account on existing reverse-charge bill line taxes. Fresh DB: no such rows at migrate time.",
+   "sha256": "17783acd55138d34a2addd4f4b50de9c6053c7665f34f55d79bde351f5a7dd50"
+  },
+  "purchasing/0083_billlinetax_credit_accounts#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "waiting and credit accounts on existing reverse-charge bill line taxes. Fresh DB: no such rows at migrate time.",
+   "sha256": "c3a26067a241438b49dd163bccb6fbe5ca6a6e2a2be3be71fd7c883a856ccb50"
+  },
+  "purchasing/0087_customs_valuation_defaults#0": {
+   "carry": "C5 get_or_create(valid_from=date(2017, 9, 26), defaults={'freight_percent': Decimal('20'), 'insurance_percent': Decimal('1.125'), 'citation': CITATION, 'confirmed': False}); reverse unload().",
+   "class": "CARRY-SEED",
+   "op_class": "RunPython",
+   "reason": "The one CustomsValuationDefault row (Customs Valuation Rules 2007 r.10(2) provisos: freight 20%, insurance 1.125% of FOB, from 26 Sep 2017, unconfirmed). Nothing else makes it; CustomsValuationDefault.on() refuses without a row (purchasing/imports.py:71-78).",
+   "sha256": "cea94f2417068d14af4d942fa897ca370e3da59500bd69db42ff56d709b5accc"
+  },
+  "purchasing/0089_taxes_taken_under#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "taxes_taken_under on existing bills and orders. Fresh DB: no such rows at migrate time.",
+   "sha256": "6ccb7a294c5b92263e12456a11dd9580eea6882a8130d2ccf55850ac1f7b90c9"
+  },
+  "purchasing/0090_bill_keeps_its_terms_due_date#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "terms_due_date from due_date on existing bills; MSME bills left to post_migrate keep_unkept_due_dates. Fresh DB: no such rows at migrate time.",
+   "sha256": "db575658b9c4b3b88160617c94a928213e334a915b8d06f9575af66e4c98738d"
+  },
+  "purchasing/0093_a_discount_a_row#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "One BillDiscount per existing bill's settlement discount. Fresh DB: no such rows at migrate time.",
+   "sha256": "d76e22ab1536e3ccb25569f6ec15aa5a98e9512a0d5f635c02207e962123e0d6"
+  },
+  "purchasing/0095_what_a_note_undid_of_each_discount#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "undone_amount on existing discounts. Fresh DB: no such rows at migrate time.",
+   "sha256": "5048ba05974027c57c3d61683ba0db9806bba9d41bc0a44525a4d8c112350cc4"
+  },
+  "purchasing/0098_deduction_at_a_nil_rate#3": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "reversed_on from the reversal entry's day on existing deductions. Fresh DB: no such rows at migrate time.",
+   "sha256": "14a3ea2da67981d373dacf3b015dbddb34d2aba4c6ac6b4af330d4b335bfee8f"
+  },
+  "purchasing/0098_deduction_at_a_nil_rate#5": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Forward is noop; backward refuses while nil-rate rows exist. A fresh history has no backward across it.",
+   "sha256": "14a3ea2da67981d373dacf3b015dbddb34d2aba4c6ac6b4af330d4b335bfee8f"
+  },
+  "sales/0032_return_allocations#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "DeliveryAllocation rows for existing posted returns. Fresh DB: no such rows at migrate time.",
+   "sha256": "c21e15d7e50ed0b37203594fc513bfee6aa151d33eef1837f2bc5e69b77e67b8"
+  },
+  "sales/0037_order_line_tolerance#7": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Tolerance 0 on existing order lines. Fresh DB: no such rows at migrate time.",
+   "sha256": "1f375def811f5383bdfd320ef8fd16d519930549bbf17142bbd3ed8339f01741"
+  },
+  "sales/0043_list_indexes#4": {
+   "carry": "C1 trigram_indexes(('sales_invoice', 'number'), ('sales_invoice', 'reference'), ('sales_salesorder', 'number'), ('sales_salesorder', 'reference'), ('sales_delivery', 'number'), ('sales_delivery', 'reference'), ('sales_quotation', 'number'), ('sales_quotation', 'reference')); needs sales_delivery, sales_invoice, sales_quotation, sales_salesorder; SQLite: returns at once (trigram.py:29-30).",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "pg_trgm and 8 GIN trigram indexes on UPPER(col::text) (apps/core/trigram.py:25-57), made by RunPython only: no model Meta declares them, so makemigrations cannot regenerate them; ?search= reads them (apps/core/api.py:646).",
+   "sha256": "1de80258a8c3242136b22e188e8de81a975ac56533768c7f6463d16c1e46d02c"
+  },
+  "sales/0046_customer_sales_rep#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "view_every_customer to existing groups and users that read parties. On a fresh DB view_party does not exist yet during migrate, so it returns having made only the permission row create_permissions makes anyway, with the same name; setup_roles gives it.",
+   "sha256": "321779bcc360dc8a8bf94dc773b06ba2cb65daa62c114468c7ed11817c2e1b9b"
+  },
+  "sales/0063_allocation_dated_on_its_own_day#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "InvoicePayment.date from its payment's day. Fresh DB: no such rows at migrate time.",
+   "sha256": "f01163bc7ac4136f2f266d5710725d5c12a3b0fe76af90ce1c442a92c1ce76a1"
+  },
+  "sales/0065_seed_approved_figures#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Despite the name: approved_figures on existing approved orders. Fresh DB: no such rows at migrate time.",
+   "sha256": "8a010f7db48d2cbd705c7c0d75468ce1fe79b69806fc632c6170e57e0abc8027"
+  },
+  "sales/0067_seed_charge_lines_by_name#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Despite the name: raises charge lines' figures on orders 0065 seeded (reads django_migrations for when 0065 ran). Fresh DB: no such rows at migrate time.",
+   "sha256": "73601ff854ae8a555d1896d53fc631b23cfd7022de33e5ee9d306516c465c7bc"
+  },
+  "sales/0071_posted_account#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "posted_account on existing TCS collections; refuses where an entry does not say. Fresh DB: no such rows at migrate time.",
+   "sha256": "fd5fef7d8208f91eb6fa21c5274017da8a4a2368a797449b1853c504132cbcb2"
+  },
+  "sales/0072_tcs_section_by_date#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "section_code on existing TCS collections. Fresh DB: no such rows at migrate time.",
+   "sha256": "1d1903281e774a6314f615588ba18e336926da3be4abea3d9254c5060a7b330f"
+  },
+  "sales/0075_tcs_codes_kept#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "collection_code and section_code on existing collections and challans. Fresh DB: no such rows at migrate time.",
+   "sha256": "82572f79fb72a71b77b199c035e2066203fbdc70dff81d82c3f7c429a18a4330"
+  },
+  "sales/0077_one_opportunity_an_order#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "Pre-check: refuses when two opportunities were won into one order. Fresh DB: no such rows at migrate time. The constraint is in Meta.",
+   "sha256": "cd1b7c8a078a9c143bbc7ce9daf2a6042b1f9b05ee73d63f7007285b2c5981c1"
+  },
+  "sales/0079_b2cl_limit_filled#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "b2cl_limit on posted invoices from the setting; prints the count. Fresh DB: no such rows at migrate time.",
+   "sha256": "9ac2c1dad84d6066d4e150235f010629c84cbd258d54c07c475537ccf94cd968"
+  },
+  "sales/0080_approved_figures_in_base#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "approved_figures put in the base currency on existing approved sales orders. Fresh DB: no such rows at migrate time.",
+   "sha256": "797988732d445c78b7756ec95f5ce7ea03950994c5dd36ec6a36ab18514960e7"
+  },
+  "sales/0084_taxes_taken_under#4": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "taxes_taken_under on existing documents. Fresh DB: no such rows at migrate time.",
+   "sha256": "9111784319482f710cf5b3d9d2d8bde2a068d4ced729a5cb68738ed762ab8041"
+  },
+  "sales/0086_a_discount_a_row#1": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "One InvoiceDiscount per existing invoice's settlement discount. Fresh DB: no such rows at migrate time.",
+   "sha256": "22ef7c19f036982a910bf5423635e83f4ea868551f3b4f5f6da654144fc7c280"
+  },
+  "sales/0088_what_a_note_undid_of_each_discount#2": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "undone_amount on existing discounts. Fresh DB: no such rows at migrate time.",
+   "sha256": "526ad376a855de0157859febbb157e9e93bb36f081158f681304c3feeef44a67"
+  },
+  "sales/0088_what_a_note_undid_of_each_discount#4": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "undone_amount on existing write-offs. Fresh DB: no such rows at migrate time.",
+   "sha256": "526ad376a855de0157859febbb157e9e93bb36f081158f681304c3feeef44a67"
+  },
+  "sales/0103_returns_made_before_replacements_count_as_credited#0": {
+   "carry": "",
+   "class": "DROP-ROWFIX",
+   "op_class": "RunPython",
+   "reason": "credited=True on existing posted returns. Fresh DB: no such rows at migrate time.",
+   "sha256": "78add12d4629fe4fb4ca14b4b8cd7cdba746015946e66b1e4aab2295ad363315"
+  },
+  "web/0001_books_change_log#0": {
+   "carry": "C2: one op for web 0001-0003, calling the live ledger_log.create() and grant_app(); reverse drops the triggers then drop(). Needs every product table and core_recordevent. SQLite: returns at once.",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "The books' change log (ledger_log.py:88-173): core_ledgerchange with its bigserial and 2 indexes, functions erp_ledger_change() and erp_ledger_change_kept(), guard triggers on the log (UPDATE/DELETE, TRUNCATE) and core_recordevent, REVOKE TRUNCATE, the erp_ledger_change trigger on the 19 books tables. Not in any model (LedgerChange is managed=False).",
+   "sha256": "75f20e7cf8b7ab5cb10db50c0befc8a125a408ab5b448e58e7ce3ed4364a3c71"
+  },
+  "web/0002_books_log_two_roles#0": {
+   "carry": "C2.",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "The trigger function made again SECURITY DEFINER (the same create()) and grant_app(): the application's role made if absent, rows to read and write, default privileges, the log read only (ledger_log.py:193-236).",
+   "sha256": "412df861b195dbda566b064262d1a27b00b7f264149bb2498ee1a5676aca9597"
+  },
+  "web/0003_every_table_logged#0": {
+   "carry": "C2.",
+   "class": "CARRY-SCHEMA",
+   "op_class": "RunPython",
+   "reason": "The trigger on every product table: create() with no list reads product_tables() by introspection (ledger_log.py:147-152,168-173).",
+   "sha256": "17aa04076bed4937545dca936c4fd2c144750b7fde6a041f14ccebce6cfa3495"
+  }
+ },
+ "post_migrate": {
+  "apps.core.apps.make_the_numbering_row": "Makes DocumentNumbering pk=1 after every migrate. Stays; covers C4.",
+  "apps.core.ledger_log.grant_after_migrate": "After every migrate: log, guards, a trigger on every product table, grants. Only where core_ledgerchange exists (present(), ledger_log.py:249-250): C2 must make it or this does nothing. Stays.",
+  "apps.purchasing.msme.keep_unkept_due_dates": "Fills terms_due_date and accepted_on on posted bills from before purchasing 0090/0091 (msme.py:286). Nothing to do on a fresh DB. Stays, harmless."
+ },
+ "tree": "57248f7ce0f3861f728d60162f250e5bd2033a24"
+}

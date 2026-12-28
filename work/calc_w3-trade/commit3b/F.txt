@@ -1,0 +1,32 @@
+w3: freight the customer pays is not carried on the transporter's bill, and part of a freight bill is debited on the screen (O831, O832)
+
+O832: freight.carry and unbilled_freight never asked the sales order's
+freight terms. A delivery sent ex works or to pay, where the customer
+pays the transporter, was offered in the bill's picker and could be
+carried on the transporter's bill, so the plant paid the freight too.
+Both now ask apps.sales.freight.borne_by_the_plant (one list,
+CUSTOMER_PAYS_THE_TRANSPORTER): such a delivery is not listed, and
+carrying it is refused in words.
+
+O831: the Debit note button debited only the whole bill and posted at
+once; a partial debit of a freight bill naming some of its deliveries
+could be made only over the API. debit_note takes {"draft": true}: the
+note is left a draft of all that is left, its lines cut to what goes
+back and the deliveries it takes back named in the "Deliveries taken
+back" panel, then posted as a bill is. BillForm offers it as Debit part
+(post_bill and change_bill). The browser test, as the AP Manager, debits
+half of a 4,500.00 bill (2,250.00) taking back one of its two
+deliveries, which is then unbilled again.
+
+Tests that failed without it:
+  tests_freight FreightTheCustomerPaysTests test_ex_works_and_to_pay_are_neither_listed_nor_carried
+    ['DO-2026-00001', 'DO-2026-00002', 'DO-2026-00003', 'DO-2026-00004'] != ['DO-2026-00001', 'DO-2026-00004']
+  tests_freight FreightTheCustomerPaysTests test_over_the_api_as_accounts
+    ['DO-2026-00001', 'DO-2026-00002'] != ['DO-2026-00001']
+  tests_browser_receiving FreightBillInTheBrowserTests
+    test_part_of_it_debited_on_the_screen_with_one_delivery_taken_back (no Debit part button)
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

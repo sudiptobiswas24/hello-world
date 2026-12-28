@@ -1,0 +1,3 @@
+src/modules/gst/Form26as.tsx(39,17): error TS18048: 'month' is possibly 'undefined'.
+src/modules/gst/Form26as.tsx(39,37): error TS18048: 'year' is possibly 'undefined'.
+src/modules/gst/Form26as.tsx(40,30): error TS18048: 'first' is possibly 'undefined'.

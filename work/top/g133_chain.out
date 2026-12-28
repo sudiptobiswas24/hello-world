@@ -1,0 +1,10 @@
+20:01 HEAD bb0b26418129f26e7caab157d572e79251c8570b
+20:01 start ui (MemAvailable 14.5 GB)
+20:06 ui passed
+20:06 start mig (MemAvailable 14.4 GB)
+20:07 start pg-a (MemAvailable 14.4 GB)
+21:31 STOP: pg-a did not pass, read /home/user/work/gate_g133/pg-a_driver.txt
+01:41 mig passed
+01:41 start ist (MemAvailable 14.3 GB)
+03:29 ist passed
+03:29 chain ended with a lane not passed

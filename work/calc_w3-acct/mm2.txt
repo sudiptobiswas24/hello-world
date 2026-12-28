@@ -1,0 +1,39 @@
+Migrations for 'assets':
+  apps/assets/migrations/0010_schedule_ii_depreciation.py
+    + Create model CategoryLife
+    + Create model ShiftWorking
+    + Create model UsefulLife
+    + Create model UsefulLifeClass
+    - Remove constraint one_standing_charge_per_asset_and_period from model depreciationentry
+    + Add field residual_justification to assetcategory
+    + Add field residual_percent to assetcategory
+    + Add field kind to depreciationentry
+    + Add field to_disposal to depreciationentry
+    + Add field parent to fixedasset
+    + Add field replaces to fixedasset
+    + Add field retired_by to fixedasset
+    ~ Alter field method on assetcategory
+    ~ Alter field life_months on fixedasset
+    ~ Alter field method on fixedasset
+    ~ Alter field salvage_value on fixedasset
+    + Create constraint one_standing_charge_per_asset_period_and_kind on model depreciationentry
+    + Add field category to categorylife
+    + Add field created_by to categorylife
+    + Add field updated_by to categorylife
+    + Add field asset to shiftworking
+    + Add field created_by to shiftworking
+    + Add field updated_by to shiftworking
+    + Add field created_by to usefullife
+    + Add field updated_by to usefullife
+    + Add field created_by to usefullifeclass
+    + Add field updated_by to usefullifeclass
+    + Add field life_class to usefullife
+    + Add field life_class to assetcategory
+    + Add field life_class to fixedasset
+    + Create constraint category_residual_a_percentage on model assetcategory
+    + Create constraint one_category_life_a_day on model categorylife
+    + Create constraint category_life_months_positive on model categorylife
+    + Create constraint shift_working_double_or_triple on model shiftworking
+    + Create constraint shift_working_in_order on model shiftworking
+    + Create constraint one_useful_life_a_day on model usefullife
+    + Create constraint useful_life_years_positive on model usefullife

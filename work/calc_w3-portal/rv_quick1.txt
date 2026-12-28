@@ -1,0 +1,4 @@
+Found 73 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E.EE....EEEEEEEEEEEEEF.EEEEE..EEEEE...............EFEEEE

@@ -1,0 +1,25 @@
+NOTICE:  database "sq_rv_z_oldgst" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+before:
+  rows=644 squashed=21 triggers=456 trgm=22 tables=460 log=t
+zero: exit=0 seconds=430
+  Unapplying web.0001_squashed_2026_special... OK
+  Unapplying gst.0002_squashed_2026_links... OK
+  Unapplying gst.0001_squashed_2026... OK
+after zero:
+  rows=620 squashed=18 triggers=0 trgm=22 tables=442 log=f
+back: exit=0 seconds=170
+  Applying gst.0001_squashed_2026... OK
+  Applying gst.0002_squashed_2026_links... OK
+  Applying web.0001_squashed_2026_special... OK
+after back:
+  rows=644 squashed=21 triggers=456 trgm=22 tables=460 log=t
+migrate --check exit=0
+sq_rv_z_oldgst {"col": 6152, "con": 3408, "db": 1, "defacl": 2, "ext": 2, "extfn": 2, "fn": 2, "idx": 3122, "nsp": 1, "rel": 919, "role": 1, "seq": 459, "trg": 456}
+/tmp/claude-0/s/887869910331/scratchpad/squash/rv3/cmp/dump_sq_rv_z_oldgst.sql 67435 lines; 21330 normalised
+sq_rv_z_oldgst tables 460 with rows {"auth_group": 1, "auth_group_permissions": 1, "auth_permission": 1769, "core_documentnumbering": 1, "core_guardedright": 17, "core_recordevent": 7, "django_content_type": 426, "purchasing_customsvaluationdefault": 1} django_migrations 644
+cat vs sq_rv_oldcopy: 0 lines
+norm dump vs sq_rv_oldcopy: 0 lines
+rows vs sq_rv_oldcopy: 0 lines
+names: only-src 0 only-copy 0

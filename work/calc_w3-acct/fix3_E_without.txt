@@ -1,0 +1,43 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FEE
+======================================================================
+ERROR: test_f8_a_residual_within_five_per_cent_keeps_no_justification_and_the_api_does_not_set_one (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_a_residual_within_five_per_cent_keeps_no_justification_and_the_api_does_not_set_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 758, in test_f8_a_residual_within_five_per_cent_keeps_no_justification_and_the_api_does_not_set_one
+    self.assertEqual(asset.residual_justification, "")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'FixedAsset' object has no attribute 'residual_justification'
+
+======================================================================
+ERROR: test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 746, in test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under
+    self.assertEqual(asset.residual_justification, "Steel holds ten per cent as scrap.")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'FixedAsset' object has no attribute 'residual_justification'
+
+======================================================================
+FAIL: test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 738, in test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year
+    self.assertEqual((row["method"], row["residual_percent"], row["residual_justification"], row["part_c_life_years"]),
+AssertionError: Tuples differ: ('Written-down value, Schedule II', Decimal('10.00'), 'Scrap by weight.', 15) != ('Straight line, Schedule II', Decimal('5.00'), '', 15)
+
+First differing element 0:
+'Written-down value, Schedule II'
+'Straight line, Schedule II'
+
+- ('Written-down value, Schedule II', Decimal('10.00'), 'Scrap by weight.', 15)
++ ('Straight line, Schedule II', Decimal('5.00'), '', 15)
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.615s
+
+FAILED (failures=1, errors=2)
+Destroying test database for alias 'default'...
+exit=1

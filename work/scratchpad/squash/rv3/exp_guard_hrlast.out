@@ -1,0 +1,18 @@
+NOTICE:  database "sq_rv_g_hrlast" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 1
+rows before: 622
+=== manage.py migrate --noinput
+exit=1 seconds=3.699892839
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (hr.0001_squashed_2026 replaces 55, 54 of them recorded, not hr.0055_papers_training_accidents). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate th
+rows after: 622
+=== manage.py migrate --noinput --skip-checks
+exit=1 seconds=4.026855941
+ValueError: The field inventory.Indent.department was declared with a lazy reference to 'hr.department', but app 'hr' isn't installed.
+rows after: 622
+=== CALL
+exit=1 seconds=4.303957722
+ValueError: The field inventory.Indent.department was declared with a lazy reference to 'hr.department', but app 'hr' isn't installed.
+rows after: 622

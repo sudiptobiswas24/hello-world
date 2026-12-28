@@ -1,0 +1,31 @@
+squash (O879): each app's 605-migration history replaced by 21 fresh migrations, written by the script
+
+scripts/squash_migrations.py run on 2978297a: "verified: 605 old names each replaced once by 21 fresh migrations;
+one leaf an app; makemigrations --check clean". It deleted the 605 old files and apps/accounting/migrations/
+_holds_money.py, and wrote, per app, what makemigrations writes from the models (0001_squashed_2026, and a
+0002_squashed_2026_links where a cross-app foreign key splits an app: accounting, assets, gst, planning), then the
+carried operations in a last 00NN_squashed_2026_special:
+
+- accounting, inventory, purchasing, sales: the trigram indexes, through apps.core.trigram as before;
+- core: the numbering row and the 17 guarded rights, with the module-level GUARDED the seed test reads;
+- purchasing: the customs valuation default of 2017-09-26;
+- web: the books' change log (function, triggers, roles and grants) through the live ledger_log, depending on every
+  app's last fresh migration and never to be moved later.
+
+Operations: carried 11, written again by makemigrations 17, dropped 64 (backfills, seals and holds-money marks,
+which have nothing to act on in a database built from nothing).
+
+Every fresh migration carries `replaces`, the app's old names split between its fresh migrations, each name once:
+the special one replaces the files whose operations it carries, a _links one the app's last old migration, the
+first one the rest. Django counts a fresh migration applied only when all it replaces are recorded, so a database
+at 2978297a migrates nothing here; one stopped short of it is refused by the next commit's guard. The tests that
+name the old steps go in the next commit as well.
+
+Proved on PostgreSQL (reports/sq-rehearsal.md): built from nothing, its pg_dump --schema-only equals the old
+history's, normalised for column order and comments, both with two roles; a copy of the old-history database
+migrates nothing and shows every fresh migration applied.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

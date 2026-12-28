@@ -1,0 +1,3 @@
+Migrations for 'assets':
+  apps/assets/migrations/0011_residual_justification_kept.py
+    + Add field residual_justification to fixedasset

@@ -1,0 +1,205 @@
+apps/core/chatter.py:140:RULE_MIGRATION = ("core", "0047_followup_raised_by_a_rule")
+apps/imports/tests.py:904:            app="core", name="0047_followup_raised_by_a_rule").applied)
+apps/web/tests_load_demo.py:135:            executor.return_value.migration_plan.return_value = [("hr.0018_people", False)]
+docs/handoff/reports/fix_qdec.md:60:  quality/0006_advisory_failures_wait (every operation on `inspection`, read).
+docs/handoff/reports/fix_sec.md:22:- Migration core 0032_kept_credentials: AlterField RoleProposal.status (lapsed choice), CreateModel
+docs/handoff/reports/g23_fix_people2.md:17:  (migration 0030_leave_policy_years: CreateModel LeavePolicyYear only, read and checked)
+docs/handoff/reports/g24_fix_audit.md:69:### Database layer: apps/core/ledger_log.py, migration web 0001_books_change_log
+docs/handoff/reports/g24_fix_audit.md:88:- Migration: core 0043_edit_log (fields, PROTECT, index, the unmanaged model's state); web 0001 (RunPython:
+docs/handoff/reports/g44_redundant.md:151:| S9 | apps/accounting/old_supply.py, gst/tests_old_supply.py, purchasing and sales migrations 0047_old_supply_notes | named "old" | a live feature: GST notes against old-system documents, shared by sales and purchasing | 6 code references |
+docs/handoff/reports/review_stat2.md:20:- Commit ae9aeb2. apps/purchasing/migrations/0063_a_supplier_credit_note_is_one_in_its_year.py:7-14 (the RunPython
+scripts/gate/tests_migneeded.py:37:        need = decide(["apps/hr/migrations/0039_timesheet_view_every.py"])
+scripts/gate/tests_migneeded.py:43:        self.assertEqual(sorted(decide(["apps/accounting/migrations/0001_initial.py"])),
+scripts/gate/tests_migneeded.py:89:        self.assertEqual(sorted(decide(["apps/stores/migrations/0001_initial.py"])), ["stores"])
+scripts/gate/tests_migneeded.py:177:        self.write("apps/core/migrations/0001_initial.py", "dependencies = []\n")
+scripts/gate/tests_migneeded.py:181:        self.write("apps/sales/migrations/0001_initial.py",
+scripts/gate/tests_migneeded.py:182:                   'from apps.core.trigram import trigram_indexes\ndependencies = [\n    ("core", "0001_initial"),\n]\n')
+scripts/gate/tests_migneeded.py:187:        self.write("apps/web/migrations/0001_initial.py", 'dependencies = [("sales", "0001_initial")]\n')
+scripts/gate/tests_migneeded.py:223:        self.write("apps/sales/migrations/0002_more.py", 'dependencies = [("sales", "0001_initial")]\n')
+scripts/gate/tests_migneeded.py:228:        self.write("apps/core/migrations/0002_more.py", 'dependencies = [("core", "0001_initial")]\n')
+scripts/gate/tests_migneeded.py:233:        os.remove(os.path.join(self.dir.name, "apps/web/migrations/0001_initial.py"))
+scripts/gate/tests_migneeded.py:234:        self.write("apps/web/migrations/0001_squashed.py", 'dependencies = [("sales", "0001_initial")]\n')
+scripts/gate/tests_migneeded.py:304:        self.write("apps/sales/migrations/0002_more.py", 'dependencies = [("sales", "0001_initial")]\n')
+scripts/squash_classified.py:31:    "accounting/0016_list_indexes#2": (CARRY_SCHEMA, "pg_trgm and 5 GIN trigram indexes behind ?search= "
+scripts/squash_classified.py:33:    "accounting/0023_account_holds_money#1": (DROP, "marks holds_money on accounts existing payments named; "
+scripts/squash_classified.py:35:    "accounting/0030_tds_rates_by_date#0": (REGENERATED, "TdsRate's base apps.accounting.dated_rates.DatedRate"),
+scripts/squash_classified.py:36:    "accounting/0030_tds_rates_by_date#7": (DROP, "one TdsRate per existing TdsSection; statutory_load makes "
+scripts/squash_classified.py:38:    "accounting/0033_reverse_charge_waiting_account_cutover#0": (
+scripts/squash_classified.py:40:    "accounting/0035_tcs_declaration_form_follows_its_date#1": (DROP, "re-names existing declarations' form; save() "
+scripts/squash_classified.py:42:    "accounting/0039_bank_rate#0": (REGENERATED, "BankRate's base DatedRate (a table only: it seeds nothing)"),
+scripts/squash_classified.py:43:    "assets/0007_what_each_asset_stands_on#3": (DROP, "freezes accounts and method on existing assets; " + _EMPTY),
+scripts/squash_classified.py:44:    "assets/0008_tax_depreciation_by_block#4": (REGENERATED, "a model based on DatedRate (rows come from "
+scripts/squash_classified.py:46:    "core/0017_sequence_counter_per_year#1": (DROP, "copies existing yearly counters; " + _EMPTY),
+scripts/squash_classified.py:47:    "core/0023_attachments#0": (REGENERATED, "upload_to=apps.core.attachments._path"),
+scripts/squash_classified.py:48:    "core/0033_kept_credentials_digested#1": (DROP, "digests existing kept passwords; no migration makes a User"),
+scripts/squash_classified.py:49:    "core/0034_kept_credentials_at_the_event#3": (DROP, "re-keeps existing kept credentials; " + _EMPTY),
+scripts/squash_classified.py:50:    "core/0038_guarded_rights_seeded#0": (CARRY_SEED, "13 GuardedRight rows on file from the first migrate, before "
+scripts/squash_classified.py:52:    "core/0041_secondfactor_sealed_secret#1": (DROP, "seals existing second-factor secrets; " + _EMPTY),
+scripts/squash_classified.py:53:    "core/0042_documentnumbering#1": (CARRY_SEED, "the DocumentNumbering row pk=1 (O257), for a migrate that "
+scripts/squash_classified.py:55:    "core/0043_edit_log#0": (REGENERATED, "LedgerChange, managed=False, decoder ledger_log._Exact; the table is the "
+scripts/squash_classified.py:57:    "core/0055_guarded_rights_added#0": (CARRY_SEED, "4 more GuardedRight rows; with 0038's, "
+scripts/squash_classified.py:59:    "gst/0012_kept_as_issued#4": (DROP, "fills existing self-invoices and vouchers from the day's settings; "
+scripts/squash_classified.py:61:    "hr/0009_statutory_contributions#12": (DROP, "posted_liability_account on lines of posted pay runs; " + _EMPTY),
+scripts/squash_classified.py:62:    "hr/0019_claims_paid_from_hold_money#0": (DROP, "marks holds_money on accounts existing claims were paid from"),
+scripts/squash_classified.py:63:    "hr/0021_a_claim_keeps_every_entry_it_posted#1": (DROP, "links existing claims to their entries; " + _EMPTY),
+scripts/squash_classified.py:64:    "hr/0034_esi_reads_the_dated_rates#0": (DROP, "clears existing ESI components' ceilings; " + _EMPTY),
+scripts/squash_classified.py:65:    "hr/0043_punched_days_a_hand_corrected#0": (DROP, "re-marks hand-corrected punched days; " + _EMPTY),
+scripts/squash_classified.py:66:    "hr/0045_seal_a_persons_particulars#0": (REGENERATED, "apps.core.sealed.SealedCharField (a text column)"),
+scripts/squash_classified.py:67:    "hr/0045_seal_a_persons_particulars#1": (REGENERATED, "apps.core.sealed.SealedCharField"),
+scripts/squash_classified.py:68:    "hr/0045_seal_a_persons_particulars#2": (REGENERATED, "apps.core.sealed.SealedCharField"),
+scripts/squash_classified.py:69:    "hr/0045_seal_a_persons_particulars#3": (REGENERATED, "apps.core.sealed.SealedDateField"),
+scripts/squash_classified.py:70:    "hr/0045_seal_a_persons_particulars#4": (REGENERATED, "apps.core.sealed.SealedCharField"),
+scripts/squash_classified.py:71:    "hr/0045_seal_a_persons_particulars#5": (REGENERATED, "apps.core.sealed.SealedCharField"),
+scripts/squash_classified.py:72:    "hr/0045_seal_a_persons_particulars#6": (DROP, "seals existing plaintext and scrubs the edit log; the field "
+scripts/squash_classified.py:74:    "inventory/0009_stockmovement_document_quantity_stockmovement_uom_and_more#2": (DROP, "uom and document quantity "
+scripts/squash_classified.py:76:    "inventory/0030_refold_company_wide_valuation#0": (DROP, "deletes valuation snapshots, a cache; " + _EMPTY),
+scripts/squash_classified.py:77:    "inventory/0033_list_indexes#3": (CARRY_SCHEMA, "pg_trgm and 3 GIN trigram indexes behind ?search=; no model "
+scripts/squash_classified.py:79:    "inventory/0037_refold_below_zero_fifo_and_specific#0": (DROP, "deletes FIFO and specific snapshots, a cache"),
+scripts/squash_classified.py:80:    "inventory/0039_moved_from#1": (DROP, "moved_from on existing arrivals; " + _EMPTY),
+scripts/squash_classified.py:81:    "inventory/0040_movement_money#1": (DROP, "each existing movement's money by replay; " + _EMPTY),
+scripts/squash_classified.py:82:    "inventory/0047_reason_follows_books_opening#1": (DROP, "the existing OPENING reason; setup_stores makes it so"),
+scripts/squash_classified.py:83:    "inventory/0052_movement_booked_on#1": (DROP, "booked_on on existing movements; new rows set it"),
+scripts/squash_classified.py:84:    "inventory/0063_stockmovement_gives_back#1": (DROP, "gives_back on existing returns to stores; " + _EMPTY),
+scripts/squash_classified.py:85:    "manufacturing/0001_initial#3": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
+scripts/squash_classified.py:86:    "manufacturing/0001_initial#4": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
+scripts/squash_classified.py:87:    "manufacturing/0001_initial#5": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
+scripts/squash_classified.py:88:    "manufacturing/0032_fold_thread_colours_solvents#14": (DROP, "folds print colours on existing specifications"),
+scripts/squash_classified.py:89:    "manufacturing/0033_coating_blend#1": (DROP, "a coating line per existing specification; " + _EMPTY),
+scripts/squash_classified.py:90:    "manufacturing/0059_liner_line#1": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
+scripts/squash_classified.py:91:    "manufacturing/0059_liner_line#2": (REGENERATED, "base apps.manufacturing.woven.SpecificationMixin"),
+scripts/squash_classified.py:92:    "manufacturing/0078_workorder_wip_account#1": (DROP, "freezes wip_account on existing runs; " + _EMPTY),
+scripts/squash_classified.py:93:    "manufacturing/0086_scale_readings_are_the_bridges#0": (DROP, "moves add_scalereading off existing groups; on a "
+scripts/squash_classified.py:96:    "manufacturing/0088_scale_reading_names_its_weighing#3": (DROP, "repairs columns of a never-released draft; none "
+scripts/squash_classified.py:98:    "manufacturing/0089_shift_code_unique_whatever_the_case#0": (DROP, "pre-check on existing shifts; the constraint "
+scripts/squash_classified.py:100:    "manufacturing/0090_work_centre_rate_positive#0": (DROP, "pre-check on existing work centres; the constraint is "
+scripts/squash_classified.py:102:    "manufacturing/0099_photo_checks#4": (REGENERATED, "upload_to=apps.manufacturing.photo_checks._path"),
+scripts/squash_classified.py:103:    "purchasing/0044_list_indexes#3": (CARRY_SCHEMA, "pg_trgm and 6 GIN trigram indexes behind ?search=; no model "
+scripts/squash_classified.py:105:    "purchasing/0058_challans_paid_from_hold_money#0": (DROP, "marks holds_money on accounts existing challans were "
+scripts/squash_classified.py:107:    "purchasing/0060_allocation_dated_on_its_own_day#1": (DROP, "BillPayment.date from its payment; " + _EMPTY),
+scripts/squash_classified.py:108:    "purchasing/0061_bill_keeps_its_msme_category#1": (DROP, "msme_category on posted bills; " + _EMPTY),
+scripts/squash_classified.py:109:    "purchasing/0063_a_supplier_credit_note_is_one_in_its_year#3": (DROP, "supplier_note_key on existing notes; "
+scripts/squash_classified.py:111:    "purchasing/0074_posted_account#1": (DROP, "posted_account on existing TDS deductions; " + _EMPTY),
+scripts/squash_classified.py:112:    "purchasing/0076_a_vendor_invoice_is_one_in_its_year#2": (DROP, "reference_key on existing bills; " + _EMPTY),
+scripts/squash_classified.py:113:    "purchasing/0079_document_numbers_keyed_by_one_rule#0": (DROP, "re-keys every existing bill; " + _EMPTY),
+scripts/squash_classified.py:114:    "purchasing/0081_approved_figures_in_base#0": (DROP, "approved figures in base on existing orders; " + _EMPTY),
+scripts/squash_classified.py:115:    "purchasing/0082_billlinetax_owed_account#1": (DROP, "owed_account on existing bill line taxes; " + _EMPTY),
+scripts/squash_classified.py:116:    "purchasing/0083_billlinetax_credit_accounts#3": (DROP, "credit accounts on existing bill line taxes; " + _EMPTY),
+scripts/squash_classified.py:117:    "purchasing/0087_customs_valuation_defaults#0": (CARRY_SEED, "the CustomsValuationDefault row of 26 Sep 2017; "
+scripts/squash_classified.py:120:    "purchasing/0089_taxes_taken_under#3": (DROP, "taxes_taken_under on existing bills and orders; " + _EMPTY),
+scripts/squash_classified.py:121:    "purchasing/0090_bill_keeps_its_terms_due_date#1": (DROP, "terms_due_date on existing bills; " + _EMPTY),
+scripts/squash_classified.py:122:    "purchasing/0093_a_discount_a_row#1": (DROP, "a BillDiscount per existing bill's discount; " + _EMPTY),
+scripts/squash_classified.py:123:    "purchasing/0095_what_a_note_undid_of_each_discount#2": (DROP, "undone_amount on existing discounts; " + _EMPTY),
+scripts/squash_classified.py:124:    "purchasing/0098_deduction_at_a_nil_rate#3": (DROP, "reversed_on on existing deductions; " + _EMPTY),
+scripts/squash_classified.py:125:    "purchasing/0098_deduction_at_a_nil_rate#5": (DROP, "forward a noop; its backward refusal has nothing to guard "
+scripts/squash_classified.py:127:    "sales/0032_return_allocations#0": (DROP, "allocations for existing posted returns; " + _EMPTY),
+scripts/squash_classified.py:128:    "sales/0037_order_line_tolerance#7": (DROP, "tolerance 0 on existing order lines; " + _EMPTY),
+scripts/squash_classified.py:129:    "sales/0043_list_indexes#4": (CARRY_SCHEMA, "pg_trgm and 8 GIN trigram indexes behind ?search=; no model Meta "
+scripts/squash_classified.py:131:    "sales/0046_customer_sales_rep#2": (DROP, "view_every_customer to existing readers; Meta.permissions makes the "
+scripts/squash_classified.py:133:    "sales/0063_allocation_dated_on_its_own_day#1": (DROP, "InvoicePayment.date from its payment; " + _EMPTY),
+scripts/squash_classified.py:134:    "sales/0065_seed_approved_figures#0": (DROP, "despite the name, figures on existing approved orders; " + _EMPTY),
+scripts/squash_classified.py:135:    "sales/0067_seed_charge_lines_by_name#0": (DROP, "despite the name, charge lines on orders 0065 filled; "
+scripts/squash_classified.py:137:    "sales/0071_posted_account#1": (DROP, "posted_account on existing TCS collections; " + _EMPTY),
+scripts/squash_classified.py:138:    "sales/0072_tcs_section_by_date#1": (DROP, "section_code on existing TCS collections; " + _EMPTY),
+scripts/squash_classified.py:139:    "sales/0075_tcs_codes_kept#2": (DROP, "codes on existing collections and challans; " + _EMPTY),
+scripts/squash_classified.py:140:    "sales/0077_one_opportunity_an_order#0": (DROP, "pre-check on existing opportunities; the constraint is in Meta"),
+scripts/squash_classified.py:141:    "sales/0079_b2cl_limit_filled#0": (DROP, "b2cl_limit on posted invoices; " + _EMPTY),
+scripts/squash_classified.py:142:    "sales/0080_approved_figures_in_base#0": (DROP, "approved figures in base on existing orders; " + _EMPTY),
+scripts/squash_classified.py:143:    "sales/0084_taxes_taken_under#4": (DROP, "taxes_taken_under on existing documents; " + _EMPTY),
+scripts/squash_classified.py:144:    "sales/0086_a_discount_a_row#1": (DROP, "an InvoiceDiscount per existing invoice's discount; " + _EMPTY),
+scripts/squash_classified.py:145:    "sales/0088_what_a_note_undid_of_each_discount#2": (DROP, "undone_amount on existing discounts; " + _EMPTY),
+scripts/squash_classified.py:146:    "sales/0088_what_a_note_undid_of_each_discount#4": (DROP, "undone_amount on existing write-offs; " + _EMPTY),
+scripts/squash_classified.py:147:    "sales/0103_returns_made_before_replacements_count_as_credited#0": (DROP, "credited on existing posted returns; "
+scripts/squash_classified.py:149:    "web/0001_books_change_log#0": (CARRY_SCHEMA, "the books' change log: core_ledgerchange, its functions and guard "
+scripts/squash_classified.py:151:    "web/0002_books_log_two_roles#0": (CARRY_SCHEMA, "the trigger function as SECURITY DEFINER and the application's "
+scripts/squash_classified.py:153:    "web/0003_every_table_logged#0": (CARRY_SCHEMA, "the trigger on every product table, found by introspection"),
+scripts/squash_classified.py:158:    "accounting/0016_list_indexes": "6ce1f9e46fc5b5aba478dbced74084cc144e605939406b4e137a02c733ffb569",
+scripts/squash_classified.py:159:    "accounting/0023_account_holds_money": "e7eb8eb65038f960e360578c4e7162c3f6ad06ad24447b2f21f2e72b25804f26",
+scripts/squash_classified.py:160:    "accounting/0030_tds_rates_by_date": "4aac87b3037c9cf6a9cb625f17aaba5e40d6c71197cfae30b9c01045b2186d50",
+scripts/squash_classified.py:161:    "accounting/0033_reverse_charge_waiting_account_cutover":
+scripts/squash_classified.py:163:    "accounting/0035_tcs_declaration_form_follows_its_date":
+scripts/squash_classified.py:165:    "accounting/0039_bank_rate": "c528495b9d0f6e3397b9321d67d87358b060fa4b52e5279a0101a2b6e9ae6c87",
+scripts/squash_classified.py:166:    "assets/0007_what_each_asset_stands_on": "c0c97a0f08fcb9b5916c9f6ce3d74faa6002bca22ffadce64ba07091d0637df2",
+scripts/squash_classified.py:167:    "assets/0008_tax_depreciation_by_block": "fa0f74818391ae7ca0bfb196d013128e878d051f95ed4cf2d4c8881d74e7c428",
+scripts/squash_classified.py:168:    "core/0017_sequence_counter_per_year": "8b30f64f2888388b221165e0cc23169a7e321c1600a7700d1eb6cc8bdc91cc46",
+scripts/squash_classified.py:169:    "core/0023_attachments": "3bdeb1bf86ff18023b34706d242a1341f3aa6f85eecf8b74b62ba5281c065c7c",
+scripts/squash_classified.py:170:    "core/0033_kept_credentials_digested": "356f090bbcda04280d7b726a27d00547bc149c4f8ea22922e8e6e08f561dd785",
+scripts/squash_classified.py:171:    "core/0034_kept_credentials_at_the_event": "aa628288b1799975c6e1b0286a8519c9e5b3fab816f072c6e69661c97663d88f",
+scripts/squash_classified.py:172:    "core/0038_guarded_rights_seeded": "38171ee3b23b7cd9e68c95878344e9f3c891435c2fed63298eadec8d7b2e5a94",
+scripts/squash_classified.py:173:    "core/0041_secondfactor_sealed_secret": "b646f64096ca1d568d92635c5903a389746fbcb7072dcab8fdd5e65df7cd95db",
+scripts/squash_classified.py:174:    "core/0042_documentnumbering": "74450db0474ecaa088b10c029c1d87bfe85c5f0945a128aacbc03ce3f664a687",
+scripts/squash_classified.py:175:    "core/0043_edit_log": "ff7bcd30bcce2517756191d43d88e3841477db10d8b45a33b8e3db0ad7871e42",
+scripts/squash_classified.py:176:    "core/0055_guarded_rights_added": "f1a74dc5c8562b24731b1a6d9520b7728a3578485f50c2c7c189c0eeb6cd8f4e",
+scripts/squash_classified.py:177:    "gst/0012_kept_as_issued": "1e38701dffe94d465df700329b4be2dc43343d21cdfbef50421630af1459706c",
+scripts/squash_classified.py:178:    "hr/0009_statutory_contributions": "d6b058173e438568ee3375f68794d5268ea59ba1cd44b6650718111bad1ae18e",
+scripts/squash_classified.py:179:    "hr/0019_claims_paid_from_hold_money": "38a17c03927e983bad6795aba9205634134aefd21139809965d929828bc5cae0",
+scripts/squash_classified.py:180:    "hr/0021_a_claim_keeps_every_entry_it_posted": "eb896e8d4615ad5ea6a4df4b51f843f07b8a97e2747425202520ca70a89ae8eb",
+scripts/squash_classified.py:181:    "hr/0034_esi_reads_the_dated_rates": "54e607b8e20379bfb702cc6c17d7147a91c5ff0ab076af640336d5e2712db5ea",
+scripts/squash_classified.py:182:    "hr/0043_punched_days_a_hand_corrected": "cc6f261513417f4f1ae52a648c968d24ffe2f62dbe139b66ee59a0d0c7eb35fa",
+scripts/squash_classified.py:183:    "hr/0045_seal_a_persons_particulars": "b1a82eb3175cd4b6047cbdeebfb602a291bfaf6d5382dcb339f695c737468806",
+scripts/squash_classified.py:184:    "inventory/0009_stockmovement_document_quantity_stockmovement_uom_and_more":
+scripts/squash_classified.py:186:    "inventory/0030_refold_company_wide_valuation":
+scripts/squash_classified.py:188:    "inventory/0033_list_indexes": "bb242615d5635634a8734873b6b52229882d602effeca835e590c56525643c9f",
+scripts/squash_classified.py:189:    "inventory/0037_refold_below_zero_fifo_and_specific":
+scripts/squash_classified.py:191:    "inventory/0039_moved_from": "75be328ee149bcdeff7935800d170beea09f8120bf6d9d0830d7f59df6486912",
+scripts/squash_classified.py:192:    "inventory/0040_movement_money": "86e4cd928b56a9b46e12489c41f12081a1cb2178645cbd242d36333b09f1c0de",
+scripts/squash_classified.py:193:    "inventory/0047_reason_follows_books_opening": "def624eca90156cd6e276a6d7bf6cd47904fff5483a45f34bcc556ad3d24ac25",
+scripts/squash_classified.py:194:    "inventory/0052_movement_booked_on": "5c76314276a309428c17fb3f8f645502d1155264564c8e9e7be8e3dfd546a052",
+scripts/squash_classified.py:195:    "inventory/0063_stockmovement_gives_back": "1012859c881555a4cb6d71fdbca21be563d650f3992ccc6233b24bcf59565788",
+scripts/squash_classified.py:196:    "manufacturing/0001_initial": "43681262353d4c571aec3ba2be587c3f03c7f7c6dc52d01c3ba330f094c14ecb",
+scripts/squash_classified.py:197:    "manufacturing/0032_fold_thread_colours_solvents":
+scripts/squash_classified.py:199:    "manufacturing/0033_coating_blend": "85f37bee3e679d913bc3bd43f07a8192625ff2e20c0f100c5e131385d3a57a1a",
+scripts/squash_classified.py:200:    "manufacturing/0059_liner_line": "ff0b21f639127ee9c019b828368c3dcefef44d231d3dceb90637462b3fdcf2ab",
+scripts/squash_classified.py:201:    "manufacturing/0078_workorder_wip_account": "efb84145cd16a5fbea3c5f7e8ab3b0fc7bafc98e6b9dbda77093eeb5115a7f6a",
+scripts/squash_classified.py:202:    "manufacturing/0086_scale_readings_are_the_bridges":
+scripts/squash_classified.py:204:    "manufacturing/0088_scale_reading_names_its_weighing":
+scripts/squash_classified.py:206:    "manufacturing/0089_shift_code_unique_whatever_the_case":
+scripts/squash_classified.py:208:    "manufacturing/0090_work_centre_rate_positive":
+scripts/squash_classified.py:210:    "manufacturing/0099_photo_checks": "9a6a9faa8620dd49821e3ac1ea06178bc8e287cab988a4955378a687476f4cb0",
+scripts/squash_classified.py:211:    "purchasing/0044_list_indexes": "fe917b34e543c0eb59f7825683b0085d36b154ad5bb041ac74db70e039ea97c1",
+scripts/squash_classified.py:212:    "purchasing/0058_challans_paid_from_hold_money":
+scripts/squash_classified.py:214:    "purchasing/0060_allocation_dated_on_its_own_day":
+scripts/squash_classified.py:216:    "purchasing/0061_bill_keeps_its_msme_category":
+scripts/squash_classified.py:218:    "purchasing/0063_a_supplier_credit_note_is_one_in_its_year":
+scripts/squash_classified.py:220:    "purchasing/0074_posted_account": "ec75fdf9c0da9f3f909687ee502f3e66c50fa851626bef184c90eae36a3f3229",
+scripts/squash_classified.py:221:    "purchasing/0076_a_vendor_invoice_is_one_in_its_year":
+scripts/squash_classified.py:223:    "purchasing/0079_document_numbers_keyed_by_one_rule":
+scripts/squash_classified.py:225:    "purchasing/0081_approved_figures_in_base": "32aa996a7b6d83f704118578cefc1df86fd778d174dd5a713439c37777aa39c8",
+scripts/squash_classified.py:226:    "purchasing/0082_billlinetax_owed_account": "17783acd55138d34a2addd4f4b50de9c6053c7665f34f55d79bde351f5a7dd50",
+scripts/squash_classified.py:227:    "purchasing/0083_billlinetax_credit_accounts": "c3a26067a241438b49dd163bccb6fbe5ca6a6e2a2be3be71fd7c883a856ccb50",
+scripts/squash_classified.py:228:    "purchasing/0087_customs_valuation_defaults": "cea94f2417068d14af4d942fa897ca370e3da59500bd69db42ff56d709b5accc",
+scripts/squash_classified.py:229:    "purchasing/0089_taxes_taken_under": "6ccb7a294c5b92263e12456a11dd9580eea6882a8130d2ccf55850ac1f7b90c9",
+scripts/squash_classified.py:230:    "purchasing/0090_bill_keeps_its_terms_due_date":
+scripts/squash_classified.py:232:    "purchasing/0093_a_discount_a_row": "d76e22ab1536e3ccb25569f6ec15aa5a98e9512a0d5f635c02207e962123e0d6",
+scripts/squash_classified.py:233:    "purchasing/0095_what_a_note_undid_of_each_discount":
+scripts/squash_classified.py:235:    "purchasing/0098_deduction_at_a_nil_rate": "14a3ea2da67981d373dacf3b015dbddb34d2aba4c6ac6b4af330d4b335bfee8f",
+scripts/squash_classified.py:236:    "sales/0032_return_allocations": "c21e15d7e50ed0b37203594fc513bfee6aa151d33eef1837f2bc5e69b77e67b8",
+scripts/squash_classified.py:237:    "sales/0037_order_line_tolerance": "1f375def811f5383bdfd320ef8fd16d519930549bbf17142bbd3ed8339f01741",
+scripts/squash_classified.py:238:    "sales/0043_list_indexes": "1de80258a8c3242136b22e188e8de81a975ac56533768c7f6463d16c1e46d02c",
+scripts/squash_classified.py:239:    "sales/0046_customer_sales_rep": "321779bcc360dc8a8bf94dc773b06ba2cb65daa62c114468c7ed11817c2e1b9b",
+scripts/squash_classified.py:240:    "sales/0063_allocation_dated_on_its_own_day": "f01163bc7ac4136f2f266d5710725d5c12a3b0fe76af90ce1c442a92c1ce76a1",
+scripts/squash_classified.py:241:    "sales/0065_seed_approved_figures": "8a010f7db48d2cbd705c7c0d75468ce1fe79b69806fc632c6170e57e0abc8027",
+scripts/squash_classified.py:242:    "sales/0067_seed_charge_lines_by_name": "73601ff854ae8a555d1896d53fc631b23cfd7022de33e5ee9d306516c465c7bc",
+scripts/squash_classified.py:243:    "sales/0071_posted_account": "fd5fef7d8208f91eb6fa21c5274017da8a4a2368a797449b1853c504132cbcb2",
+scripts/squash_classified.py:244:    "sales/0072_tcs_section_by_date": "1d1903281e774a6314f615588ba18e336926da3be4abea3d9254c5060a7b330f",
+scripts/squash_classified.py:245:    "sales/0075_tcs_codes_kept": "82572f79fb72a71b77b199c035e2066203fbdc70dff81d82c3f7c429a18a4330",
+scripts/squash_classified.py:246:    "sales/0077_one_opportunity_an_order": "cd1b7c8a078a9c143bbc7ce9daf2a6042b1f9b05ee73d63f7007285b2c5981c1",
+scripts/squash_classified.py:247:    "sales/0079_b2cl_limit_filled": "9ac2c1dad84d6066d4e150235f010629c84cbd258d54c07c475537ccf94cd968",
+scripts/squash_classified.py:248:    "sales/0080_approved_figures_in_base": "797988732d445c78b7756ec95f5ce7ea03950994c5dd36ec6a36ab18514960e7",
+scripts/squash_classified.py:249:    "sales/0084_taxes_taken_under": "9111784319482f710cf5b3d9d2d8bde2a068d4ced729a5cb68738ed762ab8041",
+scripts/squash_classified.py:250:    "sales/0086_a_discount_a_row": "22ef7c19f036982a910bf5423635e83f4ea868551f3b4f5f6da654144fc7c280",
+scripts/squash_classified.py:251:    "sales/0088_what_a_note_undid_of_each_discount":
+scripts/squash_classified.py:253:    "sales/0103_returns_made_before_replacements_count_as_credited":
+scripts/squash_classified.py:255:    "web/0001_books_change_log": "75f20e7cf8b7ab5cb10db50c0befc8a125a408ab5b448e58e7ce3ed4364a3c71",
+scripts/squash_classified.py:256:    "web/0002_books_log_two_roles": "412df861b195dbda566b064262d1a27b00b7f264149bb2498ee1a5676aca9597",
+scripts/squash_classified.py:257:    "web/0003_every_table_logged": "17aa04076bed4937545dca936c4fd2c144750b7fde6a041f14ccebce6cfa3495",
+scripts/squash_classified.py:304:        "carries": ["accounting/0016_list_indexes#2"],
+scripts/squash_classified.py:306:        "doc": _TRIGRAM_DOC.format(source="accounting 0016_list_indexes"),
+scripts/squash_classified.py:319:        "carries": ["core/0042_documentnumbering#1", "core/0038_guarded_rights_seeded#0",
+scripts/squash_classified.py:320:                    "core/0055_guarded_rights_added#0"],
+scripts/squash_classified.py:388:        "carries": ["inventory/0033_list_indexes#3"],
+scripts/squash_classified.py:390:        "doc": _TRIGRAM_DOC.format(source="inventory 0033_list_indexes"),
+scripts/squash_classified.py:401:        "carries": ["purchasing/0044_list_indexes#3", "purchasing/0087_customs_valuation_defaults#0"],
+scripts/squash_classified.py:406:- The trigram indexes behind ?search= on PostgreSQL (apps/core/trigram.py), from purchasing 0044_list_indexes;
+scripts/squash_classified.py:446:        "carries": ["sales/0043_list_indexes#4"],
+scripts/squash_classified.py:448:        "doc": _TRIGRAM_DOC.format(source="sales 0043_list_indexes"),
+scripts/squash_classified.py:464:        "carries": ["web/0001_books_change_log#0", "web/0002_books_log_two_roles#0", "web/0003_every_table_logged#0"],

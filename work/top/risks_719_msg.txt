@@ -1,0 +1,12 @@
+RISKS: O719 to O736 registered from the depth review; L12, L17, L18 and L28 struck as done
+
+Five read-only reviewers compared each module's depth with what the plant runs on. Eighteen defects are
+registered: among them leave policies that cannot be made outside the demo (O719), back-dated pay revisions
+refused (O720), returned bags put back on the pickable shelf (O721), import IGST read as exempt in GSTR-3B
+(O726) and posting into a filed GST month not refused (O727). Four reach rows were found built and are struck;
+the L25 note no longer names the scale-bridge client as missing.
+
+Gate: documentation only (docs/). No application code or test changed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

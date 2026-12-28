@@ -1,0 +1,49 @@
+O716: each payslip deducts income tax on salary, worked on the year's salary at the confirmed schedule
+
+What was wrong: no payslip deducted income tax (section 392 of the Income-tax Act 2025, 192 of the 1961 Act). An
+employee whose salary passes the exemption owes it from their first month on this system, whatever the go-live
+date. HANDOFF had named it since g23; it was never registered, so no round built it.
+
+What is true now:
+- apps/hr/salary_tax.py. SalaryTaxSchedule, one row per regime and tax year: slabs, surcharge relieved at each
+  edge, standard deduction, rebate (with the new regime's relief just above its limit), cess, and the no-PAN
+  rate. Confirmed by the Controller before anything posts at it, and not changed or deleted once a posted slip
+  kept it. It stands until the next replaces it, as every dated figure does: refusing a tax year without its own
+  would have stopped April's wages (the demo at a moved clock found it), and later months correct the tax.
+  EmployeeTaxYear, a person's year beyond this payroll: the regime (chosen once a year; a posted slip
+  fixes it), a previous employer's salary and tax, the old payroll's year to date at a mid-year go-live, and the
+  old regime's verified deductions as one figure. It holds the person first, as every pay input does.
+- Payslip._salary_tax, after every earning line, for everybody once a TDS component (basis salary_tax, statutory
+  tds) is active. The year's salary is what was paid before this month (here, outside, before go-live), this
+  month's runs, and each month left at the regular salary standing on its first day: a rise entered ahead counts
+  from its month, and a pay period's fixed amount is scaled to a month as ESI coverage scales it, so a fortnight's
+  run projects a month. The year's tax less all deducted, over the months left including this one, less what an
+  earlier run of the month took. A leaver's last slip projects nothing. Without a PAN, the higher of the average
+  rate and 20%. The line keeps the schedule's term and what it was worked from (salary_tax.WORKED).
+- PayComponent.income_tax, kept on each line: is_taxable means "counts for percentage bases", and the seeded paid
+  bonus is not taxable by it, yet a bonus is salary for income tax.
+- setup_payroll seeds TDS (sequence 900, by the 7th) and 2480 TDS on salary payable; setup_statutory loads
+  statutory/salary_tax.csv (2026-27, both regimes, unconfirmed); load_demo confirms them as the Controller.
+- The API and screens People > Salary tax (confirm: the Controller) and People > Tax years (the Payroll Officer);
+  the pay component form offers the basis, the statutory line and the flag.
+- go_live_check asks the schedule of each regime in use, warns while last year's stands, and names everyone
+  without a PAN; a salary_tax_years import brings each person's year in (IMPORT.md, the template, PILOT.md).
+- STATUTORY_REVIEW.md section 16 lists the readings for the accountant. O717 registers what is left: Form 24Q,
+  Form 16 and the challan's details.
+
+Tests: apps.hr.tests_salary_tax, 29. The scenario table worked by hand (calc_g134/salary_tds.py: 1,10,000 a month
+deducts 3,900; 2,00,000 deducts 24,375; an October joiner with a previous employer 32,083; a December go-live with
+the old payroll's year 24,375; a rise entered in October 23,313, entered ahead 13,607; a March bonus 42,120; the old
+regime with 1,50,000 verified 12,870; 12,75,000 nothing; no PAN 20,750), the surcharge's relief at 50.1 lakh
+(11,33,600), two fortnights (22,208 and 2,167), a leaver's last slip (nothing), a reimbursement left out; the
+refusals (no schedule at all, unconfirmed, regime changed, a previous employer entered between calculating and
+  posting,
+a used schedule changed, a second TDS component); the loader, the API as the Controller, Payroll Officer, HR Admin
+and Sales Rep, go_live_check and the import. Three mutants (the month's earlier run, the leaver, the fortnight's
+scaling) each failed a test. apps.hr, apps.imports, apps.core and apps.web: 1,872 tests OK (111 skipped, the
+browser tests among them); the demo's 50 at its moved clocks OK; vitest 96.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

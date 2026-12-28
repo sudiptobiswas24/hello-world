@@ -1,0 +1,21 @@
+Found 868 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..........................................................................................................................................................PASS purchases keeps the draft's share after delete (stranded) 
+PASS third unit can be capitalised after the draft is deleted 
+PASS plant == sum of asset costs 
+.PASS after the counted draft posts: purchases 0 
+PASS AP net = 3000.03 - 1000.01 
+PASS plant == AP net 
+.PASS editing the counted draft to 2 units and posting 
+.PASS foreign capitalise-with-draft leaves purchases 0 and plant == AP net: 24 cases, 0 bad
+.....................................................................................................................................................................................................The database refused a write: UNIQUE constraint failed: accounting_budgetline.budget_id, accounting_budgetline.account_id
+....................................................................................................................................................................................................................................PASS sales payment_first notes=2 void_refund=False settled-with-balance 0/40
+PASS sales payment_first notes=2 void_refund=True settled-with-balance 0/40
+PASS sales note_first notes=2 void_refund=False settled-with-balance 0/40
+PASS sales note_first notes=2 void_refund=True settled-with-balance 0/40
+PASS purchasing payment_first notes=2 void_refund=False settled-with-balance 0/40
+PASS purchasing payment_first notes=2 void_refund=True settled-with-balance 0/40
+PASS purchasing note_first notes=2 void_refund=False settled-with-balance 0/40
+PASS purchasing note_first notes=2 void_refund=True settled-with-balance 0/40
+..............................................................

@@ -1,0 +1,22 @@
+w3: O821 releasing a printed bag asks the customer's artwork approval
+
+WorkOrder.release never called sales.artwork.refuse_unapproved_artwork,
+whose docstring calls it the gate for whatever releases a production
+order for a printed bag (mistake 1). A bag whose artwork v2 was sent to
+the customer and not approved was released and printed.
+
+Release now asks it first, with the sales order's customer, or none for
+a stock run, which asks every artwork standing for the bag. Deccan
+Cement's v2 waiting refuses the run and a stock run; approved, the run
+releases; the approval withdrawn, the next run is refused and the one
+released stays; the artwork retired, the customer's run is refused and
+a stock run releases.
+
+Failed without the fix: tests_job_view
+APrintedBagIsReleasedOnlyToApprovedArtworkTests, the release went
+through ("ValidationError not raised").
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

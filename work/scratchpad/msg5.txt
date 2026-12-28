@@ -1,0 +1,12 @@
+w3: O860 a second-factor code given again within its thirty seconds is kept as already used, not as a wrong code
+
+second_factor.check said False for a wrong code and for a right one replayed,
+so the sign-in history kept a replay as "Wrong code", among typing mistakes.
+refused() now says which (sign_ins.CODE_USED, "Code already used"); check()
+is refused() is None, both still count towards the lock, and the step page
+tells the person to wait for the next code.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

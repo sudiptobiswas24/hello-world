@@ -1,0 +1,27 @@
+w3: a reprinted tax invoice draws the logo it was issued under, and a free sample's challan says the goods go free (O841, O849)
+
+O841: issued_particulars froze the supplier block without the logo, and
+render_invoice_pdf passed none, so a reprint drew company.logo_id as it
+stands: posted under logo A, reprinted after logo B was uploaded, it
+drew B. The logo is kept in particulars["supplier"]["logo"] (None when
+issued without one) and passed as logo=; an invoice issued before the
+logo was kept prints the current one, as it always did (the fix written
+out in reports/w2-plat-fix.md, F6).
+
+O849: a free sample leaves on the delivery challan alone, and the
+challan did not say the goods go free. A free sample's challan now says
+"Free sample: no consideration" in its details and a block: goods sent
+free as samples, no tax invoice, not a supply, moved under rule 55(1)(c)
+of the CGST Rules (Schedule I; CBIC Circular 92/11/2019-GST). The
+wording is the tax adviser's to confirm (in the report's left).
+
+Tests that failed without it:
+  tests_documents InvoicePdfTests test_a_reprint_draws_the_logo_it_was_issued_with
+    Lists differ: [1, 2, 2] != [1, 1, None]
+  tests_samples TheChallanSaysTheGoodsGoFreeTests test_a_free_samples_challan_says_the_goods_go_free
+    'Free sample: no consideration' not found in 'Delivery Challan ...'
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

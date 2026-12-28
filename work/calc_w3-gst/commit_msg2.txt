@@ -1,0 +1,37 @@
+w3: L30 GSTR-9 and 9C, the statutory due-date calendar, and TDS interest (s.201(1A)) and the s.234E fee paid by challan
+
+TDS: interest on late deduction (1% a month or part) and late deposit (1.5%), worked on the tax with any part of a
+hundred ignored (rule 119A), and the s.234E fee (200 a day, capped at the statement's tax: 26Q's from the
+deductions, 24Q's from payroll and 27EQ's from the collections, the last two registered by gst, since accounting may
+read neither; 27Q is not kept and says so). Each is booked as a TdsCharge that keeps what it was worked from (days,
+months, figure row, due-date row, base), Dr the chosen expense / Cr the section's payable, paid over through the
+challan path (challans.pay_over, the counterfoil checked), and taken back by reversal at correction_date(), refused
+while a live challan pays it; a deduction carrying booked interest is not reversed before it. Due dates and TDS
+figures are dated rows, confirmed by the Controller and seeded from statutory/*.csv with their sources; quarterly
+statements are recorded as filed, once. GSTR-3B's due day and the TDS deposit day read the same rows.
+
+GSTR-9 is compiled from the year's twelve GSTR-1 and GSTR-3B as reported (as filed where kept, else the books):
+tables 4 to 9, 14 to 19. Part V (tables 10 to 13 and 8C) is the next year's notes and credit up to 30 November or
+the filing day, each row flagged as the next year's; a credit note after the cut-off is flagged as reducing
+nothing. What these books do not keep is listed. GSTR-9C reconciles revenue from operations in the annual
+accounts to the return and lists each difference: credit and debit notes after the year, advances, and revenue
+journals without an invoice by entry; also taxable turnover, tax by rate and credit. A filing record keeps the
+figures as compiled; it is refused before the year ends, before all 24 monthly returns are recorded, or for 9C
+before 9, and is never edited. The portal JSON for 9, screens and Excel for both. GSTR-9 reads months without
+reported()'s comparison compile (9 s to 2 s).
+
+The calendar lists every due in a span with what is left: filings recorded, deductions and collections not paid
+over (a voided challan reopens them), statements filed, payroll's PF, ESI and PT liabilities less remittances,
+and advance tax said to be not kept. Each row links to its screen.
+
+The owed report's Book is offered only to whoever may book, and a fee's Book carries its statement and quarter. L30
+cut down to the flag where a late credit note is raised (sales). Browser tests drive interest and the fee forward
+and back as the AP Manager, the due dates and TDS figures as the Controller, GSTR-9/9C and its filing as the GST
+Officer, and the calendar; a clerk and the Controller are not offered what they may not do. On PostgreSQL, a fee
+booked twice at once is booked once (the race fails with book_fee's lock taken out), and a charge is not reversed
+while a challan pays it over.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

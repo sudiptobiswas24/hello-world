@@ -1,0 +1,34 @@
+O718: the salary-tax certificate's Part B is printed, and each employee reads and prints their own year
+
+What was wrong: O717 gave each person's tax year on a working list, but no document was made to give the
+employee: the certificate of tax deducted from salary (Form 16, Form 130 from 1 April 2026) was not printed, and an
+employee could not see their own year on their pages.
+
+What is true now:
+- salary_tax_print.tax_year_pdf(employee, year): the certificate's Part B in core's document layout, named for the
+  year from statutory/names.csv, with the figures salary_tax_year gives (salary here and elsewhere, the standard
+  deduction, the old regime's deductions, taxable income, tax deducted elsewhere) and the year's tax and the tax
+  deducted here as its totals. Part A, the tax deposited against the PAN, stays the department's, from TRACES.
+  Refused for a year the person was paid nothing in.
+- /api/hr/salary-tax-statements/certificate/?year&employee prints any person's for the Payroll Officer; Tax year
+  statements has a Part B column linking it.
+- /api/hr/my-tax-year/ (hr.view_own_payslip) gives the signed-in employee their own row, and /pdf their own Part B;
+  a login that is nobody's on the payroll reads no rows. Screen My tax year, under Pay.
+- salary_tax_year gives each figure at the paisa: SQLite summed the deductions as 7800 where PostgreSQL gives
+  7800.00. Its rows carry employee_id for the link.
+- The two screens share one list of tax years (payroll/taxYears.ts) instead of each building it.
+- STATUTORY_REVIEW.md section 16 says what is printed; O718 comes off the register.
+
+Tests (apps.hr.tests_salary_tax.TheCertificateAndOnesOwnYearTests): the Payroll Officer prints B's Part B as a PDF,
+is refused (400) for 2027-28, in which B was paid nothing, and the Sales Rep is refused (403); B, signed in as
+Employee Self Service, reads one row, their own: 2,20,000.00 paid and 7,800.00 deducted, prints their own PDF, and
+is refused the statements and C's certificate; the layout is handed the statement's figures for B's two months
+(2,20,000.00 paid, 75,000.00 standard deduction, 1,45,000.00 taxable, nothing taxed under 4 lakh, 7,800.00
+deducted), worked in plain Python first. That test fails when the certificate prints the year's tax where the tax
+deducted goes. apps.hr, apps.web and apps.imports: 1,049 tests OK (95 skipped) before the last test was added;
+after it, apps.hr.tests_salary_tax and apps.web 259 OK (95 skipped); vitest 96.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

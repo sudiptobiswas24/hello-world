@@ -1,0 +1,140 @@
+diff --git a/apps/sales/models.py b/apps/sales/models.py
+index e30ca1d2..eacbd320 100644
+--- a/apps/sales/models.py
++++ b/apps/sales/models.py
+@@ -7423,7 +7423,10 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
+         self.save(update_fields=["status", "updated_at"])
+ 
+     def accept(self, order_date=None, approve_as=None):
+-        """Turn an accepted quote into a confirmed sales order."""
++        """
++        Turn an accepted quote into a confirmed sales order; one whose approval stages still await somebody is left
++        a draft for them (O842).
++        """
+         if self.status == QuotationStatus.ACCEPTED:
+             raise ValidationError("This quotation has already been accepted.")
+         if self.status == QuotationStatus.DECLINED:
+@@ -7476,7 +7479,14 @@ class Quotation(PlacedWhereTheGoodsGo, TaxesTakenUnder, TaxedDocumentMixin, Audi
+         # the same decision the old bypass flag made invisibly.
+         if approve_as is not None and order.requires_approval():
+             order.approve(by=approve_as, note="Approved on quotation acceptance")
+-        order.confirm()
++        # Approved in stages (apps/core/approval_stages.py), one acceptance gives at most one stage: an order still
++        # awaiting one is left a draft beside the accepted quotation, for the next stage's role to approve and then
++        # confirm (O842). Confirming it here refused, took the acceptance with it, and no later stage ever had an
++        # order to approve.
++        from apps.core.approval_stages import awaiting
++
++        if not awaiting(order):
++            order.confirm()
+ 
+         self.sales_order = order
+         self.status = QuotationStatus.ACCEPTED
+diff --git a/apps/sales/tests_approvals.py b/apps/sales/tests_approvals.py
+index 4d7e5a5f..df5cb82a 100644
+--- a/apps/sales/tests_approvals.py
++++ b/apps/sales/tests_approvals.py
+@@ -18,6 +18,7 @@ from .models import (
+     ApprovalStatus,
+     CustomerProfile,
+     OrderStatus,
++    SalesOrder,
+     SalesOrderLine,
+ )
+ from .tests_base import SalesTestCase
+@@ -761,3 +762,70 @@ class ApprovedFiguresPutInTheBaseMigrationTests(TransactionTestCase):
+             window.close()
+             executor = MigrationExecutor(connection)
+             executor.migrate(executor.loader.graph.leaf_nodes())
++
++
++class AQuotationNeedingTwoStagesTests(SalesTestCase):
++    """
++    O842 (reports/w2-plat-fix.md F3, the sales half): stage 1 a Sales Manager, stage 2 an AR Manager from
++    5,00,000.00. A quotation of 50,000 x 12.00 = 6,00,000.00 accepted by a Sales Manager with approve gives stage 1
++    and confirmed nothing more: the order is left a draft awaiting stage 2, the quotation accepted. Confirming it
++    there refused and took the acceptance with it, so no AR Manager ever had an order to approve. The AR Manager
++    approves stage 2 and the order then confirms. Over the API, as the people who do it.
++    """
++
++    def setUp(self):
++        from django.contrib.auth.models import Group
++        from django.contrib.contenttypes.models import ContentType
++        from django.core.management import call_command
++
++        from apps.core.approval_stages import ApprovalStage
++
++        super().setUp()
++        call_command("setup_roles", verbosity=0)
++        kind = ContentType.objects.get_for_model(SalesOrder)
++        ApprovalStage.objects.create(document=kind, sequence=1, name="Sales head",
++                                     role=Group.objects.get(name="Sales Manager"))
++        ApprovalStage.objects.create(document=kind, sequence=2, name="Credit",
++                                     role=Group.objects.get(name="AR Manager"), from_amount=Decimal("500000.00"))
++
++    def tearDown(self):
++        from apps.core import approval_stages
++
++        super().tearDown()
++        approval_stages.forget_staged(known=set())
++
++    def client_as(self, name, role):
++        from django.contrib.auth.models import Group
++        from rest_framework.test import APIClient
++
++        from .tests_base import carries_every_customer
++
++        user = get_user_model().objects.create_user(name)
++        user.groups.add(Group.objects.get(name=role))
++        client = APIClient()
++        client.force_authenticate(carries_every_customer(get_user_model().objects.get(pk=user.pk)))
++        return client
++
++    def test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager(self):
++        from .models import Quotation, QuotationLine
++
++        quote = Quotation.objects.create(customer=self.customer, quotation_date=datetime.date(2026, 3, 1),
++                                         currency=self.usd)
++        QuotationLine.objects.create(quotation=quote, item=self.item, uom=self.uom, quantity=Decimal("50000"),
++                                     unit_price=Decimal("12.00"), revenue_account=self.revenue)
++        manager = self.client_as("sm", "Sales Manager")
++        accepted = manager.post(f"/api/sales/quotations/{quote.pk}/accept/",
++                                {"approve": True, "order_date": "2026-03-02"}, format="json")
++        self.assertEqual(accepted.status_code, 200, accepted.content)
++        order = SalesOrder.objects.get(pk=accepted.json()["id"])
++        self.assertEqual((order.status, order.total_in_base()), ("draft", Decimal("600000.00")))
++        self.assertEqual(Quotation.objects.get(pk=quote.pk).status, "accepted")
++        from apps.core.approval_stages import progress
++
++        self.assertEqual([(row["sequence"], row["approved_by"]) for row in progress(order)], [(1, "sm"), (2, "")])
++        credit = self.client_as("arm", "AR Manager")
++        approved = credit.post(f"/api/sales/sales-orders/{order.pk}/approve/", {}, format="json")
++        self.assertEqual(approved.status_code, 200, approved.content)
++        confirmed = manager.post(f"/api/sales/sales-orders/{order.pk}/confirm/", {}, format="json")
++        self.assertEqual(confirmed.status_code, 200, confirmed.content)
++        self.assertEqual(SalesOrder.objects.get(pk=order.pk).status, "confirmed")
+diff --git a/apps/sales/views.py b/apps/sales/views.py
+index 9932a156..39ce2b17 100644
+--- a/apps/sales/views.py
++++ b/apps/sales/views.py
+@@ -1141,7 +1141,7 @@ class QuotationViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.Mode
+ 
+     @action(detail=True, methods=["post"])
+     def accept(self, request, pk=None):
+-        """Convert to a confirmed sales order."""
++        """Convert to a confirmed sales order, or a draft one awaiting its approval stages (O842)."""
+         takes_only(request.data, "approve", "order_date")
+         quotation = self.get_object()
+         try:
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index fdc3a230..35c4212a 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -398,7 +398,6 @@ missing), **minor**.
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+-| O842 | sales | Quotation._convert_to_order confirms the order unconditionally. With stage 1 Sales Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00 quotation accepted with approve_as a Sales Manager gets stage 1, then confirm() refuses for stage 2, so the whole acceptance is refused and no AR Manager ever has an order to approve. Wanted: leave the order a draft awaiting its stage (reports/w2-plat-fix.md, F3 sales half) | rule | open |
+ | O843 | sales | Decision for the owner: SalesOrder.margin_percent and cost_total leave out broker commission, so an order at 12% gross margin that pays a broker 10% clears a 10% margin floor. Should the commission count against the floor? | rule | open |
+ | O844 | sales | brokers.accrue returns nothing for a sales debit note (invoice.debits_id), though a credit note takes commission back. A price raised by a 10,000.00 debit note on an order paying 2% brokerage accrues no 200.00 | books | open |
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |

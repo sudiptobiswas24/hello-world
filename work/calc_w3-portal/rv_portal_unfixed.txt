@@ -1,0 +1,26 @@
+Found 2 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+EF
+======================================================================
+ERROR: test_a_cancelled_order_prints_no_papers (apps.portal.tests.ReviewOfThePortalTests.test_a_cancelled_order_prints_no_papers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/portal/tests.py", line 566, in test_a_cancelled_order_prints_no_papers
+    self.assertEqual(listed[order.number]["papers"], ["acknowledgement", "proforma"])
+                     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+KeyError: 'papers'
+
+======================================================================
+FAIL: test_an_account_in_two_currencies_reads_one_at_a_time (apps.portal.tests.ReviewOfThePortalTests.test_an_account_in_two_currencies_reads_one_at_a_time)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/portal/tests.py", line 593, in test_an_account_in_two_currencies_reads_one_at_a_time
+    self.assertEqual(summary.status_code, 200, summary.content)
+AssertionError: 400 != 200 : b'["C-1 - Acme has posted invoices in more than one currency; ask for a statement in a specific currency."]'
+
+----------------------------------------------------------------------
+Ran 2 tests in 32.244s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...

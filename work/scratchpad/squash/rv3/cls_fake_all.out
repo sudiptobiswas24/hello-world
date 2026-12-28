@@ -1,0 +1,5 @@
+old history: 610 migration files in 12 apps; special operations: 94 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 76
+
+REFUSED: 2 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED hr/0056_fake_runsql#0: RunSQL apps/hr/migrations/0056_fake_runsql.py []
+  UNCLASSIFIED sales/0111_fake_runpython#0: RunPython apps/sales/migrations/0111_fake_runpython.py []

@@ -1,0 +1,1 @@
+import{t as e}from"./PartyList-D5L95Ny-.js";import{dt as t}from"./Toasts-Fe_plIhm.js";var n=t();function r(){return(0,n.jsx)(e,{role:`customer`,title:`Customers`,base:`/sales/customers`})}export{r as default};

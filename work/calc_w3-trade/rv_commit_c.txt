@@ -1,0 +1,26 @@
+w3 review: what customs reject on an IGST refund claim is written off the line, and the write-off reversed
+
+What was wrong: the incentives side writes off what customs never credit; the IGST refund claim, built in the same
+change, had nothing like it, and void is refused while a refund stands. 20,467.80 claimed, 20,000.00 paid and
+467.80 rejected left the line reading 467.80 to come and the refund receivable 467.80 for good.
+
+What is true now: exports.write_off(line, account, reason, amount, on_date) books Dr the account / Cr the claim's
+IGST refund receivable for what the line has left, or part of it, refused on a claim not lodged, without a reason,
+to a money account or the receivable itself, past what is left, or before the claim. It is the incentives' clearing
+shape: IgstRefundReceipt gains kind (the incentives' own ClearingKind, received or written_off) and reason, and a
+write-off is reversed as a refund booked wrong is. The line's and the claim's left take off both kinds; received
+counts refunds, written_off write-offs; igst_refunds_banked lists refunds only (a write-off moves no money); void
+stays refused while either stands. Migration sales 0114: two AddFields (kind defaults to received, what every
+existing row is) and bank_account's help text, no data to move. The receivables desk (sales.add_igstrefundreceipt)
+writes off from the claim's screen (Write off) or POST /api/sales/igst-refund-receipts/write_off/; the GST Officer
+is not offered it and is refused it.
+
+Tests that failed without the fix: apps.sales.tests_exports.RefundClaimTests.
+test_what_customs_reject_is_written_off_and_the_write_off_reversed and test_a_write_off_wants_a_lodged_claim
+(ImportError: cannot import name 'write_off'); ExportApiTests drives it as the AR Manager and the GST Officer;
+apps.web.tests_browser_exports...test_accounts_write_off_what_customs_reject_and_reverse_it drives it on screen.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

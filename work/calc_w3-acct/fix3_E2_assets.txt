@@ -1,0 +1,19 @@
+tip b3bd0f2d; diff f163c86b; start 04:43:58
+Found 243 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..........................................................................................................................................................PASS purchases keeps the draft's share after delete (stranded) 
+PASS third unit can be capitalised after the draft is deleted 
+PASS plant == sum of asset costs 
+.PASS after the counted draft posts: purchases 0 
+PASS AP net = 3000.03 - 1000.01 
+PASS plant == AP net 
+.PASS editing the counted draft to 2 units and posting 
+.PASS foreign capitalise-with-draft leaves purchases 0 and plant == AP net: 24 cases, 0 bad
+.....................................................................................s
+----------------------------------------------------------------------
+Ran 243 tests in 894.472s
+
+OK (skipped=1)
+Destroying test database for alias 'default'...
+exit=0 end 04:59:07

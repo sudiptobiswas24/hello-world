@@ -1,0 +1,33 @@
+w3: a draft moved to another vendor takes that vendor's tolerance, and an order is not cancelled out from under a split truck (O826, O827)
+
+O826: PurchaseOrderLine took its receiving tolerance from the vendor's
+terms only when its item changed. A draft moved from a vendor who agreed
+2% to one who agreed 0.5% kept 2% on each line, so 10,000 kg could be
+received to 10,200 from a supplier who agreed 10,050. Now
+PurchaseOrder.save, on a change of vendor, gives each line whose
+tolerance is the old vendor's the new vendor's (tolerance_for); a
+tolerance typed on the line, differing from the old vendor's, stays.
+Only a draft changes vendor, so no receipt has read the old figure.
+
+O827: a draft receipt sharing a weighed truck with another order's was
+stuck once its order was cancelled after the other receipt posted:
+posting refused (order cancelled), deleting and leaving the truck
+refused (the net was split counting it). refused_cancelling now refuses
+an order with such a draft receipt, in words: once another receipt on
+the truck posted, post this one as it stands and return what did not
+come; before, take it off the truck or delete it first.
+
+Tests that failed without it (tests_receiving_tolerance):
+  VendorChangedOnADraftTests test_the_new_vendors_tolerance_replaces_the_old_vendors
+    (Decimal('2.00'), Decimal('10200.0000')) != (Decimal('0.50'), Decimal('10050'))
+  VendorChangedOnADraftTests test_over_the_api_as_the_purchasing_clerk
+    ('2.00', '10200.0000') != ('0.50', '10050.0000')
+  OneOfTheTruckOnACancelledOrderTests test_once_the_other_posted_the_cancel_is_refused_until_b_is_posted_and_returned
+    'whose net was split counting it when GRN-2026-00001 posted: post it as it stands' not found in ''
+  OneOfTheTruckOnACancelledOrderTests test_before_anything_posted_b_is_deleted_first
+    ValidationError not raised
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

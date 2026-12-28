@@ -1,0 +1,33 @@
+w3: a consignment draw made in error is put back on consignment in the vendor's bay (O828)
+
+draw_consignment had no reverse: 500 kg drawn in error left only a
+receipt return and a debit note, which sent the goods to the vendor
+instead of back on consignment in the bay where they still stood.
+
+put_back_on_consignment(order, quantity, on_date) is the draw's own
+reverse, step by step: the draw's receipt is returned (the goods leave
+our warehouse at cost_of_removing(), the difference to price variance,
+and the return's debit note takes the bill back for them), and the
+vendor's bay takes them back at nothing, as the draw took them off.
+Part may go back, dated by correction_date. The order keeps the bay it
+drew from (PurchaseOrder.drawn_from, set by the draw alone, read back by
+the API); migration 0113 finds it for earlier draws from the issue that
+took their goods off a bay of the vendor's at nothing. The bay's
+position is held with the return's own shelves in one lock order
+(create_return also_holding).
+
+API: GET purchasing-reports/consignment-draws/ (what is still ours to
+put back) and POST put-back-on-consignment/, both as the draw is
+(purchasing.post_bill). Screen: Draw consignment lists the draws still
+held, each with Put back; the browser test puts back 50 of 200 kg as the
+AP Manager (350 on consignment, 150 ours, debit note 4,750.00).
+
+Tests that failed without it: tests_consignment PutBackOnConsignmentTests
+(ImportError: put_back_on_consignment), and the browser test
+DrawConsignmentInTheBrowserTests (no "Drawn, and still ours to put back"
+table).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

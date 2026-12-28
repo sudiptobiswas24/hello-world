@@ -1,0 +1,1 @@
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.

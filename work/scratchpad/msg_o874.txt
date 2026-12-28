@@ -1,0 +1,28 @@
+w3: O874 wave 2's new locks each raced on PostgreSQL, each failing without its lock
+
+apps/e2e/tests_races.py gains a race() for every lock O874 names, each paired with
+a control that takes the lock away and asserts the damage:
+
+- Manufacturing: post_reading twice and against a reset (the machine), a
+  re-engraving (the tool), ProductionTarget.save (the section), take_photo
+  against a close and a cancel and a photo void against a close (the run), a
+  fault taken up against a decline, propose_from_run twice (the recipe).
+- Purchasing: two raise_nightly_reorder runs on one short rule leave one
+  requisition of 85, not 170 for 85 short.
+- Sales: make_order and pay_emd on a tender, a broker's bill (12,000 billed
+  once, not 24,000), an artwork version's decision.
+
+Every lock holds; none needed fixing. A control must take away the lock
+@serialised takes through core_models.lock_rows as well as the module's own:
+every row lock takes the company's numbering row first, so either alone still
+queues the second caller behind the first. numbering_row_only() stands in for
+it. The photo void control took away only the run's lock and read as locked;
+it now takes both. Without the recipe lock, the database's unique version still
+refuses the second proposal: the lock buys the sentence, not the data.
+
+Figures: calc_w3-fix/races_o874.py. Run on PostgreSQL (own database): 29 OK.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

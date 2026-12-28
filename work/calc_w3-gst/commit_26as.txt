@@ -1,0 +1,48 @@
+w3: Form 26AS from TRACES kept and matched to TDS customers deducted, by TAN, section and amount
+
+Customers' TDS (sales.tds.CustomerTds) was confirmed against Form 26AS by hand, one deduction at a
+time, and nothing read the statement itself.
+
+- gst.Form26AS keeps TRACES' text download ('^' between fields), or the same layout saved as CSV,
+  whole, with its Part I transactions (Form26ASEntry, read from the file and never typed). The file
+  is refused, with the line named, when it has no PAN heading or PART-I, when its PAN is not the
+  company's (read off its GSTIN), when its year is not the one asked, when a transaction falls
+  outside that year, when a TAN or an amount is not one, when a deductor's total does not match its
+  lines, when Part I has nothing, when the same file is kept twice, or when the file was made before
+  the year's current one.
+- Each credited entry (status F or P) is matched to a deduction by the deductor's TAN (a customer's
+  in the new TAN register, gst.DeductorTan), the section (any name the deduction's section goes by)
+  and the tax. Where two deductions fit, the nearest day wins. U and O entries give no credit and are
+  listed with why. One live match per entry and one per deduction, with partial unique constraints
+  under the code, so no match claims an entry twice. A match confirms the deduction where it was not
+  confirmed already and records that it did (`confirmed_here`).
+- The reverse, in words: a match is undone with a reason, the day and who, and is never deleted.
+  The deduction is unconfirmed only if the match confirmed it, and the entry is free again. A
+  deduction matched is neither unconfirmed by hand (sales.tds now asks a registered keeper) nor
+  reversed.
+- A hand match pairs an entry with a deduction a person names. It is refused with the difference
+  named (section, tax, another customer's TAN), and an unknown TAN is learned for the customer.
+- A later 26AS of the year carries each live match to the same entry of its own. A match with no such
+  entry is undone in words ("Not in the Form 26AS made on ..."), then the new statement is matched.
+  A superseded statement is matched against no more. A statement is deleted only while nothing was
+  matched or undone on it.
+- A TAN in the register is not moved to another customer or deleted while live matches go through
+  it.
+- reconcile(year) lists the matched pairs, the entries matched to nothing (with why), the year's
+  deductions in no live match (with why) and the matches undone, with totals for credited, matched,
+  in the books but not in 26AS, in 26AS but not in the books, and not credited.
+- API under /api/gst/form26as/, form26as-matches/ and deductor-tans/. Keeping, matching and undoing
+  also take sales.change_customertds. Screens: Accounts > TDS and TCS > Form 26AS and Deductor
+  TANs. The Controller keeps, matches and undoes. The AR Manager reads the statement and keeps the TAN
+  register. A Sales Rep sees none of it.
+- Demo: Sahyadri Cement Works' TAN in the register. No 26AS is kept, because a made-up TRACES file
+  would read as the plant's own.
+
+Figures: calc_w3-gst/part3_26as.py and part3_26as_v2.py. Ultra's two credited lines match
+(2,500.00 of 6,500.00 credited), 7,000.00 is in the books and not in 26AS, and Godavari's line 13
+matched by hand gives 6,500.00 matched and 3,000.00 left.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

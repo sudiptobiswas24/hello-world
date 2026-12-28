@@ -1,0 +1,70 @@
+head=61a927cd dirty=29 start=2026-12-27T05:05:50Z load=11.83 13.26 14.57
+Found 2106 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+....................................................................................425 objects imported automatically (use -v 2 for details).
+
+...........sssss.s...Internal Server Error: /api/boom/
+Traceback (most recent call last):
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/tests_errors.py", line 26, in boom
+    raise RuntimeError("the loom caught fire")
+RuntimeError: the loom caught fire
+......................................................................................................................................................................................................................................................O17-STATUSES [(('country', 'delete'), 404), (('country', 'patch'), 200), (('country', 'post'), 405), (('country', 'put'), 200), (('filter', 'post'), 400), (('tag', 'delete'), 204), (('tag', 'patch'), 200), (('tag', 'post'), 405)]
+O17-STATUSES [(('einvoice', 'allow'), ''), (('einvoice', 'patch'), 404), (('einvoice', 'post'), 404), (('einvoice', 'put'), 404), (('eway', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('eway', 'patch'), 405), (('eway', 'post'), 405), (('eway', 'put'), 405), (('gstr2b', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('gstr2b', 'delete'), 204), (('gstr2b', 'patch'), 405), (('gstr2b', 'post'), 405), (('gstr2b', 'put'), 405)]
+O17-STATUSES []
+...............................................................s......P07 routes tried: 2926
+.
+O45 posted models whose admin lacks the shared mixin: []
+..............P07 control (passed session) got 200 on 219; password-only reached 0
+.....................................................................................................................................................................................................................................................................................................................................................................The database refused a write: UNIQUE constraint failed: accounting_budgetline.budget_id, accounting_budgetline.account_id
+................................................................................................................................................................................................................................................................................................PASS sales payment_first notes=2 void_refund=False settled-with-balance 0/40
+..............................................................................................PASS sales payment_first notes=2 void_refund=True settled-with-balance 0/40
+..........PASS sales note_first notes=2 void_refund=False settled-with-balance 0/40
+............PASS O24 a base-currency payment through a euro account is refused naming the currency  [1020 - EEFC EUR is kept in EUR; a payment through it is in EUR, not USD.]
+PASS O24 (mirror) a journal entry in base money on an account kept in euros is refused  [1020 EEFC EUR is kept in EUR; this entry carries base money only, so it is not posted to it. Record the movement as a payment in EUR.]
+..PASS sales note_first notes=2 void_refund=True settled-with-balance 0/40
+PASS purchasing payment_first notes=2 void_refund=False settled-with-balance 0/40
+PASS O109/O209 AR clears when a discount is taken last, 120 amounts  [0 bad: []]
+PASS purchasing payment_first notes=2 void_refund=True settled-with-balance 0/40
+PASS O209 sales: AR clears and FX = invoice base - receipts base over 54 orders  [[]]
+PASS purchasing note_first notes=2 void_refund=False settled-with-balance 0/40
+PASS O209 purchasing: AP clears and FX = -(bill base - payments base) over 54 orders  [[]]
+PASS purchasing note_first notes=2 void_refund=True settled-with-balance 0/40
+.PASS O209 one receipt over three invoices, delete+reapply any: AR clears, FX exact  [[]]
+PASS O209 receipt/note/receipt then re-apply the first: AR 0  [due 0.00/0.00, AR 0E-13/0E-13]
+.....PASS O230 a return line (28 Jan) matched to a payment voided 2 Feb: January foots or the match is refused  [matched True difference 0.00 items 0+0]
+PASS O230 bounce voided in Feb, return in March: Jan, Feb, Mar and Feb-again foot  [feb 0.00 mar 0 feb-again 0.00]
+PASS O209 EUR advance drawn on posting then a receipt split, one deleted and applied again: AR (net of the unpaid advance) and deposits 0  [[]]
+.PASS O230 unmatch/match steps: matched both  [difference 0, unresolved 0, items 0/0]
+PASS O230 unmatch/match steps: deposit unmatched  [difference -1000.00, unresolved 1, items 1/0]
+PASS O230 unmatch/match steps: deposit matched again  [difference 0, unresolved 0, items 0/0]
+PASS O230 unmatch/match steps: return unmatch refused: That payment's own line is still matched to it; unmatch that line first.  [difference 0, unresolved 0, items 0/0]
+PASS O230 void before the deposit's statement: January, February, January again all foot  [jan 0 feb 0 jan-again 0]
+....PASS O109 reverse: after the earning receipt bounces the invoice owes 1,000 again (or the void is refused)  [voided True, due 0.00 -> 1000.00, discount standing 0.00]
+....PASS O109 sales: a receipt applied elsewhere earns no discount here
+PASS O109 sales: a receipt outside the days is refused
+.....................................PASS O109 sales: discount on a 100 part payment of a 1,000 invoice is 2.04  [taken 2.04]
+.....................PASS O250 sales: 490 + 490 within the days earn 10 + 10 and settle 1,000  [earned [Decimal('10.00'), Decimal('10.00')] due 0.00]
+PASS O109 purchasing: discount on a 100 part payment of a 1,000 bill is 2.04  [taken 2.04]
+.................................................sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.sss.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.................0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+..............................................................................................................ssssss...........The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+..............s.s........................................................................................................................................................s.................ssssssss.........................................................................ss...................................................................
+----------------------------------------------------------------------
+Ran 2106 tests in 4660.905s
+
+OK (skipped=328)
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+exit=0 seconds=4676.005677804 end=2026-12-27T06:23:46Z load=10.45 8.39 9.32

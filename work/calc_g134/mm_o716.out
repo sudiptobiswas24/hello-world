@@ -1,0 +1,9 @@
+Migrations for 'hr':
+  apps/hr/migrations/0047_salary_tax.py
+    + Add field income_tax to paycomponent
+    + Add field income_tax to payslipline
+    ~ Alter field basis on paycomponent
+    ~ Alter field statutory on paycomponent
+    ~ Alter field basis on payslipline
+    + Create model EmployeeTaxYear
+    + Create model SalaryTaxSchedule

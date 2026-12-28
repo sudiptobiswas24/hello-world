@@ -1,0 +1,20 @@
+Found 1509 test(s).
+Using existing test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+Using existing clone for alias 'default'...
+Using existing clone for alias 'default'...
+System check identified no issues (0 silenced).
+.......................................................................................................................................................................................................................................................................................................................................................PASS purchases keeps the draft's share after delete (stranded) 
+PASS third unit can be capitalised after the draft is deleted 
+PASS plant == sum of asset costs 
+PASS after the counted draft posts: purchases 0 
+PASS AP net = 3000.03 - 1000.01 
+PASS plant == AP net 
+PASS editing the counted draft to 2 units and posting 
+...PASS foreign capitalise-with-draft leaves purchases 0 and plant == AP net: 24 cases, 0 bad
+.............................................................................................................................................................................................The database refused a write: new row for relation "sales_salesorderline" violates check constraint "order_line_is_item_or_charge"
+DETAIL:  Failing row contains (67, 2026-12-26 18:18:31.070437+00, 2026-12-26 18:18:31.070458+00, 10.0000, 11.20, 298, null, 63, null, 298, 0.00, null, , null, null, null, null, , 0.00, 0.00, null, , , , , null, null).
+.......................................................................................................................................................................[26/Dec/2026 19:09:44,614] - Broken pipe from ('127.0.0.1', 56716)
+........[26/Dec/2026 19:11:34,152] - Broken pipe from ('127.0.0.1', 32854)
+.....................

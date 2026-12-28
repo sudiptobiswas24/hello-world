@@ -1,0 +1,33 @@
+w3: a return credited by hand is not replaced too, and returned goods wait only in an inspection bay (O836, O851)
+
+O836: Delivery.is_credited and draft_replacement read only the credit
+notes naming the return (Invoice.settles_return), which only
+create_return's own notes set. A return taken back without credit, then
+credited by AR from the invoice, read not credited and could be
+replaced: the customer kept the credit and the goods. Now:
+- the invoice's credit_note action takes settles_return (a customer
+  return of that customer), and refuse_settling_the_return, shared with
+  create_return's own notes, credits only what that return brought back,
+  counting the notes already naming it;
+- draft_replacement refuses while a note naming no return credited the
+  line by quantity and leaves it billed for less than it would have
+  shipped with the replacement, naming the note. A claim (a credit by
+  amount) moves no goods and stops nothing.
+
+O851: Delivery._returns_bay took as into any active warehouse nobody
+picks from, so returned company stock could be put in transit, out for
+repair, a vendor's consignment bay or a customer's held bay. Only a
+quarantine bay of the company's own is accepted.
+
+Tests that failed without it (tests_return_inspection):
+  CreditedByHandFromItsInvoiceTests test_a_note_names_only_a_return_that_brought_those_goods_back
+    "This does not take settles_return, and would drop it without a word"
+  CreditedByHandFromItsInvoiceTests test_credited_by_hand_naming_no_return_it_is_not_sent_again_free
+    ValidationError not raised
+  TakenBackIntoTheBayTests test_only_an_inspection_bay_of_the_companys_own_takes_them
+    ValidationError not raised
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

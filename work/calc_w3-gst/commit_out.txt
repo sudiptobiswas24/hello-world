@@ -1,0 +1,33 @@
+[detached HEAD cd0e7172] w3: L30 GSTR-9 and 9C, the statutory due-date calendar, and TDS interest (s.201(1A)) and the s.234E fee paid by challan
+ 45 files changed, 5064 insertions(+), 20 deletions(-)
+ create mode 100644 apps/accounting/migrations/0053_duedaterule_tdsfigure_tdsstatement.py
+ create mode 100644 apps/gst/annual.py
+ create mode 100644 apps/gst/annual_api.py
+ create mode 100644 apps/gst/duedates.py
+ create mode 100644 apps/gst/migrations/0021_annualreturnfiled.py
+ create mode 100644 apps/gst/statutory_api.py
+ create mode 100644 apps/gst/tests_annual.py
+ create mode 100644 apps/gst/tests_duedates.py
+ create mode 100644 apps/purchasing/migrations/0109_tdscharge.py
+ create mode 100644 apps/purchasing/tests_tds_charges.py
+ create mode 100644 apps/web/tests_browser_w3gst_annual.py
+ create mode 100644 apps/web/tests_browser_w3gst_tds.py
+ create mode 100644 frontend/src/modules/accounts/TdsChargeChallanForm.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsChargeForm.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsCharges.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsChargesOwed.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsFigureForm.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsFigures.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsStatementForm.tsx
+ create mode 100644 frontend/src/modules/accounts/TdsStatements.tsx
+ create mode 100644 frontend/src/modules/gst/AnnualReturnForm.tsx
+ create mode 100644 frontend/src/modules/gst/AnnualReturns.tsx
+ create mode 100644 frontend/src/modules/gst/DueDateForm.tsx
+ create mode 100644 frontend/src/modules/gst/DueDates.tsx
+ create mode 100644 frontend/src/modules/gst/Gstr9.tsx
+ create mode 100644 frontend/src/modules/gst/Gstr9c.tsx
+ create mode 100644 frontend/src/modules/gst/StatutoryCalendar.tsx
+ create mode 100644 frontend/src/modules/gst/annual.test.ts
+ create mode 100644 frontend/src/modules/gst/annual.ts
+ create mode 100644 statutory/due_dates.csv
+ create mode 100644 statutory/tds_figures.csv

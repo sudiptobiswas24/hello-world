@@ -1,0 +1,5 @@
+Migrations for 'gst':
+  apps/gst/migrations/0020_portal_exchanges_and_road_updates.py
+    + Create model PortalExchange
+    + Create model EwayBillUpdate
+    + Create constraint portal_exchange_one_document on model portalexchange

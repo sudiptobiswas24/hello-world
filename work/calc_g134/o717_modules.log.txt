@@ -1,0 +1,29 @@
+Found 1133 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................................................................................................................................
+A1 final run took [Decimal('2181.82')]; advance balance 818.18000000000; ledger 818.18
+............M1 both posted: register LWF 18.00 PT 110.00; ledger 128.00
+M1 first voided: register LWF 0 PT 110.00; ledger 110.00
+M1 first again: register LWF 18.00 PT 110.00; ledger 128.00
+M1 second voided: register LWF 18.00 PT 0; ledger 18.00
+M1 second again: register LWF 18.00 PT 110.00; ledger 128.00
+...........................................................................................................................................................................................................................................
+PROBE p30 sqlite: calculate on 5.54s off 4.47s; post on 6.24s off 5.20s
+...................................books 0.00 advance 0.00 slip 0.00
+......recoverable 0.00 owed_back 0.00 line None advance balance 3860.00 ledger 3860.00
+...............................................................................................................................................................................................................................................ssssssssssssssssssssssssssssss.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssss......0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+.....................................................................................................sss......The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+.....s.sss..................................................................
+----------------------------------------------------------------------
+Ran 941 tests in 558.057s
+
+OK (skipped=95)
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...

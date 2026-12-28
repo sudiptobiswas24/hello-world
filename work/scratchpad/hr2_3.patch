@@ -1,0 +1,84 @@
+diff --git a/frontend/src/app/registry.ts b/frontend/src/app/registry.ts
+index 4856b21a..bb84e762 100644
+--- a/frontend/src/app/registry.ts
++++ b/frontend/src/app/registry.ts
+@@ -1156,6 +1156,12 @@ export const MODULES: Module[] = [
+         keywords: "salary wages payslip", load: () => import("../modules/payroll/PayRuns"),
+         detail: () => import("../modules/payroll/PayRunForm"),
+       },
++      {
++        // One slip's lines, opened from its run (hr2); the list is not offered on its own.
++        path: "payslips", label: "Payslips", permission: "hr.view_payslip", hidden: true,
++        keywords: "payslip salary slip arrears lines", load: () => import("../modules/payroll/Payslips"),
++        detail: () => import("../modules/payroll/PayslipForm"),
++      },
+       {
+         path: "my-payslips", label: "My payslips", permission: "hr.view_own_payslip",
+         keywords: "my payslip salary slip wages", load: () => import("../modules/payroll/MyPayslips"),
+diff --git a/frontend/src/modules/payroll/LeaveEntitlements.tsx b/frontend/src/modules/payroll/LeaveEntitlements.tsx
+index f9df95e1..4e9e2bd9 100644
+--- a/frontend/src/modules/payroll/LeaveEntitlements.tsx
++++ b/frontend/src/modules/payroll/LeaveEntitlements.tsx
+@@ -20,6 +20,7 @@ export default function LeaveEntitlements() {
+       columns={columns}
+       rowKey={(row) => row.id}
+       rowHref={(row) => `/payroll/leave-entitlements/${row.id}`}
++      create={{ href: "/payroll/leave-entitlements/new", permission: "hr.add_leaveentitlement" }}
+       searchHint="Employee, policy or note"
+     />
+   );
+diff --git a/frontend/src/modules/payroll/LeavePolicies.tsx b/frontend/src/modules/payroll/LeavePolicies.tsx
+index ad5902b7..95d3b3ad 100644
+--- a/frontend/src/modules/payroll/LeavePolicies.tsx
++++ b/frontend/src/modules/payroll/LeavePolicies.tsx
+@@ -18,6 +18,7 @@ export default function LeavePolicies() {
+       columns={columns}
+       rowKey={(row) => row.id}
+       rowHref={(row) => `/payroll/leave-policies/${row.id}`}
++      create={{ href: "/payroll/leave-policies/new", permission: "hr.add_leavepolicy" }}
+       searchHint="Code or name"
+     />
+   );
+diff --git a/frontend/src/modules/payroll/LeaveYearCloses.tsx b/frontend/src/modules/payroll/LeaveYearCloses.tsx
+index 4c1bd98b..a693d54b 100644
+--- a/frontend/src/modules/payroll/LeaveYearCloses.tsx
++++ b/frontend/src/modules/payroll/LeaveYearCloses.tsx
+@@ -18,6 +18,7 @@ export default function LeaveYearCloses() {
+       columns={columns}
+       rowKey={(row) => row.id}
+       rowHref={(row) => `/payroll/leave-year-closes/${row.id}`}
++      create={{ href: "/payroll/leave-year-closes/new", permission: "hr.add_leaveyearclose" }}
+     />
+   );
+ }
+diff --git a/frontend/src/modules/payroll/PayRevisions.tsx b/frontend/src/modules/payroll/PayRevisions.tsx
+index fda1b47b..5674c65e 100644
+--- a/frontend/src/modules/payroll/PayRevisions.tsx
++++ b/frontend/src/modules/payroll/PayRevisions.tsx
+@@ -20,6 +20,7 @@ export default function PayRevisions() {
+       columns={columns}
+       rowKey={(row) => row.id}
+       rowHref={(row) => `/payroll/pay-revisions/${row.id}`}
++      create={{ href: "/payroll/pay-revisions/new", permission: "hr.add_payrevision" }}
+       searchHint="Employee"
+     />
+   );
+diff --git a/frontend/src/modules/payroll/PayRunForm.tsx b/frontend/src/modules/payroll/PayRunForm.tsx
+index 99e79df8..b815891b 100644
+--- a/frontend/src/modules/payroll/PayRunForm.tsx
++++ b/frontend/src/modules/payroll/PayRunForm.tsx
+@@ -1,4 +1,4 @@
+-import { useNavigate, useParams } from "react-router";
++import { Link, useNavigate, useParams } from "react-router";
+ 
+ import { useState } from "react";
+ 
+@@ -150,7 +150,7 @@ export default function PayRunForm() {
+                 <tbody>
+                   {slips.isLoading ? <tr className="skeleton"><td colSpan={6}><span /></td></tr> : (slips.data?.rows ?? []).map((slip) => (
+                     <tr key={slip.id}>
+-                      <td><strong>{slip.employee}</strong> {slip.name}</td>
++                      <td><Link to={`/payroll/payslips/${slip.id}`}><strong>{slip.employee}</strong> {slip.name}</Link></td>
+                       <td className="k-money">{money(slip.gross)}</td>
+                       <td className="k-money">{money(slip.deductions)}</td>
+                       <td className="k-money">{money(slip.net)}</td>

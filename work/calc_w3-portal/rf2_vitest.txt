@@ -1,0 +1,14 @@
+
+ RUN  v5.0.3 /home/user/work/w3-portal/frontend
+
+
+ Test Files  43 passed (43)
+      Tests  171 passed (171)
+   Start at  03:35:46
+   Duration  182.20s (environment 67%, transform 12%, import 11%, tests 9%)
+
+Environment  jsdom was created 43 times · 324.93s total, 67% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+exit=0

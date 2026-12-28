@@ -1,0 +1,13 @@
+
+ RUN  v5.0.3 /home/user/work/w3-gst/frontend
+
+
+ Test Files  43 passed (43)
+      Tests  171 passed (171)
+   Start at  23:11:19
+   Duration  117.93s (environment 70%, import 11%, tests 10%, transform 10%)
+
+Environment  jsdom was created 43 times · 218.28s total, 70% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

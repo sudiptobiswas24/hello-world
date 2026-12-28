@@ -1,0 +1,8 @@
+21:33 HEAD bb0b26418129f26e7caab157d572e79251c8570b (the PostgreSQL lanes, beside the chain's mig and ist)
+21:33 start pg-a (MemAvailable 4.5 GB)
+22:48 pg-a passed
+22:48 start pg-b (MemAvailable 6.3 GB)
+23:43 pg-b passed
+01:41 start pg-c (MemAvailable 13.9 GB)
+03:25 pg-c passed
+03:25 pg lanes done

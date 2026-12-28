@@ -1,0 +1,37 @@
+Found 100 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...............F......................................................................E.............
+======================================================================
+ERROR: test_kept_matched_by_hand_and_undone_by_the_controller (apps.web.tests_browser_w3gst_26as.Form26asInTheBrowserTests.test_kept_matched_by_hand_and_undone_by_the_controller)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests_browser.py", line 252, in setUp
+    super().setUp()
+  File "/home/user/work/w3-gst/apps/gst/tests_form26as.py", line 72, in setUp
+    ultra, godavari = self.invoice(self.ultra), self.invoice(self.godavari)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: BrowserMixin.invoice() missing 2 required positional arguments: 'day' and 'price'
+
+======================================================================
+FAIL: test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests.py", line 432, in test_no_browser_test_asks_a_link_absent_by_role
+    self.assertEqual(found, [])
+AssertionError: Lists differ: ['web/tests_browser_w3gst_samples.py:59', [35 chars]:60'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'web/tests_browser_w3gst_samples.py:59'
+
++ []
+- ['web/tests_browser_w3gst_samples.py:59',
+-  'web/tests_browser_w3gst_samples.py:60']
+
+----------------------------------------------------------------------
+Ran 100 tests in 1670.136s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...
+exit=1

@@ -1,0 +1,5 @@
+HEAD 44b22f8a9fa08852ea77b1b1ff55650c6070fa72 dirty=0 lane=pg-b
+pg B exit=0
+Found 4176 test(s).
+Ran 4176 tests in 10271.086s
+OK

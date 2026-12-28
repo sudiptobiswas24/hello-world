@@ -1,0 +1,4 @@
+unconstrained number: core.WhatsAppOptIn.number has no partial unique constraint — two documents can share a number.
+guard passed by hand: core/whatsapp.py:237 sets _withdrawing around a save() by hand: call self.write_past_its_guard(fields, flag="_withdrawing") instead.
+
+2 finding(s).

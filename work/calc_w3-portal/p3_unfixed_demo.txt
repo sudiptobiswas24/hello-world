@@ -1,0 +1,55 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FEF
+======================================================================
+ERROR: test_sahyadris_rate_contract_prices_imrans_draft_order (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_sahyadris_rate_contract_prices_imrans_draft_order)
+O876: the demo showed no rate contract. Figures in /home/user/work/calc_w3-portal/part3_demo.py.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_load_demo.py", line 786, in test_sahyadris_rate_contract_prices_imrans_draft_order
+    (contract,) = [row for row in self.read("/api/sales/price-lists/") if row["customer"] is not None]
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 1, got 0)
+
+======================================================================
+FAIL: test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run)
+O875: the demo showed no counter readings. Figures in /home/user/work/calc_w3-portal/part3_counters.py.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_load_demo.py", line 517, in test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run
+    self.assertEqual([(row["machine_code"], row["value"], row["moved"]) for row in rows],
+AssertionError: Lists differ: [] != [('LOOM-05', '1204000.000', '0.000'), ('LO[99 chars]50')]
+
+Second list contains 4 additional elements.
+First extra element 0:
+('LOOM-05', '1204000.000', '0.000')
+
+- []
++ [('LOOM-05', '1204000.000', '0.000'),
++  ('LOOM-05', '1250000.000', '46000.000'),
++  ('EXT-1', '58210.500', '0.000'),
++  ('EXT-1', '58630.250', '419.750')]
+
+======================================================================
+FAIL: test_each_shared_view_is_offered_to_someone_beside_its_keeper (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_each_shared_view_is_offered_to_someone_beside_its_keeper)
+O877: both shared views were shared with roles only their makers held, so nobody could pick them up.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_load_demo.py", line 809, in test_each_shared_view_is_offered_to_someone_beside_its_keeper
+    self.assertEqual(offered("priya", "/sales/invoices"), [("Posted invoices", "Imran Shaikh", False)])
+AssertionError: Lists differ: [] != [('Posted invoices', 'Imran Shaikh', False)]
+
+Second list contains 1 additional elements.
+First extra element 0:
+('Posted invoices', 'Imran Shaikh', False)
+
+- []
++ [('Posted invoices', 'Imran Shaikh', False)]
+
+----------------------------------------------------------------------
+Ran 3 tests in 220.301s
+
+FAILED (failures=2, errors=1)
+Destroying test database for alias 'default'...
+EXIT 1

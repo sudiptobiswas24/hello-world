@@ -1,0 +1,41 @@
+Found 554 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+........................................0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+......................................................................................................................................................................................................................................................................................................................................................F...........................................................................................................................................................................
+======================================================================
+FAIL: test_what_an_asset_stands_on_that_cannot_be_right_is_refused_beside_its_column (apps.imports.tests_cutover.AssetRegisterTests.test_what_an_asset_stands_on_that_cannot_be_right_is_refused_beside_its_column)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/imports/tests_cutover.py", line 332, in test_what_an_asset_stands_on_that_cannot_be_right_is_refused_beside_its_column
+    self.assertEqual(report.errors, [
+AssertionError: Lists differ: [(2, [54 chars] none, schedule_ii_slm, schedule_ii_wdv."), (3[299 chars]'.")] != [(2, [54 chars] none."), (3, 'asset_account', "no account '19[265 chars]'.")]
+
+First differing element 0:
+(2, '[32 chars]one of straight_line, none, schedule_ii_slm, schedule_ii_wdv.")
+(2, '[32 chars]one of straight_line, none.")
+
++ [(2, 'method', "'written_down' is not one of straight_line, none."),
+- [(2,
+-   'method',
+-   "'written_down' is not one of straight_line, none, schedule_ii_slm, "
+-   'schedule_ii_wdv.'),
+   (3, 'asset_account', "no account '1999'."),
+   (4,
+    'asset_account',
+    '6100 is an expense account; what an asset cost stands on an asset account.'),
+   (5,
+    'accumulated_account',
+    '1020 holds money (a bank, cash or card); what was depreciated of it does '
+    'not stand on one.'),
+   (6, 'tax_block', "no tax block 'P99'.")]
+
+----------------------------------------------------------------------
+Ran 554 tests in 1870.219s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+exit=1

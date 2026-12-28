@@ -1,0 +1,14 @@
+DROP DATABASE
+CREATE DATABASE
+before: 623|0
+head=009e17c3 dirty=67 load=20.03 11.72 5.19
+migrate: exit=0 seconds=28.893236427
+check: exit=0 seconds=15.272080851
+show: exit=0 seconds=10.770091430
+mm: exit=0 seconds=19.503399444
+migrate said:   No migrations to apply.
+showmigrations: [X] 39, [ ] 0, squashed lines 21
+makemigrations said: No changes detected
+after: 644|21
+dump lines: 67435, normalised 21342; diff against sq_old normalised: 0 lines
+rows: tables holding rows in either: 8; identical: 8; differing: 0

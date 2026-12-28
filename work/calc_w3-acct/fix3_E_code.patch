@@ -1,0 +1,167 @@
+diff --git a/apps/assets/models.py b/apps/assets/models.py
+index 1642d768..31bafbd1 100644
+--- a/apps/assets/models.py
++++ b/apps/assets/models.py
+@@ -304,6 +304,10 @@ class FixedAsset(Extensible, AuditModel):
+         "assets.UsefulLifeClass", null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
+         help_text="Its Schedule II Part C class: its category's when it went into service. Whether it earns extra "
+                   "shift depreciation is read from this, not from what the category says by then.")
++    residual_justification = models.TextField(
++        blank=True, editable=False,
++        help_text="Why its residual is above 5% of cost: its category's justification when it went into service, "
++                  "which the notes print for the years it is charged. Empty for a residual within 5%.")
+     parent = models.ForeignKey(
+         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="components",
+         help_text="The machine it is a component of (Schedule II Part A (4)): a significant part with a life of its "
+@@ -385,8 +389,9 @@ class FixedAsset(Extensible, AuditModel):
+     # Read through the category, these are what the next asset gets, not
+     # what this one stands on; `manage.py audit_invariants` refuses that read.
+     KEPT_FROM = {"category": STANDS_ON}
+-    # The category's own Part C class, read for the category's own rows: the life a category dates and what the
+-    # notes print beside it are the category's as it stands. An asset's class is its own (life_class_of).
++    # The category's own Part C class, read for the category's own rows: the life a category dates is measured
++    # against the category's class as it stands. An asset's class is its own (life_class_of), and the notes print
++    # the classes its assets kept (notes.disclosure).
+     KEPT_BY = ("statutory_class", "statutory_months")
+ 
+     # In a transaction of its own: a correction of the go-live figures holds the row (below).
+@@ -769,7 +774,8 @@ class FixedAsset(Extensible, AuditModel):
+         if opened is not None:
+             self.capitalisation_entry = opened
+         self.save(update_fields=["number", "in_service_date", "status", "capitalisation_entry",
+-                                 "depreciated_before", "opening_depreciation", "life_months", "updated_at"])
++                                 "depreciated_before", "opening_depreciation", "life_months",
++                                 "residual_justification", "updated_at"])
+         # Its parts go into service with it, each its own asset with its own charges.
+         for part in self.components.filter(status=AssetStatus.DRAFT).order_by("pk"):
+             part.place_in_service(on_date=in_service, _with_its_machine=True)
+@@ -853,6 +859,7 @@ class FixedAsset(Extensible, AuditModel):
+         """
+         method = self.stands_on("method")
+         if method not in schedule_ii.SCHEDULE_II_METHODS:
++            self.residual_justification = ""  # none asked: not one kept from a capitalisation undone since
+             return
+         category = self.category
+         if self.parent_id is None:
+@@ -868,6 +875,9 @@ class FixedAsset(Extensible, AuditModel):
+             raise ValidationError({"salvage_value": [
+                 f"A residual of {residual} is above 5% of its cost ({limit}): Schedule II allows that only with a "
+                 f"justification the notes disclose, set on {category}."]})
++        # Kept as it goes into service, as its method and class are: the notes print the justification its residual
++        # was allowed on, for every year it is charged, whatever the category says for assets to come.
++        self.residual_justification = category.residual_justification if residual > limit else ""
+         if method == DepreciationMethod.SCHEDULE_II_WDV and residual <= 0:
+             raise ValidationError({"salvage_value": [
+                 "A written-down value runs down to a residual: with none, the rate would be every rupee at once."]})
+diff --git a/apps/assets/notes.py b/apps/assets/notes.py
+index 38aa4c03..407ae9d2 100644
+--- a/apps/assets/notes.py
++++ b/apps/assets/notes.py
+@@ -20,7 +20,10 @@ from django.core.exceptions import ValidationError
+ 
+ from apps.core.models import to_date
+ 
+-from .models import AssetStatus, DepreciationEntry, FixedAsset, asset_register
++from apps.accounting.models import round_money
++
++from .models import AssetStatus, DepreciationEntry, DepreciationMethod, FixedAsset, asset_register
++from .schedule_ii import RESIDUAL_LIMIT_PERCENT
+ 
+ FIGURES = ("gross_opening", "additions", "disposals", "gross_adjustments", "gross_closing",
+            "depreciation_opening", "depreciation_for_period", "depreciation_on_disposals",
+@@ -44,13 +47,16 @@ def fixed_asset_schedule(start, end):
+         status=AssetStatus.DISPOSED, disposed_on__gte=start, disposed_on__lte=end)}
+     concerned = set(opening) | set(closing) | set(disposed)
+     assets = {asset.pk: asset for asset in FixedAsset.objects.select_related("category").filter(pk__in=concerned)}
++    by_category = {}
++    for pk in sorted(concerned):
++        by_category.setdefault(assets[pk].category_id, []).append(assets[pk])
+ 
+     rows = {}
+ 
+     def row_for(category):
+         if category.pk not in rows:
+             rows[category.pk] = {"category": category.code, "name": category.name, **{name: ZERO for name in FIGURES},
+-                                 **disclosure(category, start, end)}
++                                 **disclosure(category, start, end, by_category.get(category.pk, ()))}
+         return rows[category.pk]
+ 
+     for pk in sorted(concerned):
+@@ -88,11 +94,37 @@ def fixed_asset_schedule(start, end):
+     return {"start": start, "end": end, "rows": result, "totals": totals}
+ 
+ 
+-def disclosure(category, start, end):
+-    """What Schedule II asks the notes to say of a category, as it stood at the end of the period."""
+-    from .schedule_ii import statutory_class
++def justification_of(asset):
++    """Why its residual is above 5% of cost: kept as it went into service; a draft's is its category's, which it
++    would go into service on."""
++    if asset.status != AssetStatus.DRAFT:
++        return asset.residual_justification
++    over = (asset.salvage_value or ZERO) > round_money(asset.cost * RESIDUAL_LIMIT_PERCENT / 100)
++    return asset.category.residual_justification if over else ""
++
+ 
+-    life_class = statutory_class(category)
++def disclosure(category, start, end, assets=()):
++    """
++    What Schedule II asks the notes to say of a category for the period. The lives are the category's dated rows.
++    The method, Part C class, residual and its justification are what the period's `assets` were charged under:
++    each its own, kept as it went into service (a draft its category's). Read off the category as it stands, a
++    category set for assets to come rewrote the policy printed for years already charged (the w3-acct review,
++    finding 8). Where the assets differ, each is said: the methods and classes in turn, the highest residual, and
++    every justification kept.
++    """
++    from .schedule_ii import SCHEDULE_II_METHODS, life_class_of, statutory_class
++
++    assets = list(assets)
++    if assets:
++        methods = list(dict.fromkeys(asset.stands_on("method") for asset in assets))
++        classes = list(dict.fromkeys(kept for kept in map(life_class_of, assets) if kept is not None))
++    else:
++        methods = [category.method]
++        classes = [statutory_class(category)] if statutory_class(category) else []
++    life_class = classes[0] if len(classes) == 1 else None
++    by_schedule_ii = [asset for asset in assets if asset.stands_on("method") in SCHEDULE_II_METHODS and asset.cost]
++    residuals = [round_money((asset.salvage_value or ZERO) * 100 / asset.cost) for asset in by_schedule_ii]
++    justifications = list(dict.fromkeys(kept for kept in map(justification_of, by_schedule_ii) if kept.strip()))
+     in_force = category.lives.filter(applies_from__lte=end).order_by("-applies_from").first()
+     part_c_years = life_class.life_on(end) if life_class else None
+     changes = [
+@@ -101,13 +133,13 @@ def disclosure(category, start, end):
+         for row in category.lives.filter(applies_from__gte=start, applies_from__lte=end).order_by("applies_from")
+     ]
+     return {
+-        "method": category.get_method_display(),
++        "method": "; ".join(str(DepreciationMethod(method).label) for method in methods if method),
+         "life_months": in_force.life_months if in_force else category.default_life_months,
+-        "part_c": str(life_class) if life_class else "",
++        "part_c": "; ".join(str(kept) for kept in classes),
+         "part_c_life_years": part_c_years,
+         "life_justification": in_force.justification if in_force else "",
+         "life_changes": changes,
+-        "residual_percent": category.residual_percent if category.is_schedule_ii() else None,
+-        "residual_justification": category.residual_justification,
++        "residual_percent": max(residuals) if residuals else None,
++        "residual_justification": " ".join(justifications),
+     }
+ 
+diff --git a/apps/assets/serializers.py b/apps/assets/serializers.py
+index a0992e8f..1d4b6336 100644
+--- a/apps/assets/serializers.py
++++ b/apps/assets/serializers.py
+@@ -47,11 +47,11 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
+                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
+                   "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
+                   "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
+-                  "life_class", "life_class_name", "split_off"]
++                  "life_class", "life_class_name", "split_off", "residual_justification"]
+         read_only_fields = ["number", "bill_line", "status", "disposed_on",
+                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
+                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
+-                            "buyer", "proceeds_account", "retired_by", "life_class"]
++                            "buyer", "proceeds_account", "retired_by", "life_class", "residual_justification"]
+ 
+     def get_life_class_name(self, obj):
+         """Its Schedule II Part C class: kept as it went into service, its category's while a draft."""

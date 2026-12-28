@@ -1,0 +1,46 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+EFF
+======================================================================
+ERROR: FreeSampleCreditTests (unittest.loader._FailedTest.FreeSampleCreditTests)
+----------------------------------------------------------------------
+AttributeError: module 'apps.gst.tests_samples_credit' has no attribute 'FreeSampleCreditTests'
+
+======================================================================
+FAIL: test_the_probe_june_challan_pays_the_440_over_and_the_quarter_lists_it (apps.purchasing.tests_tds_brokers.BrokerTdsPaidOverTests.test_the_probe_june_challan_pays_the_440_over_and_the_quarter_lists_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst-proof/apps/purchasing/tests_tds_brokers.py", line 111, in test_the_probe_june_challan_pays_the_440_over_and_the_quarter_lists_it
+    self.assertEqual([(row["key"], row["section"], row["vendor"], row["pan"], row["bill"], row["base"],
+AssertionError: Lists differ: [] != [('broker-bill-1', '194H', 'Shah Brokers',[71 chars] '')]
+
+Second list contains 1 additional elements.
+First extra element 0:
+('broker-bill-1', '194H', 'Shah Brokers', 'AAAPS1234K', 'BB-2026-00001', Decimal('22000.00'), Decimal('440.00'), '')
+
+- []
++ [('broker-bill-1',
++   '194H',
++   'Shah Brokers',
++   'AAAPS1234K',
++   'BB-2026-00001',
++   Decimal('22000.00'),
++   Decimal('440.00'),
++   '')]
+
+======================================================================
+FAIL: test_undeposited_holds_the_close_and_a_challan_frees_it (apps.purchasing.tests_tds_brokers.BrokerTdsBeforeTheCloseTests.test_undeposited_holds_the_close_and_a_challan_frees_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst-proof/apps/purchasing/tests_tds_brokers.py", line 181, in test_undeposited_holds_the_close_and_a_challan_frees_it
+    with self.assertRaisesMessage(ValidationError, "TDS deducted in it is past its deposit day and not "
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.343s
+
+FAILED (failures=2, errors=1)
+Destroying test database for alias 'default'...

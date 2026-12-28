@@ -1,0 +1,3 @@
+Migrations for 'portal':
+  apps/portal/migrations/0001_initial.py
+    + Create model PortalAccount

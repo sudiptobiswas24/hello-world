@@ -1,0 +1,25 @@
+w3 review: a shift record asks its overlap under the machine's lock, and a part gone mid-month no longer holds up the machine's month
+
+What was wrong, twice in ShiftWorking.save:
+- The query for an overlapping span ran before the machine and its parts were locked, and was not asked
+  again once they were. Two clerks keying 1 to 31 Jan 2027 at once both got through; January's extra shift
+  was charged 633.33 for 316.67 (1,14,000 x 15.5 / (31 x 180)). Review finding 2, proved with race() on
+  PostgreSQL.
+- The charged-month check counted every component, a part disposed of included. Its charge to the day
+  before (to 15 Nov, replaced on the 16th) refused the machine's own month-end record for 1 to 30 Nov,
+  though the machine's November was not charged: only 16 to 30 Nov could be keyed, 105.56 for 211.11.
+  Review finding 7.
+
+What is true now: save and delete hold the machine and the parts its record still moves first (_hold), and
+ask everything after. A part disposed of is not among them: it was charged to the day before at the record
+as it then stood, and that stands, as every charged month does. A delete asks the record as stored.
+
+Failed without the fix: ShiftRecordRaceTests on PostgreSQL (['done', 'done']), and
+AShiftRecordAfterAPartWentTests ("Screw and barrel is charged through 15 Nov 2026").
+apps.assets.tests_schedule_ii 41 OK; apps.assets.tests_races OK on PostgreSQL; apps.web.tests_browser_schedule_ii
+and apps.web.tests_load_demo 60 OK; audit_invariants clean; makemigrations --check clean.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

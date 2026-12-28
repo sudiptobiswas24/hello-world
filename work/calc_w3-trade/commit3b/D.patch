@@ -1,0 +1,546 @@
+diff --git a/apps/purchasing/migrations/0113_purchase_order_remembers_its_bay.py b/apps/purchasing/migrations/0113_purchase_order_remembers_its_bay.py
+new file mode 100644
+index 00000000..14a5d4b2
+--- /dev/null
++++ b/apps/purchasing/migrations/0113_purchase_order_remembers_its_bay.py
+@@ -0,0 +1,48 @@
++"""
++O828: a consignment draw keeps the vendor's bay it took its goods from, where putting them back returns them.
++
++Draws made before this release are found by what each did: the order's own number on the issue that took its
++goods off a bay of its vendor's consignment stock, at nothing (draw_consignment). Each such order is given that
++bay, so a draw made in error last month can be put back as one made today. An order no such issue names stays
++blank. Undone, the column goes and nothing else changes.
++"""
++
++import django.db.models.deletion
++from django.db import migrations, models
++
++
++def remember_the_bays(apps, schema_editor):
++    orders = apps.get_model("purchasing", "PurchaseOrder").objects
++    movements = apps.get_model("inventory", "StockMovement").objects
++    for order in orders.filter(drawn_from__isnull=True).exclude(number="").order_by("pk").only(
++            "pk", "number", "vendor_id"):
++        issue = (movements.filter(reference=order.number, movement_type="issue", value=0, quantity__lt=0,
++                                  warehouse__consignment_vendor_id=order.vendor_id)
++                 .order_by("pk").values_list("warehouse_id", flat=True).first())
++        if issue is not None:
++            orders.filter(pk=order.pk).update(drawn_from_id=issue)
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("inventory", "0064_store_issue_cost_centre_help"),
++        ("purchasing", "0112_purchase_order_keeps_its_rate"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="purchaseorder",
++            name="drawn_from",
++            field=models.ForeignKey(
++                blank=True,
++                editable=False,
++                help_text="The vendor's consignment bay this order drew its goods from, when it is a consignment draw (draw_consignment): where put_back_on_consignment returns them. Set by the draw alone.",
++                null=True,
++                on_delete=django.db.models.deletion.PROTECT,
++                related_name="+",
++                to="inventory.warehouse",
++            ),
++        ),
++        migrations.RunPython(remember_the_bays, migrations.RunPython.noop),
++    ]
+diff --git a/apps/purchasing/models.py b/apps/purchasing/models.py
+index 71cbd5b9..a39313a5 100644
+--- a/apps/purchasing/models.py
++++ b/apps/purchasing/models.py
+@@ -2155,6 +2155,11 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
+         help_text="Where components sit while the subcontractor holds them. Still the "
+                   "company's stock — it has only moved, not been sold.",
+     )
++    drawn_from = models.ForeignKey(
++        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+", editable=False,
++        help_text="The vendor's consignment bay this order drew its goods from, when it is a consignment draw "
++                  "(draw_consignment): where put_back_on_consignment returns them. Set by the draw alone.",
++    )
+     bill_policy = models.CharField(
+         max_length=16, choices=BillPolicy.choices, default=BillPolicy.RECEIVED,
+         help_text="Accept a bill for the whole order, or only for what has actually arrived.",
+@@ -6737,6 +6742,7 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
+     order = PurchaseOrder.objects.create(
+         vendor=vendor, order_date=on_date,
+         reference=f"Consignment draw from {from_warehouse.code}",
++        drawn_from=from_warehouse,
+     )
+     order_line = PurchaseOrderLine.objects.create(
+         order=order, item=item, uom=item.uom, quantity=quantity, unit_price=price,
+@@ -6768,6 +6774,52 @@ def draw_consignment(item, from_warehouse, to_warehouse, quantity, payable_accou
+     return order, bill
+ 
+ 
++@transaction.atomic
++def put_back_on_consignment(order, quantity=None, on_date=None):
++    """
++    The reverse of draw_consignment (O828): goods drawn in error go back on consignment in the vendor's bay they still
++    stand in, and the bill for them is debited. Drawing 500 kg in error from a vendor's bay left only a receipt return
++    and a debit note, which sent the goods to the vendor instead of putting them back where they sat.
++
++    Each step is the draw's own reverse, so each asks what it asks: the receipt is returned (the goods leave our
++    warehouse at what removing them costs, cost_of_removing, the difference to price variance, and the bill is
++    debited for them by the return's own debit note), and the bay takes them back off the books, as the draw took
++    them off at nothing. `quantity` is the stocking unit, all of what is still held unless given; dated
++    `on_date` (correction_date: not before the draw, nor a day still to come).
++
++    A part may go back, and the rest later. What is drawn again afterwards is a new draw.
++    """
++    bay = order.drawn_from
++    if bay is None:
++        raise ValidationError(f"{order.number or order} did not draw goods from a vendor's consignment bay.")
++    if bay.consignment_vendor_id != order.vendor_id:
++        raise ValidationError(f"{bay} no longer holds {order.vendor}'s consignment stock: the goods cannot go back "
++                              "on consignment there.")
++    receipt = order.goods_receipts.filter(posted=True, reverses__isnull=True).order_by("pk").first()
++    if receipt is None:
++        raise ValidationError(f"{order.number} received nothing to put back.")
++    line = receipt.lines.select_related("order_line__item").get()
++    held = line.quantity_returnable()
++    quantity = held if quantity in (None, "") else Decimal(quantity)
++    if quantity <= 0:
++        raise ValidationError("Put back a positive quantity.")
++    if quantity > held:
++        raise ValidationError(f"Only {format(held.normalize(), 'f')} of {line.order_line.item} drawn on {order.number} "
++                              f"is still held; {format(quantity.normalize(), 'f')} cannot go back.")
++    item = line.order_line.item
++    # The bay's position held with the return's own shelves, in the one order the draw took them in: taken after
++    # them, the bay's row could come before one already held (apps.core.lock_order).
++    returned = receipt.create_return(quantities={line: quantity}, on_date=on_date, also_holding=((item, bay),))
++    # Back on the vendor's shelf, off the books as it stood before the draw: nothing is booked for it.
++    StockMovement.objects.create(
++        item=item, warehouse=bay, movement_type=MovementType.RECEIPT,
++        uom=item.uom, quantity=quantity, unit_cost=Decimal("0"), value=Decimal("0"),
++        reference=returned.number, occurred_at=timezone.now(), booked_on=returned.receipt_date,
++        notes=f"Put back on consignment from {order.number}",
++    )
++    return returned
++
++
+ def consignment_on_hand(warehouse=None, vendor=None):
+     """What the company is holding that it does not own."""
+     warehouses = Warehouse.objects.exclude(consignment_vendor__isnull=True)
+@@ -9507,11 +9559,13 @@ class GoodsReceipt(AuditModel):
+     @serialised("posted", held_first="locked_before_returning")
+     @takes_back
+     def create_return(self, quantities=None, debit_bills=True, from_inspection=False, post_notes=True,
+-                      on_date=None):
++                      on_date=None, also_holding=()):
+         """
+         Send goods back. By default all of them; pass `quantities` as
+         {receipt_line: quantity} to send back part, which is what a
+-        partial fault actually looks like.
++        partial fault actually looks like. `also_holding`: more (item, warehouse) positions the caller moves stock
++        at once with the return, held with the return's own shelves in the one lock order: put_back_on_consignment's
++        vendor bay (O828).
+ 
+         Whole-receipt-only was the last place a correction could not be
+         partial. Returning ten units to send back three, then re-receiving
+@@ -9563,9 +9617,10 @@ class GoodsReceipt(AuditModel):
+         # Held before the batches there are read (O650), the shelves post() holds; two returns at once read
+         # each other's L-2 otherwise. A drop-ship's goods were never on a shelf of ours, and post() holds none.
+         shelved = not self.purchase_order.is_drop_ship()
+-        if shelved:
+-            lock_positions(self._shelves((line.order_line, line.warehouse, place)
+-                                         for line, parts in planned for place, _part in parts))
++        if shelved or also_holding:
++            lock_positions([*(self._shelves((line.order_line, line.warehouse, place)
++                                            for line, parts in planned for place, _part in parts) if shelved else ()),
++                            *also_holding])
+ 
+         return_receipt = GoodsReceipt.objects.create(
+             purchase_order=self.purchase_order,
+diff --git a/apps/purchasing/serializers.py b/apps/purchasing/serializers.py
+index e56ed99f..b331717c 100644
+--- a/apps/purchasing/serializers.py
++++ b/apps/purchasing/serializers.py
+@@ -84,8 +84,8 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
+             "shipping_note", "drop_ship_for", "subcontract_warehouse",
+             "receipt_status", "bill_status", "subtotal", "tax_total", "total", "extra", "taxes_taken_under",
+             "not_cancellable", "buyer", "buyer_name",
+-            # Set by the system: the rate it kept when confirmed (O825).
+-            "exchange_rate",
++            # Set by the system: the rate it kept when confirmed (O825), the bay a consignment draw took from (O828).
++            "exchange_rate", "drawn_from",
+         ]
+         # Status moves by confirm/cancel, which ask what they ask. Written
+         # here, a clerk confirmed past the approval tiers. Sales always had
+diff --git a/apps/purchasing/tests_consignment.py b/apps/purchasing/tests_consignment.py
+index 2d79b58c..748fb90c 100644
+--- a/apps/purchasing/tests_consignment.py
++++ b/apps/purchasing/tests_consignment.py
+@@ -278,3 +278,88 @@ class DrawTests(ConsignmentTestCase):
+             self.payable, on_date=datetime.date(2026, 2, 1),
+         )
+         self.assertEqual(self.item.available_at(self.warehouse), Decimal("30"))
++
++
++class PutBackOnConsignmentTests(ConsignmentTestCase):
++    """
++    O828: draw_consignment's reverse. 1,000 kg stand in the vendor's bay; 500 drawn in error at 80.00 raise an
++    order and a bill of 40,000.00. 200 go back: a receipt return takes them off our shelf at what removing them costs
++    (80.00 a kg, 16,000.00), its debit note takes 16,000.00 off the bill, and the bay holds them again off the books
++    (700). The other 300 later: 24,000.00 more; nothing is owed and nothing of the draw is ours. Refusals first:
++    an order that drew from no bay, a bay no longer the vendor's, more than is still held. Over the API as AP.
++    """
++
++    def drawn(self):
++        self.deliver("1000")
++        order, bill = draw_consignment(self.item, self.store, self.warehouse, Decimal("500"), self.payable,
++                                       unit_price=Decimal("80.00"), on_date=datetime.date(2026, 2, 2))
++        self.assertEqual((bill.total(), self.balance(self.payable)), (Decimal("40000.00"), Decimal("-40000.00")))
++        return order
++
++    def test_what_is_put_back_stands_in_the_bay_again_and_the_bill_is_debited(self):
++        from .models import put_back_on_consignment
++
++        order = self.drawn()
++        # An order that drew from no bay (received nothing: deliver() would put 10 more in the vendor's bay).
++        ordinary = PurchaseOrder.objects.create(vendor=self.vendor, order_date=datetime.date(2026, 2, 2))
++        with self.assertRaisesMessage(ValidationError, "did not draw goods from a vendor's consignment bay"):
++            put_back_on_consignment(ordinary, Decimal("1"))
++        with self.assertRaisesMessage(ValidationError, "Only 500 of WDG-1 - Widget drawn on"):
++            put_back_on_consignment(order, Decimal("501"))
++        returned = put_back_on_consignment(order, Decimal("200"), on_date=datetime.date(2026, 2, 3))
++        self.assertEqual([note.total() for note in returned.debit_notes_created], [Decimal("16000.00")])
++        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(self.store)),
++                         (Decimal("300"), Decimal("700")))
++        self.assertEqual((self.balance(self.inventory), self.balance(self.payable)),
++                         (Decimal("24000.00"), Decimal("-24000.00")))
++        self.assertEqual(sum((row["quantity"] for row in consignment_on_hand(vendor=self.vendor)), Decimal("0")),
++                         Decimal("700"))
++        returned = put_back_on_consignment(order, on_date=datetime.date(2026, 2, 4))
++        self.assertEqual([note.total() for note in returned.debit_notes_created], [Decimal("24000.00")])
++        self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(self.store)),
++                         (Decimal("0"), Decimal("1000")))
++        self.assertEqual((self.balance(self.inventory), self.balance(self.payable)), (Decimal("0"), Decimal("0")))
++        with self.assertRaisesMessage(ValidationError, "Only 0 of WDG-1 - Widget drawn on"):
++            put_back_on_consignment(order, Decimal("1"))
++
++    def test_a_bay_no_longer_the_vendors_takes_nothing_back(self):
++        from .models import put_back_on_consignment
++
++        order = self.drawn()
++        other = Party.objects.create(code="V-OTHER", name="Other consignor")
++        PartyRoleAssignment.objects.create(party=other, role=PartyRole.VENDOR)
++        # The bay cannot change hands once stock has moved through it (Warehouse.save), which is what the put-back
++        # relies on; planted past that rule, the put-back refuses rather than give the vendor's goods to another.
++        self.store.consignment_vendor = other
++        with self.assertRaisesMessage(ValidationError, "whose it holds cannot change"):
++            self.store.save()
++        Warehouse.objects.filter(pk=self.store.pk).update(consignment_vendor=other)
++        with self.assertRaisesMessage(ValidationError, "no longer holds"):
++            put_back_on_consignment(PurchaseOrder.objects.get(pk=order.pk), Decimal("100"))
++        self.assertEqual(self.item.on_hand_at(self.warehouse), Decimal("500"))
++
++    def test_over_the_api_ap_puts_back_and_a_clerk_may_not(self):
++        from django.contrib.auth.models import Group, User
++        from django.core.management import call_command
++        from rest_framework.test import APIClient
++
++        call_command("setup_roles", verbosity=0)
++        order = self.drawn()
++
++        def client(name, role):
++            user = User.objects.create_user(name)
++            user.groups.add(Group.objects.get(name=role))
++            api = APIClient()
++            api.force_authenticate(User.objects.get(pk=user.pk))
++            return api
++
++        url = "/api/purchasing/purchasing-reports/put-back-on-consignment/"
++        clerk = client("pc", "Purchasing Clerk")
++        self.assertEqual(clerk.post(url, {"order": order.pk, "quantity": "200"}, format="json").status_code, 403)
++        ap = client("apm", "AP Manager")
++        refused = ap.post(url, {"order": order.pk, "quantity": "501"}, format="json")
++        self.assertEqual(refused.status_code, 400, refused.content)
++        made = ap.post(url, {"order": order.pk, "quantity": "200", "on_date": "2026-02-03"}, format="json")
++        self.assertEqual(made.status_code, 201, made.content)
++        self.assertEqual([note["total"] for note in made.json()["debit_notes"]], ["16000.00"])
++        self.assertEqual(self.item.on_hand_at(self.store), Decimal("700"))
+diff --git a/apps/purchasing/tests_kept_on_the_order_migration.py b/apps/purchasing/tests_kept_on_the_order_migration.py
+index 4d6c5729..92bc3bb8 100644
+--- a/apps/purchasing/tests_kept_on_the_order_migration.py
++++ b/apps/purchasing/tests_kept_on_the_order_migration.py
+@@ -1,6 +1,7 @@
+ """
+-Purchasing 0112 (O825) gives orders made before it the fact they now keep: a confirmed order the rate the table
+-gives its day (1 in the base currency). A draft keeps no rate. Not run in the builder's lane (a
++Purchasing 0112 (O825) and 0113 (O828) give orders made before them the facts they now keep: a confirmed order
++the rate the table gives its day (1 in the base currency), and a consignment draw the vendor's bay its goods came
++off. A draft keeps no rate, and an order that drew from no bay names none. Not run in the builder's lane (a
+ migration test takes minutes); the gate's migration lane runs it.
+ """
+ 
+@@ -13,7 +14,7 @@ from django.test import TransactionTestCase, tag
+ 
+ from apps.e2e.tests_races import fixture
+ 
+-BEFORE, AFTER = ("purchasing", "0111_obligation_rules_loaded"), ("purchasing", "0112_purchase_order_keeps_its_rate")
++BEFORE, AFTER = ("purchasing", "0111_obligation_rules_loaded"), ("purchasing", "0113_purchase_order_remembers_its_bay")
+ 
+ 
+ @tag("migration")
+@@ -28,7 +29,7 @@ class WhatAnOrderKeepsComesThroughTests(TransactionTestCase):
+         executor.migrate(executor.loader.graph.leaf_nodes())
+         super().tearDown()
+ 
+-    def test_a_confirmed_order_takes_its_days_rate(self):
++    def test_a_confirmed_order_takes_its_days_rate_and_a_draw_its_bay(self):
+         from apps.core.models import Currency, ExchangeRate
+ 
+         from .models import PurchaseOrder, PurchaseOrderLine, draw_consignment
+@@ -55,3 +56,5 @@ class WhatAnOrderKeepsComesThroughTests(TransactionTestCase):
+         kept = dict(PurchaseOrder.objects.values_list("pk", "exchange_rate"))
+         self.assertEqual((kept[ordinary.pk], kept[drawn.pk], kept[foreign.pk], kept[draft.pk]),
+                          (Decimal("1"), Decimal("1"), Decimal("90.00"), None))
++        bays = dict(PurchaseOrder.objects.values_list("pk", "drawn_from"))
++        self.assertEqual((bays[ordinary.pk], bays[drawn.pk], bays[foreign.pk]), (None, made.store.pk, None))
+diff --git a/apps/purchasing/views.py b/apps/purchasing/views.py
+index d42f1c8a..be7aa562 100644
+--- a/apps/purchasing/views.py
++++ b/apps/purchasing/views.py
+@@ -39,6 +39,7 @@ from .models import (
+     open_requisition_lines,
+     orders_to_receive,
+     payment_run,
++    put_back_on_consignment,
+     raise_reorder_requisition,
+     reorder_raised,
+     reorder_suggestions,
+@@ -801,7 +802,9 @@ class PurchasingReportViewSet(viewsets.ViewSet):
+ 
+     required_permission = "purchasing.view_purchaseorder"
+ 
+-    action_permission_map = {"draw": "purchasing.post_bill", "raise_reorder": "purchasing.add_purchaserequisition",
++    action_permission_map = {"draw": "purchasing.post_bill", "put_back": "purchasing.post_bill",
++                             "draws": "purchasing.post_bill",
++                             "raise_reorder": "purchasing.add_purchaserequisition",
+                              "raised_by_rules": "purchasing.view_purchaserequisition",
+                              # Payables, read as bills are: a store or a planner reads orders, not what is owed.
+                              "payment_run_report": "purchasing.view_bill", "balance": "purchasing.view_bill",
+@@ -1087,6 +1090,47 @@ class PurchasingReportViewSet(viewsets.ViewSet):
+         return Response({"order": order.number, "order_id": order.pk, "bill": bill.number, "bill_id": bill.pk},
+                         status=201)
+ 
++    @action(detail=False, methods=["get"], url_path="consignment-draws")
++    def draws(self, request):
++        """
++        The consignment draws whose goods are still ours to put back (O828): each order's item, the bay it drew from,
++        what was drawn and what is still held.
++        """
++        rows = []
++        for line in (GoodsReceiptLine.objects.filter(
++                receipt__posted=True, receipt__reverses__isnull=True,
++                receipt__purchase_order__drawn_from__isnull=False)
++                .select_related("receipt__purchase_order__drawn_from", "receipt__purchase_order__vendor",
++                                "order_line__item").order_by("-receipt__receipt_date", "-pk")):
++            held = line.quantity_returnable()
++            if held <= 0:
++                continue
++            order = line.receipt.purchase_order
++            rows.append({"order": order.number, "order_id": order.pk, "drawn_on": line.receipt.receipt_date,
++                         "vendor": str(order.vendor), "item": str(line.order_line.item),
++                         "bay": str(order.drawn_from), "drawn": line.quantity_received, "held": held})
++        return Response(rows)
++
++    @action(detail=False, methods=["post"], url_path="put-back-on-consignment")
++    def put_back(self, request):
++        """
++        The draw's reverse (O828): {"order", "quantity" (all still held unless given), "on_date"}. The goods drawn on
++        the order go back on consignment in the vendor's bay they still stand in, by a receipt return whose debit
++        note takes the bill back for them. Who may draw may put back.
++        """
++        takes_only(request.data, "order", "quantity", "on_date")
++        if request.data.get("order") in (None, ""):
++            raise DRFValidationError({"order": ["Name the consignment draw to put back."]})
++        order = record_or_404(PurchaseOrder, request.data["order"], "order")
++        returned = _run(
++            put_back_on_consignment, order,
++            quantity=number(request.data, "quantity", 4) if request.data.get("quantity") not in (None, "") else None,
++            on_date=request.data.get("on_date"),
++        )
++        return Response({"return": returned.number, "return_id": returned.pk,
++                         "debit_notes": [{"id": note.pk, "number": note.number, "total": note.total()}
++                                         for note in returned.debit_notes_created]}, status=201)
++
+     @action(detail=False, methods=["post"], url_path="raise-reorder-requisition")
+     def raise_reorder(self, request):
+         """
+diff --git a/apps/web/tests_browser_pur3.py b/apps/web/tests_browser_pur3.py
+index 69d01ebf..53d82ebe 100644
+--- a/apps/web/tests_browser_pur3.py
++++ b/apps/web/tests_browser_pur3.py
+@@ -332,7 +332,8 @@ class SubcontractComponentsInTheBrowserTests(ReceivingCase):
+ class DrawConsignmentInTheBrowserTests(ReceivingCase):
+     """
+     The AP Manager draws 200 of the 500 kg the supplier keeps on our floor, at its agreed 95: an order, a receipt into
+-    the main store and a posted bill of 19,000.00, and 300 kg left on consignment.
++    the main store and a posted bill of 19,000.00, and 300 kg left on consignment. 50 of them, drawn in error, are put
++    back (O828): 350 on consignment, 150 ours, a debit note of 4,750.00.
+     """
+ 
+     def setUp(self):
+@@ -367,6 +368,24 @@ class DrawConsignmentInTheBrowserTests(ReceivingCase):
+         page.goto(self.url("/purchasing/draw-consignment"))
+         expect(page.get_by_role("table", name="The vendors' stock on our floor").locator("tbody tr", has_text="PP-RAFFIA")
+                .locator("td").nth(3)).to_have_text("300")
++
++        # O828, the reverse: 50 kg of it drawn in error go back on consignment in the bay, and a debit note takes
++        # 50 x 95 = 4,750.00 off the bill.
++        drawn = page.get_by_role("table", name="Drawn, and still ours to put back").locator("tbody tr",
++                                                                                            has_text=bill.purchase_order.number)
++        expect(drawn.locator("td").nth(5)).to_have_text("200")
++        drawn.get_by_role("button", name=re.compile("^Put back ")).click()
++        form = page.get_by_role("form", name=re.compile("^Put back "))
++        form.get_by_label("Quantity to put back").fill("50")
++        form.get_by_role("button", name="Put back and debit the bill").click()
++        self.toast(page, "debit note")
++        expect(drawn.locator("td").nth(5)).to_have_text("150")
++        expect(page.get_by_role("table", name="The vendors' stock on our floor").locator("tbody tr", has_text="PP-RAFFIA")
++               .locator("td").nth(3)).to_have_text("350")
++        note = Bill.objects.get(debits=bill)
++        self.assertEqual((note.posted, note.total()), (True, Decimal("4750.00")))
++        self.assertEqual((Decimal(self.polymer.on_hand_at(self.floor)), Decimal(self.polymer.on_hand_at(self.warehouse))),
++                         (Decimal("350"), Decimal("150")))
+         self.assertEqual(self.problems, [])
+ 
+     def test_the_clerk_is_not_offered_it(self):
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index d0006fbc..cf6ef2e6 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -396,7 +396,6 @@ missing), **minor**.
+ | O822 | manufacturing, sales | A print design's approval is kept in two places: tooling.PrintDesign.approved_on/approved_by, which readiness() and planning read, and sales.Artwork's versions, which the artwork gate reads. A design approved on PrintDesign while the customer's v2 still waits on sales' artwork reads as ready to print. Wanted: PrintDesign.artwork as an FK to sales.Artwork, with its approval read from the latest version and its own fields retired | rule | open |
+ | O823 | manufacturing | Decision for the owner: Sales Rep and Sales Manager cannot read the WIP and sales-order job view (/api/manufacturing/work-orders/open-jobs/ needs manufacturing.view_workorder), so the sales desk cannot see where a customer's order is on the floor. If they should, setup_roles adds view("manufacturing", "workorder") to both roles | rule | open |
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+-| O828 | purchasing | draw_consignment (purchasing/models.py) has no reverse. Drawing 500 kg in error from a vendor's consignment bay raises an order and a bill, and the only way back is a receipt return plus a debit note. That sends the goods to the vendor instead of putting them back on consignment in the bay where they still sit | rule | open |
+ | O830 | purchasing | The reorder screen and the night's requisition note (purchasing/models.py reorder rows, "on_hand") show On hand as available_at(), which is net of reservations, beside Committed, while projected() uses on_hand_at(). Reserved stock is taken off twice on screen, so On hand + On order + Requisitioned - Committed does not add up to the Projected shown | minor | open |
+ | O831 | purchasing | The Debit note button on BillForm.tsx debits only the whole bill and posts at once. A partial debit of a freight bill that names some of its deliveries (debit_note with quantities and take_back) can only be made over the API, and the "Deliveries taken back" panel works only on a draft debit note, which no screen creates | minor | open |
+ | O832 | purchasing | freight.carry and unbilled_freight never check the sales order's freight terms. A delivery sent ex-works or to-pay, where the customer pays the transporter, is offered in the bill's picker and can be carried on the transporter's bill, so the plant pays the freight too. apps.sales.freight.borne_by_the_plant gives this answer, and nothing calls it | rule | open |
+diff --git a/frontend/src/modules/purchasing/DrawConsignment.tsx b/frontend/src/modules/purchasing/DrawConsignment.tsx
+index e5287c3a..f4d5b934 100644
+--- a/frontend/src/modules/purchasing/DrawConsignment.tsx
++++ b/frontend/src/modules/purchasing/DrawConsignment.tsx
+@@ -17,6 +17,11 @@ interface Held {
+ }
+ interface Warehouse { id: number; code: string; name: string; [key: string]: unknown }
+ interface Drawn { order: string; order_id: number; bill: string; bill_id: number }
++interface Draw {
++  id: string; order: string; order_id: number; drawn_on: string; vendor: string; item: string; bay: string;
++  drawn: string; held: string; [key: string]: unknown;
++}
++interface PutBack { return: string; return_id: number; debit_notes: { id: number; number: string; total: string }[] }
+ 
+ const ENDPOINT = "/api/purchasing/purchasing-reports/";
+ 
+@@ -24,6 +29,9 @@ const ENDPOINT = "/api/purchasing/purchasing-reports/";
+  * A vendor's stock standing on our floor, and drawing some of it into ownership: the moment it is bought. One press
+  * makes the confirmed order, receives it into our own warehouse at the agreed price (or the price given), takes it off
+  * the consignment shelf and posts the bill, so the stock and what is owed for it land together.
++ *
++ * Its reverse (O828): a draw made in error is put back. The goods go back on consignment in the vendor's bay they
++ * still stand in, by a return of the draw's receipt whose debit note takes the bill back for them.
+  */
+ export default function DrawConsignment() {
+   const { can } = useAccess();
+@@ -31,17 +39,21 @@ export default function DrawConsignment() {
+   const held = useGet<Held[]>(`${ENDPOINT}consignment/`);
+   const warehouses = useReference<Warehouse>("/api/inventory/warehouses/");
+   const act = useAct<Drawn>();
++  const draws = useGet<Draw[]>(`${ENDPOINT}consignment-draws/`, undefined, can("purchasing.post_bill"));
++  const back = useAct<PutBack>();
++  const [puttingBack, setPuttingBack] = useState<Draw | null>(null);
++  const [backForm, setBackForm] = useState({ quantity: "", on_date: today() });
+   const [drawing, setDrawing] = useState<Held | null>(null);
+   const [form, setForm] = useState({ quantity: "", to_warehouse: "", unit_price: "", on_date: today() });
+   const own = ((warehouses.data ?? []) as unknown as Record<string, unknown>[]).filter(usableWarehouse) as unknown as Warehouse[];
+-  const draws = can("purchasing.post_bill");
++  const mayDraw = can("purchasing.post_bill");
+ 
+   const columns: Column<Held>[] = [
+     { key: "vendor", label: "Vendor" },
+     { key: "item", label: "Item" },
+     { key: "warehouse", label: "On consignment at", width: "12rem" },
+     { key: "quantity", label: "On hand", kind: "quantity", width: "8rem" },
+-    ...(draws ? [{ key: "draw", label: "", width: "7rem", render: (row: Held) => (
++    ...(mayDraw ? [{ key: "draw", label: "", width: "7rem", render: (row: Held) => (
+       <button type="button" className="btn" aria-label={`Draw ${row.item} from ${row.warehouse}`}
+         onClick={() => { setDrawing(row); setForm({ quantity: "", to_warehouse: "", unit_price: "", on_date: today() }); }}>
+         Draw
+@@ -49,6 +61,34 @@ export default function DrawConsignment() {
+     ) }] : []),
+   ];
+ 
++  const drawColumns: Column<Draw>[] = [
++    { key: "order", label: "Drawn on", width: "9rem" },
++    { key: "drawn_on", label: "Date", kind: "date", width: "8rem" },
++    { key: "item", label: "Item" },
++    { key: "bay", label: "From", width: "12rem" },
++    { key: "drawn", label: "Drawn", kind: "quantity", width: "7rem" },
++    { key: "held", label: "Still ours", kind: "quantity", width: "7rem" },
++    { key: "back", label: "", width: "8rem", render: (row: Draw) => (
++      <button type="button" className="btn" aria-label={`Put back ${row.item} drawn on ${row.order}`}
++        onClick={() => { setPuttingBack(row); setBackForm({ quantity: "", on_date: today() }); }}>
++        Put back
++      </button>
++    ) },
++  ];
++
++  const putBack = async () => {
++    if (!puttingBack) return;
++    const outcome = await back.run("POST", `${ENDPOINT}put-back-on-consignment/`, {
++      order: puttingBack.order_id, on_date: backForm.on_date,
++      ...(backForm.quantity ? { quantity: backForm.quantity } : {}),
++    }, { done: (made) => `Put back on ${made.return}${made.debit_notes.length ? `, debit note ${made.debit_notes.map((note) => note.number).join(", ")} posted` : ""}` });
++    if (outcome.ok) {
++      setPuttingBack(null);
++      void draws.refetch();
++      void held.refetch();
++    }
++  };
++
+   const draw = async () => {
+     if (!drawing) return;
+     const outcome = await act.run("POST", `${ENDPOINT}draw-consignment/`, {
+@@ -67,6 +107,31 @@ export default function DrawConsignment() {
+           rows={(held.data ?? []).map((row) => ({ ...row, id: `${row.warehouse_id}-${row.item_id}` }))}
+           columns={columns} pending={held.isPending} empty="No vendor's stock is on our floor." />
+       )}
++      {mayDraw && (draws.isError ? <ErrorPanel error={draws.error} retry={() => void draws.refetch()} /> : (
++        <DataTable<Draw> caption="Drawn, and still ours to put back"
++          rows={(draws.data ?? []).map((row) => ({ ...row, id: String(row.order_id) }))}
++          columns={drawColumns} pending={draws.isPending} empty="Nothing drawn is still held." />
++      ))}
++      {puttingBack && (
++        <form className="sheet action-form" aria-label={`Put back ${puttingBack.item}`}
++          onSubmit={(event) => { event.preventDefault(); void putBack(); }}>
++          <h2>Put back {puttingBack.item} drawn on {puttingBack.order}</h2>
++          <p className="muted">{quantity(puttingBack.held)} still ours. They go back on consignment in {puttingBack.bay},
++            and the bill is debited for them at once.</p>
++          <div className="field-grid">
++            <Field label="Quantity to put back" hint="Left empty, all still ours">{(id) => (
++              <DecimalInput id={id} value={backForm.quantity} onChange={(value) => setBackForm({ ...backForm, quantity: value })} />
++            )}</Field>
++            <Field label="On">{(id) => (
++              <input id={id} type="date" value={backForm.on_date} onChange={(event) => setBackForm({ ...backForm, on_date: event.target.value })} />
++            )}</Field>
++          </div>
++          <div className="row-actions">
++            <ActionButton primary pending={back.pending} onClick={() => void putBack()}>Put back and debit the bill</ActionButton>
++            <button type="button" className="btn" onClick={() => setPuttingBack(null)}>Not now</button>
++          </div>
++        </form>
++      )}
+       {drawing && (
+         <form className="sheet action-form" aria-label={`Draw ${drawing.item}`}
+           onSubmit={(event) => { event.preventDefault(); void draw(); }}>

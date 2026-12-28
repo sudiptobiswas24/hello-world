@@ -1,0 +1,41 @@
+Found 4 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FFFF
+======================================================================
+FAIL: test_a_loom_taken_off_its_station_after_release_is_photographed_in_the_office (apps.manufacturing.tests_photo_checks.WhereNoStationCanTakeItTests.test_a_loom_taken_off_its_station_after_release_is_photographed_in_the_office)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_photo_checks.py", line 337, in test_a_loom_taken_off_its_station_after_release_is_photographed_in_the_office
+    self.assertEqual(floor.post(self.URL, self.form(check), format="multipart").status_code, 201)
+AssertionError: 403 != 201
+
+======================================================================
+FAIL: test_taken_again_after_a_void_and_never_twice (apps.manufacturing.tests_photo_checks.WhereNoStationCanTakeItTests.test_taken_again_after_a_void_and_never_twice)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_photo_checks.py", line 364, in test_taken_again_after_a_void_and_never_twice
+    self.assertEqual(twice.status_code, 400)
+AssertionError: 403 != 400
+
+======================================================================
+FAIL: test_two_runs_on_one_bank_have_their_photos_taken_in_the_office (apps.manufacturing.tests_photo_checks.WhereNoStationCanTakeItTests.test_two_runs_on_one_bank_have_their_photos_taken_in_the_office)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_photo_checks.py", line 324, in test_two_runs_on_one_bank_have_their_photos_taken_in_the_office
+    self.assertEqual(first.status_code, 201, first.content)
+AssertionError: 403 != 201 : b'{"detail":"You do not have permission to perform this action."}'
+
+======================================================================
+FAIL: test_what_the_office_may_not_send (apps.manufacturing.tests_photo_checks.WhereNoStationCanTakeItTests.test_what_the_office_may_not_send)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/manufacturing/tests_photo_checks.py", line 351, in test_what_the_office_may_not_send
+    self.assertEqual(refused.status_code, 400, (words, refused.content))
+AssertionError: 403 != 400 : ("asks no check 'Bale strap'", b'{"detail":"You do not have permission to perform this action."}')
+
+----------------------------------------------------------------------
+Ran 4 tests in 39.534s
+
+FAILED (failures=4)
+Destroying test database for alias 'default'...

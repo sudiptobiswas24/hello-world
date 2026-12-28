@@ -1,0 +1,17 @@
+HEAD 44b22f8a9fa08852ea77b1b1ff55650c6070fa72 dirty=0 lane=mig
+need accounting: scripts/gate/screenkeys.mjs changed: every app runs
+need assets: scripts/gate/screenkeys.mjs changed: every app runs
+need core: scripts/gate/screenkeys.mjs changed: every app runs
+need gst: scripts/gate/screenkeys.mjs changed: every app runs
+need hr: scripts/gate/screenkeys.mjs changed: every app runs
+need inventory: scripts/gate/screenkeys.mjs changed: every app runs
+need manufacturing: scripts/gate/screenkeys.mjs changed: every app runs
+need planning: scripts/gate/screenkeys.mjs changed: every app runs
+need purchasing: scripts/gate/screenkeys.mjs changed: every app runs
+need quality: scripts/gate/screenkeys.mjs changed: every app runs
+need sales: scripts/gate/screenkeys.mjs changed: every app runs
+need web: scripts/gate/screenkeys.mjs changed: every app runs
+PostgreSQL-only: 1 of 1 needed
+accounting exit=0 Ran 3 tests in 3683.894s OK 
+assets exit=0 Ran 1 test in 1330.574s OK 
+mig: stopped, and the tests it started with it

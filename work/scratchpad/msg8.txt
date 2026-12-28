@@ -1,0 +1,10 @@
+w3: O872 the warehouse choice closes once Confirm has gone
+
+forms/WarehouseChoice.tsx never set asking back after go(chosen), so the
+choice stayed open on a screen that stays put. It closes and clears the
+choice, and offers its button again.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

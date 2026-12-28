@@ -1,0 +1,33 @@
+O717: tax on salary paid over names its challan, with the quarter's statement and each person's year
+
+What was wrong: O716 deducted and deposited the tax on salary, but nothing made its returns. A deposit was a
+statutory remittance with no challan, and no list gave the quarter's statement (Form 24Q, Form 138 from 1 April
+2026) or each person's year for the fourth quarter's annexure and their certificate's Part B.
+
+What is true now:
+- StatutoryRemittance keeps the challan's BSR code, serial number and date from the bank's counterfoil. A
+  remittance against tax on salary's payable is refused without them; given for any other due, they are checked
+  (seven digits, up to five).
+- salary_tax.salary_tds_return(start, end): a row for each posted slip of the quarter that deducted tax, with the
+  person, PAN (or PANNOTAVBL), the salary the slip paid, the tax, the day paid and the challan of that month's
+  remittance. Served at /api/hr/salary-tax-return/ under the TAN, named for the period from statutory/names.csv
+  (salary_tds_return: Form 24Q, Form 138 from 1 April 2026; salary_tds_certificate: Form 16, Form 130), with
+  the year's annexure when the quarter ends on 31 March.
+- salary_tax.salary_tax_year(year): each person's year worked from the posted slips (salary here and elsewhere,
+  the standard deduction, the old regime's deductions, taxable income, the year's tax, deducted here and
+  elsewhere). Served at /api/hr/salary-tax-statements/.
+- Screens Salary tax statement and Tax year statements (hr.view_payslip), in Statutory; the remittance form asks
+  the challan. STATUTORY_REVIEW.md section 16 says what they are; O718 registers the printed certificate and an
+  employee seeing their own year, not built.
+
+Tests (apps.hr.tests_salary_tax.TheStatementAndTheYearTests): a deposit refused without its challan and with a
+five-digit BSR code, then recorded; the quarter April to June of a 1,10,000 salary lists three months at 3,900,
+April's with challan 0510308/00042 of 6 May and the others not paid over; twelve posted months read back as the
+year: 13.2 lakh, 12.45 lakh taxable, 46,800 of tax, 46,800 deducted; the endpoints for the Payroll Officer name
+Form 138 for April to June 2026 and Form 24Q for January to March 2026, and Form 130 for 2026-27, and refuse the
+Sales Rep and Employee Self Service. apps.hr and apps.web: 941 tests OK (95 skipped); vitest 96.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

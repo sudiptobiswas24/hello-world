@@ -1,0 +1,57 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+EEF
+======================================================================
+ERROR: test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told (apps.core.tests_whatsapp.RuleMakerReviewTests.test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/calc_w3-portal/unfixed/apps/core/tests_whatsapp.py", line 660, in test_a_rule_goes_on_when_its_maker_leaves_and_its_keepers_are_told
+    todo = FollowUp.objects.get(assigned_to=keeper)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/calc_w3-portal/unfixed/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/calc_w3-portal/unfixed/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+apps.core.chatter.FollowUp.DoesNotExist: FollowUp matching query does not exist.
+
+======================================================================
+ERROR: test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told (apps.core.tests_whatsapp.RuleMakerReviewTests.test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/calc_w3-portal/unfixed/apps/core/tests_whatsapp.py", line 686, in test_a_rule_whose_maker_loses_its_right_stops_and_its_keepers_are_told
+    todo = FollowUp.objects.get(assigned_to=keeper)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/calc_w3-portal/unfixed/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/calc_w3-portal/unfixed/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+apps.core.chatter.FollowUp.DoesNotExist: FollowUp matching query does not exist.
+
+======================================================================
+FAIL: test_a_whatsapp_rule_stops_sending_what_its_maker_can_no_longer_read (apps.core.tests_whatsapp.RuleMakerReviewTests.test_a_whatsapp_rule_stops_sending_what_its_maker_can_no_longer_read)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/calc_w3-portal/unfixed/apps/core/tests_whatsapp.py", line 640, in test_a_whatsapp_rule_stops_sending_what_its_maker_can_no_longer_read
+    self.assertEqual(list(RuleRun.objects.filter(rule=rule).values_list("done", "words")), [(False, "Refused: " + said)])
+AssertionError: Lists differ: [(True, 'Sent Invoice sent to Acme. Sanjay [45 chars]er')] != [(False, 'Refused: vikram may not read sale[59 chars]d.')]
+
+First differing element 0:
+(True, 'Sent Invoice sent to Acme. Sanjay [44 chars]der')
+(False, 'Refused: vikram may not read sale[58 chars]ad.')
+
+- [(True,
+-   'Sent Invoice sent to Acme. Sanjay Patil on 919876543210: accepted by the '
+-   'provider')]
++ [(False,
++   'Refused: vikram may not read sales orders; a rule sends only what whoever '
++   'sets it up may read.')]
+
+----------------------------------------------------------------------
+Ran 3 tests in 49.140s
+
+FAILED (failures=1, errors=2)
+Destroying test database for alias 'default'...
+exit=1

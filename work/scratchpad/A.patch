@@ -1,0 +1,176 @@
+diff --git a/apps/assets/models.py b/apps/assets/models.py
+index 180b171e..efe13fbf 100644
+--- a/apps/assets/models.py
++++ b/apps/assets/models.py
+@@ -431,6 +431,13 @@ class FixedAsset(Extensible, AuditModel):
+                     raise ValidationError(
+                         f"{self} has been charged or disposed of, which read what the old system had "
+                         "depreciated; those figures can no longer change.")
++            # Split off a capitalised draft, it stands on its machine's entry and line only as that machine's part:
++            # moved off it, its own undo reversed the machine's whole capitalisation and left the machine a draft
++            # at cost on an emptied account. Its reverse is rejoin().
++            if previous is not None and previous.parent_id != self.parent_id and previous.stands_on_its_machine():
++                raise ValidationError({"parent": [
++                    f"{self} was split off {previous.parent} and stands on its capitalisation: it stays a part of "
++                    f"{previous.parent}. Rejoin it to undo the split."]})
+             if previous is not None and previous.tax_block_id != self.tax_block_id and previous.in_service_date:
+                 from .tax import TaxDepreciationYear, year_end
+ 
+@@ -494,6 +501,11 @@ class FixedAsset(Extensible, AuditModel):
+             self.life_months = (category.life_on(day) if category.is_schedule_ii() else None) \
+                 or category.default_life_months
+ 
++    def stands_on_its_machine(self):
++        """Split off its machine's capitalisation (split_off): the two share one entry and one bill line."""
++        return bool(self.parent_id and self.capitalisation_entry_id
++                    and self.parent.capitalisation_entry_id == self.capitalisation_entry_id)
++
+     def _refuse_a_wrong_component(self):
+         """A draft named a component of a machine, or a replacement for one of its parts, is asked here."""
+         if self.replaced_part_id and not self.parent_id:
+@@ -1070,10 +1082,20 @@ class FixedAsset(Extensible, AuditModel):
+                 "to undo — delete the draft instead."
+             )
+         # A part split off a machine stands on the machine's capitalisation: undone with it, never alone.
+-        if self.parent_id and self.parent.capitalisation_entry_id == self.capitalisation_entry_id:
++        if self.stands_on_its_machine():
+             raise ValidationError(
+                 f"{self} was split off {self.parent} and stands on its capitalisation: rejoin it, or undo the "
+                 f"capitalisation of {self.parent}, which takes its parts with it.")
++        # The entry is reversed whole, so whatever else stands on it goes with it or the undo is refused: asked of
++        # the entry, not of the link to the machine, which a row written around save() could lose.
++        sharing = (FixedAsset.objects.filter(capitalisation_entry_id=self.capitalisation_entry_id)
++                   .exclude(pk=self.pk).exclude(status=AssetStatus.CANCELLED)
++                   .exclude(parent_id=self.pk, status=AssetStatus.DRAFT).order_by("pk").first())
++        if sharing is not None:
++            raise ValidationError(
++                f"{self} stands on the capitalisation of {sharing} as well: undone alone, it would take {sharing} "
++                "off the books with it. Rejoin a part split off its machine, or undo the machine's capitalisation, "
++                "which takes its parts with it.")
+         on_date = correction_date(on_date, self.capitalisation_entry.date, f"{self} is not un-capitalised on",
+                                   "it was capitalised")
+         self.capitalisation_entry.create_reversal(
+diff --git a/apps/assets/serializers.py b/apps/assets/serializers.py
+index ffa357bb..a0992e8f 100644
+--- a/apps/assets/serializers.py
++++ b/apps/assets/serializers.py
+@@ -35,6 +35,7 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
+     replaced_part_number = serializers.CharField(source="replaced_part.number", read_only=True, default="")
+     retired_by_number = serializers.CharField(source="retired_by.number", read_only=True, default="")
+     life_class_name = serializers.SerializerMethodField()
++    split_off = serializers.SerializerMethodField()
+ 
+     class Meta:
+         model = FixedAsset
+@@ -46,7 +47,7 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
+                   "asset_account", "accumulated_account", "method", "tax_block", "disposal_proceeds",
+                   "out_on_pass", "damaged_on_return", "buyer", "buyer_name", "proceeds_account", "sale_invoices",
+                   "parent", "parent_number", "replaced_part", "replaced_part_number", "retired_by", "retired_by_number",
+-                  "life_class", "life_class_name"]
++                  "life_class", "life_class_name", "split_off"]
+         read_only_fields = ["number", "bill_line", "status", "disposed_on",
+                             "capitalisation_entry", "disposal_entry", "reinstatement_entry",
+                             "asset_account", "accumulated_account", "method", "disposal_proceeds",
+@@ -59,6 +60,10 @@ class FixedAssetSerializer(ExtensibleSerializerMixin, ModelSerializer):
+         life_class = life_class_of(obj)
+         return str(life_class) if life_class else ""
+ 
++    def get_split_off(self, obj):
++        """Split off its machine's capitalisation: a part of that machine until rejoined, its machine fixed."""
++        return obj.stands_on_its_machine()
++
+     def get_sale_invoices(self, obj):
+         """The invoices (and credit notes) that billed its sale, read from the ledger (O729)."""
+         return obj.sale_invoices() if obj.disposed_on else []
+diff --git a/apps/assets/tests_schedule_ii.py b/apps/assets/tests_schedule_ii.py
+index f469fc15..42c6e8eb 100644
+--- a/apps/assets/tests_schedule_ii.py
++++ b/apps/assets/tests_schedule_ii.py
+@@ -542,3 +542,57 @@ class ScheduleIIApiTests(ScheduleIIFixture):
+         self.assertEqual((row["net_opening"], row["net_closing"]), ("59366.67", "112695.56"))
+         self.assertEqual(self.as_role("Controller").get(
+             "/api/assets/assets/schedule/?start=2026-04-01").status_code, 400)
++
++
++class AfterReview(ScheduleIIFixture):
++    """What the w3-acct review found (calc_w3-acct/review_fix.py: R1 to R6, F1 to F8), each as the fact it protects."""
++
++    def extrusion_line(self):
++        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
++        screw = line.split_off("Screw and barrel", "20000", 60)
++        line.place_in_service(on_date=D(2026, 4, 1))
++        line.refresh_from_db()
++        screw.refresh_from_db()
++        return line, screw
++
++    def replacement(self, line, old, on=D(2026, 11, 16), price="24000", name="Screw and barrel, new"):
++        spare = self.capitalised(price, on, str(Decimal(price) / 20), name=name, life=60)
++        spare.parent, spare.replaced_part = line, old
++        spare.save()
++        spare.place_in_service(on_date=on)
++        spare.refresh_from_db()
++        return spare
++
++
++class ASplitPartStaysOnItsMachineTests(AfterReview):
++    def test_r1_its_machine_is_not_cleared_nor_changed_and_it_is_not_uncapitalised_alone(self):
++        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
++        other = self.capitalised("30000", D(2026, 4, 1), "1500", name="Other machine")
++        screw = line.split_off("Screw and barrel", "20000", 60)
++        controller = self.as_role("Controller")
++        for parent in (None, other.pk):
++            moved = controller.patch(f"/api/assets/assets/{screw.pk}/", {"parent": parent}, format="json")
++            self.assertEqual(moved.status_code, 400, moved.content)
++            self.assertIn("stays a part of", str(moved.json()))
++        self.assertEqual(FixedAsset.objects.get(pk=screw.pk).parent_id, line.pk)
++        # What else is on it is still corrected on the draft.
++        self.assertEqual(controller.patch(f"/api/assets/assets/{screw.pk}/", {"name": "Screw"},
++                                          format="json").status_code, 200)
++        # Written around save(), the link gone: the entry it shares with the machine is still not undone under it.
++        FixedAsset.objects.filter(pk=screw.pk).update(parent=None)
++        with self.assertRaisesMessage(ValidationError, "stands on the capitalisation of FA-draft"):
++            FixedAsset.objects.get(pk=screw.pk).uncapitalise(on_date=D(2026, 4, 10))
++        self.assertEqual(self.balance(self.plant), Decimal("130000.00"))
++        self.assertTrue(all(row["difference"] == 0 for row in register_against_ledger(D(2026, 4, 30))))
++
++    def test_a_part_bought_on_a_bill_of_its_own_is_still_linked_and_unlinked(self):
++        line = self.capitalised("100000", D(2026, 4, 1), "5000", name="Extrusion line")
++        spare = self.capitalised("24000", D(2026, 4, 1), "1200", name="Spare screw", life=60)
++        controller = self.as_role("Controller")
++        self.assertEqual(controller.patch(f"/api/assets/assets/{spare.pk}/", {"parent": line.pk},
++                                          format="json").status_code, 200)
++        unlinked = controller.patch(f"/api/assets/assets/{spare.pk}/", {"parent": None}, format="json")
++        self.assertEqual(unlinked.status_code, 200, unlinked.content)
++        self.assertFalse(unlinked.json()["split_off"])
++        FixedAsset.objects.get(pk=spare.pk).uncapitalise(on_date=D(2026, 4, 10))
++        self.assertEqual(self.balance(self.plant), Decimal("100000.00"))
+diff --git a/apps/web/tests_browser_schedule_ii.py b/apps/web/tests_browser_schedule_ii.py
+index e12c4b68..7a78d0b7 100644
+--- a/apps/web/tests_browser_schedule_ii.py
++++ b/apps/web/tests_browser_schedule_ii.py
+@@ -81,6 +81,9 @@ class ScheduleIIInTheBrowserTests(BrowserMixin, ScheduleIIFixture, StaticLiveSer
+         part = FixedAsset.objects.get(name="Screw and barrel")
+         self.assertEqual((part.parent, part.cost, part.salvage_value), (line, Decimal("20000.00"), Decimal("1000.00")))
+         expect(page.get_by_label("Residual value", exact=True)).to_have_value(re.compile(r"^1,?000(\.00)?$"))
++        # It stands on its machine's capitalisation, so its machine is shown, not offered for change (the review's
++        # p3: cleared here, its own undo reversed the machine's whole entry).
++        expect(page.get_by_label("Component of", exact=True)).to_have_js_property("tagName", "OUTPUT")
+ 
+         # Rejoined from its machine's page, where the part is listed: the part is gone, its cost back on the machine.
+         page.goto(f"{self.live_server_url}/app/accounts/assets/{line.pk}")
+diff --git a/frontend/src/modules/accounts/AssetForm.tsx b/frontend/src/modules/accounts/AssetForm.tsx
+index 93b19920..6b4962d9 100644
+--- a/frontend/src/modules/accounts/AssetForm.tsx
++++ b/frontend/src/modules/accounts/AssetForm.tsx
+@@ -57,7 +57,10 @@ export default function AssetForm() {
+         { key: "life_months", label: "Life (months)", kind: "integer",
+           hint: "The category's, if left empty; under Schedule II a machine follows its category's dated life, a component keeps its own" },
+         { key: "parent", label: "Component of", kind: "pick", pick: MACHINE, show: (row) => String(row.parent_number || "—"),
+-          hint: "A significant part with a life of its own, depreciated separately (Schedule II)" },
++          // Split off a capitalised machine, it stands on that machine's capitalisation: the server refuses a move,
++          // and Rejoin (on the machine's Components) is its way back.
++          createOnly: (row) => Boolean(row.split_off),
++          hint: "A significant part with a life of its own, depreciated separately (Schedule II); a part split off its machine stays on it until rejoined" },
+         { key: "replaced_part", label: "Replaces", kind: "pick", pick: MACHINE, show: (row) => String(row.replaced_part_number || "—"),
+           hint: "The part of the same machine it takes the place of: that one goes off at its book value as this goes into service" },
+         { key: "life_class_name", label: "Part C class", readOnly: true },

@@ -1,0 +1,5 @@
+plain FOR UPDATE: core notifications.py:116 notify() takes select_for_update() without no_key=True, outside a delete(): FOR UPDATE makes a deferred foreign-key check of a row inserted elsewhere wait, which deadlocked against the numbering row (O257). Take FOR NO KEY UPDATE, or lock in the delete() that deletes the row.
+plain FOR UPDATE: core notifications.py:139 _tell_one() takes select_for_update() without no_key=True, outside a delete(): FOR UPDATE makes a deferred foreign-key check of a row inserted elsewhere wait, which deadlocked against the numbering row (O257). Take FOR NO KEY UPDATE, or lock in the delete() that deletes the row.
+
+2 finding(s).
+EXIT 0

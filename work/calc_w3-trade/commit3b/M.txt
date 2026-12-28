@@ -1,0 +1,17 @@
+w3: a tender's confirmed order is not offered a take-back the server refuses (O850)
+
+TenderForm offered "Take back the order" whenever the tender had an
+order, but Tender.take_back_what_it_made refuses unless that order is a
+draft, so on a confirmed order the button always failed. The tender
+reads back its order's status (sales_order_status), and the screen
+offers the take-back only while that order is a draft. The browser test
+(as the Sales Rep) finds no take-back on a confirmed order, and the
+draft's take-back still works.
+
+Test that failed without it: tests_browser_sal2
+ATendersConfirmedOrderInTheBrowserTests test_a_confirmed_order_is_offered_no_take_back.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

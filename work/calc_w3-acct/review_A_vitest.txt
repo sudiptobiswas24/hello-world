@@ -1,0 +1,48 @@
+
+ RUN  v5.0.3 /home/user/work/w3-acct/frontend
+
+ ❯ src/forms/Lines.test.tsx (5 tests | 1 failed) 7517ms
+   ❯ the add row choosing a charge (O495) (5)
+     × adds freight at the price typed, named by its charge, with no taxes named 5565ms
+ ❯ src/shell/commands.test.ts (4 tests | 1 failed) 8842ms
+   ❯ the palette's New entry (4)
+     × comes first for 'new' and the name of every list a record is made on 8515ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/forms/Lines.test.tsx > the add row choosing a charge (O495) > adds freight at the price typed, named by its charge, with no taxes named
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/forms/Lines.test.tsx:57:3
+     55|
+     56| describe("the add row choosing a charge (O495)", () => {
+     57|   it("adds freight at the price typed, named by its charge, with no ta…
+       |   ^
+     58|     const asked = serve(["accounting.view_chargetype"]);
+     59|     const added: NewLine[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/shell/commands.test.ts > the palette's New entry > comes first for 'new' and the name of every list a record is made on
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/shell/commands.test.ts:24:3
+     22|   });
+     23|
+     24|   it("comes first for 'new' and the name of every list a record is mad…
+       |   ^
+     25|     const made = modules.flatMap((module) => module.screens
+     26|       .filter((screen) => screen.detail && screen.create)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 40 passed (42)
+      Tests  2 failed | 168 passed (170)
+   Start at  21:55:06
+   Duration  232.61s (environment 69%, import 11%, tests 10%, transform 9%)
+
+Environment  jsdom was created 42 times · 425.55s total, 69% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

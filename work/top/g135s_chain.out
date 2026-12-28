@@ -1,0 +1,14 @@
+05:43 HEAD 94807aeb27a305de3bf5f260b926ee6e1e1a4e36
+05:43 start ui (MemAvailable 14.3 GB)
+05:53 ui passed
+05:53 start ist (MemAvailable 14.2 GB)
+05:53 start pg-c (MemAvailable 13.8 GB)
+08:23 LANE FAILED: ist did not pass, read /home/user/work/gate_g135s/ist_driver.txt
+08:23 start pg-b (MemAvailable 11.6 GB)
+08:26 pg-c passed
+08:26 start mig (MemAvailable 13.9 GB)
+09:35 pg-b passed
+09:35 start pg-a (MemAvailable 13.7 GB)
+09:47 mig passed
+11:22 pg-a passed
+11:22 chain ended with a lane not passed: ist

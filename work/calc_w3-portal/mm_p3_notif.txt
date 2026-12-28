@@ -1,0 +1,3 @@
+Migrations for 'core':
+  apps/core/migrations/0063_one_unread_notification_a_key.py
+    + Create constraint one_unread_notification_a_key on model notification

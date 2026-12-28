@@ -1,0 +1,32 @@
+tables: A 458, B 458; only in A: []; only in B: []
+DIFFERS  auth_group: A 1 rows, B 0 rows
+    without timestamps, row ids and content type ids: still differ
+    only in A: [1, "Scale bridge"]
+DIFFERS  auth_group_permissions: A 1 rows, B 0 rows
+    only in A: ["Scale bridge", "manufacturing", "add_scalereading"]
+same     auth_permission: 1769 rows
+same     core_documentnumbering: 1 rows
+same     core_guardedright: 17 rows
+DIFFERS  core_recordevent: A 7 rows, B 19 rows
+    without timestamps, row ids and content type ids: still differ
+    only in A: ["", "2026-12-26 17:08:18.910515", "{\"permission\": {\"from\": null, \"to\": {\"id\": 14, \"label\": null}}}", 10, 1, "created", 14, "", "command:migrate", null, ""]
+    only in A: ["", "2026-12-26 17:08:18.943952", "{\"permission\": {\"from\": null, \"to\": {\"id\": 15, \"label\": null}}}", 10, 2, "created", 15, "", "command:migrate", null, ""]
+    only in A: ["", "2026-12-26 17:08:18.993585", "{\"permission\": {\"from\": null, \"to\": {\"id\": 16, \"label\": null}}}", 10, 3, "created", 16, "", "command:migrate", null, ""]
+    only in A: ["", "2026-12-26 17:08:19.028270", "{\"permission\": {\"from\": null, \"to\": {\"id\": 17, \"label\": null}}}", 10, 4, "created", 17, "", "command:migrate", null, ""]
+    only in A: ["", "2026-12-26 17:56:21.367881", "{\"valid_from\": {\"from\": null, \"to\": \"2017-09-26\"}, \"freight_percent\": {\"from\": null, \"to\": \"20.000\"}, \"insurance_percent\": {\"from\": null, \"to\": \"1.125\"}, \"citation\": {\"from\": n
+    only in A: ["", "2026-12-26 17:58:43.384364", "{\"name\": {\"from\": null, \"to\": \"Scale bridge\"}}", 17, 6, "created", 1, "", "command:migrate", null, ""]
+    only in A: ["", "2026-12-26 17:58:43.481043", "{\"permissions\": {\"from\": [], \"to\": [\"Permission object (19)\"]}}", 17, 7, "updated", 1, "permissions", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:51.483210", "{}", 1, 1, "created", 1, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:55.665378", "{\"permission\": {\"from\": null, \"to\": {\"id\": 1, \"label\": null}}}", 3, 2, "created", 1, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:55.740205", "{\"permission\": {\"from\": null, \"to\": {\"id\": 2, \"label\": null}}}", 3, 3, "created", 2, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:55.825605", "{\"permission\": {\"from\": null, \"to\": {\"id\": 3, \"label\": null}}}", 3, 4, "created", 3, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:55.902599", "{\"permission\": {\"from\": null, \"to\": {\"id\": 4, \"label\": null}}}", 3, 5, "created", 4, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:55.964645", "{\"permission\": {\"from\": null, \"to\": {\"id\": 5, \"label\": null}}}", 3, 6, "created", 5, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:56.039095", "{\"permission\": {\"from\": null, \"to\": {\"id\": 6, \"label\": null}}}", 3, 7, "created", 6, "", "command:migrate", null, ""]
+    only in B: ["", "2026-12-26 17:50:56.100946", "{\"permission\": {\"from\": null, \"to\": {\"id\": 7, \"label\": null}}}", 3, 8, "created", 7, "", "command:migrate", null, ""]
+same     django_content_type: 426 rows
+DIFFERS  purchasing_customsvaluationdefault: A 1 rows, B 1 rows
+    without timestamps, row ids and content type ids: the same
+    only in A: ["Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-Customs (N.T.) from 26 September 2017", 0, "2026-12-26 17:56:21.337162", null, 20, 1, 1.125, "
+    only in B: ["Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-Customs (N.T.) from 26 September 2017", 0, "2026-12-26 17:59:41.963289", null, 20, 1, 1.125, "
+tables holding rows in either: 8; identical: 4; differing: 4

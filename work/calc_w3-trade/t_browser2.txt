@@ -1,0 +1,347 @@
+Found 4 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FF..
+======================================================================
+FAIL: test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback (apps.web.tests_browser_incentives.IncentivesInTheBrowserTests.test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_incentives.py", line 104, in test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback
+    self.toast(accounts, "Drawback received")
+  File "/home/user/work/w3-trade/apps/web/tests_browser.py", line 377, in toast
+    expect(page.locator(".toast", has_text=text).first).to_be_visible()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14811, in to_be_visible
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 852, in to_be_visible
+    await self._expect_impl(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to be visible
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_be_visible" locator(".toast").filter(has_text="Drawback received").first with timeout 15000ms
+  - waiting for locator(".toast").filter(has_text="Drawback received").first
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/pending-orders
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/profitability
+  - link "How it's made":
+    - /url: /app/making/cost-sheets
+  - link "Quality":
+    - /url: /app/quality/complaints
+  - link "Accounts":
+    - /url: /app/accounts/cheques
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Sales
+  - navigation "Sales screens":
+    - button "Orders ▾"
+    - button "Invoicing ▾"
+    - button "Customers ▾"
+    - button "Pricing ▾"
+    - button "Team ▾"
+    - link "Broker commission":
+      - /url: /app/sales/broker-commission
+    - button "Reporting ▾"
+    - button "Configuration ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - article:
+    - navigation "Breadcrumb":
+      - link "Export incentives":
+        - /url: /app/sales/export-incentives
+      - text: Duty drawback on SB 1234567
+    - heading "Duty drawback on SB 1234567" [level=1]
+    - text: Outstanding
+    - button "Receive drawback"
+    - button "Write off"
+    - button "Void"
+    - link "Export invoice":
+      - /url: /app/sales/exports/1
+    - form "Receive drawback":
+      - heading "Receive drawback" [level=2]
+      - text: Amount
+      - textbox "Amount": "1350.00"
+      - text: Into
+      - combobox "Into":
+        - option "—"
+        - option "1010 · Bank" [selected]
+      - text: Received on
+      - textbox "Received on" [invalid]: 2026-09-30
+      - text: Received between 26 Dec 2026, when it was booked, and today. Scroll or bank reference
+      - textbox "Scroll or bank reference": DBK-4471
+      - button "Receive drawback"
+      - button "Not now"
+    - text: Shipping bill
+    - status "Shipping bill": 1234567 of 2026-09-14 at INNSA1 · INV-2026-00001
+    - text: Scheme
+    - status "Scheme": Duty drawback
+    - text: Tariff line
+    - status "Tariff line": "63053300"
+    - text: Quantity shipped
+    - status "Quantity shipped": 1,000
+    - text: FOB claimed on
+    - status "FOB claimed on": 1,13,573.00
+    - text: Booked on
+    - status "Booked on": 26 Dec 2026
+    - text: Rate
+    - status "Rate": Duty drawback 63053300 1.5%, at most 1.4 a each from 01 Apr 2026 (not yet confirmed)
+    - text: Booked
+    - status "Booked": 1,400.00
+    - text: Credited on scrips
+    - status "Credited on scrips": "0.00"
+    - text: Received
+    - status "Received": "0.00"
+    - text: Written off
+    - status "Written off": "0.00"
+    - text: Outstanding
+    - status "Outstanding": 1,400.00
+    - text: Voided because
+    - status "Voided because": —
+    - heading "Scrips" [level=2]
+    - table:
+      - rowgroup:
+        - row "Scrip Credits":
+          - columnheader "Scrip"
+          - columnheader
+          - columnheader "Credits"
+      - rowgroup
+    - paragraph: None yet.
+    - heading "Received and written off" [level=2]
+    - table:
+      - rowgroup:
+        - row "Date Amount Account Reference":
+          - columnheader "Date"
+          - columnheader
+          - columnheader "Amount"
+          - columnheader "Account"
+          - columnheader "Reference"
+          - columnheader
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - region "Follow-ups":
+      - heading "Follow-ups" [level=2]
+      - button "Plan a follow-up"
+    - region "Notes":
+      - heading "Notes" [level=2]
+      - textbox "A note":
+        - /placeholder: What was said, what was agreed…
+      - button "Add note" [disabled]
+    - region "Attachments":
+      - heading "Attachments" [level=2]
+      - paragraph: None yet.
+      - text: Attach a file
+    - region "History":
+      - heading "History" [level=2]
+      - table:
+        - rowgroup:
+          - 'row "26 Dec 2026, 17:37 ar_manager Made amount: nothing → 1400.00 booked on: nothing → 2026-12-26 cap per unit: nothing → 1.4000 cap unit: nothing → each created by: nothing → ar_manager fob inr: nothing → 113573.00 income account: nothing → 4950 - Export incentives journal entry: nothing → JE-4 2026-12-26 Duty drawback on SB 1234567 (INV-2026-00 quantity: nothing → 1000.000 rate: nothing → Duty drawback 63053300 1.5%, at most 1.4 a each from 01 Apr 2026 rate percent: nothing → 1.500 receivable account: nothing → 1331 - Drawback receivable scheme: nothing → Duty drawback shipping bill: nothing → SB 1234567 of 14.09.2026 at INNSA1 tariff code: nothing → 63053300 updated by: nothing → ar_manager"':
+            - cell "26 Dec 2026, 17:37"
+            - cell "ar_manager"
+            - 'cell "Made amount: nothing → 1400.00 booked on: nothing → 2026-12-26 cap per unit: nothing → 1.4000 cap unit: nothing → each created by: nothing → ar_manager fob inr: nothing → 113573.00 income account: nothing → 4950 - Export incentives journal entry: nothing → JE-4 2026-12-26 Duty drawback on SB 1234567 (INV-2026-00 quantity: nothing → 1000.000 rate: nothing → Duty drawback 63053300 1.5%, at most 1.4 a each from 01 Apr 2026 rate percent: nothing → 1.500 receivable account: nothing → 1331 - Drawback receivable scheme: nothing → Duty drawback shipping bill: nothing → SB 1234567 of 14.09.2026 at INNSA1 tariff code: nothing → 63053300 updated by: nothing → ar_manager"':
+              - text: Made
+              - list:
+                - listitem: "amount: nothing → 1400.00"
+                - listitem: "booked on: nothing → 2026-12-26"
+                - listitem: "cap per unit: nothing → 1.4000"
+                - listitem: "cap unit: nothing → each"
+                - listitem: "created by: nothing → ar_manager"
+                - listitem: "fob inr: nothing → 113573.00"
+                - listitem: "income account: nothing → 4950 - Export incentives"
+                - listitem: "journal entry: nothing → JE-4 2026-12-26 Duty drawback on SB 1234567 (INV-2026-00"
+                - listitem: "quantity: nothing → 1000.000"
+                - listitem: "rate: nothing → Duty drawback 63053300 1.5%, at most 1.4 a each from 01 Apr 2026"
+                - listitem: "rate percent: nothing → 1.500"
+                - listitem: "receivable account: nothing → 1331 - Drawback receivable"
+                - listitem: "scheme: nothing → Duty drawback"
+                - listitem: "shipping bill: nothing → SB 1234567 of 14.09.2026 at INNSA1"
+                - listitem: "tariff code: nothing → 63053300"
+                - listitem: "updated by: nothing → ar_manager"
+- status
+
+======================================================================
+FAIL: test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale (apps.web.tests_browser_incentives.IncentivesInTheBrowserTests.test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_incentives.py", line 152, in test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale
+    self.toast(accounts, "Scrip credited")
+  File "/home/user/work/w3-trade/apps/web/tests_browser.py", line 377, in toast
+    expect(page.locator(".toast", has_text=text).first).to_be_visible()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14811, in to_be_visible
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 852, in to_be_visible
+    await self._expect_impl(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to be visible
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_be_visible" locator(".toast").filter(has_text="Scrip credited").first with timeout 15000ms
+  - waiting for locator(".toast").filter(has_text="Scrip credited").first
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/pending-orders
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/profitability
+  - link "How it's made":
+    - /url: /app/making/cost-sheets
+  - link "Quality":
+    - /url: /app/quality/complaints
+  - link "Accounts":
+    - /url: /app/accounts/cheques
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Sales
+  - navigation "Sales screens":
+    - button "Orders ▾"
+    - button "Invoicing ▾"
+    - button "Customers ▾"
+    - button "Pricing ▾"
+    - button "Team ▾"
+    - link "Broker commission":
+      - /url: /app/sales/broker-commission
+    - button "Reporting ▾"
+    - button "Configuration ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - article:
+    - navigation "Breadcrumb":
+      - link "RoDTEP scrips":
+        - /url: /app/sales/rodtep-scrips
+      - text: Scrip RD2026000123
+    - heading "Scrip RD2026000123" [level=1]
+    - text: Draft
+    - button "Credit"
+    - button "Void"
+    - button "Delete"
+    - text: Scrip number
+    - textbox "Scrip number": RD2026000123
+    - text: As the ICEGATE ledger shows it Made on
+    - textbox "Made on": 2026-09-20
+    - text: Expires on
+    - textbox "Expires on": 2027-09-19
+    - text: Its last day of use Face
+    - status "Face": 1,590.00
+    - text: Sold or used
+    - status "Sold or used": "0.00"
+    - text: Left on it
+    - status "Left on it": "0.00"
+    - text: Held in
+    - status "Held in": —
+    - text: Voided because
+    - status "Voided because": —
+    - heading "Shipping bills it credits" [level=2]
+    - table:
+      - rowgroup:
+        - row "Shipping bill Shipped Invoice Booked Credited":
+          - columnheader "Shipping bill"
+          - columnheader "Shipped"
+          - columnheader "Invoice"
+          - columnheader "Booked"
+          - columnheader "Credited"
+          - columnheader
+      - rowgroup:
+        - row "1234567 14 Sep 2026 INV-2026-00001 1,590.00 1,590.00 Remove the line":
+          - cell "1234567":
+            - link "1234567":
+              - /url: /app/sales/export-incentives/3
+          - cell "14 Sep 2026"
+          - cell "INV-2026-00001"
+          - cell "1,590.00"
+          - cell "1,590.00"
+          - cell "Remove the line":
+            - button "Remove the line": ×
+    - button "Add a shipping bill"
+    - heading "Sold and used" [level=2]
+    - table:
+      - rowgroup:
+        - row "Date Face Price Loss Reference":
+          - columnheader "Date"
+          - columnheader
+          - columnheader "Face"
+          - columnheader "Price"
+          - columnheader "Loss"
+          - columnheader "Reference"
+          - columnheader
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - region "Follow-ups":
+      - heading "Follow-ups" [level=2]
+      - button "Plan a follow-up"
+    - region "Notes":
+      - heading "Notes" [level=2]
+      - textbox "A note":
+        - /placeholder: What was said, what was agreed…
+      - button "Add note" [disabled]
+    - region "Attachments":
+      - heading "Attachments" [level=2]
+      - paragraph: None yet.
+      - text: Attach a file
+    - region "History":
+      - heading "History" [level=2]
+      - table:
+        - rowgroup:
+          - 'row "26 Dec 2026, 17:38 ar_manager Made created by: nothing → ar_manager expires on: nothing → 2027-09-19 scrip date: nothing → 2026-09-20 scrip number: nothing → RD2026000123 status: nothing → Draft updated by: nothing → ar_manager"':
+            - cell "26 Dec 2026, 17:38"
+            - cell "ar_manager"
+            - 'cell "Made created by: nothing → ar_manager expires on: nothing → 2027-09-19 scrip date: nothing → 2026-09-20 scrip number: nothing → RD2026000123 status: nothing → Draft updated by: nothing → ar_manager"':
+              - text: Made
+              - list:
+                - listitem: "created by: nothing → ar_manager"
+                - listitem: "expires on: nothing → 2027-09-19"
+                - listitem: "scrip date: nothing → 2026-09-20"
+                - listitem: "scrip number: nothing → RD2026000123"
+                - listitem: "status: nothing → Draft"
+                - listitem: "updated by: nothing → ar_manager"
+- status
+
+----------------------------------------------------------------------
+Ran 4 tests in 179.456s
+
+FAILED (failures=2)
+Destroying test database for alias 'default'...

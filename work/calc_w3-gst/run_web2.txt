@@ -1,0 +1,604 @@
+Excluding test tag(s): migration.
+Found 110 test(s).
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Operations to perform:
+  Synchronize unmigrated apps: accounting, admin, assets, auth, contenttypes, core, gst, hr, imports, inventory, manufacturing, messages, planning, purchasing, quality, rest_framework, sales, sessions, staticfiles, web
+  Apply all migrations: (none)
+Synchronizing apps without migrations:
+  Creating tables...
+    Creating table django_admin_log
+    Creating table auth_permission
+    Creating table auth_group
+    Creating table auth_user
+    Creating table django_content_type
+    Creating table django_session
+    Creating table core_country
+    Creating table core_currency
+    Creating table core_exchangerate
+    Creating table core_unitofmeasure
+    Creating table core_partytag
+    Creating table core_party
+    Creating table core_partyroleassignment
+    Creating table core_address
+    Creating table core_contact
+    Creating table core_partybankaccount
+    Creating table core_paymentterms
+    Creating table core_paymenttermsline
+    Creating table core_documentsequence
+    Creating table core_documentnumbering
+    Creating table core_loginfailure
+    Creating table core_documentsequenceyear
+    Creating table core_company
+    Creating table core_recordevent
+    Creating table core_attachment
+    Creating table core_integration
+    Creating table core_apikey
+    Creating table core_apikeyuse
+    Creating table core_guardedright
+    Creating table core_secondfactor
+    Creating table core_recoverycode
+    Creating table core_customfield
+    Creating table core_servererror
+    Creating table core_note
+    Creating table core_followup
+    Creating table core_savedfilter
+    Creating table core_licence
+    Creating table core_roleproposal
+    Creating table core_keptcredential
+    Creating table core_scheduledrun
+    Creating table core_downtimebook
+    Creating table core_spoiledleaf
+    Creating table core_notification
+    Creating table core_signinevent
+    Creating table core_preference
+    Creating table core_companylogo
+    Creating table core_rule
+    Creating table core_rulerun
+    Creating table core_approvalstage
+    Creating table core_stageapproval
+    Creating table inventory_warehouse
+    Creating table inventory_item
+    Creating table inventory_itemunit
+    Creating table inventory_stockmovement
+    Creating table inventory_storagebin
+    Creating table inventory_itemattribute
+    Creating table inventory_itemattributevalue
+    Creating table inventory_itemtemplate
+    Creating table inventory_itemvariantvalue
+    Creating table inventory_stockvaluationsnapshot
+    Creating table inventory_stockposition
+    Creating table inventory_lot
+    Creating table inventory_adjustmentreason
+    Creating table inventory_stockadjustment
+    Creating table inventory_stockadjustmentline
+    Creating table inventory_stockcount
+    Creating table inventory_stockcountline
+    Creating table inventory_stockreservation
+    Creating table inventory_stocktransfer
+    Creating table inventory_stocktransferline
+    Creating table inventory_stocktransferstep
+    Creating table inventory_stocktransfershortclose
+    Creating table inventory_gatevisit
+    Creating table inventory_weighing
+    Creating table inventory_gatepass
+    Creating table inventory_gatepassline
+    Creating table inventory_gatepassreturn
+    Creating table inventory_gatepassloss
+    Creating table inventory_scankey
+    Creating table inventory_indent
+    Creating table inventory_indentline
+    Creating table inventory_storeissue
+    Creating table inventory_storeissueline
+    Creating table inventory_storereturn
+    Creating table inventory_storereturnline
+    Creating table inventory_packagingtype
+    Creating table inventory_packagingmovement
+    Creating table inventory_classificationrun
+    Creating table inventory_itemclassification
+    Creating table accounting_account
+    Creating table accounting_accountingperiod
+    Creating table accounting_journalentry
+    Creating table accounting_journalline
+    Creating table accounting_taxgroup
+    Creating table accounting_tax
+    Creating table accounting_chargetype
+    Creating table accounting_fiscalposition
+    Creating table accounting_fiscalpositiontaxmapping
+    Creating table accounting_partytaxprofile
+    Creating table accounting_payment
+    Creating table accounting_bankstatement
+    Creating table accounting_bankcutoffitem
+    Creating table accounting_bankstatementline
+    Creating table accounting_gstsettings
+    Creating table accounting_letterofundertaking
+    Creating table accounting_gstreturnfiled
+    Creating table accounting_costcentre
+    Creating table accounting_budget
+    Creating table accounting_budgetline
+    Creating table accounting_recurringjournal
+    Creating table accounting_recurringjournalline
+    Creating table accounting_duedaterule
+    Creating table accounting_tdssection
+    Creating table accounting_tdsrate
+    Creating table accounting_tdsfigure
+    Creating table accounting_tdsstatement
+    Creating table accounting_bankrate
+    Creating table accounting_tcssection
+    Creating table accounting_tcsrate
+    Creating table accounting_tcsdeclaration
+    Creating table accounting_tcscertificate
+    Creating table accounting_seededdefault
+    Creating table accounting_booksopening
+    Creating table accounting_restatement
+    Creating table accounting_restatementrate
+    Creating table accounting_restatementline
+    Creating table accounting_prepaidschedule
+    Creating table accounting_prepaidrelease
+    Creating table accounting_bankrule
+    Creating table sales_pricelist
+    Creating table sales_pricelistitem
+    Creating table sales_approvalpolicy
+    Creating table sales_itemsalesterms
+    Creating table sales_customerprofile
+    Creating table sales_salesorder
+    Creating table sales_supplieditem
+    Creating table sales_salesorderline
+    Creating table sales_invoice
+    Creating table sales_invoiceline
+    Creating table sales_invoicelinetax
+    Creating table sales_invoicepayment
+    Creating table sales_depositapplication
+    Creating table sales_deposittaxreversal
+    Creating table sales_invoicediscount
+    Creating table sales_invoicewriteoff
+    Creating table sales_delivery
+    Creating table sales_deliveryline
+    Creating table sales_deliveryallocation
+    Creating table sales_dunninglevel
+    Creating table sales_dunningnotice
+    Creating table sales_quotation
+    Creating table sales_quotationline
+    Creating table sales_commissionplan
+    Creating table sales_salesrep
+    Creating table sales_recurringinvoice
+    Creating table sales_recurringinvoiceline
+    Creating table sales_thirdpartyrelease
+    Creating table sales_thirdpartyreleaseline
+    Creating table sales_calloff
+    Creating table sales_priceindex
+    Creating table sales_priceindexvalue
+    Creating table sales_pricevariationclause
+    Creating table sales_pricevariationbill
+    Creating table sales_pricevariationline
+    Creating table sales_customertds
+    Creating table sales_tcscollection
+    Creating table sales_tcsadvancecount
+    Creating table sales_tcschallan
+    Creating table sales_campaign
+    Creating table sales_lead
+    Creating table sales_opportunity
+    Creating table sales_activity
+    Creating table sales_leadmerge
+    Creating table sales_activityplan
+    Creating table sales_activityplanstep
+    Creating table sales_quotationtext
+    Creating table sales_quotationtemplate
+    Creating table sales_quotationtemplateline
+    Creating table sales_salesteam
+    Creating table sales_salestarget
+    Creating table sales_returninspection
+    Creating table sales_salessettings
+    Creating table sales_brokerscheme
+    Creating table sales_brokercommission
+    Creating table sales_brokerbill
+    Creating table sales_tender
+    Creating table sales_tenderline
+    Creating table sales_tenderbid
+    Creating table sales_emdmovement
+    Creating table sales_artwork
+    Creating table sales_artworkversion
+    Creating table purchasing_vendorprofile
+    Creating table purchasing_receivingtolerance
+    Creating table purchasing_vendorprice
+    Creating table purchasing_requestforquotation
+    Creating table purchasing_rfqline
+    Creating table purchasing_rfqinvitation
+    Creating table purchasing_rfqquote
+    Creating table purchasing_purchaserequisition
+    Creating table purchasing_purchaserequisitionline
+    Creating table purchasing_subcontractcomponent
+    Creating table purchasing_blanketorder
+    Creating table purchasing_blanketorderline
+    Creating table purchasing_purchaseapprovalpolicy
+    Creating table purchasing_budget
+    Creating table purchasing_reorderrule
+    Creating table purchasing_approvaltier
+    Creating table purchasing_purchaseorder
+    Creating table purchasing_purchaseorderline
+    Creating table purchasing_bill
+    Creating table purchasing_billline
+    Creating table purchasing_billlinetax
+    Creating table purchasing_prepaymentapplication
+    Creating table purchasing_billdiscount
+    Creating table purchasing_billpayment
+    Creating table purchasing_goodsreceipt
+    Creating table purchasing_goodsreceiptline
+    Creating table purchasing_landedbyitsbill
+    Creating table purchasing_capitalisedfromstock
+    Creating table purchasing_landedcostapplication
+    Creating table purchasing_receiptroutemove
+    Creating table purchasing_receiptinspection
+    Creating table purchasing_tdsyeartodate
+    Creating table purchasing_tdsdeduction
+    Creating table purchasing_tdschallan
+    Creating table purchasing_tdscharge
+    Creating table purchasing_freightdelivery
+    Creating table purchasing_freightrelease
+    Creating table purchasing_weightclaim
+    Creating table purchasing_customsvaluationdefault
+    Creating table purchasing_billofentry
+    Creating table purchasing_billofentryline
+    Creating table purchasing_purchaseratecontract
+    Creating table purchasing_ratecontractline
+    Creating table purchasing_ratedifferencenote
+    Creating table purchasing_ratedifferenceline
+    Creating table hr_publicholiday
+    Creating table hr_department
+    Creating table hr_employee
+    Creating table hr_leaverloginswitch
+    Creating table hr_leavepolicy
+    Creating table hr_leavepolicyyear
+    Creating table hr_leaveentitlement
+    Creating table hr_leaverequest
+    Creating table hr_timesheet
+    Creating table hr_timesheetentry
+    Creating table hr_statutoryfigure
+    Creating table hr_minimumwage
+    Creating table hr_paycomponent
+    Creating table hr_paycomponentslab
+    Creating table hr_employeecompensation
+    Creating table hr_payrun
+    Creating table hr_payslip
+    Creating table hr_payslipline
+    Creating table hr_statutoryremittance
+    Creating table hr_attendanceday
+    Creating table hr_labourcontractor
+    Creating table hr_contractworker
+    Creating table hr_expenseclaim
+    Creating table hr_expenseline
+    Creating table hr_appraisal
+    Creating table hr_jobopening
+    Creating table hr_applicant
+    Creating table hr_employeepaydetails
+    Creating table hr_salaryadvance
+    Creating table hr_shortfallsettlement
+    Creating table hr_bonusdeclaration
+    Creating table hr_bonusdeclarationline
+    Creating table hr_gratuitypayout
+    Creating table hr_leaveyearclose
+    Creating table hr_leaveyearcloseline
+    Creating table hr_payrevision
+    Creating table hr_arrearsmonth
+    Creating table hr_salarytransferfile
+    Creating table hr_salarytransfer
+    Creating table hr_pfmonthcharge
+    Creating table hr_salarytaxschedule
+    Creating table hr_employeetaxyear
+    Creating table hr_fullandfinalsettlement
+    Creating table hr_settlementrecovery
+    Creating table hr_compoffgrant
+    Creating table hr_halfpunch
+    Creating table hr_employeedocument
+    Creating table hr_trainingrecord
+    Creating table hr_accident
+    Creating table manufacturing_billofmaterials
+    Creating table manufacturing_bomcomponent
+    Creating table manufacturing_bombyproduct
+    Creating table manufacturing_bomsubstitute
+    Creating table manufacturing_shift
+    Creating table manufacturing_downtimereason
+    Creating table manufacturing_downtime
+    Creating table manufacturing_scalereading
+    Creating table manufacturing_fabricroll
+    Creating table manufacturing_costversion
+    Creating table manufacturing_standardcost
+    Creating table manufacturing_materialrate
+    Creating table manufacturing_stagerate
+    Creating table manufacturing_quotepolicy
+    Creating table manufacturing_costsheet
+    Creating table manufacturing_costsheetline
+    Creating table manufacturing_printdesign
+    Creating table manufacturing_tool
+    Creating table manufacturing_toolusage
+    Creating table manufacturing_toolrenewal
+    Creating table manufacturing_manufacturingsettings
+    Creating table manufacturing_workcentre
+    Creating table manufacturing_workorder
+    Creating table manufacturing_workordercomponent
+    Creating table manufacturing_workordersubstitute
+    Creating table manufacturing_workorderoperation
+    Creating table manufacturing_addedcost
+    Creating table manufacturing_materialissue
+    Creating table manufacturing_materialissueline
+    Creating table manufacturing_productionentry
+    Creating table manufacturing_productionbyproduct
+    Creating table manufacturing_timebooking
+    Creating table manufacturing_outsidemovement
+    Creating table manufacturing_testcertificate
+    Creating table manufacturing_energymeter
+    Creating table manufacturing_meterreading
+    Creating table manufacturing_energytariff
+    Creating table manufacturing_bagcount
+    Creating table manufacturing_bale
+    Creating table manufacturing_baleline
+    Creating table manufacturing_scrapreason
+    Creating table manufacturing_productionscrap
+    Creating table manufacturing_operationreport
+    Creating table manufacturing_rebatch
+    Creating table manufacturing_rebatchline
+    Creating table manufacturing_machineclock
+    Creating table manufacturing_tapedoff
+    Creating table manufacturing_coatingcheck
+    Creating table manufacturing_rollmount
+    Creating table manufacturing_processroll
+    Creating table manufacturing_tapespecification
+    Creating table manufacturing_fabricspecification
+    Creating table manufacturing_bagspecification
+    Creating table manufacturing_bagcoatingline
+    Creating table manufacturing_filmspecification
+    Creating table manufacturing_linerspecification
+    Creating table manufacturing_filmroll
+    Creating table manufacturing_tapeload
+    Creating table manufacturing_machine
+    Creating table manufacturing_crewassignment
+    Creating table manufacturing_customermaterialreceipt
+    Creating table manufacturing_customermaterialreceiptline
+    Creating table manufacturing_customermaterialreturn
+    Creating table manufacturing_customermaterialreturnline
+    Creating table manufacturing_jobworkchallan
+    Creating table manufacturing_jobworkline
+    Creating table manufacturing_jobworkloss
+    Creating table manufacturing_setupfamily
+    Creating table manufacturing_changeoverrule
+    Creating table manufacturing_bomchangeorder
+    Creating table manufacturing_complaint
+    Creating table manufacturing_complaintlot
+    Creating table manufacturing_correctiveaction
+    Creating table manufacturing_complaintsettlement
+    Creating table manufacturing_qualityalert
+    Creating table manufacturing_loomstation
+    Creating table manufacturing_stationattempt
+    Creating table manufacturing_coretype
+    Creating table manufacturing_tapecount
+    Creating table manufacturing_loomwaste
+    Creating table manufacturing_maintenanceschedule
+    Creating table manufacturing_maintenancejob
+    Creating table manufacturing_maintenancelabour
+    Creating table manufacturing_spareissue
+    Creating table manufacturing_routing
+    Creating table manufacturing_routingoperation
+    Creating table manufacturing_alternaterouting
+    Creating table manufacturing_taperunsetting
+    Creating table manufacturing_packingline
+    Creating table manufacturing_balepacking
+    Creating table manufacturing_machineposition
+    Creating table manufacturing_spareplacement
+    Creating table manufacturing_productiontarget
+    Creating table manufacturing_counterreading
+    Creating table manufacturing_equipment
+    Creating table manufacturing_maintenancerequest
+    Creating table manufacturing_photocheck
+    Creating table quality_qualitysettings
+    Creating table quality_characteristic
+    Creating table quality_inspectionplan
+    Creating table quality_planline
+    Creating table quality_inspection
+    Creating table quality_reading
+    Creating table quality_instrument
+    Creating table quality_calibration
+    Creating table quality_suppliercertificate
+    Creating table quality_suppliercertificateline
+    Creating table quality_bislicence
+    Creating table quality_bistest
+    Creating table quality_isimarking
+    Creating table planning_forecast
+    Creating table planning_planningsettings
+    Creating table planning_transferroute
+    Creating table planning_planningrun
+    Creating table planning_plannedorder
+    Creating table planning_planningaction
+    Creating table planning_planneddemand
+    Creating table planning_masterscheduleentry
+    Creating table planning_shipmenthistory
+    Creating table assets_assetcategory
+    Creating table assets_fixedasset
+    Creating table assets_depreciationentry
+    Creating table assets_taxblock
+    Creating table assets_taxblockrate
+    Creating table assets_taxblockopening
+    Creating table assets_taxdepreciationyear
+    Creating table assets_taxblockline
+    Creating table gst_unitquantitycode
+    Creating table gst_einvoice
+    Creating table gst_ewaybill
+    Creating table gst_ewaybillupdate
+    Creating table gst_creditclaim
+    Creating table gst_gstr2bstatement
+    Creating table gst_gstr2bline
+    Creating table gst_gstr2bimport
+    Creating table gst_selfinvoice
+    Creating table gst_paymentvoucher
+    Creating table gst_gstcashpayment
+    Creating table gst_gstcashpaymentrow
+    Creating table gst_reversechargecredit
+    Creating table gst_filedreturnfigures
+    Creating table gst_gstledgers
+    Creating table gst_creditreversal
+    Creating table gst_blockedcredit
+    Creating table gst_gstsetoff
+    Creating table gst_gstfigure
+    Creating table gst_gstrate
+    Creating table gst_portalexchange
+    Creating table gst_annualreturnfiled
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
+test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels (apps.web.tests.AFailedBrowserSubtestTravelsTests.test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels) ... ok
+test_every_search_filter_date_and_ordering_field_exists (apps.web.tests.DeclaredListFieldsTests.test_every_search_filter_date_and_ordering_field_exists) ... ok
+test_the_views_were_found (apps.web.tests.DeclaredListFieldsTests.test_the_views_were_found) ... ok
+test_every_adder_sends_each_field_its_list_requires (apps.web.tests.EveryAdderSendsWhatItsListRequiresTests.test_every_adder_sends_each_field_its_list_requires) ... ok
+test_every_api_path_in_the_office_application_resolves (apps.web.tests.EveryAddressAScreenAsksForExistsTests.test_every_api_path_in_the_office_application_resolves) ... FAIL
+test_every_collection_is_kept_on_a_screen_or_says_why_not (apps.web.tests.EveryCollectionIsKeptOnAScreenTests.test_every_collection_is_kept_on_a_screen_or_says_why_not) ... ok
+test_every_literal_link_is_registered_under_its_module (apps.web.tests.EveryLinkNamesAScreenTests.test_every_literal_link_is_registered_under_its_module) ... ok
+test_every_screen_is_grouped_once (apps.web.tests.EveryScreenIsInOneGroupTests.test_every_screen_is_grouped_once) ... ok
+test_every_count_asks_its_list_what_it_can_answer (apps.web.tests.EverySmartButtonNarrowsItsListTests.test_every_count_asks_its_list_what_it_can_answer) ... ok
+test_credit_notes_are_the_invoices_that_credit_one (apps.web.tests.HasOneFilterTests.test_credit_notes_are_the_invoices_that_credit_one) ... ok
+test_a_login_with_no_role_may_do_nothing (apps.web.tests.MeTests.test_a_login_with_no_role_may_do_nothing) ... ok
+test_it_cannot_be_written (apps.web.tests.MeTests.test_it_cannot_be_written) ... ok
+test_nobody_signed_in_is_nobody (apps.web.tests.MeTests.test_nobody_signed_in_is_nobody) ... ok
+test_the_screens_are_told_the_plants_time_zone (apps.web.tests.MeTests.test_the_screens_are_told_the_plants_time_zone) ... ok
+test_who_is_signed_in_and_what_they_may_do (apps.web.tests.MeTests.test_who_is_signed_in_and_what_they_may_do) ... ok
+test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role) ... FAIL
+test_a_write_without_the_csrf_token_is_refused (apps.web.tests.SignInTests.test_a_write_without_the_csrf_token_is_refused) ... ok
+test_signing_in_from_the_address_bar_lands_in_the_application (apps.web.tests.SignInTests.test_signing_in_from_the_address_bar_lands_in_the_application) ... ok
+test_signing_out_needs_the_form_and_ends_the_session (apps.web.tests.SignInTests.test_signing_out_needs_the_form_and_ends_the_session) ... ok
+test_the_page_speaks_to_whoever_is_signing_in (apps.web.tests.SignInTests.test_the_page_speaks_to_whoever_is_signing_in) ... ok
+test_any_address_under_the_application_is_the_same_page (apps.web.tests.ThePageTests.test_any_address_under_the_application_is_the_same_page) ... ok
+test_it_is_never_cached_and_hands_over_the_csrf_cookie (apps.web.tests.ThePageTests.test_it_is_never_cached_and_hands_over_the_csrf_cookie) ... ok
+test_it_may_load_and_talk_to_this_server_only (apps.web.tests.ThePageTests.test_it_may_load_and_talk_to_this_server_only) ... ok
+test_not_built_says_so_rather_than_a_blank_page (apps.web.tests.ThePageTests.test_not_built_says_so_rather_than_a_blank_page) ... ok
+test_signed_out_goes_to_sign_in_and_comes_back (apps.web.tests.ThePageTests.test_signed_out_goes_to_sign_in_and_comes_back) ... ok
+test_the_root_opens_the_application (apps.web.tests.ThePageTests.test_the_root_opens_the_application) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTests.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTests.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTests.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences)
+O613 (weight claims, rate differences, price clauses): worked in calc_g57/cases.py. The copolymer's challan ... ok
+test_a_split_batch_the_laminators_trim_and_a_shipments_certificate (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_split_batch_the_laminators_trim_and_a_shipments_certificate) ... ok
+test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone) ... ok
+test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes)
+O564: the bill for the raffia bought on the circular was typed as "GRAN/2610/118", the shape buy() gives every ... ok
+test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools) ... ok
+test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks) ... ok
+test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over) ... ok
+test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it) ... ok
+test_on_the_tenth_it_is_sahyadris_order_not_narmadas (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_tenth_it_is_sahyadris_order_not_narmadas) ... ok
+test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it) ... ok
+test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st) ... ok
+test_a_span_inside_one_year_is_kept (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_inside_one_year_is_kept) ... ok
+test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register) ... ok
+test_the_crews_hours_read_as_time_booked_and_operator_yield (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_crews_hours_read_as_time_booked_and_operator_yield) ... ok
+test_the_floor_kept_its_attendance_for_the_week (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_floor_kept_its_attendance_for_the_week) ... ok
+test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one) ... ok
+test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled) ... ok
+test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export) ... ok
+test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line) ... ok
+test_itc_04_lists_the_fabric_out_at_the_job_worker (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_itc_04_lists_the_fabric_out_at_the_job_worker) ... ok
+test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan) ... ok
+test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed) ... ok
+test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling) ... ok
+test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back) ... ok
+test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in) ... ok
+test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead) ... ok
+test_the_store_counted_wrote_off_and_moved (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_store_counted_wrote_off_and_moved) ... ok
+test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted) ... ok
+test_the_dealers_list_is_kept_and_is_nobodys_default (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_dealers_list_is_kept_and_is_nobodys_default) ... ok
+test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post) ... ok
+test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals) ... ok
+test_the_monthly_charge_waits_for_next_month (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_monthly_charge_waits_for_next_month) ... ok
+test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them)
+Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in ... ok
+test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off) ... ok
+test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed) ... ok
+test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it)
+O560, worked in /home/user/work/calc_g40_people/o560.py. The demo seeded GRATUITY and gave it to nobody: ... ok
+test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none) ... ok
+test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it)
+O532, worked in /home/user/work/calc_g37_demo/o532.py. The demo took 12% of basic and HRA with no ceiling: ... ok
+test_the_executives_earn_commission_the_meters_are_read_and_leave_carries (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_executives_earn_commission_the_meters_are_read_and_leave_carries) ... ok
+test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed)
+demo_plat: views kept and shared, each login told its morning checks, a few days of sign-ins. ... ok
+test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released) ... ok
+test_9c_waits_for_9_and_neither_is_revised (apps.gst.tests_annual.RefusalTests.test_9c_waits_for_9_and_neither_is_revised) ... ok
+test_a_year_is_given_as_a_year (apps.gst.tests_annual.RefusalTests.test_a_year_is_given_as_a_year) ... ok
+test_a_year_not_ended_is_not_compiled (apps.gst.tests_annual.RefusalTests.test_a_year_not_ended_is_not_compiled) ... ok
+test_not_filed_in_the_year_nor_on_a_day_to_come (apps.gst.tests_annual.RefusalTests.test_not_filed_in_the_year_nor_on_a_day_to_come) ... ok
+test_not_recorded_before_every_months_returns (apps.gst.tests_annual.RefusalTests.test_not_recorded_before_every_months_returns) ... ok
+test_9c_reconciles_the_books_turnover_and_lists_each_difference (apps.gst.tests_annual.TheAnnualReturnTests.test_9c_reconciles_the_books_turnover_and_lists_each_difference) ... ok
+test_a_credit_note_after_the_cut_off_is_flagged_and_reduces_nothing (apps.gst.tests_annual.TheAnnualReturnTests.test_a_credit_note_after_the_cut_off_is_flagged_and_reduces_nothing) ... ok
+test_filed_its_figures_are_kept_and_a_later_note_moves_only_a_fresh_compile (apps.gst.tests_annual.TheAnnualReturnTests.test_filed_its_figures_are_kept_and_a_later_note_moves_only_a_fresh_compile) ... ok
+test_hsn_of_each_side (apps.gst.tests_annual.TheAnnualReturnTests.test_hsn_of_each_side) ... ok
+test_part_v_is_the_next_years_to_the_cut_off_each_flagged (apps.gst.tests_annual.TheAnnualReturnTests.test_part_v_is_the_next_years_to_the_cut_off_each_flagged) ... ok
+test_tables_4_and_5_from_the_years_gstr1 (apps.gst.tests_annual.TheAnnualReturnTests.test_tables_4_and_5_from_the_years_gstr1) ... ok
+test_tables_6_to_9_from_the_years_gstr3b (apps.gst.tests_annual.TheAnnualReturnTests.test_tables_6_to_9_from_the_years_gstr3b) ... ok
+test_the_portals_json_carries_each_amount_exact (apps.gst.tests_annual.TheAnnualReturnTests.test_the_portals_json_carries_each_amount_exact) ... ok
+test_a_clerk_may_not (apps.gst.tests_annual.ThroughTheApiAsTheRoleTests.test_a_clerk_may_not) ... ok
+test_the_gst_officer_reads_files_and_downloads (apps.gst.tests_annual.ThroughTheApiAsTheRoleTests.test_the_gst_officer_reads_files_and_downloads) ... ok
+test_a_month_not_over_and_the_yearly_dues (apps.gst.tests_duedates.NovemberTests.test_a_month_not_over_and_the_yearly_dues) ... ok
+test_each_due_says_what_is_left_for_it (apps.gst.tests_duedates.NovemberTests.test_each_due_says_what_is_left_for_it) ... ok
+test_the_statements_of_a_quarter (apps.gst.tests_duedates.NovemberTests.test_the_statements_of_a_quarter) ... ok
+test_a_span_runs_forward_and_for_at_most_a_year (apps.gst.tests_duedates.RefusalTests.test_a_span_runs_forward_and_for_at_most_a_year) ... ok
+test_not_by_a_clerk (apps.gst.tests_duedates.TheApiAsTheRoleTests.test_not_by_a_clerk) ... ok
+test_read_by_those_who_read_due_dates (apps.gst.tests_duedates.TheApiAsTheRoleTests.test_read_by_those_who_read_due_dates) ... ok
+test_a_list_downloads_as_the_screen_shows_it (apps.web.tests_export.ExportTests.test_a_list_downloads_as_the_screen_shows_it) ... ok
+test_a_rep_downloads_from_the_list_they_read (apps.web.tests_export.ExportTests.test_a_rep_downloads_from_the_list_they_read) ... ok
+test_a_report_downloads_with_its_own_refusals (apps.web.tests_export.ExportTests.test_a_report_downloads_with_its_own_refusals) ... ok
+test_refusals (apps.web.tests_export.ExportTests.test_refusals) ... ok
+test_a_sheet_name_excel_refuses_is_made_one_it_takes (apps.web.tests_export.WriterTests.test_a_sheet_name_excel_refuses_is_made_one_it_takes) ... ok
+test_each_kind_of_cell_is_written_as_what_it_is (apps.web.tests_export.WriterTests.test_each_kind_of_cell_is_written_as_what_it_is) ... ok
+test_the_file_name_is_letters_digits_and_hyphens (apps.web.tests_export.WriterTests.test_the_file_name_is_letters_digits_and_hyphens) ... ok
+
+======================================================================
+FAIL: test_every_api_path_in_the_office_application_resolves (apps.web.tests.EveryAddressAScreenAsksForExistsTests.test_every_api_path_in_the_office_application_resolves)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests.py", line 217, in test_every_api_path_in_the_office_application_resolves
+    self.assertEqual(missing, [])
+AssertionError: Lists differ: ['/api/gst/annual/'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/api/gst/annual/'
+
+- ['/api/gst/annual/']
++ []
+
+======================================================================
+FAIL: test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/web/tests.py", line 432, in test_no_browser_test_asks_a_link_absent_by_role
+    self.assertEqual(found, [])
+AssertionError: Lists differ: ['web/tests_browser_w3gst_annual.py:82'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'web/tests_browser_w3gst_annual.py:82'
+
+- ['web/tests_browser_w3gst_annual.py:82']
++ []
+
+----------------------------------------------------------------------
+Ran 110 tests in 3244.356s
+
+FAILED (failures=2)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+exit=1

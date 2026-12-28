@@ -1,0 +1,1 @@
+var e={draft:`Draft`,sent:`Sent to the customer`,approved:`Approved`,rejected:`Rejected`},t={draft:`draft`,sent:`open`,approved:`done`,rejected:`bad`};export{t as n,e as t};

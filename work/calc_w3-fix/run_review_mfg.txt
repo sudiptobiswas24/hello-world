@@ -1,0 +1,231 @@
+Found 2285 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+........................sssssssss....................................................................TABLET READS ['station-reports']
+SUPERVISOR REFUSED ['cost-versions', 'standard-costs', 'order-profitability', 'run-flow', 'operator-yield', 'lot-trace', 'stations', 'scale-readings', 'weighbridge', 'job-work-challans', 'job-work-lines', 'job-work-losses', 'material-rates', 'stage-rates', 'quote-policies', 'cost-sheets', 'customer-material-receipts', 'customer-material-receipt-lines', 'customer-material-returns', 'customer-material-return-lines', 'energy-tariffs', 'corrective-actions', 'manufacturing-settings']
+..........................................................................................................................................................s.........................................................................................................................................................................................................................................................s.........................................................................The database refused a write: CHECK constraint failed: machine_rate_positive
+.........................................................................................................s....................................................................s..........................................................................................................................................................................................................s....................................................................................................................................................................................s............................................................................................................................................................................................................
+GATE COST: why_held of the bundle, three levels: 27 queries; the Batches list, 25 lots: 39 queries
+.................................................P10 tablet roll at bridged station no reading 400 b'["Scale SC-1 has reported nothing. Check its bridge, or type the weight with a supervisor\'s PIN."]'
+P10 tablet reading 403
+P10 manual no supervisor 400 b'["That PIN is not recognised."]'
+P10 bridge post 201
+P10 roll with bridge reading 201 b'{"code":"FR-260601-D-L17-01","woven_by":null,"net_kg":"104.400","gross_kg":"106.800","declared_m":"1006","metres_from_we'
+.P1 ADD_SCALEREADING HELD BY ['Scale bridge']
+P1 Station 403
+P1 Production Supervisor 403
+P1 Quality Inspector 403
+P1 Quality Manager 403
+P1 Scale bridge 201
+P1 both 403
+P1 superuser 403
+P1 bridge reads []
+P1 bridge station 403
+.P2 admin get 200
+P2 admin post 302
+P2 admin length now 1006.00
+P2 admin delete 403 True
+.P2 PUT same 200 b'{"id":1,"lot":1,"specification":1,"entry":1,"machine":1,"width_mm":"600.00","length_m":"1006.00","net_weight_kg":"104.400","core_weight_kg":"2.400","is_tubular":true,"notes":"","implied_gsm":"86.4811"'
+P2 PUT length 400 b'{"length_m":["FAB-60-87 / FR-260601-D-L17-01 was weighed; its length m is what the weighing recorded. A wrong roll is corrected by voiding its booking and weighing it again, not by an edit."]}'
+P2 POST hand roll 201 b'{"id":2,"lot":2,"specification":1,"entry":null,"machine":1,"width_mm":"600.00","length_m":"500.00","net_weight_kg":"104.400","core_weight_kg":"2.400","is_tubular":true,"notes":"","implied_gsm":"174.0000","metres_per_kg":"4.789272","gsm_deviation_percent":"100.000","within_tolerance":false,"lot_code"'
+P2 PATCH hand roll length 400
+P2 PATCH hand roll entry 400 b'{"entry":["FAB-60-87 / FR-HAND-1 was weighed; its entry is what the weighing recorded. A wrong roll is corrected by voiding its booking and weighing it again, not by an edit."]}'
+P2 DELETE hand roll 400
+P2 model save length refused
+P2 entry voidable? True
+P2 voided; stock 0.0000
+P2 DELETE after void 400 b'["FAB-60-87 / FR-260601-D-L17-01 was weighed; the roll stands as the record of what was weighed, voided or not. Void its booking to correct it."]'
+.P3 FR-260601-S1-L17-01 FR-260601-S2-L17-01
+P3 length 36
+P3 Lot.code max 64 Shift.code max 16
+.P3 codes FR-260601-D-L17-01 FR-260601-D-L17-02
+P3 delete refused ['FAB-60-87 / FR-260601-D-L17-01 was weighed; the roll stands as the record of what was weighed, voided or not. Void its booking to correct it.']
+.P3 after midnight FR-260601-N-L17-01 N 2026-06-01
+P3 after midnight 2 FR-260601-N-L17-02
+P3 morning FR-260602-D-L17-01 2026-06-02
+.P4 op wrong x3 [400, 400, 400]
+P4 right between 200
+P4 other wrong x2 [400, 400]
+P4 right now 400 400
+P4 after 11 min 200
+P4 attempts 7
+P4 locked count True
+.P5 move eating line to other bom 400 b'["Re-draw off-spec tape (100.0000 kg) is a rework recipe and this is its line for TAPE-1000 - PP tape, 1000 denier. Without it the recipe makes good stock out of nothing and leaves the failed batch on'
+P5 bom now eats True
+P5 tiny eating qty 200
+P5 change rework bom item 400 b'["Other (100.0000 kg) is a rework recipe and has no line for PP-RAFFIA - PP homopolymer. Rework consumes the batch it is putting right; without that line this makes good stock out of nothing and leave'
+P5 un-rework 400 b'["Re-draw off-spec tape (100.0000 kg) consumes TAPE-1000 - PP tape, 1000 denier, which is what it makes. That is a loop the explosion will cut without saying so. Mark it as rework if that is what it i'
+P5 delete other line 204
+.P5 delete refused
+P5 queryset delete leaves False
+.P6 count refused TAPE-FOR-F-60 / D-1 has 0 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet drawn. 40 cannot be written off: take anot
+.P6 promised [(<WorkOrder: WO-2026-00001>, Decimal('100.000'))]
+P6 0.001 refused
+P6 load voidable ['voided_at', 'voided_reason']
+P6 plan_issue ValidationError ["TAPE-FOR-F-60 / D-1 has 0 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet drawn. 10 cannot be 
+P6 voided load
+P6 move after withdraw OK
+.P6 refused 51 TAPE-FOR-F-60 / D-1 has 50 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet d
+P6 moved 50
+.P7 PUT version 400 b'{"name":["V1 - Version V1 was published on 2026-06-01; what it posted stands. Make a new version."]}'
+P7 PATCH published_on 200 b'{"id":1,"code":"V1","name":"Version V1","effective_from":"2026-06-01","notes":"","published_at":"2026-12-27T07:34:05.830'
+P7 PATCH notes 200 b'{"id":1,"code":"V1","name":"Version V1","effective_from":"2026-06-01","notes":"ok","published_at":"2026-12-27T07:34:05.8'
+P7 PUT row 400 b'["V1 - Version V1 was published on 2026-06-01; its standards are what its revaluation posted and are not changed (O277).'
+P7 POST row 400 b'["V1 - Version V1 was published on 2026-06-01; its standards are what its revaluation posted and are not changed (O277).'
+P7 roll_up 400 b'["V1 - Version V1 was published on 2026-06-01. Published costs are what stock is valued at; roll up a new version instea'
+P7 roll-up 404 b'\n<!doctype html>\n<html lang="en">\n<head>\n  <title>Not Found</title>\n</head>\n<body>\n  <h1>Not Found</h1><p>The requested '
+P7 publish again 400 b'["V1 - Version V1 was already published on 2026-06-01."]'
+P7 move draft row into published 400 b'{"non_field_errors":["Another record already has this version and item: open that one to change it."]}'
+P7 admin delete 403 True
+P7 admin change get 200
+P7 published_on now 2026-06-01 2026-12-27 07:34:05.830164+00:00
+.P8 fabric-rolls FabricRoll methods ['delete', 'options', 'patch', 'put']
+.
+O376 routes swept: 30 calls: 240
+................
+O231 the lots page: 45 queries for 10 batches, 43 for 30
+.
+Q10 held_because(A): 21 queries in 1 place, 25 in 5
+..........set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+   /api/inventory/items/5/ 200 True
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 True
+   /api/inventory/items/?ordering=standard_cost 200 True
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+SU ['/api/inventory/items/5/', '/api/core/history/?model=inventory.item&id=5', '/api/inventory/items/?search=TAPE', '/api/inventory/items/?ordering=standard_cost']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Quality Inspector ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Warehouse Staff ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Sales Rep ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Process Engineer ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Purchasing Clerk ['/api/core/history/?model=inventory.item&id=5']
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+run cost needle 91.711340
+SU ['/api/core/edit-log/', '/api/manufacturing/work-orders/1/']
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+SU leaks ['/api/core/edit-log/', '/api/inventory/items/']
+.........
+G1 words: {'RB-A': 'BAG-60X100 / RB-A is held: made from BAG-60X100 / BG-260601-D-C1-01, r', 'RB-B': 'BAG-60X100 / RB-B is held: it was re-made from a batch that is held (m', 'BG-260601-D-C1-01': 'BAG-60X100 / BG-260601-D-C1-01 is held: rejected on 2026-06-01 (QC-202', 'G-UNIN': 'BAG-60X100 / G-UNIN has not been inspected and BAG-60X100 - Woven sack', 'G-PASS': '', 'G-REJ': 'BAG-60X100 / G-REJ is held: rejected on 2026-06-01 (QC-2026-00009). It', 'G-EXP': '', 'G-QB': 'QB - Quality bay holds goods awaiting inspection; accept them into a s', 'G-SPLIT': 'QB - Quality bay holds goods awaiting inspection; accept them into a s'}
+..
+G3 held_because_page: 12 queries for 25 lots, 12 for 100
+.
+G4 held_because_page inspected: 12 queries for 8, 12 for 40
+............................................................................Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+............................................................................................................................................................................................s......................................................................................................................................................................................................................The database refused a write: CHECK constraint failed: tape_draw_ratio_stretches
+.............................s..............................................s...................
+TRACE_RING6_DEFAULT {"customers": [], "not_followed": ["RG-5"], "order": [[1, "RG-1"], [2, "RG-2"], [3, "RG-3"], [4, "RG-4"]], "rows_sorted": [[1, "RG-1", "15.0000", ["RG-2"]], [2, "RG-2", "15.0000", ["RG-3"]], [3, "RG-3", "15.0000", ["RG-4"]], [4, "RG-4", "15.0000", ["RG-5"]]]}
+TRACE_RING6_DEPTH10 {"customers": [], "not_followed": [], "order": [[1, "RG-1"], [2, "RG-2"], [3, "RG-3"], [4, "RG-4"], [5, "RG-5"], [6, "RG-6"]], "rows_sorted": [[1, "RG-1", "15.0000", ["RG-2"]], [2, "RG-2", "15.0000", ["RG-3"]], [3, "RG-3", "15.0000", ["RG-4"]], [4, "RG-4", "15.0000", ["RG-5"]], [5, "RG-5", "15.0000", ["RG-6"]], [6, "RG-6", "15.0000", ["RG-1"]]]}
+.
+TRACE_PLAIN {"customers": [["RB-A", "150.0000"]], "not_followed": [], "order": [[1, "BG-260601-D-C1-01"]], "rows_sorted": [[1, "BG-260601-D-C1-01", "300.0000", ["RB-A", "RB-B"]]]}
+TRACE_DIAMOND {"customers": [["RB-A", "150.0000"]], "not_followed": [], "order": [[1, "BG-260601-D-C1-01"], [2, "RB-A"], [2, "RB-B"]], "rows_sorted": [[1, "BG-260601-D-C1-01", "300.0000", ["RB-A", "RB-B"]], [2, "RB-A", "10.0000", ["RB-J", "RB-K"]], [2, "RB-B", "10.0000", ["RB-J", "RB-K"]]]}
+TRACE_DEEP {"customers": [], "not_followed": ["C4"], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"], [3, "C2"], [4, "C3"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]], [3, "C2", "110.0000", ["C3", "C3x"]], [4, "C3", "90.0000", ["C4", "C4x"]]]}
+TRACE_DEEP10 {"customers": [], "not_followed": [], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"], [3, "C2"], [4, "C3"], [5, "C4"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]], [3, "C2", "110.0000", ["C3", "C3x"]], [4, "C3", "90.0000", ["C4", "C4x"]], [5, "C4", "70.0000", ["C5", "C5x"]]]}
+TRACE_DEEP2 {"customers": [], "not_followed": ["C2"], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]]]}
+.......................sss...................................
+TRACE_LOOP {"customers": [], "not_followed": [], "rows": [[1, "RG-1", ["RG-2"]], [2, "RG-2", ["RG-1"]]]}
+.
+TRACE_PLAIN {"customers": [["RB-A", "150.0000"]], "not_followed": [], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]]]}
+TRACE_DEEP {"customers": [["RB-A", "150.0000"]], "not_followed": ["C4"], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]]]}
+TRACE_DEEPER {"customers": [["RB-A", "150.0000"]], "not_followed": [], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]], [5, "C4", "RB-2026-00006", "70.0000", ["C5", "C5x"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]], [5, "C4", "RB-2026-00006", "70.0000", ["C5", "C5x"]]]}
+.............................................................................................................................................sP9 positional lot ['named draw past the promise']
+P9 comment only ['named draw past the promise']
+P9 two removals one asked ['named draw past the promise']
+P9 direct movement no cost_of_removing ['named draw past the promise']
+P9 weighed word in comment+unrelated raise ['weighed record written over the api', 'weighed record written over the api']
+P9 weighed guard not conditioned ['weighed record written over the api', 'weighed record written over the api']
+.s.Posting 106.8 kg failed (answer lost); trying again while it stands.
+...Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+...Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Dropped 106.8 kg: the scale moved before it was posted.
+..Scale port lost (the port was closed); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (could not open port /dev/ttyUSB0); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Posting 106.8 kg failed (connection refused); trying again while it stands.
+Dropped 106.8 kg: the scale moved before it was posted.
+.Posting 106.8 kg failed (connection refused); trying again while it stands.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+......
+----------------------------------------------------------------------
+Ran 2234 tests in 2030.771s
+
+OK (skipped=23)
+Destroying test database for alias 'default'...
+exit=0

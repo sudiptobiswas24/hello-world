@@ -1,0 +1,29 @@
+Found 96 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.........F......................................................................................
+======================================================================
+FAIL: test_it_reads_as_needing_none_and_awaits_no_stage (apps.core.tests_approval_stages.AnOrderConfirmedBeforeAStageTests.test_it_reads_as_needing_none_and_awaits_no_stage)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_approval_stages.py", line 437, in test_it_reads_as_needing_none_and_awaits_no_stage
+    self.assertEqual([row["name"] for row in progress(draft)], ["Credit"])
+AssertionError: Lists differ: ['Sales head', 'Credit'] != ['Credit']
+
+First differing element 0:
+'Sales head'
+'Credit'
+
+First list contains 1 additional elements.
+First extra element 1:
+'Credit'
+
+- ['Sales head', 'Credit']
++ ['Credit']
+
+----------------------------------------------------------------------
+Ran 96 tests in 530.922s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+EXIT 1

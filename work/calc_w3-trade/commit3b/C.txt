@@ -1,0 +1,22 @@
+w3: a purchase order keeps the exchange rate it was confirmed at, and the scorecard reads it (O825)
+
+The vendor scorecard valued a foreign order at currency.rate_on(order
+date) as the rate table stands now, because an order kept no rate of its
+own: correcting the euro's rate for 3 March re-valued every past
+scorecard for that day's orders (mistake 4). PurchaseOrder.exchange_rate
+is now written by confirm() (1 in the base currency), set by the system
+and read back by the API, and _scorecard takes it before the table.
+Migration 0112 gives orders confirmed before it the rate the table gives
+their day now (the figure every reader was already taking); drafts and
+cancelled orders stay blank, and an order with no rate on its day reads
+the table as before. Its MigrationExecutor test (tagged migration, not
+run in this lane) is tests_kept_on_the_order_migration.
+
+Test that failed without it:
+  tests_scorecard_by_value test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order
+    AttributeError: 'PurchaseOrder' object has no attribute 'exchange_rate'
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

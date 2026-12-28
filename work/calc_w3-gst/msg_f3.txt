@@ -1,0 +1,23 @@
+w3 review: L14 a broker's bill is worked at the 194H thresholds standing on its day
+
+BrokerBill.bill called section.owed() without the dated thresholds, so broker
+194H was worked at the section's template figures: with a 1 April 2027 row
+raising the year's threshold to 25,000, a 22,000 bill on 10 May 2027 still
+deducted 440 into the challan, 26Q and the broker's payable. It now passes
+section.thresholds_on(bill_date), and TdsSection.owed() takes the thresholds
+as a required keyword so no caller can fall back to the template again.
+
+The row a standing broker's bill was worked at counts as taken
+(broker_bills_at_its_thresholds), so its thresholds are not edited under it;
+voided, the row may be corrected. broker_tds_rows, uncalled since O833 moved
+the broker's tax into tds_return, is removed.
+
+Tests: BrokerTdsAtTheDatedThresholdsTests (0 deducted under 25,000; 540 once
+the year passes it, the first bill caught up; a bill before the row at the
+old thresholds; the row kept while a bill stands on it). Without the fix:
+(..., 22000.00, 440, row) != (..., 0, 0, row), and the edit is not refused.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

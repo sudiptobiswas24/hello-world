@@ -1,0 +1,10 @@
+Operations to perform:
+  Unapply all migrations: purchasing
+Running migrations:
+  Rendering model states... DONE
+  Unapplying web.0001_squashed_2026_special... OK
+  Unapplying purchasing.0002_squashed_2026_special... OK
+  Unapplying planning.0002_squashed_2026_links... OK
+  Unapplying gst.0002_squashed_2026_links... OK
+  Unapplying assets.0002_squashed_2026_links... OK
+  Unapplying purchasing.0001_squashed_2026... OK

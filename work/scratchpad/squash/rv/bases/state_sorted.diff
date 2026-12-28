@@ -1,0 +1,108 @@
+346d345
+< accounting.partytaxprofile	option	abstract	False
+611c610
+< accounting.tcsrate	bases	['django.db.models.base.Model']
+---
+> accounting.tcsrate	bases	['apps.accounting.dated_rates.DatedRate', 'django.db.models.base.Model']
+1672c1671
+< gst.gstcashpayment	bases	['django.db.models.base.Model']
+---
+> gst.gstcashpayment	bases	['apps.accounting.challans.PaidChallan', 'django.db.models.base.Model']
+4755c4754
+< manufacturing.materialissue	bases	['django.db.models.base.Model']
+---
+> manufacturing.materialissue	bases	['apps.manufacturing.orders.VoidedNotDeleted', 'django.db.models.base.Model']
+4850c4849
+< manufacturing.outsidemovement	bases	['django.db.models.base.Model']
+---
+> manufacturing.outsidemovement	bases	['apps.manufacturing.orders.VoidedNotDeleted', 'django.db.models.base.Model']
+4987c4986
+< manufacturing.productionentry	bases	['django.db.models.base.Model']
+---
+> manufacturing.productionentry	bases	['apps.manufacturing.orders.VoidedNotDeleted', 'django.db.models.base.Model']
+5458c5457
+< manufacturing.timebooking	bases	['django.db.models.base.Model']
+---
+> manufacturing.timebooking	bases	['apps.manufacturing.orders.VoidedNotDeleted', 'django.db.models.base.Model']
+5864c5863
+< purchasing.bill	bases	['django.db.models.base.Model']
+---
+> purchasing.bill	bases	['apps.accounting.settlement.LateByItsInstallments', 'django.db.models.base.Model']
+5915c5914
+< purchasing.billdiscount	bases	['django.db.models.base.Model']
+---
+> purchasing.billdiscount	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+5960d5958
+< purchasing.billline	option	abstract	False
+6039c6037
+< purchasing.billpayment	bases	['django.db.models.base.Model']
+---
+> purchasing.billpayment	bases	['apps.accounting.settlement.RealisedOnItsOwnDay', 'django.db.models.base.Model']
+6089d6086
+< purchasing.blanketorderline	option	abstract	False
+6212d6208
+< purchasing.goodsreceiptline	option	abstract	False
+6254c6250
+< purchasing.prepaymentapplication	bases	['django.db.models.base.Model']
+---
+> purchasing.prepaymentapplication	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+6287c6283
+< purchasing.purchaseorder	bases	['django.db.models.base.Model']
+---
+> purchasing.purchaseorder	bases	['apps.core.approvals.ChangesWithinItsApproval', 'django.db.models.base.Model']
+6350d6345
+< purchasing.purchaseorderline	option	abstract	False
+6611c6606
+< purchasing.tdschallan	bases	['django.db.models.base.Model']
+---
+> purchasing.tdschallan	bases	['apps.accounting.challans.PaidChallan', 'django.db.models.base.Model']
+6633c6628
+< purchasing.tdsdeduction	bases	['django.db.models.base.Model']
+---
+> purchasing.tdsdeduction	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+7251d7245
+< sales.customerprofile	option	abstract	False
+7255c7249
+< sales.customertds	bases	['django.db.models.base.Model']
+---
+> sales.customertds	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+7350c7344
+< sales.depositapplication	bases	['django.db.models.base.Model']
+---
+> sales.depositapplication	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+7427c7421
+< sales.invoice	bases	['django.db.models.base.Model']
+---
+> sales.invoice	bases	['apps.sales.models.PlacedWhereTheGoodsGo', 'apps.accounting.settlement.LateByItsInstallments', 'django.db.models.base.Model']
+7492c7486
+< sales.invoicediscount	bases	['django.db.models.base.Model']
+---
+> sales.invoicediscount	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+7534d7527
+< sales.invoiceline	option	abstract	False
+7551c7544
+< sales.invoicepayment	bases	['django.db.models.base.Model']
+---
+> sales.invoicepayment	bases	['apps.accounting.settlement.RealisedOnItsOwnDay', 'django.db.models.base.Model']
+7569c7562
+< sales.invoicewriteoff	bases	['django.db.models.base.Model']
+---
+> sales.invoicewriteoff	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']
+7781c7774
+< sales.quotation	bases	['django.db.models.base.Model']
+---
+> sales.quotation	bases	['apps.sales.models.PlacedWhereTheGoodsGo', 'django.db.models.base.Model']
+7932c7925
+< sales.salesorder	bases	['django.db.models.base.Model']
+---
+> sales.salesorder	bases	['apps.sales.models.PlacedWhereTheGoodsGo', 'apps.core.approvals.ChangesWithinItsApproval', 'django.db.models.base.Model']
+8005d7997
+< sales.salesorderline	option	abstract	False
+8098c8090
+< sales.tcschallan	bases	['django.db.models.base.Model']
+---
+> sales.tcschallan	bases	['apps.accounting.challans.PaidChallan', 'django.db.models.base.Model']
+8121c8113
+< sales.tcscollection	bases	['django.db.models.base.Model']
+---
+> sales.tcscollection	bases	['apps.accounting.restatement.AsksTheRestatement', 'django.db.models.base.Model']

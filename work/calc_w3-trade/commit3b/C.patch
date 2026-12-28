@@ -1,0 +1,230 @@
+diff --git a/apps/purchasing/migrations/0112_purchase_order_keeps_its_rate.py b/apps/purchasing/migrations/0112_purchase_order_keeps_its_rate.py
+new file mode 100644
+index 00000000..c841da19
+--- /dev/null
++++ b/apps/purchasing/migrations/0112_purchase_order_keeps_its_rate.py
+@@ -0,0 +1,54 @@
++"""
++O825: a purchase order keeps the exchange rate it was confirmed at, so the scorecard's value figures stop moving
++when a past day's rate is corrected.
++
++Orders confirmed before this release are given the rate as the table stands now, the figure every reader has
++been taking for them: the currency's rate on the order's own date (the most recent effective on or before it),
++1 for an order in the base currency or with no currency. An order with no rate on its date is left blank; the
++scorecard then reads the table, or the first receipt's rate, as it did. Drafts and cancelled orders stay blank.
++Undone, the column goes and nothing else changes.
++"""
++
++from decimal import Decimal
++
++from django.db import migrations, models
++
++
++def keep_the_rates(apps, schema_editor):
++    orders = apps.get_model("purchasing", "PurchaseOrder")
++    currencies = apps.get_model("core", "Currency").objects
++    rates = apps.get_model("core", "ExchangeRate").objects
++    base = set(currencies.filter(is_base=True).values_list("pk", flat=True))
++    for order in orders.objects.filter(status="confirmed", exchange_rate__isnull=True).order_by("pk").only(
++            "pk", "currency_id", "order_date"):
++        if order.currency_id is None or order.currency_id in base:
++            rate = Decimal("1")
++        else:
++            found = (rates.filter(currency_id=order.currency_id, valid_from__lte=order.order_date)
++                     .order_by("-valid_from").first())
++            rate = found.rate if found else None
++        if rate is not None:
++            orders.objects.filter(pk=order.pk).update(exchange_rate=rate)
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("purchasing", "0111_obligation_rules_loaded"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="purchaseorder",
++            name="exchange_rate",
++            field=models.DecimalField(
++                blank=True,
++                decimal_places=8,
++                editable=False,
++                help_text="The rate to the base currency on the order's day, as the rate table stood when it was confirmed (O825): a fact of the order, which its later readers (the scorecard) take, so a rate corrected afterwards does not re-value it. 1 in the base currency; blank on a draft.",
++                max_digits=18,
++                null=True,
++            ),
++        ),
++        migrations.RunPython(keep_the_rates, migrations.RunPython.noop),
++    ]
+diff --git a/apps/purchasing/models.py b/apps/purchasing/models.py
+index c3e3abe8..71cbd5b9 100644
+--- a/apps/purchasing/models.py
++++ b/apps/purchasing/models.py
+@@ -2134,6 +2134,12 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
+                                   help_text="The order's number in the old books, when it came in at go-live.")
+     status = models.CharField(max_length=16, choices=OrderStatus.choices, default=OrderStatus.DRAFT)
+     currency = models.ForeignKey(Currency, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
++    exchange_rate = models.DecimalField(
++        max_digits=18, decimal_places=8, null=True, blank=True, editable=False,
++        help_text="The rate to the base currency on the order's day, as the rate table stood when it was "
++                  "confirmed (O825): a fact of the order, which its later readers (the scorecard) take, so a "
++                  "rate corrected afterwards does not re-value it. 1 in the base currency; blank on a draft.",
++    )
+     shipping_note = models.CharField(
+         max_length=255, blank=True,
+         help_text="Where the vendor should deliver, when it is not to the company.",
+@@ -2480,7 +2486,10 @@ class PurchaseOrder(Extensible, TaxesTakenUnder, TaxedDocumentMixin, ChangesWith
+                 "purchasing.order", self.order_date, name="Purchase Orders", prefix="PO-"
+             )
+         self.status = OrderStatus.CONFIRMED
+-        self.save(update_fields=["number", "status", "updated_at"])
++        # The rate it was weighed at, kept (O825): asked above, so a foreign order has one by here.
++        self.exchange_rate = (Decimal("1") if not self.currency_id or self.currency.is_base
++                              else self.currency.rate_on(self.order_date))
++        self.save(update_fields=["number", "status", "exchange_rate", "updated_at"])
+ 
+     def delete(self, *args, **kwargs):
+         """
+@@ -7101,7 +7110,8 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
+         lines = lines.filter(order__order_date__lte=end)
+ 
+     facts = list(lines.order_by("pk").values(
+-        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency", "item__sku",
++        "pk", "order", "order__number", "order__vendor", "order__order_date", "order__currency",
++        "order__exchange_rate", "item__sku",
+         "item__name", "uom__code", "quantity", "unit_price", "discount_percent", "expected_date",
+         "receiving_tolerance_percent", "closed_short_at"))
+     by_pk = {row["pk"]: row for row in facts}
+@@ -7122,6 +7132,10 @@ def _scorecard(start=None, end=None, vendor=None, keep=False):
+         if currency is None or currency.is_base:
+             rates[row["pk"]] = Decimal("1")
+             continue
++        if row["order__exchange_rate"]:
++            # The rate the order kept when it was confirmed (O825), not the table as it stands now.
++            rates[row["pk"]] = row["order__exchange_rate"]
++            continue
+         key = (currency.pk, row["order__order_date"])
+         if key not in asked:
+             try:
+diff --git a/apps/purchasing/serializers.py b/apps/purchasing/serializers.py
+index 38ffee4c..e56ed99f 100644
+--- a/apps/purchasing/serializers.py
++++ b/apps/purchasing/serializers.py
+@@ -84,6 +84,8 @@ class PurchaseOrderSerializer(NamesItsCurrencyMixin, TakesItsLinesMixin, Extensi
+             "shipping_note", "drop_ship_for", "subcontract_warehouse",
+             "receipt_status", "bill_status", "subtotal", "tax_total", "total", "extra", "taxes_taken_under",
+             "not_cancellable", "buyer", "buyer_name",
++            # Set by the system: the rate it kept when confirmed (O825).
++            "exchange_rate",
+         ]
+         # Status moves by confirm/cancel, which ask what they ask. Written
+         # here, a clerk confirmed past the approval tiers. Sales always had
+diff --git a/apps/purchasing/tests_kept_on_the_order_migration.py b/apps/purchasing/tests_kept_on_the_order_migration.py
+new file mode 100644
+index 00000000..4d6c5729
+--- /dev/null
++++ b/apps/purchasing/tests_kept_on_the_order_migration.py
+@@ -0,0 +1,57 @@
++"""
++Purchasing 0112 (O825) gives orders made before it the fact they now keep: a confirmed order the rate the table
++gives its day (1 in the base currency). A draft keeps no rate. Not run in the builder's lane (a
++migration test takes minutes); the gate's migration lane runs it.
++"""
++
++import datetime
++from decimal import Decimal
++
++from django.db import connection
++from django.db.migrations.executor import MigrationExecutor
++from django.test import TransactionTestCase, tag
++
++from apps.e2e.tests_races import fixture
++
++BEFORE, AFTER = ("purchasing", "0111_obligation_rules_loaded"), ("purchasing", "0112_purchase_order_keeps_its_rate")
++
++
++@tag("migration")
++class WhatAnOrderKeepsComesThroughTests(TransactionTestCase):
++    def setUp(self):
++        from .tests_consignment import ConsignmentTestCase
++
++        self.made = fixture(self, ConsignmentTestCase)
++
++    def tearDown(self):
++        executor = MigrationExecutor(connection)
++        executor.migrate(executor.loader.graph.leaf_nodes())
++        super().tearDown()
++
++    def test_a_confirmed_order_takes_its_days_rate(self):
++        from apps.core.models import Currency, ExchangeRate
++
++        from .models import PurchaseOrder, PurchaseOrderLine, draw_consignment
++
++        made = self.made
++        ordinary, _receipt = made.deliver("1000")
++        drawn, _bill = draw_consignment(made.item, made.store, made.warehouse, Decimal("500"), made.payable,
++                                        unit_price=Decimal("80.00"), on_date=datetime.date(2026, 2, 2))
++        eur = Currency.objects.create(code="EUR", name="Euro")
++        ExchangeRate.objects.create(currency=eur, rate=Decimal("90.00"), valid_from=datetime.date(2026, 3, 1))
++        ExchangeRate.objects.create(currency=eur, rate=Decimal("91.50"), valid_from=datetime.date(2026, 3, 10))
++        foreign = PurchaseOrder.objects.create(vendor=made.vendor, order_date=datetime.date(2026, 3, 5), currency=eur)
++        PurchaseOrderLine.objects.create(order=foreign, item=made.item, uom=made.uom, quantity=Decimal("10"),
++                                         unit_price=Decimal("2"))
++        foreign.confirm()
++        draft = PurchaseOrder.objects.create(vendor=made.vendor, order_date=datetime.date(2026, 3, 5), currency=eur)
++
++        executor = MigrationExecutor(connection)
++        executor.migrate([BEFORE])
++        MigrationExecutor(connection).migrate([AFTER])
++        executor = MigrationExecutor(connection)
++        executor.migrate(executor.loader.graph.leaf_nodes())
++
++        kept = dict(PurchaseOrder.objects.values_list("pk", "exchange_rate"))
++        self.assertEqual((kept[ordinary.pk], kept[drawn.pk], kept[foreign.pk], kept[draft.pk]),
++                         (Decimal("1"), Decimal("1"), Decimal("90.00"), None))
+diff --git a/apps/purchasing/tests_scorecard_by_value.py b/apps/purchasing/tests_scorecard_by_value.py
+index b63a23cc..6d0a169e 100644
+--- a/apps/purchasing/tests_scorecard_by_value.py
++++ b/apps/purchasing/tests_scorecard_by_value.py
+@@ -95,6 +95,27 @@ class ScorecardByValueTests(ScorecardCase, TestCase):
+         self.assertEqual((row["value_ordered"], row["value_received"], row["fill_rate"]),
+                          (D("180000.00"), D("180000.00"), D("100.00")))
+ 
++    def test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order(self):  # O825
++        """
++        1,000 kg at EUR 2.00 confirmed when the euro stood at 90 for the day: 1,80,000.00 ordered. The day's rate is
++        then corrected to 92. The order kept 90, and the scorecard still reads 1,80,000.00, not 1,84,000.00.
++        """
++        from apps.core.models import Currency, ExchangeRate
++
++        euro = Currency.objects.create(code="EUR", name="Euro")
++        rate = ExchangeRate.objects.create(currency=euro, rate=D("90"), valid_from=DAY)
++        order = PurchaseOrder.objects.create(vendor=self.vendor, order_date=DAY, currency=euro)
++        PurchaseOrderLine.objects.create(order=order, item=self.polymer, uom=self.kg, quantity=D("1000"),
++                                         unit_price=D("2"), expected_date=DAY + datetime.timedelta(days=10))
++        self.assertIsNone(PurchaseOrder.objects.get(pk=order.pk).exchange_rate)
++        order.confirm()
++        self.assertEqual(PurchaseOrder.objects.get(pk=order.pk).exchange_rate, D("90"))
++        rate.rate = D("92")
++        rate.save()
++        [row] = vendor_performance(vendor=self.vendor)
++        self.assertEqual(row["value_ordered"], D("180000.00"))
++        self.assertEqual(PurchaseOrder.objects.get(pk=self.line("10", "95").order_id).exchange_rate, D("1"))
++
+     def test_what_came_back_by_value(self):  # S5
+         a, _b = self.tonnes_and_kilos()
+         receipt = a.receipt_lines.get().receipt
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index a106efa7..d0006fbc 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -396,7 +396,6 @@ missing), **minor**.
+ | O822 | manufacturing, sales | A print design's approval is kept in two places: tooling.PrintDesign.approved_on/approved_by, which readiness() and planning read, and sales.Artwork's versions, which the artwork gate reads. A design approved on PrintDesign while the customer's v2 still waits on sales' artwork reads as ready to print. Wanted: PrintDesign.artwork as an FK to sales.Artwork, with its approval read from the latest version and its own fields retired | rule | open |
+ | O823 | manufacturing | Decision for the owner: Sales Rep and Sales Manager cannot read the WIP and sales-order job view (/api/manufacturing/work-orders/open-jobs/ needs manufacturing.view_workorder), so the sales desk cannot see where a customer's order is on the floor. If they should, setup_roles adds view("manufacturing", "workorder") to both roles | rule | open |
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+-| O825 | purchasing | models.py _scorecard values a foreign order at currency.rate_on(order_date) as the rate table stands now, because a purchase order keeps no rate of its own. Correcting the USD rate for 3 March changes the value figures of every past scorecard for orders of that day (mistake 4). Wanted: the order keeps its exchange rate when it is confirmed | minor | open |
+ | O828 | purchasing | draw_consignment (purchasing/models.py) has no reverse. Drawing 500 kg in error from a vendor's consignment bay raises an order and a bill, and the only way back is a receipt return plus a debit note. That sends the goods to the vendor instead of putting them back on consignment in the bay where they still sit | rule | open |
+ | O830 | purchasing | The reorder screen and the night's requisition note (purchasing/models.py reorder rows, "on_hand") show On hand as available_at(), which is net of reservations, beside Committed, while projected() uses on_hand_at(). Reserved stock is taken off twice on screen, so On hand + On order + Requisitioned - Committed does not add up to the Projected shown | minor | open |
+ | O831 | purchasing | The Debit note button on BillForm.tsx debits only the whole bill and posts at once. A partial debit of a freight bill that names some of its deliveries (debit_note with quantities and take_back) can only be made over the API, and the "Deliveries taken back" panel works only on a draft debit note, which no screen creates | minor | open |

@@ -1,0 +1,17 @@
+NOTICE:  database "sq_rv_a_new" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+migrate: exit=0 seconds=12
+  Applying sales.0003_after_the_squash... OK
+rows: 1
+trigger: erp_ledger_change
+grants to sq_rv_bnew: DELETE,INSERT,SELECT,UPDATE
+sequence grant: {erp=rwU/erp,sq_rv_bnew=rwU/erp}
+recorded: 0003_invoice_billing_address_invoice_currency_and_more
+0003_after_the_squash
+migrate --check exit=0
+back one: exit=0 seconds=15
+  Unapplying sales.0003_after_the_squash... OK
+table after back:  web special recorded: 1 triggers: 456
+forward: exit=0 seconds=10
+rows: 1 trigger: erp_ledger_change triggers: 457

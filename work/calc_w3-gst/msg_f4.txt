@@ -1,0 +1,29 @@
+w3 review: an IRN is cancelled through the GSP by two people, as by hand
+
+cancel-on-portal built, sent and recorded the cancellation in one call and
+checked only sales.post_invoice with gst.view_einvoice, so the AR Manager,
+who holds no gst.change_einvoice, could cancel an IRN at the portal alone,
+which cannot be undone, while the GST Officer could not cancel at all. By
+hand it takes two: the officer builds the cancellation (gst.change_einvoice)
+and whoever posts invoices records it with its credit note
+(sales.post_invoice).
+
+Through the GSP the same two steps now: cancel-on-portal needs
+gst.change_einvoice and cancels the IRN on the portal; the books follow it
+in the same call only for someone who may post invoices too. Otherwise the
+e-invoice reads "Cancelled on the portal" (awaiting_books) and
+follow-cancellation, needing sales.post_invoice and gst.view_einvoice, posts
+the full credit note (follow_einvoice_cancellation, locked, refused before
+the portal has cancelled and once it is followed). Asking cancel-on-portal
+again never asks the portal again. The e-invoice screen offers each step to
+its role.
+
+Tests: tests_gsp (the AR Manager refused at the portal step, nothing sent;
+the officer cancels, no credit note; the officer refused the follow; the AR
+Manager follows, credit note of 17,700.00; a second follow refused) and the
+browser test driven as both roles. Without the fix: 200 != 403.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

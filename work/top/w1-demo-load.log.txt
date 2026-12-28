@@ -1,0 +1,67 @@
+  Company, currencies, units and the chart of accounts
+  Payroll accounts and pay components, as setup_payroll seeds them
+  GST: rates, the inter-state and export positions, the registration
+  Warehouses, bins, items and the opening stock
+  Customers and vendors, with GST registrations and agreed prices
+  Departments, cost centres, staff and their logins
+  The statutory figures, as setup_statutory loads them, and what the Controller confirms
+  Sales reps, teams, targets and what each customer is allowed
+  Three months of orders, deliveries, invoices and money received
+  Quotations
+  The CRM: a campaign, leads, opportunities and calls
+  Purchase orders, goods in, bills and money paid
+  Polymer imported through customs
+  The container paid by telegraphic transfer
+  The next container from the Gulf
+  Polymer bought on a circular
+  Requisitions, and one out for quotes with three answers
+  Work centres, machines, routings, bills of materials, shifts and reasons
+  Production runs: one closed, one weaving, one waiting, two not released, one to close
+  A change order on the cement sack's bill of materials
+  Specifications: a tape, a fabric, a film and an atta sack, their recipes built from them
+  The floor: rolls weighed, bundles counted and baled, steps and scrap, time booked
+  Costing: this month's rates, an atta sack costed for a quote, next year's standards drafted
+  The floor's masters: setup families, changeovers, positions, crews, the tariff, a lane, tags
+  Stoppages
+  Energy: meters on the extruder and the looms, a week of readings
+  Quality: alerts, a complaint, corrective actions, instruments
+  Polymer that comes with the supplier's certificate
+  Copolymer short on the weighbridge, claimed from Granule House
+  Maintenance: schedules, planned jobs and breakdowns
+  Fixed assets in service
+  Job work on a challan, a contractor's bill with tax deducted under 194C, and a month's GSTR-2B
+  Journals, cost centres, a budget, the accounting periods and a recurring rent
+  Payroll: pay components, salaries, one month posted and one calculated
+  People: expense claims, appraisals, openings and applicants, leave
+  Sales: the dealers' price list, reminders for what is overdue, a monthly charge
+  GST documents: the latest invoice's e-invoice and e-way bill, waiting for the portals
+  Purchasing: a year's granule on a blanket agreement, a reorder rule
+  Job work in: a customer's own granule received for its bags, and what was not used sent back
+  Stores: a count, a write-off, a move to the godown, and the gate
+  People: an advance against salary, and the contract labour register
+  Planning: a year of shipments, a forecast, a build ahead, and the morning's plan
+  Attendance: the floor's last week
+  Payroll paid: the posted run's salary file written, and it and the provident fund paid
+  Payroll paid: the provident fund remitted by its challans
+  Payroll paid: the salary file marked paid by its payment
+  A tape batch split for two looms, and the laminator's trim
+  A shipment's test certificate
+  Call-offs: a customer's schedule against an order not yet shipped
+  The raffia circular revised back-dated: Granule House's rate difference, a cement order's clause
+  The cement order's dispatch since the revision, billed under its clause
+  The bank's statements from its cut-off to last month, matched to the books
+
+The demo plant is loaded. Sign in at /app/ as any of these, with the password you gave:
+  admin     plant administrator, sees everything
+  rohit     Sales manager: AR Manager, Line Manager
+  imran     Sales executive: Sales Rep: sees only their own customers
+  priya     Sales executive, south and export: Sales Rep
+  ravi      Purchase officer: Purchasing Clerk, AP Manager, Purchase Manager
+  sunita    Stores keeper: Stores Manager, Warehouse Staff
+  suresh    Production supervisor: Production Supervisor, Planner, Process Engineer
+  meena     Quality inspector: Quality Inspector, Quality Manager
+  vikas     Maintenance technician: Maintenance
+  anita     Accountant: Controller, Bookkeeper, GST Officer
+  kiran     HR and payroll: HR Admin, Payroll Officer
+  floor     Shop-floor tablet: Station, at /station/LOOM-EXIT/, TAPE-1 and CONV-1
+Operators sign in at a station with their PIN, shown this once: Suresh Patil 238542, Mahesh Jadhav 512224, Lakshmi Rao 093748, Ganesh More 992951

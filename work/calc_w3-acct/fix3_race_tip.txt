@@ -1,0 +1,5 @@
+tip 576f9d07 start 05:06:43
+Found 1 test(s).
+Creating test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).

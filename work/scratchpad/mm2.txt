@@ -1,0 +1,5 @@
+Migrations for 'inventory':
+  apps/inventory/migrations/0062_store_issue_approved_above_the_limit.py
+    + Add field approval_note to storeissue
+    + Add field approved_at to storeissue
+    + Add field approved_by to storeissue

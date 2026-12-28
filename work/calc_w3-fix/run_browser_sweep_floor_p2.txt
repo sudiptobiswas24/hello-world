@@ -1,0 +1,12 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+[27/Dec/2026 06:03:56,843] - Broken pipe from ('127.0.0.1', 33300)
+[27/Dec/2026 06:05:10,350] - Broken pipe from ('127.0.0.1', 39024)
+.
+----------------------------------------------------------------------
+Ran 1 test in 2169.564s
+
+OK
+Destroying test database for alias 'default'...
+exit=0

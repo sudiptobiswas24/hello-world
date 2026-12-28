@@ -1,0 +1,49 @@
+Operations to perform:
+  Apply all migrations: accounting, admin, assets, auth, contenttypes, core, gst, hr, inventory, manufacturing, planning, purchasing, quality, sales, sessions, web
+Traceback (most recent call last):
+  File "/home/user/work/sq-rehearsal/manage.py", line 23, in <module>
+    main()
+  File "/home/user/work/sq-rehearsal/manage.py", line 19, in main
+    execute_from_command_line(sys.argv)
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 442, in execute_from_command_line
+    utility.execute()
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 436, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 420, in run_from_argv
+    self.execute(*args, **cmd_options)
+  File "/home/user/work/sq-rehearsal/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 111, in wrapper
+    res = handle_func(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/commands/migrate.py", line 299, in handle
+    pre_migrate_apps = pre_migrate_state.apps
+                       ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/utils/functional.py", line 47, in __get__
+    res = instance.__dict__[self.name] = self.func(instance)
+                                         ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/db/migrations/state.py", line 589, in apps
+    return StateApps(self.real_apps, self.models)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/db/migrations/state.py", line 660, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field gst.EInvoice.cancellation_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+The field gst.EInvoice.invoice was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+The field gst.EwayBill.carried_on was declared with a lazy reference to 'sales.delivery', but app 'sales' isn't installed.
+The field gst.EwayBill.delivery was declared with a lazy reference to 'sales.delivery', but app 'sales' isn't installed.
+The field gst.EwayBill.invoice was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+The field manufacturing.Bale.delivery was declared with a lazy reference to 'sales.delivery', but app 'sales' isn't installed.
+The field manufacturing.BaleLine.delivery_line was declared with a lazy reference to 'sales.deliveryline', but app 'sales' isn't installed.
+The field manufacturing.ComplaintSettlement.credit_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+The field manufacturing.CostSheet.quotation_line was declared with a lazy reference to 'sales.quotationline', but app 'sales' isn't installed.
+The field manufacturing.TestCertificate.delivery was declared with a lazy reference to 'sales.delivery', but app 'sales' isn't installed.
+The field manufacturing.WorkOrder.sales_order_line was declared with a lazy reference to 'sales.salesorderline', but app 'sales' isn't installed.
+The field planning.PlannedDemand.sales_order_line was declared with a lazy reference to 'sales.salesorderline', but app 'sales' isn't installed.
+The field purchasing.FreightDelivery.delivery was declared with a lazy reference to 'sales.delivery', but app 'sales' isn't installed.
+The field purchasing.PurchaseOrder.drop_ship_for was declared with a lazy reference to 'sales.salesorder', but app 'sales' isn't installed.
+The field purchasing.PurchaseOrderLine.sales_order_line was declared with a lazy reference to 'sales.salesorderline', but app 'sales' isn't installed.
+The field purchasing.PurchaseRateContract.index was declared with a lazy reference to 'sales.priceindex', but app 'sales' isn't installed.

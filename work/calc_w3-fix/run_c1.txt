@@ -1,0 +1,39 @@
+Found 119 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................F.F...
+======================================================================
+FAIL: test_every_method_field_returning_a_list_today_is_named (apps.core.tests_permissions.EverySerializerRefusesWhatItReadsBackOnlyTests.test_every_method_field_returning_a_list_today_is_named)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/core/tests_permissions.py", line 506, in test_every_method_field_returning_a_list_today_is_named
+    self.assertEqual(list(getattr(importlib.import_module(module), name).Meta.read_back_lists), names, path)
+AssertionError: Lists differ: ['carried', 'released', 'releasable'] != ['carried']
+
+First list contains 2 additional elements.
+First extra element 1:
+'released'
+
+- ['carried', 'released', 'releasable']
++ ['carried'] : apps.purchasing.serializers.BillSerializer
+
+======================================================================
+FAIL: test_no_page_template_or_screen_names_the_demo_company (apps.core.tests_plant_name.NoLiveSourceNamesTheDemoTests.test_no_page_template_or_screen_names_the_demo_company)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-fix/apps/core/tests_plant_name.py", line 53, in test_no_page_template_or_screen_names_the_demo_company
+    self.assertEqual(named, [])
+AssertionError: Lists differ: ['apps/web/demo_sal.py'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'apps/web/demo_sal.py'
+
+- ['apps/web/demo_sal.py']
++ []
+
+----------------------------------------------------------------------
+Ran 119 tests in 77.546s
+
+FAILED (failures=2)
+Destroying test database for alias 'default'...

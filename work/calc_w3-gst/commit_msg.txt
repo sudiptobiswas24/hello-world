@@ -1,0 +1,26 @@
+w3: GSTR-9 and 9C, the statutory due-date calendar, and TDS interest (s.201(1A)) and the s.234E fee paid by challan
+
+TDS (finished from the stopped builder's work): interest on late deduction (1% a month or part) and late deposit
+(1.5%), worked on the tax with any part of a hundred ignored, and the s.234E fee (200 a day, capped at the
+statement's tax). Each is booked as a TdsCharge that records what it was worked from, paid over through the
+challan path, and taken back by reversal (refused while a live challan pays it). Due dates and TDS figures are
+dated rows, confirmed by the Controller and seeded from statutory/*.csv. Quarterly statements are recorded as
+filed. GSTR-3B and the TDS deposit day read the same rows.
+
+GSTR-9 is compiled from the year's twelve GSTR-1 and GSTR-3B as reported (as filed where kept, else the books):
+tables 4 to 9 and 17, 18. Part V is the next year's notes and credit up to 30 November or the filing day, each row
+flagged; a credit note after the cut-off is flagged as reducing nothing. What is not kept is listed. GSTR-9C
+reconciles revenue from operations in the annual accounts to the return and lists each difference: credit notes
+after the year, and revenue journals without an invoice by entry. It also covers taxable turnover, tax by rate
+and credit. A filing record keeps the figures as compiled. It is refused before the year ends, before all 24
+monthly returns are recorded, or for 9C before 9, and is never edited. The portal JSON, screens, and Excel come
+through the shared export path. GSTR-9 reads months without reported()'s comparison compile, from 9 s to 2 s.
+
+The calendar lists every due in a span with what is left: filings recorded, deductions and collections not
+paid over (a voided challan reopens them), statements filed, payroll's PF, ESI and PT liabilities less
+remittances, and advance tax said to be not kept. Each row links to its screen.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

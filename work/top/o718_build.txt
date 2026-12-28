@@ -1,0 +1,562 @@
+
+> deccan-office@0.1.0 build
+> tsc -b && vite build
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 678 modules transformed.
+rendering chunks...
+computing gzip size...
+../apps/web/static/web/index.html                                                     0.89 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/ibm-plex-mono-vietnamese-400-normal-DDuiU_S-.woff       5.62 kB
+../apps/web/static/web/assets/ibm-plex-mono-cyrillic-ext-400-normal-DMdlQ8Kv.woff     5.82 kB
+../apps/web/static/web/assets/ibm-plex-mono-vietnamese-400-normal-BulugwFq.woff2      5.86 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-400-normal-fK1oJ5dG.woff       6.39 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-600-normal-DgdngZtN.woff       6.58 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-500-normal-BEb3_waV.woff       6.58 kB
+../apps/web/static/web/assets/ibm-plex-mono-cyrillic-ext-400-normal-xuaO2J-f.woff2    6.91 kB
+../apps/web/static/web/assets/ibm-plex-mono-cyrillic-400-normal-CEL4l2ZJ.woff         7.20 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-400-normal-DG4YqDda.woff2      8.20 kB
+../apps/web/static/web/assets/ibm-plex-mono-cyrillic-400-normal-BSMlKf0J.woff2        8.35 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-500-normal-e4dixQRQ.woff2      8.41 kB
+../apps/web/static/web/assets/ibm-plex-sans-vietnamese-600-normal-DpPYBSTl.woff2      8.46 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-400-normal-D9ESIMu3.woff            8.76 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-500-normal-CuWXN6rf.woff            9.14 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-600-normal-D-CqTdkO.woff            9.22 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-400-normal-_efipK4i.woff2           9.94 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-400-normal-Dsrv2Tcn.woff    10.28 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-600-normal-DzTrcv_p.woff2          10.36 kB
+../apps/web/static/web/assets/ibm-plex-sans-greek-500-normal-JMMifIXV.woff2          10.37 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-500-normal-DB5PtV2g.woff    10.59 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-600-normal-Bz0x94Yp.woff    10.61 kB
+../apps/web/static/web/assets/ibm-plex-mono-latin-ext-400-normal-D3D2R8hC.woff       11.76 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-400-normal-g30qAdWV.woff2   12.14 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-600-normal-DUMzJB7m.woff2   12.30 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-ext-500-normal-Cs5J6C77.woff2   12.30 kB
+../apps/web/static/web/assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff           13.14 kB
+../apps/web/static/web/assets/ibm-plex-mono-latin-ext-400-normal-BmRBH3aV.woff2      13.34 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-400-normal-BTotfTJu.woff        13.51 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-500-normal-ByOcLdNv.woff        13.85 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-600-normal-BGq0mW3O.woff        13.88 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff       14.36 kB
+../apps/web/static/web/assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2          14.70 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff       14.73 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff       14.77 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-400-normal-DZqxrq2p.woff2       14.80 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-500-normal-CocWQlwt.woff2       15.00 kB
+../apps/web/static/web/assets/ibm-plex-sans-cyrillic-600-normal-71GNu3SW.woff2       15.04 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2      15.98 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2      16.44 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2      16.45 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff           22.10 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2          22.58 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff           23.87 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff           23.91 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2          24.18 kB
+../apps/web/static/web/assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2          24.25 kB
+../apps/web/static/web/assets/index-DBLb_gVF.css                                     34.53 kB │ gzip:   7.19 kB
+../apps/web/static/web/assets/TcsChallanForm-C4J3Bocv.js                              0.15 kB │ gzip:   0.15 kB
+../apps/web/static/web/assets/TdsChallanForm-eweJuHrb.js                              0.15 kB │ gzip:   0.15 kB
+../apps/web/static/web/assets/TcsChallans-X_thFOKS.js                                 0.16 kB │ gzip:   0.15 kB
+../apps/web/static/web/assets/TdsChallans--CysJJM5.js                                 0.16 kB │ gzip:   0.15 kB
+../apps/web/static/web/assets/claimReasons-BpQsAmjA.js                                0.18 kB │ gzip:   0.15 kB
+../apps/web/static/web/assets/Vendors-B73Zh4zw.js                                     0.20 kB │ gzip:   0.18 kB
+../apps/web/static/web/assets/Customers-B8tZJQiX.js                                   0.20 kB │ gzip:   0.17 kB
+../apps/web/static/web/assets/loginStanding-Qv0Yp8kj.js                               0.24 kB │ gzip:   0.18 kB
+../apps/web/static/web/assets/Receipts-BnASXNpH.js                                    0.26 kB │ gzip:   0.21 kB
+../apps/web/static/web/assets/Payments-htfhL9PA.js                                    0.26 kB │ gzip:   0.22 kB
+../apps/web/static/web/assets/ports-CUWR-cnO.js                                       0.29 kB │ gzip:   0.23 kB
+../apps/web/static/web/assets/Aging-BotX0Xzr.js                                       0.29 kB │ gzip:   0.23 kB
+../apps/web/static/web/assets/Aging-FQpFbXE-.js                                       0.30 kB │ gzip:   0.23 kB
+../apps/web/static/web/assets/peopleRefs-oW-6-pLN.js                                  0.33 kB │ gzip:   0.22 kB
+../apps/web/static/web/assets/PartyPicker-B9j91_VY.js                                 0.40 kB │ gzip:   0.29 kB
+../apps/web/static/web/assets/QualitySettingsList-Rp__ERJp.js                         0.42 kB │ gzip:   0.28 kB
+../apps/web/static/web/assets/Countries-BGTcHaxJ.js                                   0.44 kB │ gzip:   0.30 kB
+../apps/web/static/web/assets/Departments-Bn6afcfq.js                                 0.45 kB │ gzip:   0.30 kB
+../apps/web/static/web/assets/ReceiptForm-B9y3dNmy.js                                 0.45 kB │ gzip:   0.30 kB
+../apps/web/static/web/assets/PartyTags-BhyVt6A_.js                                   0.45 kB │ gzip:   0.31 kB
+../apps/web/static/web/assets/PaymentForm-C2vWa-Qm.js                                 0.46 kB │ gzip:   0.31 kB
+../apps/web/static/web/assets/PartyTagForm-C4H8RYWz.js                                0.46 kB │ gzip:   0.31 kB
+../apps/web/static/web/assets/TaxGroups-C7RUzlt-.js                                   0.46 kB │ gzip:   0.31 kB
+../apps/web/static/web/assets/ManufacturingSettingsList-Bwg9lrJ_.js                   0.46 kB │ gzip:   0.28 kB
+../apps/web/static/web/assets/approval-DHlGGkAC.js                                    0.46 kB │ gzip:   0.30 kB
+../apps/web/static/web/assets/PriceIndices-Cdq-pnv3.js                                0.46 kB │ gzip:   0.30 kB
+../apps/web/static/web/assets/Unacknowledged-Bf-SgWNX.js                              0.48 kB │ gzip:   0.32 kB
+../apps/web/static/web/assets/CompanyList-BkVKBZ4K.js                                 0.48 kB │ gzip:   0.32 kB
+../apps/web/static/web/assets/LeavePolicies-Be6v6zly.js                               0.49 kB │ gzip:   0.32 kB
+../apps/web/static/web/assets/TaxGroupForm-ZY4th0Iu.js                                0.50 kB │ gzip:   0.32 kB
+../apps/web/static/web/assets/PlanningSettingsList-kQSr_Q34.js                        0.50 kB │ gzip:   0.31 kB
+../apps/web/static/web/assets/CountryForm-D_HRt2Ej.js                                 0.50 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/DocumentSequences-C8BEZQY2.js                           0.52 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/SuppliedItems-CuWbpJgy.js                               0.52 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Currencies-CExbG4ld.js                                  0.53 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Pager-D30LIhmV.js                                       0.54 kB │ gzip:   0.33 kB
+../apps/web/static/web/assets/SeededDefaults-l66fdnuJ.js                              0.54 kB │ gzip:   0.33 kB
+../apps/web/static/web/assets/Pipeline-sLUZqUk0.js                                    0.54 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/ExchangeRates-BseCu8YJ.js                               0.55 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Employees-ClBIIOe6.js                                   0.55 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/SetupFamilies-DcsCaA8V.js                               0.55 kB │ gzip:   0.35 kB
+../apps/web/static/web/assets/PriceLists-D17zdp6v.js                                  0.56 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/ItemAttributes-CFl3kzGR.js                              0.56 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Units-C9HA6AJF.js                                       0.56 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/Levels-CliTb7nc.js                                      0.56 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/MaterialRates-BjIcGlOI.js                               0.56 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/PlannedDemands-B6mf3_6K.js                              0.56 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Warehouses-DJkfwNR4.js                                  0.57 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/ScrapReport-B8WEwIQ6.js                                 0.57 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/FiscalPositions-CTYJv6wz.js                             0.57 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/ScrapReasons-CiFOx3jO.js                                0.57 kB │ gzip:   0.35 kB
+../apps/web/static/web/assets/Reorder-DAxsRba0.js                                     0.58 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/TdsSections-B6gImI9c.js                                 0.58 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/Tariffs-CmQKJkw-.js                                     0.58 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/Reasons-CBTp2nt_.js                                     0.59 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/StageRates-Ro3EE_oW.js                                  0.59 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/PayComponents-gKrt0ZxC.js                               0.59 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/CalibrationDue-BOtXnbxo.js                              0.60 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Taxes-DoNezxgi.js                                       0.60 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/DunningLevels-p4Jj5JlR.js                               0.60 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/SalaryFiles-Dd3p7AHD.js                                 0.61 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/BadDebt-DyXwpUXC.js                                     0.61 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/ItemTemplates-qOm6pSr4.js                               0.61 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/SalesReps-B4loTjqv.js                                   0.61 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/TariffForm-wMdnSqBc.js                                  0.61 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/ScrapReasonForm-Gmmp-lDd.js                             0.61 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/GstRegistrations-D3AUa2u6.js                            0.61 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/QuotePolicies-BnRLyf3-.js                               0.61 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/GstReturnsFiled-D0N5SiCD.js                             0.61 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/CallOffs-XguDyPiW.js                                    0.62 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/BankRates-adpz1IPK.js                                   0.62 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/UnbilledFreight-0yAsFjyM.js                             0.62 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/Bins-BtCfJjMl.js                                        0.62 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/CommissionPlans-DWw7mnJI.js                             0.63 kB │ gzip:   0.36 kB
+../apps/web/static/web/assets/QualitySettingsForm-C2EAg0oN.js                         0.63 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/TcsSections-VcyVJOur.js                                 0.63 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/SlowMoving-BrUyIxgN.js                                  0.63 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Luts-B5I73G9Z.js                                        0.64 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/ChargeTypes-tCr6x8Qh.js                                 0.64 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Routes-CJlsNSjJ.js                                      0.64 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Targets-C-zXaLq2.js                                     0.64 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/Remittances-CoO7Aydc.js                                 0.65 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/PaymentTermsList-D7xPFEKd.js                            0.65 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/AssetCategories-BAFJaUPn.js                             0.65 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/CostCentreForm-Cc81KWNF.js                              0.65 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/CostCentres-CBPpbERy.js                                 0.65 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/refs-DEbWE79R.js                                        0.65 kB │ gzip:   0.25 kB
+../apps/web/static/web/assets/Crews-p2YGzfQL.js                                       0.66 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/LabourContractors-Duu7NCOB.js                           0.66 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/WriteOffs-Bsseh-4z.js                                   0.66 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Ports-C2TGNFIH.js                                       0.66 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Reservations-B1IOZtd_.js                                0.66 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/PrintDesigns-DKDxx58M.js                                0.66 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Characteristics-Bbe11PYo.js                             0.67 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/FilmSpecs-D92Fsdj2.js                                   0.67 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Teams-DIXgZdCJ.js                                       0.68 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/DowntimeReasons-uxuG83vu.js                             0.68 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/LinerSpecs-C9EwqC5j.js                                  0.68 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Rebatches-DY-lRV8A.js                                   0.68 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/StepCounts-BQduuaao.js                                  0.68 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Budgets-BpxtWMQl.js                                     0.69 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Routings-B8g4sji0.js                                    0.69 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/ReorderRules-C1oBdTuW.js                                0.69 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/EmployeeTaxYears-BU-WAlTj.js                            0.70 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/Plans-B_Pc-0VV.js                                       0.70 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/AttendanceGaps-Db76kC0I.js                              0.70 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/EInvoices-DzrUY2X-.js                                   0.70 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/BooksOpenings-BPX_WdR6.js                               0.70 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/ApprovalPolicies-D571drva.js                            0.70 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/Instruments-B7bQBLTi.js                                 0.70 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/Campaigns-FQZi6g9h.js                                   0.70 kB │ gzip:   0.38 kB
+../apps/web/static/web/assets/Meters-SzTij9GQ.js                                      0.70 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/refs-ClyboP_4.js                                        0.71 kB │ gzip:   0.27 kB
+../apps/web/static/web/assets/ShortfallSettlements-BllB7SJ7.js                        0.71 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/CurrencyForm-BFsB6SD2.js                                0.71 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/DowntimeBooks-DHi6qwHl.js                               0.71 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/ShiftForm-BRyLt1be.js                                   0.71 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/GstReturnFiledForm-D3UXOKQ-.js                          0.72 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/TcsRates-AQqGMUGO.js                                    0.72 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/TdsRates-DriId0NS.js                                    0.72 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/Budgets-D9bbL9TK.js                                     0.72 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/BagSpecs-BrDFVp_D.js                                    0.72 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/DowntimeReasonForm-BQ_9fvnH.js                          0.72 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/TapeSpecs-C8wIOz62.js                                   0.72 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/FabricSpecs-VwYMKiTt.js                                 0.72 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/ChangeoverRules-CTEBz-qM.js                             0.73 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/partyRefs-D02nBjXb.js                                   0.73 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/Bales-BimS6HWB.js                                       0.73 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/ExchangeRateForm-C92yYyvM.js                            0.73 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/ShipmentHistory-BHYCEdOD.js                             0.73 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/SetupFamilyForm-BD-0YS41.js                             0.73 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/PlantGstRegistrations-BmUF0t2v.js                       0.73 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/Commission-Ds_g4b9v.js                                  0.73 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Shifts-CORL5JU_.js                                      0.73 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/MinimumWages-DtOLAPQa.js                                0.74 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/MyPayslips-DXK68PsR.js                                  0.74 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/PriceClauses-Rp0lJuWr.js                                0.74 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/SeededDefaultForm-O8LPcUO9.js                           0.74 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Licences-BOIr2NVj.js                                    0.74 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/TcsDeclarations-DQGbg9uc.js                             0.74 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/SuppliedItemForm-BJVu51ox.js                            0.74 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/CustomsValuationDefaults-DCQ41vvz.js                    0.75 kB │ gzip:   0.40 kB
+../apps/web/static/web/assets/Advances-6OMgjxeS.js                                    0.75 kB │ gzip:   0.39 kB
+../apps/web/static/web/assets/TargetForm-Bf5-Qc3c.js                                  0.75 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/Negative-BgpkSnc2.js                                    0.76 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/CallOffForm-ChGis1pg.js                                 0.77 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/CostSheets-DYk_9JlG.js                                  0.77 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/PlanningActions-BGbXlArn.js                             0.77 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Activities-tPsovdlA.js                                  0.77 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/CostsByCentre-C98u5Idh.js                               0.78 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/PayDetails-DvUZh79G.js                                  0.78 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Releases-C_5cqSJQ.js                                    0.78 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/LutForm-CzJaHBPu.js                                     0.78 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Machines-DInUUzom.js                                    0.79 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/LeavePolicyForm-CV79bcjq.js                             0.79 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/VendorPrices-CwNtv1pa.js                                0.79 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/Complaints-BeVLM6iA.js                                  0.79 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/CustomsValuationDefaultForm-D0JSauE8.js                 0.79 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/SalesRepForm-DiJ-7kC4.js                                0.79 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/GstCashLedger-Bzuq2kxq.js                               0.80 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/TcsCertificates-CHDSllbv.js                             0.80 kB │ gzip:   0.41 kB
+../apps/web/static/web/assets/Certificates-qAN3WLZZ.js                                0.81 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/CostVersions-BmEHVCMk.js                                0.81 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Lots-CczBBl8e.js                                        0.81 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Openings-DEIrA_xM.js                                    0.82 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/Claims-G9Knmc2U.js                                      0.82 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/QuotePolicyForm-R0emPjS3.js                             0.82 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/RoleProposals-X_5Hs6pP.js                               0.83 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/Appraisals-Bs8HZjT3.js                                  0.83 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/RateContracts-Bl92s5Uy.js                               0.83 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/CustomFields-Bfq3sXkm.js                                0.84 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/ChangeOrders-oOoX9zt6.js                                0.84 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/MasterSchedule-C66QK_qP.js                              0.84 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/Transfers-B35AHXnd.js                                   0.84 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/PortForm-DveghvHu.js                                    0.84 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/Rfqs-QowhSq8S.js                                        0.84 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Calibrations-DKCUmcSG.js                                0.85 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Timesheets-Cc5gVwUL.js                                  0.85 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Problems-DFrPw2DC.js                                    0.85 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/GstChallans-DWhJh11a.js                                 0.85 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/TcsCollected-CxMCXxWj.js                                0.85 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/EwayBills-C2y2dY5J.js                                   0.85 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/CrewForm-CliBoDkG.js                                    0.85 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/Awaiting-0xhdXxj0.js                                    0.85 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/CommissionPlanForm-BeUUL4W5.js                          0.86 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/SalaryTaxSchedules-C_FOGG_I.js                          0.86 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/BinForm-Bm_z4KdG.js                                     0.86 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/Applicants-Cvk3qZBD.js                                  0.86 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/Rolls-4mQS8Rl6.js                                       0.86 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/CriticalSpares-Sf0e_UB-.js                              0.86 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/Alerts-DUPOVQfH.js                                      0.87 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/RateDifferences-DIWxnP0d.js                             0.87 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/TargetsReport-BjdvB7oh.js                               0.87 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/BlanketOrders-8fOzL4yq.js                               0.88 kB │ gzip:   0.45 kB
+../apps/web/static/web/assets/Schedules-DYcFs_W7.js                                   0.88 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/EditLog-BsnmAdmo.js                                     0.88 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Jobs-BZq7p1B4.js                                        0.88 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/Requisitions-Dl7M4i04.js                                0.88 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/Items-D3fK2vPy.js                                       0.88 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/BankStatements-Dk4Luqob.js                              0.89 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/PartyList-DK40YDD2.js                                   0.89 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/TdsDeductions-DtvjBITn.js                               0.89 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/Counts-ByiXb0Du.js                                      0.89 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/BooksOpeningForm-CCkX-kSr.js                            0.90 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/MaterialRateForm-BF9hTy3o.js                            0.90 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/Periods-CMMDYX2B.js                                     0.90 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/ChangeoverRuleForm-BwEqzHtO.js                          0.90 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Adjustments-BU2tlHQE.js                                 0.91 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/SelfInvoices-D04OsLf4.js                                0.91 kB │ gzip:   0.44 kB
+../apps/web/static/web/assets/Valuation-BdhB2bOz.js                                   0.91 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/CustomerReceipts-Muzx8GA_.js                            0.91 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Journals-CQ0e9CsY.js                                    0.91 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/PayRuns-DYxRW0UO.js                                     0.91 kB │ gzip:   0.46 kB
+../apps/web/static/web/assets/WriteOffForm-B4ZAtka7.js                                0.92 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/CustomerTdsList-CTZpYVPp.js                             0.92 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/JobWork-4Kklk7R3.js                                     0.92 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/CustomerReturns-CjVrlpfa.js                             0.92 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/RouteForm-CZo5jUf2.js                                   0.93 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/ClaimForm-B2kG8gnC.js                                   0.94 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/PaymentVouchers-Cfkzsgi5.js                             0.94 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/Movements-C4B9RLrj.js                                   0.94 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/WeightClaims-CAFcsncB.js                                0.94 kB │ gzip:   0.48 kB
+../apps/web/static/web/assets/WorkCentres-BosHi3Bk.js                                 0.94 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/Inspections-8uF11ky7.js                                 0.95 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/AssetRegister-CqIxqUfu.js                               0.95 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/Tools-BhDsUE9I.js                                       0.96 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/ShipmentHistoryForm-Boe-BOH7.js                         0.96 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/WorkOrders-B9NkFOK8.js                                  0.96 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/Reconciliation-Dui74Y-j.js                              0.97 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/Boms-BvhL3-23.js                                        0.97 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/Chart-CB6RGl9W.js                                       0.97 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/Deliveries-C1eX2iZ_.js                                  0.97 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/Forecasts-Cpaxw0JT.js                                   0.98 kB │ gzip:   0.49 kB
+../apps/web/static/web/assets/ReasonForm-C7TGMlg1.js                                  0.99 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/GoodsReceipts-BDIECk4I.js                               1.00 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/Readings-DlZ0qU0M.js                                    1.01 kB │ gzip:   0.50 kB
+../apps/web/static/web/assets/BankCutOffItems-93zOg5h6.js                             1.01 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/StoppageForm-Cy8xoWpE.js                                1.02 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/DocumentSequenceForm-CGJK_Df7.js                        1.02 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/GatePasses-D2CnNH-W.js                                  1.03 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/StatutoryFigures-EHNgQ5_q.js                            1.03 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Stoppages-9wTVyfZW.js                                   1.03 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/PaymentTermsForm-B6zPALpd.js                            1.03 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Bookings-BbQap-dB.js                                    1.04 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/CharacteristicForm-CMlhby0N.js                          1.04 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/BillsOfEntry-7wBAUkql.js                                1.05 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/Profitability-DqZZLs1s.js                               1.05 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/TcsDeclarationForm-BfNKuo5U.js                          1.05 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/SupplierCertificates-BZP55iVZ.js                        1.05 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/Quotations-GBHWafst.js                                  1.06 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/HoursLost-DG6LA_M_.js                                   1.06 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Logins-kEtlV3Um.js                                      1.06 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Assets-CIhQFuqZ.js                                      1.06 kB │ gzip:   0.57 kB
+../apps/web/static/web/assets/DepartmentForm-C-ZuxfSZ.js                              1.07 kB │ gzip:   0.53 kB
+../apps/web/static/web/assets/LeaveList-HWprPV1A.js                                   1.07 kB │ gzip:   0.57 kB
+../apps/web/static/web/assets/GateVisits-Cs34D_hB.js                                  1.07 kB │ gzip:   0.58 kB
+../apps/web/static/web/assets/PlannedOrders-CPSDju6x.js                               1.07 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/TcsReturn-8iPsdYpL.js                                   1.07 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/DunningLevelForm-ptbFCVUw.js                            1.07 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Reliability-CMmo08Br.js                                 1.08 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Claims-CgddR4_h.js                                      1.08 kB │ gzip:   0.58 kB
+../apps/web/static/web/assets/Attendance-DhRRWokj.js                                  1.08 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/TdsReturn-B_I8GKnY.js                                   1.08 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/Leads-Dhr1KNNH.js                                       1.08 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/Entries-CReAx6v8.js                                     1.09 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/Issues-Dnbj4yEs.js                                      1.10 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/PriceClauseForm-B4-HxUXF.js                             1.10 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/UnitForm-BiwxR5EO.js                                    1.10 kB │ gzip:   0.58 kB
+../apps/web/static/web/assets/RebatchForm-DEZdwqPw.js                                 1.11 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/OperatorYield-DMolrm0c.js                               1.11 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/Due-CWdHWB6K.js                                         1.13 kB │ gzip:   0.64 kB
+../apps/web/static/web/assets/PaymentList-BzdFJ6U7.js                                 1.14 kB │ gzip:   0.60 kB
+../apps/web/static/web/assets/ForecastForm-kfJ4Fm7L.js                                1.14 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/PriceIndexForm-DwLf9YnE.js                              1.15 kB │ gzip:   0.55 kB
+../apps/web/static/web/assets/Opportunities-BnkRhOfK.js                               1.15 kB │ gzip:   0.54 kB
+../apps/web/static/web/assets/MyTaxYear-CUqFz3bO.js                                   1.15 kB │ gzip:   0.66 kB
+../apps/web/static/web/assets/capa-ELZPLauJ.js                                        1.15 kB │ gzip:   0.51 kB
+../apps/web/static/web/assets/Orders-BJ0HOFdO.js                                      1.15 kB │ gzip:   0.56 kB
+../apps/web/static/web/assets/RecurringInvoices-mrrS0LvX.js                           1.15 kB │ gzip:   0.60 kB
+../apps/web/static/web/assets/SalaryTaxReturn-DXVePB97.js                             1.15 kB │ gzip:   0.60 kB
+../apps/web/static/web/assets/Energy-v0VdniOj.js                                      1.18 kB │ gzip:   0.57 kB
+../apps/web/static/web/assets/smart-DCP1nGuv.js                                       1.20 kB │ gzip:   0.34 kB
+../apps/web/static/web/assets/DailyProduction-x7EuhFt2.js                             1.21 kB │ gzip:   0.57 kB
+../apps/web/static/web/assets/Orders-Bz3r9oMQ.js                                      1.22 kB │ gzip:   0.58 kB
+../apps/web/static/web/assets/Picking-oePxRm-r.js                                     1.22 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/TcsCertificateForm-BpGw3nyW.js                          1.23 kB │ gzip:   0.66 kB
+../apps/web/static/web/assets/Statement-BIVbrLeE.js                                   1.24 kB │ gzip:   0.59 kB
+../apps/web/static/web/assets/StationReport-DsihOorS.js                               1.25 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/TcsSectionForm-CB6l847b.js                              1.25 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/Reminders-CvkYFz_X.js                                   1.26 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/CertificateForm-Cabcrr70.js                             1.26 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/GstChallanForm-C1H1YrYi.js                              1.27 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/PeriodForm-Dn_P_2Gd.js                                  1.27 kB │ gzip:   0.60 kB
+../apps/web/static/web/assets/refs-DgBHemI2.js                                        1.28 kB │ gzip:   0.42 kB
+../apps/web/static/web/assets/ProblemForm-BM_dWXPl.js                                 1.29 kB │ gzip:   0.61 kB
+../apps/web/static/web/assets/RecurringJournals-Cag1B9c3.js                           1.29 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/Spc-CYsOkIcq.js                                         1.29 kB │ gzip:   0.61 kB
+../apps/web/static/web/assets/BaleForm-Cc-42XMx.js                                    1.30 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/refs-cDmmRUCx.js                                        1.31 kB │ gzip:   0.43 kB
+../apps/web/static/web/assets/BankRateForm-BjFW2vHD.js                                1.31 kB │ gzip:   0.67 kB
+../apps/web/static/web/assets/extraRefs-8ukRhQeb.js                                   1.31 kB │ gzip:   0.37 kB
+../apps/web/static/web/assets/ReleaseForm-DEITA_fh.js                                 1.31 kB │ gzip:   0.62 kB
+../apps/web/static/web/assets/VendorScorecard-CbQOeDt5.js                             1.33 kB │ gzip:   0.59 kB
+../apps/web/static/web/assets/PlantGstRegistrationForm-BIAIjAuj.js                    1.35 kB │ gzip:   0.73 kB
+../apps/web/static/web/assets/TeamForm-DxdrxkbJ.js                                    1.37 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/Gratuity-D_h8nuCI.js                                    1.37 kB │ gzip:   0.71 kB
+../apps/web/static/web/assets/TdsDeductionForm-u2IJCvRp.js                            1.37 kB │ gzip:   0.66 kB
+../apps/web/static/web/assets/decimal-DaVegfOe.js                                     1.37 kB │ gzip:   0.64 kB
+../apps/web/static/web/assets/ToolForm-De_27aiA.js                                    1.37 kB │ gzip:   0.69 kB
+../apps/web/static/web/assets/StageRateForm-br03FNl_.js                               1.39 kB │ gzip:   0.73 kB
+../apps/web/static/web/assets/BookingForm-C9SWHh5a.js                                 1.39 kB │ gzip:   0.68 kB
+../apps/web/static/web/assets/BudgetForm-nA5RP0PJ.js                                  1.39 kB │ gzip:   0.70 kB
+../apps/web/static/web/assets/RemittanceForm-CPaTF1hu.js                              1.39 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/refs-DTDJYtGv.js                                        1.41 kB │ gzip:   0.52 kB
+../apps/web/static/web/assets/AssetCategoryForm-DAQipx7B.js                           1.42 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/HistoryPanel-HcAQGrCF.js                                1.42 kB │ gzip:   0.67 kB
+../apps/web/static/web/assets/StepCountForm-C8BN93cy.js                               1.43 kB │ gzip:   0.64 kB
+../apps/web/static/web/assets/Document-CNykmoPD.js                                    1.43 kB │ gzip:   0.61 kB
+../apps/web/static/web/assets/CampaignForm-B2BzulJV.js                                1.44 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/DowntimeBookForm-ChX7lFoK.js                            1.44 kB │ gzip:   0.68 kB
+../apps/web/static/web/assets/Bills-kYb8qut4.js                                       1.44 kB │ gzip:   0.68 kB
+../apps/web/static/web/assets/PaymentVoucherForm-DzKHflc2.js                          1.44 kB │ gzip:   0.62 kB
+../apps/web/static/web/assets/AttendanceForm-D5zQHgqY.js                              1.45 kB │ gzip:   0.73 kB
+../apps/web/static/web/assets/DataTable-N5iBiKny.js                                   1.45 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/RoleProposalForm-B5iZtkdw.js                            1.45 kB │ gzip:   0.65 kB
+../apps/web/static/web/assets/ItemAttributeForm-YMnnWLWS.js                           1.45 kB │ gzip:   0.63 kB
+../apps/web/static/web/assets/ProfitLoss-CwfQF0y-.js                                  1.46 kB │ gzip:   0.70 kB
+../apps/web/static/web/assets/refs-CseNbPzp.js                                        1.47 kB │ gzip:   0.61 kB
+../apps/web/static/web/assets/Invoices-D9J_7Zu1.js                                    1.47 kB │ gzip:   0.67 kB
+../apps/web/static/web/assets/MeterForm-DTlPz9e-.js                                   1.48 kB │ gzip:   0.70 kB
+../apps/web/static/web/assets/ReadingForm-Du3iiB4V.js                                 1.50 kB │ gzip:   0.73 kB
+../apps/web/static/web/assets/PrintDesignForm-DpPWlYiQ.js                             1.51 kB │ gzip:   0.70 kB
+../apps/web/static/web/assets/TdsRateForm-CQlt5H1K.js                                 1.51 kB │ gzip:   0.72 kB
+../apps/web/static/web/assets/ShortfallSettlementForm-B91QfhYG.js                     1.52 kB │ gzip:   0.71 kB
+../apps/web/static/web/assets/ActivityForm-TtlesEJ1.js                                1.52 kB │ gzip:   0.71 kB
+../apps/web/static/web/assets/SalaryTaxStatements-D5QsXfz0.js                         1.56 kB │ gzip:   0.77 kB
+../apps/web/static/web/assets/EmployeeTaxYearForm-Be1OH0is.js                         1.56 kB │ gzip:   0.71 kB
+../apps/web/static/web/assets/BatchStatus-oDSXPIjN.js                                 1.56 kB │ gzip:   0.64 kB
+../apps/web/static/web/assets/AdvanceForm-7VZp3Rkc.js                                 1.57 kB │ gzip:   0.69 kB
+../apps/web/static/web/assets/BankStockStatement-JBStTKWu.js                          1.58 kB │ gzip:   0.72 kB
+../apps/web/static/web/assets/fields-BringoD5.js                                      1.59 kB │ gzip:   0.79 kB
+../apps/web/static/web/assets/TdsSectionForm-_RGYbBmg.js                              1.61 kB │ gzip:   0.79 kB
+../apps/web/static/web/assets/InstrumentForm-yKeuLFui.js                              1.61 kB │ gzip:   0.70 kB
+../apps/web/static/web/assets/Losses-C0O7u3wg.js                                      1.61 kB │ gzip:   0.74 kB
+../apps/web/static/web/assets/CalibrationForm-Cxx4rPV7.js                             1.63 kB │ gzip:   0.75 kB
+../apps/web/static/web/assets/Ask-Ci0qWqV6.js                                         1.63 kB │ gzip:   0.83 kB
+../apps/web/static/web/assets/CustomFieldForm-B9kdMCYx.js                             1.63 kB │ gzip:   0.83 kB
+../apps/web/static/web/assets/PayDetailsForm-BDTRM7Br.js                              1.64 kB │ gzip:   0.77 kB
+../apps/web/static/web/assets/AppraisalForm-Xc9rlBsc.js                               1.65 kB │ gzip:   0.74 kB
+../apps/web/static/web/assets/refs-DE0ilNtX.js                                        1.65 kB │ gzip:   0.59 kB
+../apps/web/static/web/assets/EInvoiceForm-DVH0-o3K.js                                1.66 kB │ gzip:   0.78 kB
+../apps/web/static/web/assets/ChangeOrderForm-BerU3cEl.js                             1.66 kB │ gzip:   0.76 kB
+../apps/web/static/web/assets/TcsRateForm-WqTxtVEG.js                                 1.66 kB │ gzip:   0.79 kB
+../apps/web/static/web/assets/ScanBox-DKdxMTt0.js                                     1.68 kB │ gzip:   0.93 kB
+../apps/web/static/web/assets/MinimumWageForm-B0XxCs2B.js                             1.69 kB │ gzip:   0.80 kB
+../apps/web/static/web/assets/FiscalPositionForm-D8pTIvSf.js                          1.70 kB │ gzip:   0.73 kB
+../apps/web/static/web/assets/MasterScheduleForm-C201itwp.js                          1.71 kB │ gzip:   0.74 kB
+../apps/web/static/web/assets/smart-CxWC2qHq.js                                       1.72 kB │ gzip:   0.47 kB
+../apps/web/static/web/assets/PriceListForm-B9cQW2fG.js                               1.72 kB │ gzip:   0.75 kB
+../apps/web/static/web/assets/LicenceForm-Cez_eLGt.js                                 1.73 kB │ gzip:   0.81 kB
+../apps/web/static/web/assets/SelfInvoiceForm-DiZcQObW.js                             1.73 kB │ gzip:   0.69 kB
+../apps/web/static/web/assets/VendorPriceForm-DmhuDoo-.js                             1.73 kB │ gzip:   0.80 kB
+../apps/web/static/web/assets/BalanceSheet-e6fhaHHl.js                                1.76 kB │ gzip:   0.76 kB
+../apps/web/static/web/assets/WarehouseChoice-CIjJ1seb.js                             1.76 kB │ gzip:   0.91 kB
+../apps/web/static/web/assets/CustomerTdsForm-DvKwwqbY.js                             1.79 kB │ gzip:   0.76 kB
+../apps/web/static/web/assets/ItemTemplateForm-uCF8pgVn.js                            1.79 kB │ gzip:   0.78 kB
+../apps/web/static/web/assets/crmRefs-DUyuiNar.js                                     1.80 kB │ gzip:   0.82 kB
+../apps/web/static/web/assets/ScheduleForm-BwAERj1z.js                                1.81 kB │ gzip:   0.82 kB
+../apps/web/static/web/assets/BudgetForm-B1pVzm0Y.js                                  1.82 kB │ gzip:   0.81 kB
+../apps/web/static/web/assets/ChargeTypeForm-BGv3CJt6.js                              1.85 kB │ gzip:   0.82 kB
+../apps/web/static/web/assets/PlanningSettingsForm-BWZ6n9bX.js                        1.86 kB │ gzip:   0.86 kB
+../apps/web/static/web/assets/ApprovalPolicyForm-BnBgLJUc.js                          1.91 kB │ gzip:   0.89 kB
+../apps/web/static/web/assets/StatutoryFigureForm-BcuHA3S6.js                         1.92 kB │ gzip:   0.87 kB
+../apps/web/static/web/assets/ReorderRuleForm-JohzXE40.js                             1.93 kB │ gzip:   0.86 kB
+../apps/web/static/web/assets/ReceiveByScan-CWaK2fAg.js                               1.95 kB │ gzip:   1.02 kB
+../apps/web/static/web/assets/Liabilities-CkWXaaHu.js                                 1.98 kB │ gzip:   0.77 kB
+../apps/web/static/web/assets/LinerSpecForm-CF0oMBhh.js                               1.99 kB │ gzip:   0.78 kB
+../apps/web/static/web/assets/Sampling-C2HUI9Ek.js                                    2.00 kB │ gzip:   0.81 kB
+../apps/web/static/web/assets/LabourContractorForm-CyvLb38M.js                        2.00 kB │ gzip:   0.89 kB
+../apps/web/static/web/assets/SalaryFileForm-QVLRCmRx.js                              2.00 kB │ gzip:   0.92 kB
+../apps/web/static/web/assets/ManufacturingSettingsForm-Dewm18TD.js                   2.02 kB │ gzip:   0.81 kB
+../apps/web/static/web/assets/CountForm-CxN8eLnh.js                                   2.03 kB │ gzip:   0.84 kB
+../apps/web/static/web/assets/PunchFile-X0RXD3eR.js                                   2.03 kB │ gzip:   0.94 kB
+../apps/web/static/web/assets/WhenCanWePromise-Dzcsb0uD.js                            2.03 kB │ gzip:   0.90 kB
+../apps/web/static/web/assets/RoutingForm-Db0MxeGT.js                                 2.04 kB │ gzip:   0.87 kB
+../apps/web/static/web/assets/BudgetReport-CjWNfSfg.js                                2.06 kB │ gzip:   0.89 kB
+../apps/web/static/web/assets/AccountForm-Zq5QtmSg.js                                 2.09 kB │ gzip:   1.03 kB
+../apps/web/static/web/assets/RateContractForm-74koB-Yt.js                            2.10 kB │ gzip:   0.84 kB
+../apps/web/static/web/assets/OpportunityBoard-BnV1zvou.js                            2.11 kB │ gzip:   0.99 kB
+../apps/web/static/web/assets/ApplicantForm-DlQw-_GW.js                               2.14 kB │ gzip:   0.92 kB
+../apps/web/static/web/assets/WeightClaimForm-Cd5eVajR.js                             2.16 kB │ gzip:   0.90 kB
+../apps/web/static/web/assets/WhereItWent-BfDA6TjK.js                                 2.20 kB │ gzip:   1.09 kB
+../apps/web/static/web/assets/Schedule-BCTU21aO.js                                    2.21 kB │ gzip:   0.91 kB
+../apps/web/static/web/assets/CostVersionForm-CwQDlbeS.js                             2.23 kB │ gzip:   0.85 kB
+../apps/web/static/web/assets/OpeningForm-BG6gX-wI.js                                 2.23 kB │ gzip:   0.96 kB
+../apps/web/static/web/assets/IssueForm-CRH4UICo.js                                   2.24 kB │ gzip:   0.93 kB
+../apps/web/static/web/assets/CustomerReceiptForm-DFzwH1GC.js                         2.28 kB │ gzip:   0.89 kB
+../apps/web/static/web/assets/CustomerReturnForm-DRhaOMRM.js                          2.29 kB │ gzip:   0.88 kB
+../apps/web/static/web/assets/WarehouseForm-BHALjLbA.js                               2.30 kB │ gzip:   1.00 kB
+../apps/web/static/web/assets/WorkCentreForm-Dfujim1s.js                              2.36 kB │ gzip:   0.96 kB
+../apps/web/static/web/assets/RecordPicker-BQzLYtrG.js                                2.36 kB │ gzip:   1.18 kB
+../apps/web/static/web/assets/WeighingForm-TMJeRODs.js                                2.36 kB │ gzip:   0.96 kB
+../apps/web/static/web/assets/Board-BjQQjsVo.js                                       2.37 kB │ gzip:   1.08 kB
+../apps/web/static/web/assets/SalaryTaxScheduleForm-Bf6oEQ9J.js                       2.37 kB │ gzip:   1.04 kB
+../apps/web/static/web/assets/TrialBalance-Bb0_aYmN.js                                2.41 kB │ gzip:   0.83 kB
+../apps/web/static/web/assets/AdjustmentForm-CjC9iu3g.js                              2.44 kB │ gzip:   1.02 kB
+../apps/web/static/web/assets/PlanForm-DvtxyNUw.js                                    2.45 kB │ gzip:   1.04 kB
+../apps/web/static/web/assets/FilmSpecForm-ChG5V9uE.js                                2.45 kB │ gzip:   0.95 kB
+../apps/web/static/web/assets/RecurringInvoiceForm-Y_VrkOtn.js                        2.45 kB │ gzip:   1.08 kB
+../apps/web/static/web/assets/RateDifferenceForm-BUXJH1Gv.js                          2.48 kB │ gzip:   0.90 kB
+../apps/web/static/web/assets/ReportView-Bw3vtq4C.js                                  2.52 kB │ gzip:   1.18 kB
+../apps/web/static/web/assets/BankCutOffItemForm-Bdo5K1h0.js                          2.54 kB │ gzip:   1.05 kB
+../apps/web/static/web/assets/TaxForm-CX-vrz3B.js                                     2.55 kB │ gzip:   1.12 kB
+../apps/web/static/web/assets/MachineForm-BA3OoorC.js                                 2.55 kB │ gzip:   1.02 kB
+../apps/web/static/web/assets/StatutoryRegisters-DWnRPS_y.js                          2.55 kB │ gzip:   0.90 kB
+../apps/web/static/web/assets/TransferForm-DLzpdztT.js                                2.56 kB │ gzip:   1.00 kB
+../apps/web/static/web/assets/ToQuote-CLS5bulH.js                                     2.58 kB │ gzip:   1.09 kB
+../apps/web/static/web/assets/OpportunityForm-D8aOaBI4.js                             2.60 kB │ gzip:   1.09 kB
+../apps/web/static/web/assets/AlertForm-EI7Vkwlt.js                                   2.63 kB │ gzip:   1.00 kB
+../apps/web/static/web/assets/LeadForm-C1ZjWQ26.js                                    2.67 kB │ gzip:   1.14 kB
+../apps/web/static/web/assets/Gantt-z5vZ86kD.js                                       2.67 kB │ gzip:   1.28 kB
+../apps/web/static/web/assets/Propose-Up30q5B-.js                                     2.67 kB │ gzip:   1.20 kB
+../apps/web/static/web/assets/Challans-qvdXPzO3.js                                    2.68 kB │ gzip:   1.10 kB
+../apps/web/static/web/assets/CostSheetForm-BHI_al1I.js                               2.71 kB │ gzip:   1.01 kB
+../apps/web/static/web/assets/Margins-CwfP_yyp.js                                     2.76 kB │ gzip:   1.00 kB
+../apps/web/static/web/assets/GstRegistrationForm-D_Oe1_HQ.js                         2.77 kB │ gzip:   1.17 kB
+../apps/web/static/web/assets/StatementImport-DrSpBsAH.js                             2.78 kB │ gzip:   1.30 kB
+../apps/web/static/web/assets/TimesheetForm-DdK4b3FP.js                               2.89 kB │ gzip:   1.09 kB
+../apps/web/static/web/assets/EntryForm-DJd0k1eR.js                                   3.01 kB │ gzip:   1.04 kB
+../apps/web/static/web/assets/SupplierCertificateForm-DYivzJlq.js                     3.06 kB │ gzip:   1.20 kB
+../apps/web/static/web/assets/Revenue-CXglfwXi.js                                     3.07 kB │ gzip:   1.13 kB
+../apps/web/static/web/assets/Calendar-CLcp4blS.js                                    3.10 kB │ gzip:   1.41 kB
+../apps/web/static/web/assets/Plan-CbnK91P7.js                                        3.11 kB │ gzip:   1.12 kB
+../apps/web/static/web/assets/ClaimForm-BU4Afr4z.js                                   3.15 kB │ gzip:   1.15 kB
+../apps/web/static/web/assets/tradeTerms-CXp0ONBs.js                                  3.17 kB │ gzip:   1.43 kB
+../apps/web/static/web/assets/RecurringJournalForm-P21qqC9n.js                        3.18 kB │ gzip:   1.20 kB
+../apps/web/static/web/assets/StockOnHand--ESLYICo.js                                 3.19 kB │ gzip:   1.23 kB
+../apps/web/static/web/assets/LotForm-BhZBlyZC.js                                     3.21 kB │ gzip:   1.20 kB
+../apps/web/static/web/assets/BlanketOrderForm-Bp3f0wuN.js                            3.24 kB │ gzip:   1.13 kB
+../apps/web/static/web/assets/LoginForm-CxrvQ7S9.js                                   3.30 kB │ gzip:   1.27 kB
+../apps/web/static/web/assets/GateVisitForm-gTs_qY9_.js                               3.30 kB │ gzip:   1.25 kB
+../apps/web/static/web/assets/Bonus-TS3cb5uu.js                                       3.30 kB │ gzip:   1.45 kB
+../apps/web/static/web/assets/Scan-VYhO4KUD.js                                        3.35 kB │ gzip:   1.44 kB
+../apps/web/static/web/assets/Aging-BcdDDYw3.js                                       3.37 kB │ gzip:   1.38 kB
+../apps/web/static/web/assets/VariationBills-Bsqxsmgj.js                              3.45 kB │ gzip:   1.44 kB
+../apps/web/static/web/assets/EwayBillForm-DMyxtbIp.js                                3.49 kB │ gzip:   1.31 kB
+../apps/web/static/web/assets/TapeSpecForm-DjRojh_7.js                                3.54 kB │ gzip:   1.27 kB
+../apps/web/static/web/assets/JobWorkForm-BHA-EZM-.js                                 3.55 kB │ gzip:   1.21 kB
+../apps/web/static/web/assets/AssetForm-CMMe0HDz.js                                   3.56 kB │ gzip:   1.36 kB
+../apps/web/static/web/assets/VendorForm-gOLIVAdA.js                                  3.57 kB │ gzip:   1.60 kB
+../apps/web/static/web/assets/GatePassForm-Bfjix3F1.js                                3.73 kB │ gzip:   1.36 kB
+../apps/web/static/web/assets/hooks-fz7Kpa8G.js                                       3.81 kB │ gzip:   1.55 kB
+../apps/web/static/web/assets/OldSupplyNote-CWZiC4Mr.js                               3.82 kB │ gzip:   1.50 kB
+../apps/web/static/web/assets/MsmeReport-DCHV49hp.js                                  3.89 kB │ gzip:   1.34 kB
+../apps/web/static/web/assets/Restatements-BwnXGtJq.js                                3.90 kB │ gzip:   1.08 kB
+../apps/web/static/web/assets/RequisitionForm-HI-Lsr0S.js                             3.91 kB │ gzip:   1.30 kB
+../apps/web/static/web/assets/FabricSpecForm-DZrGikQ_.js                              3.92 kB │ gzip:   1.44 kB
+../apps/web/static/web/assets/Account-CeughDwX.js                                     3.94 kB │ gzip:   1.38 kB
+../apps/web/static/web/assets/ComplaintForm-CEWvN1FB.js                               4.02 kB │ gzip:   1.47 kB
+../apps/web/static/web/assets/JobForm-BGAvFOpZ.js                                     4.05 kB │ gzip:   1.38 kB
+../apps/web/static/web/assets/InspectionForm-BYhUykeG.js                              4.20 kB │ gzip:   1.63 kB
+../apps/web/static/web/assets/RfqForm-h271jjXk.js                                     4.62 kB │ gzip:   1.56 kB
+../apps/web/static/web/assets/EmployeeForm-Cp5jtMny.js                                4.68 kB │ gzip:   1.88 kB
+../apps/web/static/web/assets/ImportRecords-C1kA30G4.js                               4.77 kB │ gzip:   1.98 kB
+../apps/web/static/web/assets/Home-Dzzy4zcH.js                                        4.79 kB │ gzip:   1.82 kB
+../apps/web/static/web/assets/QuotationForm-iFk_8RFq.js                               4.81 kB │ gzip:   1.82 kB
+../apps/web/static/web/assets/CompanyForm-B7iaiYaJ.js                                 5.04 kB │ gzip:   1.82 kB
+../apps/web/static/web/assets/GstReturns-C4XfsP4t.js                                  5.09 kB │ gzip:   1.67 kB
+../apps/web/static/web/assets/PayRunForm-BYcSR71-.js                                  5.23 kB │ gzip:   2.10 kB
+../apps/web/static/web/assets/BillOfEntryForm-CDEmsgvs.js                             5.33 kB │ gzip:   1.65 kB
+../apps/web/static/web/assets/BomForm-B4bXvaap.js                                     5.51 kB │ gzip:   1.60 kB
+../apps/web/static/web/assets/PayComponentForm-DOgtHHng.js                            5.60 kB │ gzip:   2.06 kB
+../apps/web/static/web/assets/RunForm-CLYv6nlP.js                                     5.61 kB │ gzip:   1.75 kB
+../apps/web/static/web/assets/LeaveForm-B6yxDmRr.js                                   5.73 kB │ gzip:   2.09 kB
+../apps/web/static/web/assets/ItemForm-BUcST-Yr.js                                    5.74 kB │ gzip:   2.16 kB
+../apps/web/static/web/assets/Health-CD0X-7ac.js                                      6.00 kB │ gzip:   1.76 kB
+../apps/web/static/web/assets/WorkOrderForm-BT35pfoq.js                               6.03 kB │ gzip:   2.04 kB
+../apps/web/static/web/assets/JournalForm-BSRbygZh.js                                 6.36 kB │ gzip:   2.32 kB
+../apps/web/static/web/assets/CustomerForm-CQvE4RqR.js                                6.41 kB │ gzip:   2.61 kB
+../apps/web/static/web/assets/TaxDepreciation-BelO-TPp.js                             6.53 kB │ gzip:   1.55 kB
+../apps/web/static/web/assets/Morning-Dk_3I9Rc.js                                     6.68 kB │ gzip:   1.50 kB
+../apps/web/static/web/assets/BankStatementForm-VFsuSs3g.js                           6.93 kB │ gzip:   2.04 kB
+../apps/web/static/web/assets/OrderForm-fFef0Zts.js                                   6.96 kB │ gzip:   2.58 kB
+../apps/web/static/web/assets/Trail-QJCfSyQZ.js                                       8.32 kB │ gzip:   2.81 kB
+../apps/web/static/web/assets/OrderForm-DvZahhzy.js                                   8.35 kB │ gzip:   2.91 kB
+../apps/web/static/web/assets/PaymentForm-BPa5xgex.js                                 9.28 kB │ gzip:   3.30 kB
+../apps/web/static/web/assets/GoodsReceiptForm-B9gQyWbn.js                            9.39 kB │ gzip:   3.15 kB
+../apps/web/static/web/assets/BillForm-BAva1WcF.js                                    9.51 kB │ gzip:   3.59 kB
+../apps/web/static/web/assets/ScanInto-BZ3-OMyN.js                                   10.03 kB │ gzip:   3.57 kB
+../apps/web/static/web/assets/BagSpecForm-DZ0K9qrU.js                                10.22 kB │ gzip:   3.04 kB
+../apps/web/static/web/assets/Gstr2b-Bre2IIBq.js                                     11.14 kB │ gzip:   2.75 kB
+../apps/web/static/web/assets/Lines-PzjPjIDu.js                                      11.42 kB │ gzip:   3.66 kB
+../apps/web/static/web/assets/ListView-kPuWyekj.js                                   12.02 kB │ gzip:   4.69 kB
+../apps/web/static/web/assets/InvoiceForm-Bzi3898d.js                                12.19 kB │ gzip:   4.17 kB
+../apps/web/static/web/assets/NewParty-Cx4DYuAP.js                                   14.12 kB │ gzip:   4.46 kB
+../apps/web/static/web/assets/DeliveryForm-DjuCN-L_.js                               14.62 kB │ gzip:   4.23 kB
+../apps/web/static/web/assets/RecordScreen-C7hY876c.js                               16.36 kB │ gzip:   6.06 kB
+../apps/web/static/web/assets/index-DZKjXv8h.js                                     484.27 kB │ gzip: 148.40 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 400 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 470ms

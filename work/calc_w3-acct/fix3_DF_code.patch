@@ -1,0 +1,70 @@
+diff --git a/apps/accounting/confirmations.py b/apps/accounting/confirmations.py
+index a3fe945e..a1f25811 100644
+--- a/apps/accounting/confirmations.py
++++ b/apps/accounting/confirmations.py
+@@ -253,9 +253,12 @@ class BalanceConfirmation(AuditModel):
+                 items.append({"kind": LineKind.OTHER, "reference": "",
+                               "their_reference": "", "date": None, "currency_code": "", "open_in_currency": None,
+                               "amount": gap})
+-            count = cls.objects.filter(run=run).count()
+-            made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
+-                                      **audit)
++            # From a sequence, which never gives a number back: counted from the letters standing, a letter deleted
++            # unsent (its reverse) made the next one take a number already used, and every letter after it in the run
++            # was refused. A printed letter may have gone by post under the number of one deleted since.
++            number = DocumentSequence.next_for("accounting.balanceconfirmation", run.as_at,
++                                               name="Balance confirmation letters", prefix="BC-")
++            made = cls.objects.create(run=run, party=party, number=number, balance=balance, **audit)
+             BalanceConfirmationLine.objects.bulk_create([BalanceConfirmationLine(
+                 confirmation=made, kind=row["kind"], reference=row["reference"][:64],
+                 their_reference=(row["their_reference"] or "")[:64], date=row["date"],
+diff --git a/apps/assets/schedule_ii.py b/apps/assets/schedule_ii.py
+index 3c229a89..9f59ece2 100644
+--- a/apps/assets/schedule_ii.py
++++ b/apps/assets/schedule_ii.py
+@@ -210,9 +210,14 @@ class CategoryLife(AuditModel):
+         years = category.life_class.life_on(self.applies_from) if category.life_class_id else None
+         return years * 12 if years else None
+ 
+-    def _refuse_once_charged(self, since, doing):
+-        """`doing` refused when an asset following the category is charged for a month from `since`."""
+-        assets = list(following_assets(self.category))
++    def _refuse_once_charged(self, since, doing, categories=None):
++        """
++        `doing` refused when an asset following any of `categories` (its own, if none are named) is charged for a
++        month from `since`. Their assets are held in one call, in key order, whichever category each follows.
++        """
++        assets = {asset.pk: asset for category in (categories or [self.category])
++                  for asset in following_assets(category)}
++        assets = [assets[pk] for pk in sorted(assets)]
+         lock_rows(*assets, refresh=False)
+         charged = last_charged(assets, since)
+         if charged is not None:
+@@ -240,11 +245,13 @@ class CategoryLife(AuditModel):
+                 f"a life of {self.life_months} months is used only with the justification Schedule II asks the "
+                 "notes to disclose."]})
+         if self.pk:
+-            before = CategoryLife.objects.get(pk=self.pk)
++            before = CategoryLife.objects.select_related("category").get(pk=self.pk)
+             if (before.category_id, before.applies_from, before.life_months) != (
+                     self.category_id, self.applies_from, self.life_months):
+-                self._refuse_once_charged(min(before.applies_from, self.applies_from),
+-                                          f"{before} is not changed")
++                # Both categories: moved off one, its assets lose a life they were charged at; asked of the new one
++                # alone, a life charged at was taken from under them (the w3-acct review, finding 5).
++                self._refuse_once_charged(min(before.applies_from, self.applies_from), f"{before} is not changed",
++                                          categories=[before.category, self.category])
+         else:
+             self._refuse_once_charged(self.applies_from, f"{self.category} takes no life from "
+                                                          f"{self.applies_from:%d %b %Y}")
+@@ -252,7 +259,9 @@ class CategoryLife(AuditModel):
+ 
+     @transaction.atomic
+     def delete(self, *args, **kwargs):
+-        self._refuse_once_charged(self.applies_from, f"{self} is not removed")
++        # As stored, not as this object was last changed in memory: what the charges read.
++        stored = CategoryLife.objects.select_related("category").get(pk=self.pk)
++        stored._refuse_once_charged(stored.applies_from, f"{stored} is not removed")
+         return super().delete(*args, **kwargs)
+ 
+ 

@@ -1,0 +1,8 @@
+Found 186 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...........................FF..........................0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+......E..E..E..E..EE

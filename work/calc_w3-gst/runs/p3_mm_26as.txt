@@ -1,0 +1,10 @@
+Migrations for 'gst':
+  apps/gst/migrations/0023_form_26as.py
+    + Create model DeductorTan
+    + Create model Form26AS
+    + Create model Form26ASEntry
+    + Create model Form26ASMatch
+    + Create constraint one_26as_entry_per_line on model form26asentry
+    + Create constraint one_live_match_per_26as_entry on model form26asmatch
+    + Create constraint one_live_match_per_customer_tds on model form26asmatch
+    + Create constraint a_26as_match_undone_says_why on model form26asmatch

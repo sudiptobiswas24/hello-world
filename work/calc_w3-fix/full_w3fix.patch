@@ -1,0 +1,1569 @@
+diff --git a/apps/core/management/commands/setup_roles.py b/apps/core/management/commands/setup_roles.py
+index b576196c..d8a877fb 100644
+--- a/apps/core/management/commands/setup_roles.py
++++ b/apps/core/management/commands/setup_roles.py
+@@ -597,8 +597,9 @@ ROLES = {
+         *crud("manufacturing", "maintenancejob", actions=("add", "change", "view")),
+         # A fault an operator reports at the station, raised here on their behalf or withdrawn when wrong (L11).
+         *crud("manufacturing", "maintenancerequest", actions=("add", "change", "view")),
+-        # A photo check taken badly at the station is voided, saying why, and taken again (L11).
+-        *crud("manufacturing", "photocheck", actions=("change", "view")),
++        # A photo check taken badly at the station is voided, saying why, and taken again (L11); one its station
++        # cannot serve is taken in the office (O818).
++        *crud("manufacturing", "photocheck", actions=("add", "change", "view")),
+         # Readings are the scale's to post (the "Scale bridge" role), never a person's (O271):
+         # a reading posted by hand is a typed weight without the PIN and the reason.
+         *view("manufacturing", "scalereading"),
+@@ -1164,7 +1165,9 @@ for _role, _extra in (
+         ("Sales Manager", [*full("sales", "artwork", "artworkversion"), "sales.decide_artworkversion"]),
+         ("Production Planner", [*view("sales", "artwork", "artworkversion")]),
+         ("Production Supervisor", [*view("sales", "artwork", "artworkversion")]),
+-        ("Quality Manager", [*view("sales", "artwork", "artworkversion")])):
++        ("Quality Manager", [*view("sales", "artwork", "artworkversion")]),
++        # O822: the engineer names the customer's artwork on a print design, whose approval is read off it.
++        ("Process Engineer", [*view("sales", "artwork", "artworkversion")])):
+     ROLES[_role] = [*ROLES[_role], *_extra]
+ 
+ # L13: templates and activity plans are the sales manager's to keep and every rep's to use; a rep writes a draft
+diff --git a/apps/manufacturing/admin.py b/apps/manufacturing/admin.py
+index 01b82440..38c0fbf0 100644
+--- a/apps/manufacturing/admin.py
++++ b/apps/manufacturing/admin.py
+@@ -394,7 +394,7 @@ class BomSubstituteAdmin(AuditableAdminMixin, admin.ModelAdmin):
+ 
+ @admin.register(PrintDesign)
+ class PrintDesignAdmin(AuditableAdminMixin, admin.ModelAdmin):
+-    list_display = ("code", "name", "customer", "colours", "approved_on",
++    list_display = ("code", "name", "customer", "colours", "artwork",
+                     "shown_set", "is_active")
+     list_filter = ("customer", "is_active")
+     search_fields = ("code", "name", "customer__name")
+diff --git a/apps/manufacturing/counters.py b/apps/manufacturing/counters.py
+index 7f700407..427672ae 100644
+--- a/apps/manufacturing/counters.py
++++ b/apps/manufacturing/counters.py
+@@ -7,8 +7,13 @@ machine's counter reads, a running total, as often as it likes. Each reading:
+ - **never goes backwards**: a total lower than the last standing one is refused. A counter that was reset or
+   replaced is told so by a person (reset(), with the new starting figure and why); the next reading counts from
+   that.
+-- **becomes output on the run the machine is on** when it arrives (station.run_on): what the counter moved since
+-  the last standing reading, in the machine's own measure, and in kilogrammes. A loom's picks are metres of tube
++- **becomes output on the run the machine was on throughout**: what the counter moved since the last standing
++  reading, in the machine's own measure, and in kilogrammes, is a run's only where that run was on the machine
++  when the counter showed the reading before and still is (O813). Each reading keeps the run on the machine when
++  the counter showed it (station.run_on, and a run released only after that moment was not on it then); a
++  movement across a change of run, a changeover or a run released while the bridge was out of touch, is no one
++  run's, and says so. The bridge says when the counter showed each figure (taken_at), so a reading it held through
++  a network outage is read for the moment it was taken, not the moment it arrived. A loom's picks are metres of tube
+   at the run's fabric specification (a pick advances it one pick-spacing: 0.0254 m over picks an inch) and those
+   metres kilogrammes at its weight a metre; an extruder's counter already counts kilogrammes. Kept on the reading,
+   with what it was worked from, because the specification moves on.
+@@ -29,7 +34,7 @@ from django.core.exceptions import ValidationError
+ from django.db import IntegrityError, models, transaction
+ from django.utils import timezone
+ 
+-from apps.core.models import AuditModel, lock_rows, serialised
++from apps.core.models import AuditModel, lock_rows, serialised, to_date
+ 
+ INCH_IN_METRES = Decimal("0.0254")
+ GRAMMES_PER_KG = Decimal("1000")
+@@ -45,6 +50,15 @@ class CounterReading(AuditModel):
+     kind = models.CharField(max_length=8, choices=CounterKind.choices)
+     value = models.DecimalField(max_digits=18, decimal_places=3, help_text="What the counter read: a running total.")
+     read_at = models.DateTimeField(help_text="When the server received it.")
++    taken_at = models.DateTimeField(
++        null=True, blank=True, editable=False,
++        help_text="When the counter showed it, as its bridge says: a reading held through an outage arrives later. "
++                  "Blank: when it arrived.")
++    running = models.ForeignKey(
++        "manufacturing.WorkOrder", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
++        editable=False,
++        help_text="The run on the machine when the counter showed it: the next reading's movement is that run's only "
++                  "if it is still the run on the machine then (O813).")
+     key = models.CharField(
+         max_length=96, null=True, blank=True, unique=True,
+         help_text="The counter bridge's key for one reading: posted again because its answer was lost, it is the "
+@@ -90,6 +104,10 @@ class CounterReading(AuditModel):
+     def delete(self, *args, **kwargs):
+         raise ValidationError("A counter reading is not deleted. Void it, saying why.")
+ 
++    def moment(self):
++        """When the counter showed it: the bridge's word, else when it arrived."""
++        return self.taken_at or self.read_at
++
+     def held_for_void(self):
+         """The machine before the reading, as a new reading takes it: one order for both."""
+         return [self.machine]
+@@ -152,14 +170,65 @@ def _kind(kind):
+     return kind
+ 
+ 
+-def output(reading, moved):
+-    """Fill in the run the movement belongs to and what it made, from the run as it stands now."""
+-    from .station import run_on, specification_for
++def _local(moment):
++    return f"{timezone.localtime(moment):%H:%M on %d %b %Y}"
++
++
++def _when(taken_at, arrived):
++    """When the counter showed the figure, from what its bridge said; a moment still to come is refused."""
++    from django.utils.dateparse import parse_datetime
++
++    if taken_at in (None, ""):
++        return None
++    if isinstance(taken_at, str):
++        try:
++            parsed = parse_datetime(taken_at.strip())
++        except ValueError:
++            parsed = None
++        if parsed is None:
++            raise ValidationError({"taken_at": "When the counter showed it, as a date and time: "
++                                               "2026-06-01T10:05:00+05:30."})
++        taken_at = parsed
++    if timezone.is_naive(taken_at):
++        taken_at = timezone.make_aware(taken_at)
++    if taken_at > arrived:
++        raise ValidationError({"taken_at": f"{_local(taken_at)} has not come: the bridge's clock is ahead of the "
++                                           "server's."})
++    return taken_at
++
++
++def running_when(machine, moment):
++    """
++    (the run on the machine when its counter showed a figure, or None; why none). The run on it now (station.run_on),
++    unless it was released after that moment: then it was not on the machine yet, and which run was is not known.
++    """
++    from .station import run_on
+ 
+     try:
+-        run = run_on(reading.machine)
++        run = run_on(machine)
+     except ValidationError as refused:
+-        reading.no_run = " ".join(refused.messages)[:255]
++        return None, " ".join(refused.messages)
++    if run.released_at is not None and run.released_at > moment:
++        return None, (f"{run.number} was released at {_local(run.released_at)}, after the counter showed this "
++                      f"({_local(moment)}): which run {machine.code} was on then is not known.")
++    return run, ""
++
++
++def output(reading, moved, before, run, why):
++    """
++    Fill in the run the movement belongs to and what it made: `run`, the run on the machine when the counter showed
++    this reading (running_when), and only if it was also the run on it at the reading before.
++    """
++    from .station import specification_for
++
++    if run is not None and before.running_id != run.pk:
++        was = before.running.number if before.running_id else "no run known"
++        why = (f"{reading.machine.code} was on {was} when the counter showed the reading before "
++               f"({_local(before.moment())}) and on {run.number} at this one: what it moved in between is not one "
++               "run's.")
++        run = None
++    if run is None:
++        reading.no_run = why[:255]
+         if reading.kind == CounterKind.KG:
+             reading.kg = moved
+         return
+@@ -167,7 +236,7 @@ def output(reading, moved):
+     if reading.kind == CounterKind.KG:
+         reading.kg = moved
+         return
+-    spec = specification_for(run.item, timezone.localdate())
++    spec = specification_for(run.item, to_date(reading.moment()))
+     if spec is None:
+         reading.no_run = f"{run} makes {run.item.sku}, which has no fabric specification to turn picks into metres."
+         reading.work_order = None
+@@ -182,10 +251,12 @@ def output(reading, moved):
+                   / (spec.picks_per_inch * GRAMMES_PER_KG)).quantize(Decimal("0.000001"))
+ 
+ 
+-def post_reading(machine_code, kind, value, key=None, by=None):
+-    """Keep what a machine's counter says, as its bridge posts it (`by`: the bridge's login); refuse a total lower
+-    than the last."""
++def post_reading(machine_code, kind, value, key=None, by=None, taken_at=None):
++    """Keep what a machine's counter says, as its bridge posts it (`by`: the bridge's login; `taken_at`: when the
++    counter showed it, by the bridge's clock); refuse a total lower than the last, or one taken before it."""
+     machine, kind, value = _machine(machine_code), _kind(kind), _number(value)
++    arrived = timezone.now()
++    taken_at = _when(taken_at, arrived)
+     key = (str(key).strip() or None) if key is not None else None
+     if key is not None:
+         if len(key) > CounterReading._meta.get_field("key").max_length:
+@@ -204,11 +275,17 @@ def post_reading(machine_code, kind, value, key=None, by=None):
+                     f"{machine.code}'s {CounterKind(kind).label.lower()} went backwards, from "
+                     f"{format(before.value.normalize(), ',f')} to {format(value.normalize(), ',f')}. If the counter "
+                     "was reset or replaced, a supervisor records the reset and the bridge posts again.")})
+-            reading = CounterReading(machine=machine, kind=kind, value=value, key=key, read_at=timezone.now(),
+-                                     previous=before, created_by=by, updated_by=by)
++            if before is not None and taken_at is not None and taken_at < before.moment():
++                raise ValidationError({"taken_at": (
++                    f"Taken at {_local(taken_at)}, before {before} ({_local(before.moment())}), which it would count "
++                    "from: the bridge posts its readings in the order the counter showed them.")})
++            reading = CounterReading(machine=machine, kind=kind, value=value, key=key, read_at=arrived,
++                                     taken_at=taken_at, previous=before, created_by=by, updated_by=by)
++            run, why = running_when(machine, reading.moment())
++            reading.running = run
+             if before is not None:
+                 reading.moved = value - before.value
+-                output(reading, reading.moved)
++                output(reading, reading.moved, before, run, why)
+             else:
+                 reading.no_run = "The counter's first reading: it starts the count."
+             reading.save()
+@@ -234,8 +311,10 @@ def reset(machine, kind, value, reason, by=None):
+         if before is not None and before.value == value:
+             raise ValidationError({"value": f"{machine.code}'s counter already stands at "
+                                             f"{format(value.normalize(), ',f')}: there is nothing to reset."})
++        now = timezone.now()
+         return CounterReading.objects.create(
+-            machine=machine, kind=kind, value=value, read_at=timezone.now(), is_reset=True, reason=reason[:255],
++            machine=machine, kind=kind, value=value, read_at=now, is_reset=True, reason=reason[:255],
++            running=running_when(machine, now)[0],
+             previous=before, no_run="A reset: the counter starts again here.", created_by=by, updated_by=by)
+ 
+ 
+diff --git a/apps/manufacturing/counters_api.py b/apps/manufacturing/counters_api.py
+index 39bbad26..0ba0215f 100644
+--- a/apps/manufacturing/counters_api.py
++++ b/apps/manufacturing/counters_api.py
+@@ -27,9 +27,9 @@ class CounterReadingSerializer(ModelSerializer):
+ 
+     class Meta:
+         model = CounterReading
+-        fields = ["id", "machine", "kind", "value", "read_at", "key", "is_reset", "reason", "previous", "moved",
+-                  "work_order", "picks_per_inch", "grams_per_metre", "metres", "kg", "no_run", "voided_at",
+-                  "voided_reason", "machine_code", "kind_label", "work_order_number"]
++        fields = ["id", "machine", "kind", "value", "read_at", "taken_at", "key", "is_reset", "reason", "previous",
++                  "moved", "work_order", "running", "picks_per_inch", "grams_per_metre", "metres", "kg", "no_run",
++                  "voided_at", "voided_reason", "machine_code", "kind_label", "work_order_number"]
+         read_only_fields = ["read_at"]
+ 
+ 
+@@ -43,11 +43,14 @@ class PostedReadingSerializer(Serializer):
+     kind = serializers.CharField(default="", allow_blank=True)
+     value = serializers.CharField(default="", allow_blank=True)
+     key = serializers.CharField(default=None, allow_null=True, allow_blank=True)
++    # When the counter showed it, by the bridge's clock (O813): a reading held through an outage is read for then.
++    taken_at = serializers.CharField(default=None, allow_null=True, allow_blank=True)
+ 
+     def create(self, validated_data):
+         # Within the history mixin's transaction, stamped with the bridge's login (perform_create passes it).
+         return post_reading(validated_data["machine"], validated_data["kind"], validated_data["value"],
+-                            key=validated_data["key"], by=validated_data.get("created_by"))
++                            key=validated_data["key"], by=validated_data.get("created_by"),
++                            taken_at=validated_data["taken_at"])
+ 
+     def to_representation(self, instance):
+         return CounterReadingSerializer(instance, context=self.context).data
+diff --git a/apps/manufacturing/floor_api.py b/apps/manufacturing/floor_api.py
+index 781a66a2..28ffccf8 100644
+--- a/apps/manufacturing/floor_api.py
++++ b/apps/manufacturing/floor_api.py
+@@ -201,8 +201,9 @@ class PhotoCheckSerializer(ModelSerializer):
+ class PhotoCheckViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
+     """
+     The photos taken at the stations (photo_checks.py), read in the office, each one's image, and the checks a run
+-    asks with what is taken; voided by whoever may correct one, saying why, while the run is open. Taken only at a
+-    station, by PIN.
++    asks with what is taken; voided by whoever may correct one, saying why, while the run is open. Taken at a
++    station, by PIN; or in the office (take), by whoever may add one, naming who took it, for a run its station
++    cannot serve (O818, O819).
+     """
+ 
+     queryset = PhotoCheck.objects.select_related(
+@@ -212,7 +213,31 @@ class PhotoCheckViewSet(AuditableViewSetMixin, viewsets.ReadOnlyModelViewSet):
+     search_fields = ["check_name", "operation__work_order__number", "taken_by__employee_number"]
+     date_field = "taken_at"
+     ordering_fields = ["taken_at"]
+-    action_permission_map = {"void": "manufacturing.change_photocheck"}
++    action_permission_map = {"void": "manufacturing.change_photocheck", "take": "manufacturing.add_photocheck"}
++
++    @action(detail=False, methods=["post"])
++    def take(self, request):
++        """
++        One check's photo taken in the office, sent as a form: the step, which check, who took it, the photo, and the
++        machine it shows where one is named (O818, O819). The station is where a check is meant to be taken, but a
++        run whose station cannot serve it (two runs on one bank with no loom named, so no station can tell which
++        run a photo is for; a machine moved or taken off its station after release) would otherwise owe a photo
++        nobody could take, and could never be closed. Asked the same as a station's: the run released, the check one
++        the step asks and not already standing, the person employed that day, the file a photograph.
++        """
++        from apps.hr.models import Employee
++
++        from .machines import Machine
++        from .orders import WorkOrderOperation
++        from .photo_checks import take_photo
++
++        takes_only(request.data, "operation", "check", "taken_by", "photo", "machine")
++        operation = record_or_404(WorkOrderOperation, request.data.get("operation"), "operation")
++        taken_by = record_or_404(Employee, request.data.get("taken_by"), "taken_by")
++        machine = record_or_404(Machine, request.data.get("machine"), "machine", optional=True)
++        photo = _run(take_photo, operation, request.data.get("check", ""), request.FILES.get("photo"), taken_by,
++                     machine=machine, by=request.user)
++        return Response(self.get_serializer(photo).data, status=201)
+ 
+     @action(detail=True, methods=["get"])
+     def photo(self, request, pk=None):
+diff --git a/apps/manufacturing/job_view.py b/apps/manufacturing/job_view.py
+index 450098b4..f79bc801 100644
+--- a/apps/manufacturing/job_view.py
++++ b/apps/manufacturing/job_view.py
+@@ -8,10 +8,14 @@ their steps' bookings and the schedule as they stand: nothing here is kept.
+ 
+     came off a step      what the step's own record says came off it: for the last step the run's output (rolls
+                          weighed, production entries), for an earlier one the floor's step counts (OperationReport,
+-                         the stations and the "Step counts" screen), for an outside one what came back; or, where
+-                         the shift counted more on its time bookings, that. Two claims about one flow, so the larger
+-                         and never the two added. Read off bookings alone, a run weighing rolls read "Not started"
+-                         with 0 at every step beside its output.
++                         the stations and the "Step counts" screen), for an outside one what came back. Only a step
++                         that keeps no record of its own is read off the counts typed on its time bookings. The
++                         step's own record is the one the flow is held to (scrap.py: what a step passed on bounds
++                         what the next may take), so it is the one that counts (O820); a booking's count is the
++                         shift's claim for its hours, read for speed (oee.py). Taken as the larger of the two, 600
++                         booked beside 400 counted read 600, which neither record said came off; added, a flow
++                         recorded both ways read twice. Read off bookings alone, a run weighing rolls read
++                         "Not started" with 0 at every step beside its output.
+     stage reached        the last step, in routing order, that anybody counted anything off; "Not started" where
+                          none has, "Closed" once the run is closed
+     expected completion  the committed schedule's finish of the run's last step; the run's own scheduled end where
+@@ -46,16 +50,17 @@ def _expected(run, operations):
+ 
+ 
+ def _came_off(run, operation, last):
+-    """What came off one step, in the run's unit (see the module's note)."""
+-    booked = operation.quantity_completed()  # an outside step's is what came back
++    """What came off one step, in the run's unit: its own record, else its bookings' counts (the module's note)."""
+     if operation.is_outside:
+-        own = Decimal("0")
+-    elif operation.pk == last.pk:
++        return operation.quantity_completed()  # what came back
++    if operation.pk == last.pk:
++        kept = run.posted_entries().exists()
+         own = run.quantity_produced()
+     else:
+-        own = operation.reports.filter(voided_at__isnull=True).aggregate(
+-            total=Sum("quantity_good"))["total"] or Decimal("0")
+-    return max(booked, own)
++        counts = operation.reports.filter(voided_at__isnull=True)
++        kept = counts.exists()
++        own = counts.aggregate(total=Sum("quantity_good"))["total"] or Decimal("0")
++    return own if kept else operation.quantity_completed()
+ 
+ 
+ def run_progress(run):
+diff --git a/apps/manufacturing/orders.py b/apps/manufacturing/orders.py
+index 59e4f840..f1047852 100644
+--- a/apps/manufacturing/orders.py
++++ b/apps/manufacturing/orders.py
+@@ -1130,6 +1130,13 @@ class WorkOrder(AuditModel):
+                 f"for {self.sales_order_line.item}. A run covers the line it "
+                 "is for, or it covers nothing."
+             )
++        # O821: a printed bag is made only to artwork its customer approved, the latest version they were sent
++        # (sales.artwork, the one gate). Asked here, before a press is set up; a stock run names no customer and
++        # asks every artwork standing for the bag.
++        from apps.sales.artwork import refuse_unapproved_artwork
++
++        refuse_unapproved_artwork(
++            self.item, self.sales_order_line.order.customer if self.sales_order_line_id is not None else None)
+         if not self.bom.is_active:
+             raise ValidationError(f"{self.bom} is not active.")
+         if self.bom.is_phantom:
+diff --git a/apps/manufacturing/photo_checks.py b/apps/manufacturing/photo_checks.py
+index 8d1067df..cceea6ae 100644
+--- a/apps/manufacturing/photo_checks.py
++++ b/apps/manufacturing/photo_checks.py
+@@ -4,7 +4,10 @@ Photo checks (L11): the photographs a routing step asks for, taken on the statio
+ A step names its checks one a line (`RoutingOperation.photo_checks`), and release copies them to the run with the
+ step's instructions, so a run reads what it was started on. At the station the operator, signed in by PIN, takes each
+ on the tablet's camera; the photo is kept on this row, not as a loose attachment, so nobody removes it through the
+-attachments list. A photo is never edited or deleted: one taken badly is voided, saying why, and taken again. A run
++attachments list. Where the station cannot serve the run (two released runs on one bank and no loom named, so
++station.run_on cannot say whose a photo is; a machine moved to another section or taken off its station after the
++run was released), whoever may add a photo check takes it in the office, naming who took it (O818, O819): asked
++the same questions, with no station on it. Without that way a run owed photos nobody could take, and never closed. A photo is never edited or deleted: one taken badly is voided, saying why, and taken again. A run
+ is not closed while a check of a step that ran has no standing photo, and a photo is not voided on a closed run
+ (reopen it first), so a closed run always holds every photo its work asked for.
+ 
+@@ -125,8 +128,9 @@ class PhotoCheck(AuditModel):
+ 
+ def take_photo(operation, check, uploaded, taken_by, station=None, machine=None, by=None):
+     """
+-    One check's photo, from the tablet's camera. The file is read as well as named: a photograph is what a dispute
+-    about a run is argued from, and a file named .jpg that is something else is not one.
++    One check's photo, from the tablet's camera, or sent from the office with no station (O818). The file is read as
++    well as named: a photograph is what a dispute about a run is argued from, and a file named .jpg that is
++    something else is not one.
+     """
+     if uploaded is None:
+         raise ValidationError({"photo": ["Take the photo first."]})
+diff --git a/apps/manufacturing/serializers.py b/apps/manufacturing/serializers.py
+index 0b440aee..855d8c05 100644
+--- a/apps/manufacturing/serializers.py
++++ b/apps/manufacturing/serializers.py
+@@ -659,12 +659,30 @@ class PrintDesignSerializer(ModelSerializer):
+     is_approved = serializers.BooleanField(read_only=True)
+     customer_name = serializers.CharField(source="customer.name", read_only=True, default="")
+     cylinders_short_by = serializers.SerializerMethodField()
++    # O822: the approval is the artwork's in sales, read here, never kept on the design.
++    artwork_title = serializers.CharField(source="artwork.title", read_only=True, default="")
++    approved_version = serializers.SerializerMethodField()
++    approved_on = serializers.SerializerMethodField()
++    approved_by = serializers.SerializerMethodField()
+ 
+     class Meta:
+         model = PrintDesign
+         fields = ["id", "code", "name", "customer", "colours",
+-                  "artwork_reference", "approved_on", "approved_by", "engraving_lead_days",
+-                  "is_active", "notes", "is_approved", "cylinders_short_by", "ready_on", "customer_name"]
++                  "artwork_reference", "artwork", "engraving_lead_days",
++                  "is_active", "notes", "is_approved", "cylinders_short_by", "ready_on", "customer_name",
++                  "artwork_title", "approved_version", "approved_on", "approved_by"]
++
++    def get_approved_version(self, obj):
++        version = obj.approval()
++        return version.number if version is not None else None
++
++    def get_approved_on(self, obj):
++        version = obj.approval()
++        return version.decided_on if version is not None else None
++
++    def get_approved_by(self, obj):
++        version = obj.approval()
++        return version.decided_by if version is not None else ""
+ 
+     ready_on = serializers.SerializerMethodField()
+ 
+diff --git a/apps/manufacturing/targets.py b/apps/manufacturing/targets.py
+index 4761787e..9ba472de 100644
+--- a/apps/manufacturing/targets.py
++++ b/apps/manufacturing/targets.py
+@@ -13,8 +13,9 @@ shift, with who ran it:
+   machine, should make in one shift, or in one named shift. The most
+   particular row in force on the day answers (the machine and the shift,
+   then the machine, then the section and the shift, then the section). It
+-  is superseded from a date, never edited (quoting.DatedRate), so last
+-  month's report still reads against last month's target.
++  is superseded from a date, never edited (quoting.DatedRate), and never
++  entered from a day gone by (O817), so last month's report still reads
++  against last month's target.
+ - **The norm** is the specification the run's bill was computed from
+   (traveller.specification_of), as the run was released against it (kept on
+   the run, WorkOrder.norms: a specification is edited in place, and an edit
+@@ -43,6 +44,7 @@ from decimal import Decimal
+ from django.core.exceptions import ValidationError
+ from django.db import models, transaction
+ from django.db.models import Q
++from django.utils import timezone
+ 
+ from apps.core.models import lock_rows
+ 
+@@ -111,6 +113,15 @@ class ProductionTarget(DatedRate):
+             if twin is not None:
+                 raise ValidationError(f"{twin} already stands; a second from the same day would leave the "
+                                       "report to pick one.")
++            # O817: from a day gone by, it would re-read every day since against itself, which is what the refused
++            # edit would have done. A target is what each day was read against: it starts today or later. Not
++            # correction_date(), which refuses a day still to come, and a target from next month is one.
++            today = timezone.localdate()
++            if self.valid_from < today:
++                raise ValidationError({"valid_from": [
++                    f"From {self.valid_from:%d %b %Y} it would re-read every day since against itself; the days "
++                    f"already read stay read against what stood then. Enter it from today ({today:%d %b %Y}) or a "
++                    "day to come."]})
+             super().save(*args, **kwargs)
+ 
+     @staticmethod
+@@ -295,13 +306,27 @@ def _in_target_unit(target, made, kg, unit):
+     return None
+ 
+ 
++class _ShiftsTogether:
++    """The targets of the shifts a machine's unplaced output could have been made on, added: one unit, or none."""
++
++    def __init__(self, quantity, uom):
++        self.quantity, self.uom = quantity, uom
++
++
++def _together(targets):
++    if not targets or len({target.uom_id for target in targets}) != 1:
++        return None
++    return _ShiftsTogether(sum((target.quantity for target in targets), ZERO), targets[0].uom)
++
++
+ def daily_against_target(day):
+     """
+     A row a machine and shift: what it made on `day` and who ran it, its waste against the specification's
+     norm, and what it made against its target. Every active machine with a target in force has a row for
+     every active shift, made or not. What was entered against a section without naming a machine is a row of
+     the section's, with no machine and no target, rather than left out: a day's output the report cannot place
+-    is still output.
++    is still output. What a machine booked naming no shift is its own row too, read against the targets of the
++    shifts that booked nothing of their own, added (O816): those shifts are not listed apart at 0%.
+     """
+     from .machines import Machine
+     from .shifts import Shift
+@@ -348,6 +373,13 @@ def daily_against_target(day):
+ 
+     shifts = list(Shift.objects.filter(is_active=True).order_by("starts_at", "code"))
+     targeted = {t.work_centre_id for t in targets}
++    # O816: what a machine booked naming no shift, and that nothing placed on one, was made on one of the shifts
++    # that booked nothing of their own. It is read against their targets together; listed apart as well, each
++    # read 0% beside a row holding the output with no target at all.
++    unplaced = defaultdict(list)
++    for cell in cells.values():
++        if cell["machine"] is not None and cell["shift"] is None:
++            unplaced[cell["machine"].pk].append(cell)
+     for machine in Machine.objects.filter(is_active=True, work_centre_id__in=targeted).select_related(
+             "work_centre"):
+         for shift in shifts:
+@@ -355,6 +387,10 @@ def daily_against_target(day):
+             if target is None:
+                 continue
+             if not any(key[0] == machine.pk and key[1] == shift.pk for key in cells):
++                if unplaced.get(machine.pk):
++                    for cell in unplaced[machine.pk]:
++                        cell.setdefault("shift_targets", []).append(target)
++                    continue
+                 cells[(machine.pk, shift.pk, target.uom.code)] = {
+                     "machine": machine, "centre": machine.work_centre, "shift": shift, "unit": target.uom.code,
+                     "made": ZERO, "scrapped": ZERO,
+@@ -371,7 +407,7 @@ def daily_against_target(day):
+             if cell["normed_kg"] and cell["normed_kg"] == through_kg else None
+         # A target is a machine's: a section's output with no machine on it has none to be read against.
+         target = ProductionTarget.answering(machine, shift, day, targets) \
+-            if shift is not None and machine is not None else None
++            if shift is not None and machine is not None else _together(cell.get("shift_targets", []))
+         against = _in_target_unit(target, cell["made"], cell["kg"] if cell["weighed"] else None, cell["unit"]) \
+             if target is not None else None
+         blend = {}
+diff --git a/apps/manufacturing/tests_counters.py b/apps/manufacturing/tests_counters.py
+index d45a5fae..ffc6b3e6 100644
+--- a/apps/manufacturing/tests_counters.py
++++ b/apps/manufacturing/tests_counters.py
+@@ -13,6 +13,7 @@ from decimal import Decimal
+ from django.contrib.auth.models import Group, User
+ from django.core.exceptions import ValidationError
+ from django.core.management import call_command
++from django.test import TransactionTestCase, tag
+ from rest_framework.test import APIClient
+ 
+ from .counters import CounterReading, counted_for, last_readings, post_reading, reset
+@@ -172,3 +173,146 @@ class CountersOverTheApiTests(CounterTestCase):
+         latest = engineer.get(f"{url}latest/").json()
+         self.assertEqual([(row["machine_code"], row["value"], row["is_reset"]) for row in latest],
+                          [("L-17", "0.000", True)])
++
++
++def _at(hour, minute):
++    import datetime
++
++    from django.utils import timezone
++
++    return timezone.make_aware(datetime.datetime(2026, 6, 1, hour, minute))
++
++
++class ACounterReadsOneRunAtATimeTests(CounterTestCase):
++    """
++    O813: a reading's whole movement since the one before went to the run on the loom when it arrived. Changed over
++    from WO-A to WO-B between two readings, WO-B was given every pick WO-A wove; a bridge that held its readings
++    through an outage gave hours of WO-A's picks to whatever was on the loom when it got through. Worked in
++    calc_w3-fix/scenarios.py: 50,000 picks on A (13.333336 kg); 30,000 across the changeover are nobody's; 20,000 on
++    B are 5.333335 kg. B used to read 13.333.
++    """
++
++    def changed_over(self, released_at=None):
++        from .orders import WorkOrder
++
++        b = self.released_run()
++        b.operations.update(machine=self.l17)
++        if released_at is not None:
++            WorkOrder.objects.filter(pk=b.pk).update(released_at=released_at)
++            b.refresh_from_db()
++        return b
++
++    def test_a_changeover_between_two_readings_is_neither_runs(self):
++        self.read("1000000")
++        self.assertEqual(self.read("1050000").work_order, self.run)
++        b = self.changed_over()
++        across = self.read("1080000")
++        self.assertEqual((across.moved, across.work_order, across.kg, across.running), (Decimal("30000"), None, None, b))
++        self.assertIn(f"L-17 was on {self.run.number} when the counter showed the reading before", across.no_run)
++        self.assertIn(f"and on {b.number} at this one: what it moved in between is not one run's.", across.no_run)
++        after = self.read("1100000")
++        self.assertEqual((after.moved, after.work_order, after.metres, after.kg),
++                         (Decimal("20000"), b, Decimal("50.800000"), Decimal("5.333335")))
++        self.assertEqual((counted_for(self.run)["kg"], counted_for(b)["kg"]), (Decimal("13.333"), Decimal("5.333")))
++
++    def test_readings_held_through_an_outage_are_read_for_when_the_counter_showed_them(self):
++        from .orders import WorkOrder
++
++        WorkOrder.objects.filter(pk=self.run.pk).update(released_at=_at(6, 0))
++        first = post_reading("L-17", "picks", "1000000", taken_at=_at(9, 0).isoformat())
++        self.assertEqual((first.running, first.taken_at), (self.run, _at(9, 0)))
++        b = self.changed_over(released_at=_at(10, 30))
++        held = [post_reading("L-17", "picks", value, taken_at=_at(*moment).isoformat()) for value, moment in (
++            ("1020000", (10, 5)), ("1040000", (10, 20)), ("1070000", (10, 45)), ("1100000", (11, 0)))]
++        self.assertEqual([(row.moved, row.work_order, row.running) for row in held],
++                         [(Decimal("20000"), None, None), (Decimal("20000"), None, None),
++                          (Decimal("30000"), None, b), (Decimal("30000"), b, b)])
++        self.assertIn(f"{b.number} was released at 10:30 on 01 Jun 2026, after the counter showed this (10:05 on 01 "
++                      "Jun 2026): which run L-17 was on then is not known.", held[0].no_run)
++        self.assertIn("L-17 was on no run known when the counter showed the reading before (10:20 on 01 Jun 2026)",
++                      held[2].no_run)
++        # Read for when it arrived, all 100,000 picks were B's: 26.667 kg.
++        self.assertEqual((held[3].kg, counted_for(b)["kg"], counted_for(self.run)["kg"]),
++                         (Decimal("8.000002"), Decimal("8.000"), Decimal("0.000")))
++
++    def test_a_moment_to_come_or_one_before_the_reading_it_counts_from_is_refused(self):
++        import datetime
++
++        from django.utils import timezone
++
++        with self.assertRaisesMessage(ValidationError, "has not come: the bridge's clock is ahead of the server's."):
++            post_reading("L-17", "picks", "1000000", taken_at=(timezone.now() + datetime.timedelta(hours=1)).isoformat())
++        with self.assertRaisesMessage(ValidationError, "as a date and time"):
++            post_reading("L-17", "picks", "1000000", taken_at="this morning")
++        post_reading("L-17", "picks", "1000000", taken_at=_at(9, 0).isoformat())
++        with self.assertRaisesMessage(ValidationError, "the bridge posts its readings in the order the counter "
++                                                       "showed them."):
++            post_reading("L-17", "picks", "1010000", taken_at=_at(8, 55).isoformat())
++        self.assertEqual(CounterReading.objects.count(), 1)
++
++    def test_the_bridge_says_when_over_the_api(self):
++        from .orders import WorkOrder
++
++        call_command("setup_roles", verbosity=0)
++        bridge = User.objects.create_user("bridge")
++        bridge.groups.add(Group.objects.get(name="Counter bridge"))
++        client = APIClient()
++        client.force_authenticate(bridge)
++        WorkOrder.objects.filter(pk=self.run.pk).update(released_at=_at(6, 0))
++        url = "/api/manufacturing/counter-readings/"
++        self.assertEqual(client.post(url, {"machine": "L-17", "kind": "picks", "value": "1000000",
++                                           "taken_at": _at(9, 0).isoformat()}, format="json").status_code, 201)
++        made = client.post(url, {"machine": "L-17", "kind": "picks", "value": "1050000",
++                                 "taken_at": _at(9, 30).isoformat()}, format="json")
++        self.assertEqual(made.status_code, 201, made.content)
++        self.assertEqual((made.json()["kg"], made.json()["running"], made.json()["work_order_number"]),
++                         ("13.333336", self.run.pk, self.run.number))
++        self.assertTrue(made.json()["taken_at"].startswith("2026-06-01T"))
++        early = client.post(url, {"machine": "L-17", "kind": "picks", "value": "1060000",
++                                  "taken_at": _at(9, 10).isoformat()}, format="json")
++        self.assertEqual(early.status_code, 400)
++        self.assertIn("taken_at", early.json())
++
++
++@tag("migration")
++class AKeptReadingWasReadOnTheRunItCountedForTests(TransactionTestCase):
++    """
++    O813's upgrade: a reading already kept whose movement went to a run is taken to have been read on that run, so the
++    first reading after the upgrade counts on it as before. One that counted for no run knew none.
++    """
++
++    before = [("manufacturing", "0100_print_design_artwork")]
++    after = [("manufacturing", "0101_counter_reading_taken_and_running")]
++
++    def test_the_run_it_counted_for_is_the_run_it_was_read_on(self):
++        import datetime
++
++        from django.db import connection
++        from django.db.migrations.executor import MigrationExecutor
++        from django.utils import timezone
++
++        executor = MigrationExecutor(connection)
++        executor.migrate(self.before)
++        apps = executor.loader.project_state(self.before).apps
++        kg = apps.get_model("core", "UnitOfMeasure").objects.create(code="kg", name="kg", category="weight")
++        fabric = apps.get_model("inventory", "Item").objects.create(sku="F-60", name="Fabric", uom=kg)
++        bom = apps.get_model("manufacturing", "BillOfMaterials").objects.create(
++            item=fabric, quantity_produced=Decimal("100"), uom=kg)
++        plant = apps.get_model("inventory", "Warehouse").objects.create(code="P", name="P")
++        run = apps.get_model("manufacturing", "WorkOrder").objects.create(
++            item=fabric, bom=bom, quantity_ordered=Decimal("10"), uom=kg, warehouse=plant, status="released")
++        weave = apps.get_model("manufacturing", "WorkCentre").objects.create(code="WEAVE", name="Weaving")
++        loom = apps.get_model("manufacturing", "Machine").objects.create(work_centre=weave, code="L-17")
++        Reading = apps.get_model("manufacturing", "CounterReading")
++        moment = timezone.make_aware(datetime.datetime(2026, 6, 1, 9, 0))
++        first = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1000000"), read_at=moment,
++                                       no_run="The counter's first reading: it starts the count.")
++        second = Reading.objects.create(machine=loom, kind="picks", value=Decimal("1050000"), read_at=moment,
++                                        previous=first, moved=Decimal("50000"), work_order=run)
++        executor = MigrationExecutor(connection)
++        executor.migrate(self.after)
++        apps = executor.loader.project_state(self.after).apps
++        kept = dict(apps.get_model("manufacturing", "CounterReading").objects.values_list("pk", "running_id"))
++        self.assertEqual(kept, {first.pk: None, second.pk: run.pk})
++        executor = MigrationExecutor(connection)
++        executor.migrate(executor.loader.graph.leaf_nodes())
+diff --git a/apps/manufacturing/tests_cylinders.py b/apps/manufacturing/tests_cylinders.py
+index 59c77d22..0a358160 100644
+--- a/apps/manufacturing/tests_cylinders.py
++++ b/apps/manufacturing/tests_cylinders.py
+@@ -10,8 +10,10 @@ or the artwork not approved, nobody can say when it can be printed.
+ import datetime
+ from decimal import Decimal
+ 
+-from django.db import IntegrityError
+ from django.core.exceptions import ValidationError
++from django.db import IntegrityError, connection
++from django.db.migrations.executor import MigrationExecutor
++from django.test import TransactionTestCase, tag
+ from django.utils import timezone
+ 
+ from apps.core.models import Party, PartyRole, PartyRoleAssignment
+@@ -27,14 +29,26 @@ def day(n):
+     return TODAY + datetime.timedelta(days=n)
+ 
+ 
++def approved_artwork(customer, item, title, on=TODAY, by="R. Kulkarni"):
++    """The customer's artwork for a bag in sales, v1 sent and approved: what lets a design of it be printed (O822)."""
++    from apps.sales.artwork import Artwork, ArtworkVersion
++
++    artwork = Artwork.objects.create(customer=customer, item=item, title=title)
++    version = ArtworkVersion.objects.create(artwork=artwork, changes="As agreed")
++    version.send(on_date=on)
++    version.decide(True, by, on_date=on)
++    return artwork, version
++
++
+ class CylinderTestCase(CoatingTestCase):
+     def setUp(self):
+         super().setUp()
+         self.customer = Party.objects.create(code="ULT", name="Ultratech")
+         PartyRoleAssignment.objects.create(party=self.customer, role=PartyRole.CUSTOMER)
++        self.artwork, self.approved = approved_artwork(self.customer, self.lam_bag, "Ultratech 50 kg")
+         self.design = PrintDesign.objects.create(
+             code="D-ULT", name="Ultratech 50 kg", customer=self.customer, colours=4,
+-            approved_on=TODAY, engraving_lead_days=21)
++            artwork=self.artwork, engraving_lead_days=21)
+         for n in (1, 2):
+             Tool.objects.create(code=f"CYL-{n}", name="Cylinder", kind=ToolKind.CYLINDER,
+                                 design=self.design)
+@@ -84,8 +98,7 @@ class WhenTheSetIsThereTests(CylinderTestCase):
+         self.assertEqual(self.design.readiness(TODAY)[0], TODAY)
+ 
+     def test_artwork_nobody_approved(self):
+-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
+-        self.design.refresh_from_db()
++        self.approved.withdraw_decision("Taken back by their marketing head")
+         self.assertEqual(self.design.readiness(TODAY),
+                          (None, "D-ULT's artwork is not approved"))
+ 
+@@ -141,7 +154,7 @@ class PlannedAfterTheSetTests(CylinderTestCase):
+ 
+         PlanningSettings.objects.create(horizon_days=60, default_buy_lead_days=7,
+                                         default_make_lead_days=2)
+-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
++        self.approved.withdraw_decision("Taken back by their marketing head")
+         self.lam_run.cancel()
+         sale = SalesOrder.objects.create(customer=self.customer, order_date=TODAY,
+                                          currency=self.usd, status="confirmed")
+@@ -167,7 +180,7 @@ class OnTheBoardTests(CylinderTestCase):
+     def test_one_that_cannot_be_printed_is_held(self):
+         from .dispatch import build
+ 
+-        PrintDesign.objects.filter(pk=self.design.pk).update(approved_on=None)
++        self.approved.withdraw_decision("Taken back by their marketing head")
+         rows = [row for row in build(start_at=self.at(TODAY)) if row["order"] == self.lam_run]
+         self.assertEqual({row["held"] for row in rows},
+                          {"D-ULT's artwork is not approved; it cannot be printed."})
+@@ -181,3 +194,148 @@ class OnTheBoardTests(CylinderTestCase):
+                                    minutes=Decimal("30"), machine=self.k1).post()
+         rows = [row for row in build(start_at=self.at(TODAY)) if row["order"] == self.lam_run]
+         self.assertEqual(timezone.localtime(rows[0]["start"]).date(), TODAY)
++
++
++class TheApprovalIsTheArtworksInSalesTests(CylinderTestCase):
++    """
++    O822: a design's approval was kept on the design (approved_on, approved_by), which readiness and planning read,
++    and on sales' artwork versions, which the release gate reads. Approved on the design while the customer's v2
++    still waited in sales, it read as ready to print. Now the design names the artwork and reads its latest version
++    sent: v1 approved on 1 June, v2 sent on 3 June, and the design is not ready until v2 is approved.
++    """
++
++    def test_v2_waiting_on_the_customer_is_not_ready_to_print(self):
++        from apps.sales.artwork import ArtworkVersion
++
++        second = ArtworkVersion.objects.create(artwork=self.artwork, changes="BIS licence number changed")
++        second.send(on_date=day(2))
++        self.assertEqual((self.design.is_approved(), self.design.readiness(TODAY)),
++                         (False, (None, "D-ULT's artwork is not approved")))
++        self.assertIsNone(tooling_ready(self.lam_spec.bom, TODAY)[0])
++        # A draft v3 drawn after v2 was approved changes nothing: the customer has not been sent it.
++        second.decide(True, "R. Kulkarni", on_date=day(3))
++        ArtworkVersion.objects.create(artwork=self.artwork, changes="Batch box moved")
++        self.assertEqual((self.design.approval(), self.design.readiness(TODAY)[0]), (second, day(14)))
++
++    def test_retired_artwork_approves_nothing(self):
++        self.artwork.is_active = False
++        self.artwork.save()
++        self.assertEqual(self.design.readiness(TODAY), (None, "D-ULT's artwork is not approved"))
++
++    def test_a_design_that_names_no_artwork_says_so(self):
++        PrintDesign.objects.filter(pk=self.design.pk).update(artwork=None)
++        self.design.refresh_from_db()
++        self.assertEqual(self.design.readiness(TODAY),
++                         (None, "D-ULT names no artwork of the customer's in sales, so nothing says it is approved"))
++
++    def test_another_customers_artwork_is_refused(self):
++        other = Party.objects.create(code="ACC", name="ACC Cement")
++        PartyRoleAssignment.objects.create(party=other, role=PartyRole.CUSTOMER)
++        theirs, _version = approved_artwork(other, self.lam_bag, "ACC 50 kg")
++        self.design.artwork = theirs
++        with self.assertRaisesMessage(ValidationError, "is ACC Cement's artwork, and this design is Ultratech's."):
++            self.design.save()
++
++    def test_the_engineer_links_it_and_reads_who_approved_it_through_the_api(self):
++        from django.contrib.auth.models import Group, User
++        from django.core.management import call_command
++        from rest_framework.test import APIClient
++
++        call_command("setup_roles", verbosity=0)
++        engineer = User.objects.create_user("engineer", password="x")
++        engineer.groups.add(Group.objects.get(name="Process Engineer"))
++        client = APIClient()
++        client.force_authenticate(engineer)
++        url = "/api/manufacturing/print-designs/"
++        made = client.post(url, {"code": "D-ULT2", "name": "Ultratech 50 kg, reprint", "customer": self.customer.pk,
++                                 "colours": 4, "artwork": self.artwork.pk, "approved_on": "2026-01-01"},
++                           format="json")
++        self.assertEqual(made.status_code, 201, made.data)
++        self.assertEqual((made.data["is_approved"], made.data["approved_version"], made.data["approved_on"],
++                          made.data["approved_by"], made.data["artwork_title"]),
++                         (True, 1, TODAY, "R. Kulkarni", "Ultratech 50 kg"))
++        # What it read was the artwork's: the date typed beside it was not kept anywhere.
++        self.assertEqual(self.client_reads_artwork(client), [self.artwork.pk])
++
++    def client_reads_artwork(self, client):
++        found = client.get("/api/sales/artworks/", {"customer": self.customer.pk})
++        self.assertEqual(found.status_code, 200)
++        rows = found.data["results"] if isinstance(found.data, dict) else found.data
++        return [row["id"] for row in rows]
++
++
++@tag("migration")
++class TheDesignsApprovalMovesToTheArtwork(TransactionTestCase):
++    """
++    O822's data step: Atta's design was approved on itself on 21 May 2026 by R. Kulkarni and prints one bag, with no
++    artwork in sales: one is recorded for it, v1 approved that day by him. Cement's prints a bag whose artwork stands
++    in sales with v2 waiting: it is linked to that artwork, which decides (not approved). A design printing no bag
++    is left unlinked, and one never approved is untouched. Each approved one keeps what it said in its notes.
++    """
++
++    before = [("manufacturing", "0099_photo_checks"), ("sales", "0110_credit_note_names_its_return")]
++    after = [("manufacturing", "0100_print_design_artwork")]
++
++    def test_each_approval_is_kept_on_an_artwork_or_in_the_notes(self):
++        executor = MigrationExecutor(connection)
++        executor.migrate(self.before)
++        apps = executor.loader.project_state(self.before).apps
++        unit = apps.get_model("core", "UnitOfMeasure").objects
++        kg = unit.create(code="kg", name="kg", category="weight")
++        pcs = unit.create(code="pcs", name="pcs", category="count")
++        item = apps.get_model("inventory", "Item").objects
++        party = apps.get_model("core", "Party").objects
++        atta_co, cement_co = party.create(code="KAF", name="Konkan Atta"), party.create(code="DC", name="Deccan")
++        kulkarni = party.create(code="RK", name="R. Kulkarni")
++        tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
++            code="T", tape_item=item.create(sku="T", name="T", uom=kg), denier=1000, tape_width_mm=2.5,
++            virgin_granule=item.create(sku="PP", name="PP", uom=kg))
++        fabric = apps.get_model("manufacturing", "FabricSpecification").objects.create(
++            code="F", fabric_item=item.create(sku="F", name="F", uom=kg), warp_tape=tape, ends_per_inch=10,
++            picks_per_inch=10, lay_flat_width_cm=60, target_gsm=87.5)
++        design = apps.get_model("manufacturing", "PrintDesign").objects
++        atta = design.create(code="D-ATTA", name="Atta 25 kg", customer=atta_co, colours=2,
++                             artwork_reference="KAF/ART/7", approved_on=datetime.date(2026, 5, 21),
++                             approved_by=kulkarni)
++        cement = design.create(code="D-CEM", name="Cement 50 kg", customer=cement_co, colours=1,
++                               approved_on=datetime.date(2026, 5, 2))
++        loose = design.create(code="D-LOOSE", name="Not on a bag yet", customer=atta_co, colours=1,
++                              approved_on=datetime.date(2026, 5, 3), notes="Kept for the rabi season")
++        never = design.create(code="D-NEW", name="Never approved", customer=atta_co, colours=1)
++        bag = apps.get_model("manufacturing", "BagSpecification").objects
++        atta_bag = item.create(sku="ATTA25", name="Atta sack", uom=pcs)
++        cement_bag = item.create(sku="CEM50", name="Cement sack", uom=pcs)
++        bag.create(code="B-ATTA", fabric=fabric, bag_width_cm=50, bag_length_cm=80, bag_item=atta_bag,
++                   print_design=atta)
++        bag.create(code="B-CEM", fabric=fabric, bag_width_cm=60, bag_length_cm=100, bag_item=cement_bag,
++                   print_design=cement)
++        artwork = apps.get_model("sales", "Artwork").objects
++        version = apps.get_model("sales", "ArtworkVersion").objects
++        standing = artwork.create(customer=cement_co, item=cement_bag, title="Deccan 50 kg")
++        version.create(artwork=standing, number=1, changes="First", status="approved",
++                       sent_on=datetime.date(2026, 5, 1), decided_on=datetime.date(2026, 5, 2), decided_by="S. Rao")
++        version.create(artwork=standing, number=2, changes="New grade", status="sent",
++                       sent_on=datetime.date(2026, 5, 20))
++
++        executor = MigrationExecutor(connection)
++        executor.migrate(self.after)
++        apps = executor.loader.project_state(self.after).apps
++        design = apps.get_model("manufacturing", "PrintDesign").objects
++        atta, cement = design.get(code="D-ATTA"), design.get(code="D-CEM")
++        loose, never = design.get(code="D-LOOSE"), design.get(code="D-NEW")
++        made = atta.artwork
++        self.assertEqual((made.customer_id, made.item_id, made.title), (atta_co.pk, atta_bag.pk, "Atta 25 kg"))
++        self.assertEqual([(row.number, row.status, row.sent_on, row.decided_on, row.decided_by, row.file_reference)
++                          for row in made.versions.all()],
++                         [(1, "approved", datetime.date(2026, 5, 21), datetime.date(2026, 5, 21), "R. Kulkarni",
++                           "KAF/ART/7")])
++        self.assertEqual(atta.notes, "Approved on 21 May 2026 by R. Kulkarni, as the design recorded before its "
++                                     "approval moved to the artwork in sales (O822).")
++        self.assertEqual((cement.artwork_id, standing.versions.count()), (standing.pk, 2))
++        self.assertEqual((loose.artwork_id, loose.notes),
++                         (None, "Kept for the rabi season\nApproved on 03 May 2026, as the design recorded before "
++                                "its approval moved to the artwork in sales (O822)."))
++        self.assertEqual((never.artwork_id, never.notes), (None, ""))
++        self.assertEqual(apps.get_model("sales", "Artwork").objects.count(), 2)
++        executor = MigrationExecutor(connection)
++        executor.migrate(executor.loader.graph.leaf_nodes())
+diff --git a/apps/manufacturing/tests_job_view.py b/apps/manufacturing/tests_job_view.py
+index cf0ef2f9..9dbd2e3b 100644
+--- a/apps/manufacturing/tests_job_view.py
++++ b/apps/manufacturing/tests_job_view.py
+@@ -162,14 +162,91 @@ class WhatTheFloorCountedTests(JobViewTestCase):
+ 
+     def test_a_step_counted_twice_over_is_not_added_up(self):
+         # The shift counted 1,800 on its time booking and the floor counted 1,500 on the step: two claims about one
+-        # flow. The larger is what anybody saw come off it; added, they would read 3,300 off a 2,500 run.
++        # flow. Added, they would read 3,300 off a 2,500 run. The step's own count is the one the flow is held to
++        # (scrap.py), so it is the one that came off (O820); the larger read 1,800, which the step never passed on.
+         from .scrap import report
+ 
+         a = self.run_for(self.first, "2500")
+         self.counted(a, 10, "1800")
+         report(a.operations.get(sequence=10), Decimal("1500"), datetime.date(2026, 6, 2))
+         progress = open_jobs()[0]["lines"][0]["runs"][0]
+-        self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1800.0000")))
++        self.assertEqual((progress["stage"], progress["stages"][0]["completed"]), ("10 Extrude", Decimal("1500")))
+         self.book(a, "40", "100", operation=a.operations.get(sequence=10)).post()
+         report(a.operations.get(sequence=10), Decimal("600"), datetime.date(2026, 6, 3))
+-        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100.0000"))
++        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("2100"))
++
++    def test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none(self):
++        # O820: 600 on the time bookings and 400 on the step screen read 600 (the larger), which neither said. The
++        # step's count is 400; a step nobody counted reads its bookings' 700. Worked in calc_w3-fix/scenarios.py.
++        from .scrap import report
++
++        a = self.run_for(self.first, "2500")
++        self.counted(a, 10, "600")
++        report(a.operations.get(sequence=10), Decimal("400"), datetime.date(2026, 6, 2))
++        self.assertEqual(open_jobs()[0]["lines"][0]["runs"][0]["stages"][0]["completed"], Decimal("400"))
++        b = self.run_for(self.first, "2500")
++        self.counted(b, 10, "700")
++        runs = {run["id"]: run for run in open_jobs()[0]["lines"][0]["runs"]}
++        self.assertEqual(runs[b.pk]["stages"][0]["completed"], Decimal("700.0000"))
++
++
++class APrintedBagIsReleasedOnlyToApprovedArtworkTests(JobViewTestCase):
++    """
++    O821: WorkOrder.release never asked sales' artwork gate, whose docstring called it the gate for whatever
++    releases a production order for a printed bag. Deccan Cement approved v1 of their bag's artwork on 21 May; v2,
++    a new BIS licence number, was sent on 28 May and has no answer. A run for their order is refused until v2 is
++    approved, and so is a stock run of the bag; a bag with no artwork on record is not printed, and passes.
++    """
++
++    def setUp(self):
++        super().setUp()
++        from apps.sales.artwork import Artwork, ArtworkVersion
++
++        self.artwork = Artwork.objects.create(customer=self.customer, item=self.tape, title="Deccan Cement 50 kg")
++        first = ArtworkVersion.objects.create(artwork=self.artwork, changes="As agreed at the plant visit")
++        first.send(on_date=datetime.date(2026, 5, 20))
++        first.decide(True, "R. Kulkarni", on_date=datetime.date(2026, 5, 21))
++        self.second = ArtworkVersion.objects.create(artwork=self.artwork, changes="New BIS licence number")
++        self.second.send(on_date=datetime.date(2026, 5, 28))
++
++    def test_v2_sent_and_not_approved_refuses_the_release(self):
++        from django.core.exceptions import ValidationError
++
++        with self.assertRaisesMessage(ValidationError, "Deccan Cement 50 kg (") as refused:
++            self.run_for(self.first, "2500")
++        self.assertIn("v2 is sent to the customer, not approved by the customer. A printed bag is made only to "
++                      "approved artwork.", str(refused.exception))
++        self.assertEqual(list(self.first.work_orders.values_list("status", flat=True)), ["draft"])
++
++    def test_a_stock_run_of_the_bag_is_refused_too(self):
++        from django.core.exceptions import ValidationError
++
++        stock = self.order("500")
++        with self.assertRaisesMessage(ValidationError, "v2 is sent to the customer"):
++            stock.release(datetime.date(2026, 6, 1))
++
++    def test_approved_it_releases(self):
++        self.second.decide(True, "R. Kulkarni", on_date=datetime.date(2026, 5, 30))
++        run = self.run_for(self.first, "2500")
++        self.assertEqual(run.status, "released")
++        # The customer took the answer back: the gate closes again for the next run, and the one released stands.
++        self.second.withdraw_decision("Wrong licence number on the back panel")
++        from django.core.exceptions import ValidationError
++
++        with self.assertRaisesMessage(ValidationError, "v2 is sent to the customer"):
++            self.run_for(self.first, "1500")
++        run.refresh_from_db()
++        self.assertEqual(run.status, "released")
++
++    def test_a_bag_with_no_artwork_on_record_is_not_printed_and_passes(self):
++        self.artwork.is_active = False
++        self.artwork.save()
++        # Retired with nothing in its place, the customer's bag is refused (sales' own rule); a stock run of it,
++        # naming no customer, asks only what stands: nothing.
++        from django.core.exceptions import ValidationError
++
++        with self.assertRaisesMessage(ValidationError, "was retired, and no artwork stands for CEM - Deccan Cement's bag"):
++            self.run_for(self.first, "2500")
++        stock = self.order("500")
++        stock.release(datetime.date(2026, 6, 1))
++        self.assertEqual(stock.status, "released")
+diff --git a/apps/manufacturing/tests_photo_checks.py b/apps/manufacturing/tests_photo_checks.py
+index 7d509ce9..40a9c3c2 100644
+--- a/apps/manufacturing/tests_photo_checks.py
++++ b/apps/manufacturing/tests_photo_checks.py
+@@ -285,3 +285,93 @@ class ASectionNoStationServesTests(PhotoTestCase):
+         with self.assertRaisesMessage(ValidationError, "No station serves WEAVE, so nobody can take a photo at "
+                                                        "10 Weave."):
+             self.released_run()
++
++
++class WhereNoStationCanTakeItTests(PhotoTestCase):
++    """
++    O818, O819: a run is not closed until each step that ran has its photos, and a photo could be taken only at a
++    station, for the run station.run_on picks. Two released runs on one weaving bank, neither naming a loom: run_on
++    refuses, neither run's photo can be taken, and neither closes until a loom is assigned. A loom moved off its
++    station after release: the run owes photos nobody can take. The supervisor takes them in the office, naming who
++    took each; asked the same questions as a station's photo.
++    """
++
++    URL = "/api/manufacturing/photo-checks/take/"
++
++    def setUp(self):
++        super().setUp()
++        call_command("setup_roles", verbosity=0)
++
++    def as_(self, role):
++        user = User.objects.create_user(role.replace(" ", "_"))
++        user.groups.add(Group.objects.get(name=role))
++        client = APIClient()
++        client.force_authenticate(user)
++        return client, user
++
++    def form(self, check=FIRST, **extra):
++        return {"operation": self.operation.pk, "check": check, "taken_by": self.operator.pk,
++                "photo": extra.pop("photo", None) or png(), **extra}
++
++    def test_two_runs_on_one_bank_have_their_photos_taken_in_the_office(self):
++        from .station import run_on
++
++        other = self.released_run()
++        with self.assertRaisesMessage(ValidationError, "L-17 is on 2 released runs"):
++            run_on(self.l17)
++        floor, supervisor = self.as_("Production Supervisor")
++        first = floor.post(self.URL, self.form(), format="multipart")
++        self.assertEqual(first.status_code, 201, first.content)
++        self.assertEqual((first.data["run"], first.data["check_name"], first.data["taken_by"], first.data["station"],
++                          first.data["machine"]), (self.run.number, FIRST, self.operator.pk, None, None))
++        second = floor.post(self.URL, self.form(SELVEDGE, machine=self.l20.pk), format="multipart")
++        self.assertEqual((second.status_code, second.data["machine_code"]), (201, "L-20"))
++        self.assertEqual(PhotoCheck.objects.get(pk=second.data["id"]).created_by, supervisor)
++        self.assertEqual((checks_owed(self.run), checks_untaken(self.run)), ([], []))
++        self.assertEqual([check for _, check in checks_untaken(other)], [FIRST, SELVEDGE])
++
++    def test_a_loom_taken_off_its_station_after_release_is_photographed_in_the_office(self):
++        self.station.machines.clear()
++        floor, _supervisor = self.as_("Production Supervisor")
++        for check in (FIRST, SELVEDGE):
++            self.assertEqual(floor.post(self.URL, self.form(check), format="multipart").status_code, 201)
++        self.assertEqual(checks_untaken(self.run), [])
++
++    def test_what_the_office_may_not_send(self):
++        floor, _supervisor = self.as_("Production Supervisor")
++        engineer, _ = self.as_("Process Engineer")
++        self.assertEqual(engineer.post(self.URL, self.form(), format="multipart").status_code, 403)
++        for body, words in (
++                (self.form("Bale strap"), "asks no check 'Bale strap'"),
++                (self.form(photo=SimpleUploadedFile("first.pdf", b"%PDF-1.4")), "is kept as"),
++                (self.form(machine=Machine.objects.create(work_centre=self.station_less_centre(), code="PR-1").pk),
++                 "PR-1 is not in"),
++                ({**self.form(), "station": self.station.pk}, "station")):
++            refused = floor.post(self.URL, body, format="multipart")
++            self.assertEqual(refused.status_code, 400, (words, refused.content))
++            self.assertIn(words, refused.content.decode())
++        gone = self.employee("EMP-0999", "Left in May", termination_date=datetime.date(2026, 5, 15),
++                             employment_status="terminated")
++        refused = floor.post(self.URL, self.form(taken_by=gone.pk), format="multipart")
++        self.assertEqual(refused.status_code, 400)
++        self.assertIn("is not employed on 01 Jun 2026", refused.content.decode())
++        self.assertEqual(PhotoCheck.objects.count(), 0)
++
++    def test_taken_again_after_a_void_and_never_twice(self):
++        floor, supervisor = self.as_("Production Supervisor")
++        made = floor.post(self.URL, self.form(), format="multipart")
++        twice = floor.post(self.URL, self.form(), format="multipart")
++        self.assertEqual(twice.status_code, 400)
++        self.assertIn("is already taken; void that photo", twice.content.decode())
++        self.assertEqual(floor.post(f"/api/manufacturing/photo-checks/{made.data['id']}/void/",
++                                    {"reason": "The wrong roll"}, format="json").status_code, 200)
++        self.assertEqual(floor.post(self.URL, self.form(), format="multipart").status_code, 201)
++        self.run.cancel()
++        refused = floor.post(self.URL, self.form(SELVEDGE), format="multipart")
++        self.assertEqual(refused.status_code, 400)
++        self.assertIn("a photo check is taken while the run is released", refused.content.decode())
++
++    def station_less_centre(self):
++        from .orders import WorkCentre
++
++        return WorkCentre.objects.create(code="PRINT", name="Printing")
+diff --git a/apps/manufacturing/tests_photo_checks_browser.py b/apps/manufacturing/tests_photo_checks_browser.py
+index 3d7c86bd..20014cb9 100644
+--- a/apps/manufacturing/tests_photo_checks_browser.py
++++ b/apps/manufacturing/tests_photo_checks_browser.py
+@@ -85,7 +85,7 @@ class PhotoChecksInTheBrowserTests(BrowserMixin, StationTestCase, StaticLiveServ
+         form = office.get_by_role("form", name="Void")
+         form.get_by_label("Why").fill("Blurred")
+         form.get_by_role("button", name="Void").click()
+-        self.toast(office, "Voided: take it again at the station")
++        self.toast(office, "Voided: take it again at the station or on the run")
+         expect(office.get_by_label("Why void")).to_have_text("Blurred")
+         office.get_by_role("link", name=self.run.number).click()
+         expect(checks.locator("tbody tr").filter(has_text=FIRST)).to_contain_text("Due")
+diff --git a/apps/manufacturing/tests_targets.py b/apps/manufacturing/tests_targets.py
+index b91300b7..54bc78ac 100644
+--- a/apps/manufacturing/tests_targets.py
++++ b/apps/manufacturing/tests_targets.py
+@@ -32,6 +32,13 @@ from .tests_station_tape import ON, TapeTestCase, build_tape_line
+ MAY = datetime.date(2026, 5, 1)
+ 
+ 
++def on_the_day(day):
++    """The plant's today is `day` (timezone.localdate), for what is entered on it."""
++    from unittest import mock
++
++    return mock.patch("django.utils.timezone.localdate", return_value=day)
++
++
+ class TargetTestCase(TapeTestCase):
+     def setUp(self):
+         super(TapeTestCase, self).setUp()
+@@ -39,15 +46,17 @@ class TargetTestCase(TapeTestCase):
+                         regrind_item=self.regrind, regrind_percent=Decimal("10"))
+         self.night_operator = self.employee("EMP-0200", "Night operator")
+         ScrapReason.objects.create(code="BREAK", name="Tape breaks")
+-        self.ext_target = ProductionTarget.objects.create(
+-            work_centre=self.extruder, quantity=Decimal("120"), uom=self.kg, valid_from=MAY)
+-        ProductionTarget.objects.create(work_centre=self.centre, machine=self.l17, shift=self.day,
+-                                        quantity=Decimal("100"), uom=self.kg, valid_from=MAY)
+-        ProductionTarget.objects.create(work_centre=self.centre, quantity=Decimal("90"), uom=self.kg,
+-                                        valid_from=MAY)
+-        # Raised from the 2nd: not what the 1st is read against.
+-        ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("150"), uom=self.kg,
+-                                        valid_from=TODAY + datetime.timedelta(days=1))
++        # Entered on 1 May, the day they took effect: a target is never entered from a day gone by (O817).
++        with on_the_day(MAY):
++            self.ext_target = ProductionTarget.objects.create(
++                work_centre=self.extruder, quantity=Decimal("120"), uom=self.kg, valid_from=MAY)
++            ProductionTarget.objects.create(work_centre=self.centre, machine=self.l17, shift=self.day,
++                                            quantity=Decimal("100"), uom=self.kg, valid_from=MAY)
++            ProductionTarget.objects.create(work_centre=self.centre, quantity=Decimal("90"), uom=self.kg,
++                                            valid_from=MAY)
++            # Raised from the 2nd: not what the 1st is read against.
++            ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("150"), uom=self.kg,
++                                            valid_from=TODAY + datetime.timedelta(days=1))
+ 
+     def the_day(self):
+         record_tape(self.tx, self.operator, self.e1, "60.0", 8, self.bobbin, ON, at=at(TODAY, 10))
+@@ -64,7 +73,7 @@ class ATargetIsDatedAndNeverRewrittenTests(TargetTestCase):
+     def test_a_target_of_nothing_is_refused(self):
+         from django.db import IntegrityError, transaction
+ 
+-        with transaction.atomic(), self.assertRaises(IntegrityError):
++        with transaction.atomic(), self.assertRaises(IntegrityError), on_the_day(MAY):
+             ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("0"), uom=self.kg,
+                                             valid_from=MAY + datetime.timedelta(days=3))
+ 
+@@ -85,6 +94,22 @@ class ATargetIsDatedAndNeverRewrittenTests(TargetTestCase):
+         with self.assertRaisesMessage(ValidationError, "Supersede it"):
+             self.ext_target.delete()
+ 
++    def test_one_from_a_day_gone_by_is_refused(self):
++        # O817: entered on 1 June from 2 May, it would re-read 2 to 31 May against 130 where they were read against
++        # 120. The edit is refused; so is the insert that would do what the edit did. From the 1st itself it stands.
++        with on_the_day(TODAY):
++            with self.assertRaisesMessage(ValidationError, "From 02 May 2026 it would re-read every day since "
++                                                           "against itself"):
++                ProductionTarget.objects.create(work_centre=self.extruder, quantity=Decimal("130"), uom=self.kg,
++                                                valid_from=MAY + datetime.timedelta(days=1))
++            today = ProductionTarget.objects.create(work_centre=self.extruder, machine=self.e1,
++                                                    quantity=Decimal("130"), uom=self.kg, valid_from=TODAY)
++        self.assertEqual(ProductionTarget.answering(self.e1, self.day, TODAY, list(ProductionTarget.objects.all())),
++                         today)
++        self.assertEqual(
++            ProductionTarget.answering(self.e1, self.day, TODAY - datetime.timedelta(days=1),
++                                       list(ProductionTarget.objects.all())).quantity, Decimal("120"))
++
+     def test_one_not_yet_in_force_can_be_deleted(self):
+         from django.utils import timezone
+ 
+@@ -333,6 +358,11 @@ class TargetsAndTheReportsOverTheApiTests(TargetTestCase):
+         wrong = planner.post(self.URL, body | {"machine": self.l17.pk, "valid_from": str(MAY)}, format="json")
+         self.assertEqual(wrong.status_code, 400)
+         self.assertIn("belongs to WEAVE", str(wrong.json()))
++        # O817: and from a day gone by, beside the date it names.
++        past = str(timezone.localdate() - datetime.timedelta(days=1))
++        backdated = planner.post(self.URL, body | {"shift": self.day.pk, "valid_from": past}, format="json")
++        self.assertEqual(backdated.status_code, 400)
++        self.assertIn("it would re-read every day since against itself", str(backdated.json()["valid_from"]))
+         self.assertEqual(floor.delete(f"{self.URL}{made.json()['id']}/").status_code, 403)
+         self.assertEqual(planner.delete(f"{self.URL}{made.json()['id']}/").status_code, 204)
+         standing = planner.delete(f"{self.URL}{self.ext_target.pk}/")
+@@ -375,3 +405,46 @@ class TargetsAndTheReportsOverTheApiTests(TargetTestCase):
+             "shift": self.night.pk, "operator": self.night_operator.pk}, format="json")
+         self.assertEqual(made.status_code, 201, made.content)
+         self.assertEqual((made.json()["shift_code"], made.json()["operator_name"]), ("N", "Night operator"))
++
++
++class OutputBookedWithNoShiftTests(TargetTestCase):
++    """
++    O816: output booked on a targeted machine naming no shift (the office entry leaves shift optional, and no doff
++    says one) was a row of its own with no target, while each shift of the machine read 0% of 120 beside it. Worked
++    in calc_w3-fix/scenarios.py: E-1 made its whole day, 240 kg, entered by hand: one row, 240 of 240, 100.00%. With
++    56 kg doffed on the day shift and 90 kg entered by hand, the day shift reads 56 of 120 (46.67%) and the 90 kg is
++    read against the night shift's 120 it could only have been made on: 75.00%.
++    """
++
++    def by_hand(self, kg):
++        from apps.inventory.models import Lot
++
++        lot = Lot.objects.create(item=self.tape_run.item, code=f"BY-HAND-{kg}")
++        entry = ProductionEntry.objects.create(
++            work_order=self.tape_run, entry_date=TODAY, warehouse=self.plant, quantity_produced=Decimal(kg),
++            uom=self.kg, machine=self.e1, lot=lot, memo="Typed from the shift's sheet")
++        entry.post()
++        return entry
++
++    def test_a_whole_day_entered_with_no_shift_reads_against_both_shifts(self):
++        self.by_hand("240")
++        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
++        self.assertEqual([(row["shift"], row["made"], row["target"], row["target_unit"], row["attainment_percent"])
++                          for row in rows],
++                         [("", Decimal("240.000"), Decimal("240.000"), "kg", Decimal("100.00"))])
++
++    def test_what_no_shift_holds_is_read_against_the_shifts_that_booked_nothing(self):
++        record_tape(self.tx, self.operator, self.e1, "60.0", 8, self.bobbin, ON, at=at(TODAY, 10))
++        self.by_hand("90")
++        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
++        self.assertEqual([(row["shift"], row["made"], row["target"], row["attainment_percent"]) for row in rows],
++                         [("D", Decimal("56.000"), Decimal("120.000"), Decimal("46.67")),
++                          ("", Decimal("90.000"), Decimal("120.000"), Decimal("75.00"))])
++
++    def test_with_every_shift_booked_it_has_none_to_be_read_against(self):
++        self.the_day()
++        self.by_hand("30")
++        rows = [row for row in daily_against_target(TODAY) if row["machine"] == "E-1"]
++        self.assertEqual([(row["shift"], row["target"], row["attainment_percent"]) for row in rows],
++                         [("D", Decimal("120.000"), Decimal("93.33")), ("N", Decimal("120.000"), Decimal("46.67")),
++                          ("", None, None)])
+diff --git a/apps/manufacturing/tests_tooling.py b/apps/manufacturing/tests_tooling.py
+index 0ae38703..73915c75 100644
+--- a/apps/manufacturing/tests_tooling.py
++++ b/apps/manufacturing/tests_tooling.py
+@@ -41,7 +41,7 @@ class ToolingTestCase(RunTestCase):
+         )
+         self.design = PrintDesign.objects.create(
+             code="UCL-50", name="Ultratech 50 kg, 2 colour",
+-            customer=self.customer, colours=2, approved_on=TODAY,
++            customer=self.customer, colours=2,
+         )
+ 
+     def bag_order(self, quantity="1000"):
+diff --git a/apps/manufacturing/tooling.py b/apps/manufacturing/tooling.py
+index 82eec138..f3992c15 100644
+--- a/apps/manufacturing/tooling.py
++++ b/apps/manufacturing/tooling.py
+@@ -38,11 +38,13 @@ ONE_HUNDRED = Decimal("100")
+ 
+ class PrintDesign(AuditModel):
+     """
+-    One customer's artwork, as approved.
++    One customer's artwork, as the press prints it: its colours and its cylinders.
+ 
+-    Approval is a date and a person rather than a flag, because "who
+-    signed off the artwork" is the first question asked when fifty
+-    thousand sacks come back with the wrong shade of blue on them.
++    Whether the customer approved it is read off the artwork in sales (O822): the latest version they were sent,
++    with who approved it and when, because "who signed off the artwork" is the first question asked when fifty
++    thousand sacks come back with the wrong shade of blue on them. Kept once, there, the release gate
++    (sales.artwork.refuse_unapproved_artwork) and the planner's readiness read the same answer: a design approved
++    here while the customer's v2 still waited in sales read as ready to print.
+     """
+ 
+     code = models.CharField(max_length=32, unique=True)
+@@ -66,12 +68,10 @@ class PrintDesign(AuditModel):
+         null=True, blank=True,
+         help_text="Days from ordering a cylinder to having it at the press. What a "
+                   "run waits for when its set is short and nothing is on order.")
+-    approved_on = models.DateField(null=True, blank=True)
+-    approved_by = models.ForeignKey(
+-        "core.Party", null=True, blank=True, on_delete=models.PROTECT,
+-        related_name="+",
+-        help_text="Who at the customer signed it off.",
+-    )
++    artwork = models.ForeignKey(
++        "sales.Artwork", null=True, blank=True, on_delete=models.PROTECT, related_name="print_designs",
++        help_text="The customer's artwork in sales: its latest version sent to them, approved, is what lets this "
++                  "design be printed.")
+     is_active = models.BooleanField(default=True)
+     notes = models.TextField(blank=True)
+ 
+@@ -81,8 +81,24 @@ class PrintDesign(AuditModel):
+     def __str__(self):
+         return f"{self.code} - {self.name}"
+ 
++    def save(self, *args, **kwargs):
++        if self.artwork_id is not None and self.artwork.customer_id != self.customer_id:
++            raise ValidationError({"artwork": [
++                f"{self.artwork.title} is {self.artwork.customer.name}'s artwork, and this design is "
++                f"{self.customer.name}'s."]})
++        super().save(*args, **kwargs)
++
++    def approval(self):
++        """The version of its artwork the customer approved, as the release gate reads it, or None."""
++        from apps.sales.artwork import VersionStatus
++
++        if self.artwork_id is None or not self.artwork.is_active:
++            return None
++        shown = self.artwork.latest_shown()
++        return shown if shown is not None and shown.status == VersionStatus.APPROVED else None
++
+     def is_approved(self):
+-        return self.approved_on is not None
++        return self.approval() is not None
+ 
+     def cylinder_set(self):
+         """
+@@ -114,6 +130,8 @@ class PrintDesign(AuditModel):
+         """
+         import datetime
+ 
++        if self.artwork_id is None:
++            return None, f"{self.code} names no artwork of the customer's in sales, so nothing says it is approved"
+         if not self.is_approved():
+             return None, f"{self.code}'s artwork is not approved"
+         short = self.colours - len(tools_for(self))
+diff --git a/apps/manufacturing/views.py b/apps/manufacturing/views.py
+index 232cf2be..dea78ea1 100644
+--- a/apps/manufacturing/views.py
++++ b/apps/manufacturing/views.py
+@@ -1150,7 +1150,7 @@ class MaintenanceJobViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+ 
+ class PrintDesignViewSet(AuditableViewSetMixin, viewsets.ModelViewSet):
+     queryset = PrintDesign.objects.select_related(
+-        "customer", "approved_by"
++        "customer", "artwork"
+     ).prefetch_related("tools")
+     serializer_class = PrintDesignSerializer
+     filter_fields = ["is_active", "customer"]
+diff --git a/apps/web/demo_mfg.py b/apps/web/demo_mfg.py
+index 1ec43d00..b5543846 100644
+--- a/apps/web/demo_mfg.py
++++ b/apps/web/demo_mfg.py
+@@ -35,13 +35,17 @@ def load(day):
+     kg = M("core.UnitOfMeasure").objects.get(code="kg")
+     nos = centre["CONV"].capacity_uom
+     Target = M("manufacturing.ProductionTarget")
+-    for where, on, shift, quantity, uom, note in (
+-            ("EXT", machine["EXT-1"], None, "3200", kg, "The 120 mm line at its rated draw, less a die change"),
+-            ("LOOM", None, None, "480", kg, "Any six-shuttle loom, a shift"),
+-            ("LOOM", machine["LOOM-05"], day_shift, "520", kg, "The 50 cm loom on days, with its best crew"),
+-            ("CONV", machine["STITCH-1"], None, "16000", nos, "A cut-and-stitch line, a shift")):
+-        Target.objects.create(work_centre=centre[where], machine=on, shift=shift, quantity=D(quantity), uom=uom,
+-                              valid_from=day(-30), note=note)
++    # Entered on the day they took effect: a target is never entered from a day gone by (O817).
++    from unittest import mock
++
++    with mock.patch("django.utils.timezone.localdate", return_value=day(-30)):
++        for where, on, shift, quantity, uom, note in (
++                ("EXT", machine["EXT-1"], None, "3200", kg, "The 120 mm line at its rated draw, less a die change"),
++                ("LOOM", None, None, "480", kg, "Any six-shuttle loom, a shift"),
++                ("LOOM", machine["LOOM-05"], day_shift, "520", kg, "The 50 cm loom on days, with its best crew"),
++                ("CONV", machine["STITCH-1"], None, "16000", nos, "A cut-and-stitch line, a shift")):
++            Target.objects.create(work_centre=centre[where], machine=on, shift=shift, quantity=D(quantity),
++                                  uom=uom, valid_from=day(-30), note=note)
+     Target.objects.create(work_centre=centre["LOOM"], quantity=D("500"), uom=kg, valid_from=day(7),
+                           note="With the new shuttle wheels in")
+ 
+diff --git a/apps/web/management/commands/load_demo.py b/apps/web/management/commands/load_demo.py
+index b5369ba7..58c1c8fc 100644
+--- a/apps/web/management/commands/load_demo.py
++++ b/apps/web/management/commands/load_demo.py
+@@ -1094,7 +1094,8 @@ class Command(BaseCommand):
+             on_its_machine(sacks, conv, stitcher)
+             atta_design = M("manufacturing.PrintDesign").objects.create(
+                 code="D-ATTA25", name="Atta 25 kg, wheat sheaf, 2-colour", customer=konkan, colours=2,
+-                artwork_reference="KAF/ART/2026-07", approved_on=day(-40), approved_by=suresh.party)
++                artwork_reference="KAF/ART/2026-07")
++            __import__("apps.web.demo_w3fix", fromlist=["load"]).load(day, atta_design, atta)  # O822: approved in sales
+             sacks.tools.add(*[Tool.objects.create(code=f"CYL-ATTA-{n}", name=f"Atta cylinder, colour {n}",
+                                                   kind="cylinder", design=atta_design, work_centre=press,
+                                                   life_limit=D("3000000"), life_uom=nos, acquired_on=day(-35))
+diff --git a/apps/web/tests_load_demo.py b/apps/web/tests_load_demo.py
+index de19e49d..174787f1 100644
+--- a/apps/web/tests_load_demo.py
++++ b/apps/web/tests_load_demo.py
+@@ -880,7 +880,9 @@ class TheBooksAndTheFloorsMastersShowTheDemoTests(SignsInAsTheDemo, TestCase):
+         self.assertEqual(len(read("crew-assignments")), 3)
+         self.assertEqual([row["rate"] for row in self.read("/api/manufacturing/energy-tariffs/", "vikas")],
+                          ["8.6500"])
+-        self.assertEqual([row["code"] for row in read("print-designs")], ["D-ATTA25"])
++        # O822: approved by the customer's artwork in sales, v1, not by a date typed on the design.
++        self.assertEqual([(row["code"], row["is_approved"], row["approved_version"], row["approved_by"])
++                          for row in read("print-designs")], [("D-ATTA25", True, 1, "V. Joshi, purchase head")])
+         self.assertEqual(len(read("tape-run-settings")), 1)
+         from apps.manufacturing.tooling import Tool, ToolUsage
+ 
+diff --git a/frontend/src/modules/making/PrintDesignForm.tsx b/frontend/src/modules/making/PrintDesignForm.tsx
+index 964b1242..c3b6bc50 100644
+--- a/frontend/src/modules/making/PrintDesignForm.tsx
++++ b/frontend/src/modules/making/PrintDesignForm.tsx
+@@ -1,11 +1,15 @@
+-import { quantity } from "../../lib/format";
++import { date, quantity } from "../../lib/format";
+ import { RecordScreen, type FieldDef } from "../../views/RecordScreen";
+ 
+ type Row = Record<string, unknown>;
+ 
+ const PARTY: FieldDef["pick"] = { endpoint: "/api/core/parties/", permission: "core.view_party", label: (row: Row) => `${String(row.code)} · ${String(row.name)}` };
+ 
+-/** A customer's artwork: its colours, when it was approved and by whom, and how long its cylinders take to engrave. */
++/**
++ * A customer's artwork as the press prints it: its colours, the customer's artwork in sales it is approved by, and
++ * how long its cylinders take to engrave. Whether it is approved, when and by whom are read off the latest version
++ * of that artwork sent to the customer (O822), the same answer the release gate reads; never typed here.
++ */
+ export default function PrintDesignForm() {
+   return (
+     <RecordScreen
+@@ -16,18 +20,23 @@ export default function PrintDesignForm() {
+       heading={(row) => String(row.code ?? "") + " · " + String(row.name ?? "")}
+       state={(row) => (row.is_active === false ? { label: "Inactive", tone: "draft" } : null)}
+       permissions={{ add: "manufacturing.add_printdesign", change: "manufacturing.change_printdesign", delete: "manufacturing.delete_printdesign" }}
+-      fields={[
++      fields={(value) => [
+         { key: "code", label: "Code" },
+         { key: "name", label: "Name" },
+         { key: "customer", label: "Customer", kind: "pick", pick: PARTY, hint: "Whose artwork it is" },
+         { key: "colours", label: "Colours", kind: "integer", initial: 1, hint: "How many colours it prints in" },
++        { key: "artwork", label: "Customer's artwork", kind: "pick", hint: "Its approval is read off the version the customer was last sent",
++          show: (row) => String(row.artwork_title || "—"),
++          pick: { endpoint: "/api/sales/artworks/", permission: "sales.view_artwork",
++            query: value.customer ? { customer: String(value.customer), is_active: "true" } : { is_active: "true" },
++            label: (row: Row) => String(row.title) } },
+         { key: "artwork_reference", label: "Artwork reference", hint: "Where the approved file lives" },
+-        { key: "approved_on", label: "Approved on", kind: "date" },
+-        { key: "approved_by", label: "Approved by", kind: "pick", pick: PARTY, hint: "Who at the customer signed it off" },
+         { key: "engraving_lead_days", label: "Engraving lead days", kind: "integer", hint: "Days from ordering a cylinder to having it at the press" },
+         { key: "is_active", label: "Active", kind: "bool", initial: true },
+         { key: "notes", label: "Notes", kind: "textarea" },
+-        { key: "is_approved", label: "Approved", readOnly: true },
++        { key: "is_approved", label: "Approved", readOnly: true, show: (row) => (row.is_approved ? `Yes, v${String(row.approved_version)}` : "No") },
++        { key: "approved_on", label: "Approved on", readOnly: true, show: (row) => (row.approved_on ? date(row.approved_on as string) : "—") },
++        { key: "approved_by", label: "Approved by", readOnly: true, show: (row) => String(row.approved_by || "—") },
+         { key: "cylinders_short_by", label: "Cylinders short by", readOnly: true },
+         { key: "ready_on", label: "Ready on", readOnly: true },
+       ]}
+diff --git a/frontend/src/modules/production/PhotoCheckForm.tsx b/frontend/src/modules/production/PhotoCheckForm.tsx
+index 9008c616..2d3a5fb6 100644
+--- a/frontend/src/modules/production/PhotoCheckForm.tsx
++++ b/frontend/src/modules/production/PhotoCheckForm.tsx
+@@ -4,8 +4,8 @@ import { dateTime } from "../../lib/format";
+ import { RecordScreen } from "../../views/RecordScreen";
+ 
+ /**
+- * One photo a station took for a step's check (L11), shown as taken. Never edited: one taken badly is voided, saying
+- * why, while its run is open, and taken again at the station.
++ * One photo taken for a step's check (L11), at a station or in the office for a run its station cannot serve (O818),
++ * shown as taken. Never edited: one taken badly is voided, saying why, while its run is open, and taken again.
+  */
+ export default function PhotoCheckForm() {
+   return (
+@@ -25,7 +25,7 @@ export default function PhotoCheckForm() {
+         { key: "taken_by_name", label: "Taken by", readOnly: true },
+         { key: "taken_at", label: "Taken at", readOnly: true, show: (row) => dateTime(row.taken_at as string) },
+         { key: "machine_code", label: "On", readOnly: true,
+-          show: (row) => `${String(row.machine_code || "—")}${row.station_code ? ` at ${String(row.station_code)}` : ""}` },
++          show: (row) => `${String(row.machine_code || "—")}${row.station_code ? ` at ${String(row.station_code)}` : " · taken in the office"}` },
+         { key: "void_reason", label: "Why void", readOnly: true, show: (row) => String(row.void_reason || "—") },
+       ]}
+       below={(row) => (
+@@ -37,7 +37,7 @@ export default function PhotoCheckForm() {
+       )}
+       actions={[
+         { label: "Void", path: "void", permission: "manufacturing.change_photocheck", danger: true,
+-          when: (row) => row.state === "standing", done: "Voided: take it again at the station",
++          when: (row) => row.state === "standing", done: "Voided: take it again at the station or on the run",
+           fields: [{ key: "reason", label: "Why", kind: "text" }] },
+       ]}
+     />
+diff --git a/frontend/src/modules/production/WorkOrderForm.tsx b/frontend/src/modules/production/WorkOrderForm.tsx
+index a2dac6f5..b7d30c37 100644
+--- a/frontend/src/modules/production/WorkOrderForm.tsx
++++ b/frontend/src/modules/production/WorkOrderForm.tsx
+@@ -11,6 +11,7 @@ import { RecordPanel } from "../../views/RecordScreen";
+ 
+ import { COUNTED_AGAINST_BOOKED, COUNTED_AT_THE_MACHINES } from "./counters";
+ import { PHOTO_CHECKS } from "./photoChecks";
++import { PhotoTake } from "./PhotoTake";
+ import { MATERIAL_AGAINST_RECIPE, WASTE_AGAINST_RECIPE } from "./runAnalysis";
+ import { TAPE_SETTINGS_PANEL } from "./tapeSettings";
+ import { Trail } from "../../views/Trail";
+@@ -177,6 +178,7 @@ export default function WorkOrderForm() {
+           <RecordPanel panel={COUNTED_AGAINST_BOOKED} record={order as unknown as Record<string, unknown> & { id: number }} />
+           <RecordPanel panel={COUNTED_AT_THE_MACHINES} record={order as unknown as Record<string, unknown> & { id: number }} />
+           <RecordPanel panel={PHOTO_CHECKS} record={order as unknown as Record<string, unknown> & { id: number }} />
++          <PhotoTake run={order} />
+         </>
+       )}
+       {order && <Trail model="manufacturing.workorder" id={order.id} />}
+diff --git a/frontend/src/modules/stores/LotForm.tsx b/frontend/src/modules/stores/LotForm.tsx
+index 8ec2753b..c4ae5d8a 100644
+--- a/frontend/src/modules/stores/LotForm.tsx
++++ b/frontend/src/modules/stores/LotForm.tsx
+@@ -1,4 +1,4 @@
+-import { quantity } from "../../lib/format";
++import { dateTime, quantity } from "../../lib/format";
+ import { RecordScreen } from "../../views/RecordScreen";
+ import { ITEM } from "./refs";
+ 
+@@ -22,6 +22,13 @@ function heldBy(data: unknown): Row[] {
+   }));
+ }
+ 
++/** The tape doffs on a fabric roll's loom while it was woven, each side: for a complaint about the fabric (O812). */
++function tapeOnItsLoom(data: unknown): Row[] {
++  return (data as { doffs: { doff: string; side: string; kg: string; loaded_at: string }[] }).doffs.map((row, index) => ({
++    id: index, ...row,
++  }));
++}
++
+ /** One batch: its dates, what it was made from, who holds it and where it has been. */
+ export default function LotForm() {
+   return (
+@@ -55,6 +62,16 @@ export default function LotForm() {
+           { key: "from_item", label: "Of", width: "10rem" },
+           { key: "quantity", label: "Quantity", kind: "quantity", width: "9rem" },
+         ],
++      }, {
++        // A fabric roll's tape: the doffs loaded on its loom while it was woven (O812). Empty for anything else.
++        title: "Tape on its loom while it was woven", permission: "inventory.view_lot", endpoint: "", query: () => ({}),
++        read: { path: (record) => `/api/manufacturing/lot-trace/${String(record.id)}/doffs/`, rows: tapeOnItsLoom },
++        columns: [
++          { key: "doff", label: "Doff" },
++          { key: "side", label: "Side", width: "8rem" },
++          { key: "kg", label: "Kg", kind: "quantity", width: "9rem" },
++          { key: "loaded_at", label: "Loaded at", width: "12rem", render: (row) => dateTime(row.loaded_at as string) },
++        ],
+       }, {
+         title: "Who holds it", permission: "inventory.view_lot", endpoint: "", query: () => ({}),
+         read: { path: (record) => `/api/manufacturing/lot-trace/${String(record.id)}/recall/`, rows: heldBy },

@@ -1,0 +1,93 @@
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0110_licence_licenceexport_obligationrule_and_more.py
+    + Create model Licence
+    + Create model LicenceExport
+    + Create model ObligationRule
+    + Add field bcd_foregone to billofentryline
+    + Add field igst_foregone to billofentryline
+    + Add field sws_foregone to billofentryline
+    + Create model BillScripPayment
+  apps/purchasing/migrations/0111_billscrippayment_use_licence_created_by_and_more.py
+    + Add field use to billscrippayment
+    + Add field created_by to licence
+    + Add field eo_unit to licence
+    + Add field import_unit to licence
+    + Add field updated_by to licence
+    + Add field licence to billofentry
+    + Add field created_by to licenceexport
+    + Add field licence to licenceexport
+    + Add field shipping_bill to licenceexport
+    + Add field updated_by to licenceexport
+    + Add field created_by to obligationrule
+    + Add field updated_by to obligationrule
+    + Add field rule to licence
+    + Create constraint bill_scrip_payment_positive on model billscrippayment
+    + Create constraint licence_export_once on model licenceexport
+    + Create constraint licence_export_fob_positive on model licenceexport
+    + Create constraint obligation_rule_once_a_day on model obligationrule
+    + Create constraint obligation_rule_months_positive on model obligationrule
+    + Create constraint licence_number_once on model licence
+    + Create constraint licence_eo_positive on model licence
+Migrations for 'sales':
+  apps/sales/migrations/0113_exportincentive_incentiveclearing_incentiverate_and_more.py
+    + Create model ExportIncentive
+    + Create model IncentiveClearing
+    + Create model IncentiveRate
+    + Create model IncentiveScrip
+    + Create model ScripLine
+    + Create model ScripUse
+    + Add field drawback_receivable_account to salessettings
+    + Add field export_incentive_income_account to salessettings
+    + Add field rodtep_receivable_account to salessettings
+    + Add field rodtep_scrip_account to salessettings
+    + Add field scrip_loss_account to salessettings
+    + Add field customs_rate to shippingbill
+    + Add field filed_under to shippingbill
+    + Add field fob to shippingbill
+    + Create constraint shipping_bill_fob_positive on model shippingbill
+    + Create constraint shipping_bill_rate_positive on model shippingbill
+    + Add field created_by to exportincentive
+    + Add field income_account to exportincentive
+    + Add field journal_entry to exportincentive
+    + Add field receivable_account to exportincentive
+    + Add field shipping_bill to exportincentive
+    + Add field updated_by to exportincentive
+    + Add field voided_entry to exportincentive
+    + Add field account to incentiveclearing
+    + Add field created_by to incentiveclearing
+    + Add field incentive to incentiveclearing
+    + Add field journal_entry to incentiveclearing
+    + Add field reversed_entry to incentiveclearing
+    + Add field updated_by to incentiveclearing
+    + Add field created_by to incentiverate
+    + Add field updated_by to incentiverate
+    + Add field rate to exportincentive
+    + Add field account to incentivescrip
+    + Add field created_by to incentivescrip
+    + Add field journal_entry to incentivescrip
+    + Add field updated_by to incentivescrip
+    + Add field voided_entry to incentivescrip
+    + Add field created_by to scripline
+    + Add field incentive to scripline
+    + Add field scrip to scripline
+    + Add field updated_by to scripline
+    + Add field account to scripuse
+    + Add field bank_account to scripuse
+    + Add field created_by to scripuse
+    + Add field journal_entry to scripuse
+    + Add field party to scripuse
+    + Add field reversed_entry to scripuse
+    + Add field scrip to scripuse
+    + Add field updated_by to scripuse
+    + Create constraint incentive_clearing_positive on model incentiveclearing
+    + Create constraint incentive_rate_once_a_day on model incentiverate
+    + Create constraint incentive_rate_not_negative on model incentiverate
+    + Create constraint incentive_cap_positive on model incentiverate
+    + Create constraint export_incentive_positive on model exportincentive
+    + Create constraint export_incentive_fob_positive on model exportincentive
+    + Create constraint export_incentive_once_standing on model exportincentive
+    + Create constraint incentive_scrip_number_standing on model incentivescrip
+    + Create constraint scrip_line_once on model scripline
+    + Create constraint scrip_line_positive on model scripline
+    + Create constraint scrip_use_positive on model scripuse
+    + Create constraint scrip_use_price_positive on model scripuse

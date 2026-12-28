@@ -1,0 +1,266 @@
+diff --git a/apps/sales/models.py b/apps/sales/models.py
+index be7aff9b..e30ca1d2 100644
+--- a/apps/sales/models.py
++++ b/apps/sales/models.py
+@@ -4058,6 +4058,8 @@ class Invoice(PlacedWhereTheGoodsGo, Extensible, PostedTaxDocumentMixin, TaxesTa
+                     )
+         if not selected:
+             raise ValidationError("Nothing to credit.")
++        if settles_return is not None:
++            refuse_settling_the_return(settles_return, selected)
+ 
+         # Never before the invoice it takes back, nor on a day still to come (correction_date).
+         on_date = correction_date(on_date, self.invoice_date, f"{self.number} is not credited on",
+@@ -6307,6 +6309,12 @@ class Delivery(AuditModel):
+             if not into.is_active or not into.nobody_picks_from():
+                 raise ValidationError({"into": [f"{into} is a shelf anybody picks from; returned goods wait where "
+                                                 "nobody does until they are inspected."]})
++            # The company's own inspection bay, and nothing else nobody picks from (O851): in transit, out for repair,
++            # a vendor's consignment bay or a customer's held bay the stock rules read as goods on the move or as
++            # someone else's, and returned company stock put there left the books' own shelves.
++            if not into.is_quarantine or into.is_transit or into.is_out_for_repair or into.holds_others_goods():
++                raise ValidationError({"into": [f"{into} is not an inspection bay: returned goods wait in a quarantine "
++                                                "bay of the company's own until they are inspected."]})
+             return into
+         return line.warehouse.quality_warehouse
+ 
+@@ -6319,6 +6327,37 @@ class Delivery(AuditModel):
+         """
+         return self.credited or self.credit_notes_settling.exists()
+ 
++    def _refuse_replacing_what_was_credited_by_hand(self):
++        """
++        A replacement sends again, free, goods the customer was billed for and sent back (O836). Credited by hand
++        from the invoice, naming no return, they were given back in money too: is_credited reads only the notes that
++        name the return, so the customer kept both the credit and the goods. A line credited by quantity on a note
++        naming no return, and billed, after that credit, for less than it would have shipped with the replacement,
++        is refused, naming the note. A claim (a credit by amount) moves no goods and does not count; a note that
++        names this return is the rule above.
++        """
++        from apps.core.api import plain
++
++        for line in self.lines.select_related("order_line__item").order_by("pk"):
++            order_line = line.order_line
++            # Posted or waiting as a draft, as is_credited counts a note naming the return.
++            by_hand = list(Invoice.objects.filter(
++                credits__isnull=False, settles_return__isnull=True, claim_reason="",
++                lines__order_line=order_line).distinct().order_by("pk"))
++            if not by_hand:
++                continue
++            billed = order_line.quantity_invoiced() - sum(
++                (row.quantity for row in InvoiceLine.objects.filter(order_line=order_line, invoice__posted=False,
++                                                                    invoice__credits__isnull=False)), Decimal("0"))
++            shipped = order_line.quantity_shipped() + line.quantity_shipped
++            if billed < shipped:
++                raise ValidationError(
++                    f"{', '.join(note.number or 'A draft credit note' for note in by_hand)} credited "
++                    f"{order_line.item or order_line} by hand, and sent again {self.number}'s goods would be billed "
++                    f"for {plain(billed)} of {plain(shipped)} shipped: what is credited is not sent again free. "
++                    "If the note credits these goods, nothing is sent; if it credits others, ship them on the order "
++                    "as a delivery, which is billed.")
++
+     @transaction.atomic
+     def draft_replacement(self):
+         """
+@@ -6339,6 +6378,7 @@ class Delivery(AuditModel):
+                                   "delete it to replace the goods instead.")
+         if self.replacements.exists():
+             raise ValidationError(f"{self.number} is being replaced already.")
++        self._refuse_replacing_what_was_credited_by_hand()
+         replacement = Delivery.objects.create(
+             sales_order=self.sales_order, delivery_date=max(timezone.localdate(), self.delivery_date),
+             reference=self.reference, shipping_address=self.shipping_address, replaces=self)
+@@ -6350,6 +6390,38 @@ class Delivery(AuditModel):
+         return replacement
+ 
+ 
++def refuse_settling_the_return(customer_return, selected):
++    """
++    A credit note raised for a customer return (Invoice.settles_return), by the return itself or by hand from its
++    invoice (O836), credits only what that return brought back: a posted customer return, not replaced, and on each
++    order line no more than came back on it, counting the notes already naming it. `selected` is
++    [(invoice line, quantity)].
++    """
++    from apps.core.api import plain
++
++    if not customer_return.is_return() or not customer_return.posted:
++        raise ValidationError({"settles_return": [f"{customer_return} is not a posted customer return."]})
++    if customer_return.replacements.exists():
++        raise ValidationError({"settles_return": [
++            f"{customer_return.number} is being replaced: what is sent again is not credited too."]})
++    came_back = defaultdict(Decimal)
++    for line in customer_return.lines.all():
++        came_back[line.order_line_id] += line.quantity_shipped
++    credited = defaultdict(Decimal)
++    for row in InvoiceLine.objects.filter(invoice__settles_return=customer_return, invoice__credits__isnull=False,
++                                          order_line__isnull=False):
++        credited[row.order_line_id] += row.quantity
++    for line, quantity in selected:
++        if line.order_line_id not in came_back:
++            raise ValidationError({"settles_return": [
++                f"{customer_return.number} brought back none of '{line}'."]})
++        credited[line.order_line_id] += quantity
++        if credited[line.order_line_id] > came_back[line.order_line_id]:
++            raise ValidationError({"settles_return": [
++                f"{customer_return.number} brought back {plain(came_back[line.order_line_id])} of '{line}'; "
++                f"crediting {plain(credited[line.order_line_id])} for it is more than came back."]})
++
++
+ def pick_list_for(deliveries, warehouse=None):
+     """
+     One route for the draft shipments given (lines at `warehouse`, or
+diff --git a/apps/sales/tests_return_inspection.py b/apps/sales/tests_return_inspection.py
+index 78f006e8..a42ec1f2 100644
+--- a/apps/sales/tests_return_inspection.py
++++ b/apps/sales/tests_return_inspection.py
+@@ -51,6 +51,36 @@ class ReturnTestCase(SalesTestCase):
+ 
+ 
+ class TakenBackIntoTheBayTests(ReturnTestCase):
++    def test_only_an_inspection_bay_of_the_companys_own_takes_them(self):
++        """
++        O851: nobody picks from a place in transit, out for repair, a vendor's consignment bay or a customer's held
++        bay either, but the stock rules read what is there as goods on the move or as someone else's. Returned
++        company stock goes only into a quarantine bay of the company's own; over the API as the stores do it too.
++        """
++        from apps.core.models import Party
++
++        vendor = Party.objects.create(code="V-CON", name="Consignor")
++        places = [Warehouse.objects.create(code="TR", name="In transit", is_transit=True),
++                  Warehouse.objects.create(code="RP", name="Out for repair", is_out_for_repair=True),
++                  Warehouse.objects.create(code="CB", name="Consignment bay", consignment_vendor=vendor),
++                  Warehouse.objects.create(code="HB", name="Held bay", held_for=self.customer),
++                  Warehouse.objects.create(code="HQ", name="Held quarantine", is_quarantine=True,
++                                           held_for=self.customer)]
++        for place in places:
++            with self.assertRaisesMessage(ValidationError, f"{place} is not an inspection bay"):
++                self.take_back(into=place)
++        self.assertFalse(StockMovement.objects.filter(warehouse__in=places).exists())
++        floor = APIClient()
++        floor.force_authenticate(self.person("Warehouse Staff", "wendy"))
++        refused = floor.post(f"/api/sales/deliveries/{self.delivery.pk}/customer_return/",
++                             {"quantities": {str(self.delivery.lines.get().pk): "20"}, "reason": "damaged",
++                              "credit_invoices": False, "into": places[0].pk}, format="json")
++        self.assertEqual(refused.status_code, 400, refused.content)
++        self.assertIn("TR - In transit is not an inspection bay", str(refused.json()))
++        returned = self.take_back(into=self.bay)
++        self.assertEqual(self.at(self.bay), Decimal("20"))
++        self.assertEqual(returned.lines.get().warehouse, self.bay)
++
+     def test_refused_without_a_reason_into_a_shelf_or_for_another_reason_unsaid(self):
+         with self.assertRaisesMessage(ValidationError, "Say why the goods came back"):
+             self.take_back(reason="")
+@@ -317,3 +347,61 @@ class ReturnsMadeBeforeReplacementsMigrate(TransactionTestCase):
+                          {shipped.pk: False, returned.pk: True, drafted.pk: False})
+         executor = MigrationExecutor(connection)
+         executor.migrate(executor.loader.graph.leaf_nodes())
++
++
++class CreditedByHandFromItsInvoiceTests(ReturnTestCase):
++    """
++    O836: 100 shipped and billed; 20 taken back without credit. AR then credits 20 by hand from the invoice. The
++    note named no return, so the return read not credited and could be replaced: the customer kept the credit and
++    the goods. A replacement is refused while a hand credit by quantity leaves the line billed for 80 of the 100 it
++    would have shipped; the note may name the return it settles, which then reads credited; a claim moves no goods
++    and stops nothing. Refusals first.
++    """
++
++    def receivables(self):
++        from .tests_base import carries_every_customer
++
++        client = APIClient()
++        client.force_authenticate(carries_every_customer(self.person("AR Manager", "asha")))
++        return client
++
++    def test_a_note_names_only_a_return_that_brought_those_goods_back(self):
++        invoice = self.bill(self.order)
++        returned = self.take_back()
++        line = invoice.lines.get()
++        ar = self.receivables()
++        url = f"/api/sales/invoices/{invoice.pk}/credit_note/"
++        refused = ar.post(url, {"quantities": {str(line.pk): "25"}, "settles_return": returned.pk}, format="json")
++        self.assertEqual(refused.status_code, 400, refused.content)
++        self.assertIn(f"{returned.number} brought back 20 of", str(refused.json()))
++        refused = ar.post(url, {"quantities": {str(line.pk): "20"}, "settles_return": self.delivery.pk},
++                          format="json")
++        self.assertEqual(refused.status_code, 400, refused.content)
++        self.assertIn(f"is numbered {self.delivery.pk}", str(refused.json()))
++        credited = ar.post(url, {"quantities": {str(line.pk): "20"}, "settles_return": returned.pk}, format="json")
++        self.assertEqual(credited.status_code, 200, credited.content)
++        returned.refresh_from_db()
++        self.assertTrue(returned.is_credited())
++        with self.assertRaisesMessage(ValidationError, "was credited; what is credited is not sent again"):
++            returned.draft_replacement()
++        once_more = ar.post(url, {"quantities": {str(line.pk): "1"}, "settles_return": returned.pk}, format="json")
++        self.assertEqual(once_more.status_code, 400, once_more.content)
++        self.assertIn("crediting 21 for it is more than came back", str(once_more.json()))
++
++    def test_credited_by_hand_naming_no_return_it_is_not_sent_again_free(self):
++        invoice = self.bill(self.order)
++        returned = self.take_back()
++        note = invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("20")}, memo="Damaged bags")
++        self.assertFalse(returned.is_credited())  # the note names no return
++        with self.assertRaisesMessage(ValidationError, f"{note.number} credited WDG-1 - Widget by hand, and sent "
++                                                       f"again {returned.number}'s goods would be billed for 80 of "
++                                                       "100 shipped"):
++            returned.draft_replacement()
++        self.assertFalse(Delivery.objects.filter(replaces=returned).exists())
++
++    def test_a_claim_by_amount_moves_no_goods_and_the_return_is_replaced(self):
++        invoice = self.bill(self.order)
++        returned = self.take_back()
++        invoice.credit_claim(Decimal("10.00"), "torn")
++        replacement = returned.draft_replacement()
++        self.assertEqual(replacement.lines.get().quantity_shipped, Decimal("20.0000"))
+diff --git a/apps/sales/views.py b/apps/sales/views.py
+index 8d6cae89..96d5b5ac 100644
+--- a/apps/sales/views.py
++++ b/apps/sales/views.py
+@@ -598,15 +598,24 @@ class InvoiceViewSet(CustomerScopedMixin, AuditableViewSetMixin, viewsets.ModelV
+     def credit_note(self, request, pk=None):
+         """
+         Credit the whole invoice, or pass
+-        {"quantities": {"<invoice_line_id>": "3"}} to credit part of it.
++        {"quantities": {"<invoice_line_id>": "3"}} to credit part of it. `settles_return`: the customer return the
++        goods credited came back on (O836), kept on the note, so the return reads credited and is not replaced too.
+         """
+-        takes_only(request.data, "amount", "memo", "quantities")
++        takes_only(request.data, "amount", "memo", "quantities", "settles_return")
+         invoice = self.get_object()
+         quantities = quantities_by_line(request.data.get("quantities"), invoice.lines.all(), "invoice")
+         amount = money_amount(request.data, "amount")  # a down payment's, part of what is left
++        settles_return = None
++        if request.data.get("settles_return") not in (None, ""):
++            settles_return = Delivery.objects.filter(
++                pk=request.data["settles_return"] if str(request.data["settles_return"]).isdigit() else None,
++                sales_order__customer=invoice.customer, reverses__isnull=False).first()
++            if settles_return is None:
++                raise DRFValidationError({"settles_return": [
++                    f"No customer return of {invoice.customer} is numbered {request.data['settles_return']}."]})
+         try:
+             credit_note = invoice.create_credit_note(
+-                memo=request.data.get("memo", ""), quantities=quantities, amount=amount
++                memo=request.data.get("memo", ""), quantities=quantities, amount=amount, settles_return=settles_return
+             )
+         except DjangoValidationError as exc:
+             raise DRFValidationError(exc.messages)
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index 305a0f0a..b21170f3 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -398,7 +398,6 @@ missing), **minor**.
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O835 | sales | The freight_charge__isnull filter on DeliveryViewSet (sales/views.py:694) has meant "ever charged" since purchasing 0108 made FreightDelivery.delivery a ForeignKey. A delivery charged in error and taken back by a debit note still reads as charged, and =false lists a delivery charged twice once per charge. No screen uses it: drop it, or add .distinct() and filter through purchasing.freight.standing | minor | open |
+-| O836 | sales | A customer return credited by hand from its invoice can be replaced too. Delivery.is_credited and draft_replacement read the credit notes that name the return (Invoice.settles_return), which only create_return's own notes set, and the invoice's credit_note action accepts no settles_return. A return taken back without credit, then credited by AR from the invoice, reads not credited and can be replaced, so the customer keeps both the credit and the goods | rule | open |
+ | O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+ | O841 | sales | A reprinted tax invoice prints today's logo. issued_particulars freezes the supplier block without the logo, and render_invoice_pdf passes none, so render_document draws company.logo_id as it stands. Upload logo A, post and print; upload logo B; the reprint draws B. The fix is written out in reports/w2-plat-fix.md (F6): the logo kept in particulars["supplier"] and passed as logo= | rule | open |
+ | O842 | sales | Quotation._convert_to_order confirms the order unconditionally. With stage 1 Sales Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00 quotation accepted with approve_as a Sales Manager gets stage 1, then confirm() refuses for stage 2, so the whole acceptance is refused and no AR Manager ever has an order to approve. Wanted: leave the order a draft awaiting its stage (reports/w2-plat-fix.md, F3 sales half) | rule | open |
+@@ -409,7 +408,6 @@ missing), **minor**.
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |
+ | O849 | sales | A free sample leaves on the delivery challan alone, and the challan (sales/documents.py) does not say the goods go free. A challan for goods sent free (rule 55) should say so; the tax adviser to confirm the wording | statutory | open |
+ | O850 | sales | TenderForm.tsx offers "Take back the order" whenever the tender has an order, but Tender.take_back_what_it_made refuses unless that order is a draft, so on a confirmed order the button always fails | minor | open |
+-| O851 | sales | Delivery._returns_bay accepts as into any active warehouse nobody picks from. Over the API, returned company stock can be put in transit, out for repair, a consignment vendor's bay or a customer's held bay, which the stock rules treat as someone else's goods; the screen offers only quarantine bays. Accept only an inspection bay | rule | open |
+ | O852 | sales | refuse_two_agreed_prices compares currency_id exactly. A rate contract with no currency (what Tender.make_rate_contract creates) and one in INR can carry the same item over overlapping windows; applicable_price_lists offers both to an INR order, and whichever has the later valid_from sets the price | rule | open |
+ | O854 | core | PartyRole has no broker role: a broker is any party with the vendor role (sales/brokers.py settle_the_orders_broker requires VENDOR), so brokers cannot be listed apart from suppliers, and any supplier can be picked as an order's broker | minor | open |
+ | O855 | web | web/export.py workbook checks that the person may read the named list with its filters, then writes the rows the browser sent without comparing them with that list. A POST naming /api/sales/invoices/ with typed-in rows produces a workbook whose About sheet says "Read from /api/sales/invoices/" and "Downloaded by" for figures the server never produced | rule | open |

@@ -1,0 +1,606 @@
+Found 4176 test(s).
+Using existing test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+Using existing clone for alias 'default'...
+Using existing clone for alias 'default'...
+System check identified no issues (0 silenced).
+...................................................................................................................TABLET READS ['station-reports']
+SUPERVISOR REFUSED ['cost-versions', 'standard-costs', 'order-profitability', 'run-flow', 'operator-yield', 'lot-trace', 'stations', 'scale-readings', 'weighbridge', 'job-work-challans', 'job-work-lines', 'job-work-losses', 'material-rates', 'stage-rates', 'quote-policies', 'cost-sheets', 'customer-material-receipts', 'customer-material-receipt-lines', 'customer-material-returns', 'customer-material-return-lines', 'energy-tariffs', 'corrective-actions', 'manufacturing-settings']
+........................................................................................................................................................................................................................................................................................................................................................................................................................................................................The database refused a write: new row for relation "manufacturing_machine" violates check constraint "machine_rate_positive"
+DETAIL:  Failing row contains (308, 2026-12-26 13:35:33.279611+00, 2026-12-26 13:35:53.849744+00, L-2, , 0.0000, null, , t, , 614, null, 79, 389, null, null, null, null, null, null, null, {}).
+..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+GATE COST: why_held of the bundle, three levels: 27 queries; the Batches list, 25 lots: 39 queries
+.................................P10 tablet roll at bridged station no reading 400 b'["Scale SC-1 has reported nothing. Check its bridge, or type the weight with a supervisor\'s PIN."]'
+P10 tablet reading 403
+P10 manual no supervisor 400 b'["That PIN is not recognised."]'
+P10 bridge post 201
+P10 roll with bridge reading 201 b'{"code":"FR-260601-D-L17-01","woven_by":null,"net_kg":"104.400","gross_kg":"106.800","declared_m":"1006","metres_from_we'
+.P1 ADD_SCALEREADING HELD BY ['Scale bridge']
+P1 Station 403
+P1 Production Supervisor 403
+P1 Quality Inspector 403
+P1 Quality Manager 403
+P1 Scale bridge 201
+P1 both 403
+P1 superuser 403
+P1 bridge reads []
+P1 bridge station 403
+.P2 admin get 200
+P2 admin post 302
+P2 admin length now 1006.00
+P2 admin delete 403 True
+P2 PUT same 200 b'{"id":120,"lot":734,"specification":293,"entry":374,"machine":1094,"width_mm":"600.00","length_m":"1006.00","net_weight_kg":"104.400","core_weight_kg":"2.400","is_tubular":true,"notes":"","implied_gsm'
+P2 PUT length 400 b'{"length_m":["FAB-60-87 / FR-260601-D-L17-01 was weighed; its length m is what the weighing recorded. A wrong roll is corrected by voiding its booking and weighing it again, not by an edit."]}'
+P2 POST hand roll 201 b'{"id":121,"lot":735,"specification":293,"entry":null,"machine":1094,"width_mm":"600.00","length_m":"500.00","net_weight_kg":"104.400","core_weight_kg":"2.400","is_tubular":true,"notes":"","implied_gsm":"174.0000","metres_per_kg":"4.789272","gsm_deviation_percent":"100.000","within_tolerance":false,"'
+P2 PATCH hand roll length 400
+P2 PATCH hand roll entry 400 b'{"entry":["FAB-60-87 / FR-HAND-1 was weighed; its entry is what the weighing recorded. A wrong roll is corrected by voiding its booking and weighing it again, not by an edit."]}'
+P2 DELETE hand roll 400
+P2 model save length refused
+P2 entry voidable? True
+P2 voided; stock 0.0000
+P2 DELETE after void 400 b'["FAB-60-87 / FR-260601-D-L17-01 was weighed; the roll stands as the record of what was weighed, voided or not. Void its booking to correct it."]'
+..P3 FR-260601-S1-L17-01 FR-260601-S2-L17-01
+P3 length 36
+P3 Lot.code max 64 Shift.code max 16
+P3 codes FR-260601-D-L17-01 FR-260601-D-L17-02
+P3 delete refused ['FAB-60-87 / FR-260601-D-L17-01 was weighed; the roll stands as the record of what was weighed, voided or not. Void its booking to correct it.']
+P3 after midnight FR-260601-N-L17-01 N 2026-06-01
+P3 after midnight 2 FR-260601-N-L17-02
+P3 morning FR-260602-D-L17-01 2026-06-02
+...P4 op wrong x3 [400, 400, 400]
+P4 right between 200
+P4 other wrong x2 [400, 400]
+P4 right now 400 400
+P4 after 11 min 200
+P4 attempts 7
+P4 locked count True
+.P5 move eating line to other bom 400 b'["Re-draw off-spec tape (100.0000 kg) is a rework recipe and this is its line for TAPE-1000 - PP tape, 1000 denier. Without it the recipe makes good stock out of nothing and leaves the failed batch on'
+P5 bom now eats True
+P5 tiny eating qty 200
+P5 change rework bom item 400 b'["Other (100.0000 kg) is a rework recipe and has no line for PP-RAFFIA - PP homopolymer. Rework consumes the batch it is putting right; without that line this makes good stock out of nothing and leave'
+P5 un-rework 400 b'["Re-draw off-spec tape (100.0000 kg) consumes TAPE-1000 - PP tape, 1000 denier, which is what it makes. That is a loop the explosion will cut without saying so. Mark it as rework if that is what it i'
+P5 delete other line 204
+P5 delete refused
+P5 queryset delete leaves False
+..P6 count refused TAPE-FOR-F-60 / D-1 has 0 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet drawn. 40 cannot be written off: take anot
+P6 promised [(<WorkOrder: WO-2026-00001>, Decimal('100.000'))]
+P6 0.001 refused
+P6 load voidable ['voided_at', 'voided_reason']
+P6 plan_issue ValidationError ["TAPE-FOR-F-60 / D-1 has 0 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet drawn. 10 cannot be 
+P6 voided load
+P6 move after withdraw OK
+P6 refused 51 TAPE-FOR-F-60 / D-1 has 50 in P - Plant that nothing holds; 100 on WO-2026-00001's creels, not yet d
+P6 moved 50
+...P7 PUT version 400 b'{"name":["V1 - Version V1 was published on 2026-06-01; what it posted stands. Make a new version."]}'
+P7 PATCH published_on 200 b'{"id":21,"code":"V1","name":"Version V1","effective_from":"2026-06-01","notes":"","published_at":"2026-12-26T14:24:40.69'
+P7 PATCH notes 200 b'{"id":21,"code":"V1","name":"Version V1","effective_from":"2026-06-01","notes":"ok","published_at":"2026-12-26T14:24:40.'
+P7 PUT row 400 b'["V1 - Version V1 was published on 2026-06-01; its standards are what its revaluation posted and are not changed (O277).'
+P7 POST row 400 b'["V1 - Version V1 was published on 2026-06-01; its standards are what its revaluation posted and are not changed (O277).'
+P7 roll_up 400 b'["V1 - Version V1 was published on 2026-06-01. Published costs are what stock is valued at; roll up a new version instea'
+P7 roll-up 404 b'\n<!doctype html>\n<html lang="en">\n<head>\n  <title>Not Found</title>\n</head>\n<body>\n  <h1>Not Found</h1><p>The requested '
+P7 publish again 400 b'["V1 - Version V1 was already published on 2026-06-01."]'
+P7 move draft row into published 400 b'{"non_field_errors":["Another record already has this version and item: open that one to change it."]}'
+P7 admin delete 403 True
+P7 admin change get 200
+P7 published_on now 2026-06-01 2026-12-26 14:24:40.698701+00:00
+.................P8 fabric-rolls FabricRoll methods ['delete', 'options', 'patch', 'put']
+.
+O376 routes swept: 30 calls: 240
+.............
+O231 the lots page: 45 queries for 10 batches, 43 for 30
+...
+Q10 held_because(A): 21 queries in 1 place, 25 in 5
+....set_standard_cost 200 b'{"item":{"id":5105,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1836,"track_inventory":true,"tracking":"none","costing_method'
+set_standard_cost 200 b'{"item":{"id":5110,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1837,"track_inventory":true,"tracking":"none","costing_method'
+   /api/inventory/items/5110/ 200 True
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 True
+   /api/inventory/items/?ordering=standard_cost 200 True
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+SU ['/api/inventory/items/5110/', '/api/core/history/?model=inventory.item&id=5110', '/api/inventory/items/?search=TAPE', '/api/inventory/items/?ordering=standard_cost']
+   /api/inventory/items/5110/ 200 False
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Quality Inspector ['/api/core/history/?model=inventory.item&id=5110']
+   /api/inventory/items/5110/ 200 False
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Warehouse Staff ['/api/core/history/?model=inventory.item&id=5110']
+   /api/inventory/items/5110/ 200 False
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Sales Rep ['/api/core/history/?model=inventory.item&id=5110']
+   /api/inventory/items/5110/ 200 False
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Process Engineer ['/api/core/history/?model=inventory.item&id=5110']
+   /api/inventory/items/5110/ 200 False
+   /api/inventory/items/5110/history/ 404 False
+   /api/inventory/items/5110/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5110 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5110 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Purchasing Clerk ['/api/core/history/?model=inventory.item&id=5110']
+set_standard_cost 200 b'{"item":{"id":5115,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1838,"track_inventory":true,"tracking":"none","costing_method'
+run cost needle 91.711340
+...............SU ['/api/core/edit-log/', '/api/manufacturing/work-orders/822/']
+set_standard_cost 200 b'{"item":{"id":5120,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1839,"track_inventory":true,"tracking":"none","costing_method'
+
+G1 words: {'RB-A': 'BAG-60X100 / RB-A is held: made from BAG-60X100 / BG-260601-D-C1-01, r', 'RB-B': 'BAG-60X100 / RB-B is held: it was re-made from a batch that is held (m', 'BG-260601-D-C1-01': 'BAG-60X100 / BG-260601-D-C1-01 is held: rejected on 2026-06-01 (QC-202', 'G-UNIN': 'BAG-60X100 / G-UNIN has not been inspected and BAG-60X100 - Woven sack', 'G-PASS': '', 'G-REJ': 'BAG-60X100 / G-REJ is held: rejected on 2026-06-01 (QC-2026-00009). It', 'G-EXP': '', 'G-QB': 'QB - Quality bay holds goods awaiting inspection; accept them into a s', 'G-SPLIT': 'QB - Quality bay holds goods awaiting inspection; accept them into a s'}
+SU leaks ['/api/core/edit-log/', '/api/inventory/items/']
+..............................................
+G3 held_because_page: 12 queries for 25 lots, 12 for 100
+.................................Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+.
+G4 held_because_page inspected: 12 queries for 8, 12 for 40
+...........................................................................................................................................................................................................................................................................................................................................................................................................................The database refused a write: new row for relation "manufacturing_taperunsetting" violates check constraint "tape_draw_ratio_stretches"
+DETAIL:  Failing row contains (2, 2026-12-26 14:51:32.009328+00, 2026-12-26 14:51:32.009364+00, 2026-12-26 14:51:32.009164+00, 1.00, 28.0, null, , 339, null, 339, 1073).
+.................................................................................................
+TRACE_RING6_DEFAULT {"customers": [], "not_followed": ["RG-5"], "order": [[1, "RG-1"], [2, "RG-2"], [3, "RG-3"], [4, "RG-4"]], "rows_sorted": [[1, "RG-1", "15.0000", ["RG-2"]], [2, "RG-2", "15.0000", ["RG-3"]], [3, "RG-3", "15.0000", ["RG-4"]], [4, "RG-4", "15.0000", ["RG-5"]]]}
+TRACE_RING6_DEPTH10 {"customers": [], "not_followed": [], "order": [[1, "RG-1"], [2, "RG-2"], [3, "RG-3"], [4, "RG-4"], [5, "RG-5"], [6, "RG-6"]], "rows_sorted": [[1, "RG-1", "15.0000", ["RG-2"]], [2, "RG-2", "15.0000", ["RG-3"]], [3, "RG-3", "15.0000", ["RG-4"]], [4, "RG-4", "15.0000", ["RG-5"]], [5, "RG-5", "15.0000", ["RG-6"]], [6, "RG-6", "15.0000", ["RG-1"]]]}
+....
+TRACE_PLAIN {"customers": [["RB-A", "150.0000"]], "not_followed": [], "order": [[1, "BG-260601-D-C1-01"]], "rows_sorted": [[1, "BG-260601-D-C1-01", "300.0000", ["RB-A", "RB-B"]]]}
+TRACE_DIAMOND {"customers": [["RB-A", "150.0000"]], "not_followed": [], "order": [[1, "BG-260601-D-C1-01"], [2, "RB-A"], [2, "RB-B"]], "rows_sorted": [[1, "BG-260601-D-C1-01", "300.0000", ["RB-A", "RB-B"]], [2, "RB-A", "10.0000", ["RB-J", "RB-K"]], [2, "RB-B", "10.0000", ["RB-J", "RB-K"]]]}
+TRACE_DEEP {"customers": [], "not_followed": ["C4"], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"], [3, "C2"], [4, "C3"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]], [3, "C2", "110.0000", ["C3", "C3x"]], [4, "C3", "90.0000", ["C4", "C4x"]]]}
+TRACE_DEEP10 {"customers": [], "not_followed": [], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"], [3, "C2"], [4, "C3"], [5, "C4"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]], [3, "C2", "110.0000", ["C3", "C3x"]], [4, "C3", "90.0000", ["C4", "C4x"]], [5, "C4", "70.0000", ["C5", "C5x"]]]}
+TRACE_DEEP2 {"customers": [], "not_followed": ["C2"], "order": [[1, "BG-260601-D-C1-02"], [2, "C1"]], "rows_sorted": [[1, "BG-260601-D-C1-02", "150.0000", ["C1", "C1x"]], [2, "C1", "130.0000", ["C2", "C2x"]]]}
+................................................
+TRACE_LOOP {"customers": [], "not_followed": [], "rows": [[1, "RG-1", ["RG-2"]], [2, "RG-2", ["RG-1"]]]}
+.
+TRACE_PLAIN {"customers": [["RB-A", "150.0000"]], "not_followed": [], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]]]}
+TRACE_DEEP {"customers": [["RB-A", "150.0000"]], "not_followed": ["C4"], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]]]}
+TRACE_DEEPER {"customers": [["RB-A", "150.0000"]], "not_followed": [], "rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]], [5, "C4", "RB-2026-00006", "70.0000", ["C5", "C5x"]]], "sorted_rows": [[1, "BG-260601-D-C1-01", "RB-2026-00001", "300.0000", ["RB-A", "RB-B"]], [1, "BG-260601-D-C1-01", "RB-2026-00002", "150.0000", ["C1", "C1x"]], [2, "C1", "RB-2026-00003", "130.0000", ["C2", "C2x"]], [3, "C2", "RB-2026-00004", "110.0000", ["C3", "C3x"]], [4, "C3", "RB-2026-00005", "90.0000", ["C4", "C4x"]], [5, "C4", "RB-2026-00006", "70.0000", ["C5", "C5x"]]]}
+...........................................................................................................................................................................................................................................................................................................................................................................................................................................................PASS account named only by a template is asked: {'1200': Decimal('0.00'), '1210': Decimal('0.00'), '1299': Decimal('-5.00')}
+PASS rows {'1200': Decimal('-0.03'), '1210': Decimal('0.01'), '1220': Decimal('0.01')}
+PASS totals difference nets to -0.01
+PASS out_by 0.05
+PASS balanced False
+PASS health ok/count (False, 3)
+health detail: 3 inventory account(s) differ from the stock on the shelves, out by 0.05 account by account.
+..admin form cogs=liability: form refuses errors: {'cogs_account': ['2000 is a liability account. Cost of sales is booked to an expense account kept for it, never a control or money account.']}
+PASS bulk-created item with a liability cogs account is refused at the use point
+PASS variance account refused as item cogs: refused
+...admin form cogs=liability: form refuses errors: {'cogs_account': ['2000 is a liability account. Cost of sales is booked to an expense account kept for it, never a control or money account.']}
+.........PASS bulk-created item with a liability cogs account is refused at the use point
+INFO unrelated company edit when default COGS == price-variance account: saved
+PASS variance account refused as item cogs: refused
+...............................................ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 55
+O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+O330 template PATCH: 400 average variant: average
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+.......ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+EDGE {'reval -60 on 50': "refused ['10 kg of T - Tape at S - Store are worth 50.00; a revaluation of -60.00 would leave them worth less than nothing. Writ", 'write off 4': "ok (Decimal('6.0000'), Decimal('30.00'))", 'write up 1 blank': "ok (Decimal('7.0000'), Decimal('35.00'))"}
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 56
+O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+O328 10000.000000 3.33333333 (Decimal('12000.0000'), Decimal('40000.00')) 3.33333333
+O328 tiny 0.000000 (Decimal('12000.0001'), Decimal('40000.00'))
+O328 ledger inventory 10000.00 shelf all 40050.00
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+===== Warehouse Staff 63 urls
+/api/inventory/items/ ['costing_method', 'sale_price']
+/api/inventory/stock-reports/ ['valuation']
+/api/purchasing/purchase-orders/ ['lines.contract_index_value', 'lines.discount_amount', 'lines.gross_amount', 'lines.net_amount', 'lines.rate_contract', 'lines.unit_price']
+/api/purchasing/purchase-order-lines/ ['contract_index_value', 'discount_amount', 'gross_amount', 'net_amount', 'rate_contract', 'unit_price']
+/api/sales/sales-orders/ ['broker_rate', 'lines.contract_price', 'lines.discount_amount', 'lines.gross_amount', 'lines.net_amount', 'lines.rate_contract', 'lines.rate_contract_code', 'lines.unit_price']
+/api/sales/sales-order-lines/ ['contract_price', 'discount_amount', 'gross_amount', 'net_amount', 'rate_contract', 'rate_contract_code', 'unit_price']
+/api/manufacturing/material-issues/ ['lines.unit_cost', 'posted_value']
+/api/manufacturing/material-issue-lines/ ['unit_cost']
+/api/core/exchange-rates/ ['rate']
+/api/core/company/ ['purchase_price_tolerance_percent', 'purchase_price_variance_account']
+/api/accounting/taxes/ ['include_base_amount', 'price_included', 'rate']
+/api/accounting/party-tax-profiles/ ['tds_rate_basis', 'tds_rate_from', 'tds_rate_limit', 'tds_rate_percent', 'tds_rate_reference', 'tds_rate_until']
+===== Quality Inspector 79 urls
+/api/inventory/items/ ['costing_method', 'sale_price']
+/api/inventory/stock-reports/ ['valuation']
+/api/manufacturing/boms/ ['byproducts.cost_share_percent', 'byproducts.valuation']
+/api/manufacturing/bom-byproducts/ ['cost_share_percent', 'valuation']
+/api/manufacturing/routings/ ['operations.outside_cost_per_unit', 'operations.rate_uom']
+/api/manufacturing/routing-operations/ ['outside_cost_per_unit', 'rate_uom']
+/api/manufacturing/work-centres/ ['conversion_rate_per_hour', 'labour_rate_per_hour', 'machine_rate_per_hour', 'overhead_rate_per_hour']
+/api/manufacturing/complaints/ ['cost']
+/api/quality/characteristics/ ['needs_calibrated_instrument']
+/api/quality/plans/ ['lines.evaluation']
+/api/quality/plan-lines/ ['evaluation']
+/api/quality/inspections/ ['readings.value']
+/api/quality/readings/ ['value']
+/api/quality/supplier-certificates/ ['lines.value', 'lines.value_shown']
+/api/quality/supplier-certificate-lines/ ['value', 'value_shown']
+/api/quality/calibrations/ ['calibrated_on']
+/api/core/exchange-rates/ ['rate']
+/api/core/company/ ['purchase_price_tolerance_percent', 'purchase_price_variance_account']
+/api/accounting/taxes/ ['include_base_amount', 'price_included', 'rate']
+/api/accounting/party-tax-profiles/ ['tds_rate_basis', 'tds_rate_from', 'tds_rate_limit', 'tds_rate_percent', 'tds_rate_reference', 'tds_rate_until']
+.O330 template PATCH: 400 average variant: average
+ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+STD EMPTY {None: 'ok', '5': 'STD - s is costed at standard, so 2.0000 kg found are worth its standard, 3.0000 each, not 5.00000000. Leave the cost blank, or give 3.0000.', '3': 'ok'}
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+..........O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 2
+ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+HISTORY Warehouse Staff 200 [{"id":137713,"at":"2026-12-26T15:04:39.616684Z","who":"","through":"command:test","kind":"created","label":"Made","summary":"","changes":[{"field":"booked_on","label":"booked on","from":null,"to":"2026-12-26"},{"field":"document_quantity","label":"document quantity","from":null,"to":"10.0000"},{"field":"item","label":"item","from":null,"to":"T - Tape"},{"field":"movement_type","label":"movement type","from":null,"to":"Receipt"},{"field":"occurred_at","label":"occurred at","from":null,"to":"26 Dec 2026, 15:04"},{"field":"quantity","label":"quantity","from":null,"to":"10.0000"},{"field":"unit_c
+HISTORY Quality Inspector 200 [{"id":137713,"at":"2026-12-26T15:04:39.616684Z","who":"","through":"command:test","kind":"created","label":"Made","summary":"","changes":[{"field":"booked_on","label":"booked on","from":null,"to":"2026-12-26"},{"field":"document_quantity","label":"document quantity","from":null,"to":"10.0000"},{"field":"item","label":"item","from":null,"to":"T - Tape"},{"field":"movement_type","label":"movement type","from":null,"to":"Receipt"},{"field":"occurred_at","label":"occurred at","from":null,"to":"26 Dec 2026, 15:04"},{"field":"quantity","label":"quantity","from":null,"to":"10.0000"},{"field":"unit_c
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+O330 template PATCH: 400 average variant: average
+O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 57
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+FLOOR Warehouse Staff 200 /api/inventory/stock-adjustments/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-adjustments/222/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-adjustment-lines/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-counts/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-count-lines/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-transfers/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-transfer-lines/ []
+FLOOR Warehouse Staff 200 /api/inventory/stock-reservations/ []
+FLOOR Warehouse Staff 200 /api/inventory/lots/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-adjustments/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-adjustments/222/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-adjustment-lines/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-counts/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-count-lines/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-transfers/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-transfer-lines/ []
+FLOOR Quality Inspector 403 /api/inventory/stock-reservations/ []
+FLOOR Quality Inspector 200 /api/inventory/lots/ []
+FLOOR Stores Manager 200 /api/inventory/stock-adjustments/ ['revaluation', 'total_value', 'unit_cost']
+FLOOR Stores Manager 200 /api/inventory/stock-adjustments/222/ ['revaluation', 'total_value', 'unit_cost']
+FLOOR Stores Manager 200 /api/inventory/stock-adjustment-lines/ ['revaluation', 'unit_cost']
+FLOOR Stores Manager 200 /api/inventory/stock-counts/ []
+FLOOR Stores Manager 200 /api/inventory/stock-count-lines/ []
+FLOOR Stores Manager 200 /api/inventory/stock-transfers/ []
+FLOOR Stores Manager 200 /api/inventory/stock-transfer-lines/ []
+FLOOR Stores Manager 200 /api/inventory/stock-reservations/ []
+FLOOR Stores Manager 200 /api/inventory/lots/ []
+........O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+MIRROR item.inventory_account=payable: 400
+MIRROR posted: 200 payables net debit with no vendor: 0
+O330 template PATCH: 400 average variant: average
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+........O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 4
+ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+O323 stale: shelf (qty, worth) = (Decimal('5.0000'), Decimal('15.00')) 7 x standard 4 = 28
+O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+O330 template PATCH: 400 average variant: average
+O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 58
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+........O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+ADMIN form valid for payable: False {"account": [{"message": "2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account.", "c
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+O324 admin POST payable: 302 5000
+O324 retyped refused: ["5000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+O330 template PATCH: 400 average variant: average
+O324 void ok; payable credits: 0
+O324 std reval refused ["2000 is a liability account. A stock adjustment's other side is a gain, a loss or opening equity: an income, expense or equity account, never a control or money account."]
+count fields ok 5
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+........O324 {'sm PUT same account': 200, 'sm PUT other eq': 400, 'sm PATCH payable': 400, 'sm PATCH account=null': 400, 'ctl PATCH payable': 400, 'ctl PATCH eq': 200, 'sm PATCH name on eq': 200, 'sm PATCH name on legacy payable': 200, 'sm PATCH direction legacy': 200, 'sm PATCH account back to cogs (legacy)': 400}
+O330 {'PUT fifo': 400, 'PATCH same': 200, 'PATCH standard': 400, 'code save': 'refused', 'update()': 'fifo', 'admin get': 302, 'fresh PATCH fifo': 200, 'fresh PATCH specific': 400, 'fresh PATCH standard': 200}
+O330 template PATCH: 400 average variant: average
+SUMMARY Warehouse Staff 200 {"by":[{"key":"item","label":"Item"},{"key":"warehouse","label":"Warehouse"},{"key":"movement_type","label":"Movement type"},{"key":"lot","label":"Lot"},{"key":"occurred_at:month","label":"Occurred at, by month"}],"grouped_by":"item","sums":[{"key":"quantity","label":"Quantity","kind":"quantity"},{"key":"document_quantity","label":"Document quantity","kind":"quantity"}],"rows":[{"key":"7189","label":"Tape","count":1,
+SUMMARY Quality Inspector 200 {"by":[{"key":"item","label":"Item"},{"key":"warehouse","label":"Warehouse"},{"key":"movement_type","label":"Movement type"},{"key":"lot","label":"Lot"},{"key":"occurred_at:month","label":"Occurred at, by month"}],"grouped_by":"item","sums":[{"key":"quantity","label":"Quantity","kind":"quantity"},{"key":"document_quantity","label":"Document quantity","kind":"quantity"}],"rows":[{"key":"7189","label":"Tape","count":1,
+SUMMARY Stores Manager 200 {"by":[{"key":"item","label":"Item"},{"key":"warehouse","label":"Warehouse"},{"key":"movement_type","label":"Movement type"},{"key":"lot","label":"Lot"},{"key":"occurred_at:month","label":"Occurred at, by month"}],"grouped_by":"item","sums":[{"key":"quantity","label":"Quantity","kind":"quantity"},{"key":"document_quantity","label":"Document quantity","kind":"quantity"},{"key":"unit_cost","label":"Unit cost","kind":"q
+WRITER create -> refused
+WRITER get_or_create -> refused
+WRITER related create -> refused
+WRITER instance save -> refused
+WRITER kwargs -> refused
+WRITER value None explicit -> refused
+WRITER value_adjustment only -> refused
+WRITER bulk_create -> IntegrityError: null value in column "value" of relation "inventory_stockmov
+WRITER qty0 value0 -> refused
+WRITER unit_cost only, outbound -> refused
+WRITER sign: in, value<0 -> refused
+WRITER sign: out, value>0 -> refused
+WRITER sign: in, value 0 -> refused
+WRITER out value 0 -> refused
+WRITER tiny out converts to 0 qty -> refused
+..................===== Warehouse Staff
+200 /api/inventory/stock-reports/ [] application/json
+200 /api/inventory/stock-reports/valuation/ [] application/json
+200 /api/inventory/stock-reports/valuation/?group_by=item [] application/json
+200 /api/inventory/stock-reports/slow-moving/?since=2026-01-01 [] application/json
+404 /api/inventory/stock-reports/slow_moving/?since=2026-01-01 [] text/html; charset=u
+200 /api/inventory/stock-reports/negative/ [] application/json
+403 /api/inventory/stock-reports/reconciliation/ [] application/json
+403 /api/inventory/stock-reports/movements/?start=2026-01-01&end=2026-12-31 [] application/json
+200 /api/inventory/items/8658/stock/ [] application/json
+200 /api/inventory/items/8658/ledger/ [] application/json
+200 /api/inventory/items/8658/ ['costing_method', 'sale_price'] application/json
+200 /api/inventory/stock-movements/?ordering=value [] application/json
+200 /api/inventory/stock-movements/?ordering=-unit_cost [] application/json
+400 /api/inventory/stock-movements/?value__gt=1 [] application/json
+200 /api/inventory/stock-movements/?search=1 [] application/json
+404 /api/inventory/stock-movements/?format=csv [] application/json
+404 /api/inventory/stock-movements/?format=xlsx [] application/json
+400 /api/inventory/stock-movements/?export=csv [] application/json
+200 /api/core/endpoints/ [] application/json
+400 /api/core/history/?model=stockmovement [] application/json
+400 /api/core/history/ [] application/json
+200 /api/inventory/stock-adjustments/ [] application/json
+200 /api/inventory/stock-counts/ [] application/json
+200 /api/inventory/stock-transfers/ [] application/json
+200 /api/inventory/stock-reservations/ [] application/json
+200 /api/inventory/lots/ [] application/json
+200 /api/inventory/lots/1261/ [] application/json
+200 /api/inventory/lots/1261/trail/ [] application/json
+200 /api/purchasing/goods-receipts/ [] application/json
+200 /api/purchasing/goods-receipt-lines/ [] application/json
+200 /api/sales/deliveries/ [] application/json
+200 /api/sales/delivery-lines/ [] application/json
+===== Quality Inspector
+200 /api/inventory/stock-reports/ [] application/json
+200 /api/inventory/stock-reports/valuation/ [] application/json
+200 /api/inventory/stock-reports/valuation/?group_by=item [] application/json
+200 /api/inventory/stock-reports/slow-moving/?since=2026-01-01 [] application/json
+404 /api/inventory/stock-reports/slow_moving/?since=2026-01-01 [] text/html; charset=u
+200 /api/inventory/stock-reports/negative/ [] application/json
+403 /api/inventory/stock-reports/reconciliation/ [] application/json
+403 /api/inventory/stock-reports/movements/?start=2026-01-01&end=2026-12-31 [] application/json
+200 /api/inventory/items/8658/stock/ [] application/json
+200 /api/inventory/items/8658/ledger/ [] application/json
+200 /api/inventory/items/8658/ ['costing_method', 'sale_price'] application/json
+200 /api/inventory/stock-movements/?ordering=value [] application/json
+200 /api/inventory/stock-movements/?ordering=-unit_cost [] application/json
+400 /api/inventory/stock-movements/?value__gt=1 [] application/json
+200 /api/inventory/stock-movements/?search=1 [] application/json
+404 /api/inventory/stock-movements/?format=csv [] application/json
+404 /api/inventory/stock-movements/?format=xlsx [] application/json
+400 /api/inventory/stock-movements/?export=csv [] application/json
+200 /api/core/endpoints/ [] application/json
+400 /api/core/history/?model=stockmovement [] application/json
+400 /api/core/history/ [] application/json
+403 /api/inventory/stock-adjustments/ [] application/json
+403 /api/inventory/stock-counts/ [] application/json
+403 /api/inventory/stock-transfers/ [] application/json
+403 /api/inventory/stock-reservations/ [] application/json
+200 /api/inventory/lots/ [] application/json
+200 /api/inventory/lots/1261/ [] application/json
+200 /api/inventory/lots/1261/trail/ [] application/json
+200 /api/purchasing/goods-receipts/ [] application/json
+200 /api/purchasing/goods-receipt-lines/ [] application/json
+200 /api/sales/deliveries/ [] application/json
+403 /api/sales/delivery-lines/ [] application/json
+===== Stores Manager
+200 /api/inventory/stock-reports/ [] application/json
+200 /api/inventory/stock-reports/valuation/ ['total_value', 'unit_cost', 'value'] application/json
+200 /api/inventory/stock-reports/valuation/?group_by=item ['total_value', 'unit_cost', 'value'] application/json
+200 /api/inventory/stock-reports/slow-moving/?since=2026-01-01 ['total_value', 'value'] application/json
+404 /api/inventory/stock-reports/slow_moving/?since=2026-01-01 [] text/html; charset=u
+200 /api/inventory/stock-reports/negative/ [] application/json
+200 /api/inventory/stock-reports/reconciliation/ ['stock_value', 'total_stock_value', 'unvalued_items'] application/json
+200 /api/inventory/stock-reports/movements/?start=2026-01-01&end=2026-12-31 [] application/json
+200 /api/inventory/items/8658/stock/ ['total_value', 'unit_cost', 'value'] application/json
+200 /api/inventory/items/8658/ledger/ [] application/json
+200 /api/inventory/items/8658/ ['costing_method', 'sale_price', 'standard_cost'] application/json
+200 /api/inventory/stock-movements/?ordering=value ['unit_cost', 'value_adjustment'] application/json
+200 /api/inventory/stock-movements/?ordering=-unit_cost ['unit_cost', 'value_adjustment'] application/json
+400 /api/inventory/stock-movements/?value__gt=1 [] application/json
+200 /api/inventory/stock-movements/?search=1 ['unit_cost', 'value_adjustment'] application/json
+404 /api/inventory/stock-movements/?format=csv [] application/json
+404 /api/inventory/stock-movements/?format=xlsx [] application/json
+400 /api/inventory/stock-movements/?export=csv [] application/json
+200 /api/core/endpoints/ [] application/json
+400 /api/core/history/?model=stockmovement [] application/json
+400 /api/core/history/ [] application/json
+200 /api/inventory/stock-adjustments/ ['total_value', 'unit_cost'] application/json
+200 /api/inventory/stock-counts/ [] application/json
+200 /api/inventory/stock-transfers/ [] application/json
+200 /api/inventory/stock-reservations/ [] application/json
+200 /api/inventory/lots/ [] application/json
+200 /api/inventory/lots/1261/ [] application/json
+200 /api/inventory/lots/1261/trail/ [] application/json
+200 /api/purchasing/goods-receipts/ [] application/json
+403 /api/purchasing/goods-receipt-lines/ [] application/json
+200 /api/sales/deliveries/ [] application/json
+403 /api/sales/delivery-lines/ [] application/json
+...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+A1 final run took [Decimal('2181.82')]; advance balance 818.18; ledger 818.18
+......M1 both posted: register LWF 18.00 PT 110.00; ledger 128.00
+M1 first voided: register LWF 0 PT 110.00; ledger 110.00
+M1 first again: register LWF 18.00 PT 110.00; ledger 128.00
+M1 second voided: register LWF 18.00 PT 0; ledger 18.00
+M1 second again: register LWF 18.00 PT 110.00; ledger 128.00
+...................................................................................................................................................................................................................................................................
+PROBE p30 postgresql: calculate on 21.04s off 16.86s; post on 20.04s off 15.63s
+...........................books 0.00 advance 0.00 slip 0.00
+........recoverable 0.00 owed_back 0.00 line None advance balance 3860.00 ledger 3860.00
+....................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................P9 positional lot ['named draw past the promise']
+P9 comment only ['named draw past the promise']
+P9 two removals one asked ['named draw past the promise']
+P9 direct movement no cost_of_removing ['named draw past the promise']
+P9 weighed word in comment+unrelated raise ['weighed record written over the api', 'weighed record written over the api']
+P9 weighed guard not conditioned ['weighed record written over the api', 'weighed record written over the api']
+.RACE outcomes ['done', 'refused: ["TAPE-FOR-F-60 / D-1 has 0 in P - Plant that nothing holds; 100 on WO-2026-00001\'s creels, not yet drawn. 100 cannot be moved: take another batch, or withdraw the load or break the bale first."]']
+RACE loads 1 on hand plant 100.0000 store 0.0000
+.Posting 106.8 kg failed (answer lost); trying again while it stands.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Posting 106.8 kg failed (HTTP Error 503: busy); trying again while it stands.
+Dropped 106.8 kg: the scale moved before it was posted.
+.........Scale port lost (the port was closed); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (could not open port /dev/ttyUSB0); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+...Posting 106.8 kg failed (connection refused); trying again while it stands.
+Dropped 106.8 kg: the scale moved before it was posted.
+Posting 106.8 kg failed (connection refused); trying again while it stands.
+..Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+Scale port lost (device reports readiness to read but returned no data); opening it again in 5s.
+................
+----------------------------------------------------------------------
+Ran 4176 tests in 10271.086s
+
+OK
+Preserving test database for alias 'default'...
+Preserving test database for alias 'default'...
+Preserving test database for alias 'default'...

@@ -1,0 +1,10 @@
+
+ RUN  v5.0.3 /home/user/work/w3-portal/frontend
+
+
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+   Start at  21:57:09
+   Duration  17.69s (environment 43%, tests 28%, import 14%, transform 14%)
+
+EXIT 0

@@ -1,0 +1,30 @@
+w3 review: a drop-shipped free sample's credit is taken back under s.17(5)(h)
+
+The O848 review left drop-shipped free samples out: _free_samples() kept only
+deliveries with is_drop_ship=False, and free_sample_due() read only
+DeliveryAllocation, which a drop-ship delivery never has. So the input tax
+claimed on the vendor's bill for goods given away free was never taken back:
+10 widgets drop-shipped at 6.00 kept the bill's CGST 5.40 and SGST 5.40
+claimed, and review() on 20 Jan 2026 returned nothing.
+
+A drop-ship delivery is now worked from the vendor's receipt it was posted
+from: each line's cost is what that receipt booked to cost of sales
+(drop_ship_cost), less what the vendor's posted returns of it took back, at
+the input tax the vendor's posted bill for that order line claimed, in its
+heads. Until that bill is posted nothing was claimed and nothing is due; the
+next review reads it. A return by the customer gives back its share at the
+rates taken back.
+
+O845, the same sample's cost left in cost of sales, is sales/samples.py's
+and stays open.
+
+Tests: DropShippedFreeSampleTests (unbilled, nothing; billed CGST/SGST 5.40
+each in January's 4(B)(1), blocked 10.80, input accounts at 0, a second
+review nothing; IGST 10.80 from another state; 4 of 10 back gives 2.16 each
+back; a billed sample nothing). Without the fix: [] !=
+[(1, 's17_5h', 0, 5.40, 5.40)].
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

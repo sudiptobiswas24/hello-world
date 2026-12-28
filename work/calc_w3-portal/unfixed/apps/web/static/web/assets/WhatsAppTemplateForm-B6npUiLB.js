@@ -1,0 +1,1 @@
+export{WhatsAppTemplateForm as default}from"./WhatsAppTemplates-8EBKjb0z.js";

@@ -1,0 +1,18 @@
+start 00:17
+Ran 1049 tests in 592.979s
+OK (skipped=95)
+tests exit=0
+No invariant findings.
+audit exit=0
+makemigrations exit=0
+No changes detected
+names: clean
+names exit=0
+screens: 608 writes checked against their actions, 12 read by hand, 0 refused, unread or stale
+screenkeys exit=0
+tsc exit=0
+ Test Files  25 passed (25)
+      Tests  96 passed (96)
+vitest exit=0
+build exit=0
+end 00:32

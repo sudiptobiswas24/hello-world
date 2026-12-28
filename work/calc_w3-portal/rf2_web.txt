@@ -1,0 +1,907 @@
+Excluding test tag(s): migration.
+Found 589 test(s).
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Operations to perform:
+  Synchronize unmigrated apps: accounting, admin, assets, auth, contenttypes, core, gst, hr, imports, inventory, manufacturing, messages, planning, portal, purchasing, quality, rest_framework, sales, sessions, staticfiles, web
+  Apply all migrations: (none)
+Synchronizing apps without migrations:
+  Creating tables...
+    Creating table django_admin_log
+    Creating table auth_permission
+    Creating table auth_group
+    Creating table auth_user
+    Creating table django_content_type
+    Creating table django_session
+    Creating table core_country
+    Creating table core_currency
+    Creating table core_exchangerate
+    Creating table core_unitofmeasure
+    Creating table core_partytag
+    Creating table core_party
+    Creating table core_partyroleassignment
+    Creating table core_address
+    Creating table core_contact
+    Creating table core_partybankaccount
+    Creating table core_paymentterms
+    Creating table core_paymenttermsline
+    Creating table core_documentsequence
+    Creating table core_documentnumbering
+    Creating table core_loginfailure
+    Creating table core_documentsequenceyear
+    Creating table core_company
+    Creating table core_recordevent
+    Creating table core_attachment
+    Creating table core_integration
+    Creating table core_apikey
+    Creating table core_apikeyuse
+    Creating table core_guardedright
+    Creating table core_secondfactor
+    Creating table core_recoverycode
+    Creating table core_customfield
+    Creating table core_servererror
+    Creating table core_note
+    Creating table core_followup
+    Creating table core_savedfilter
+    Creating table core_licence
+    Creating table core_roleproposal
+    Creating table core_keptcredential
+    Creating table core_scheduledrun
+    Creating table core_downtimebook
+    Creating table core_spoiledleaf
+    Creating table core_notification
+    Creating table core_signinevent
+    Creating table core_preference
+    Creating table core_companylogo
+    Creating table core_rule
+    Creating table core_rulerun
+    Creating table core_approvalstage
+    Creating table core_stageapproval
+    Creating table core_whatsapptemplate
+    Creating table core_whatsappoptin
+    Creating table core_whatsappmessage
+    Creating table core_whatsappreceipt
+    Creating table inventory_warehouse
+    Creating table inventory_item
+    Creating table inventory_itemunit
+    Creating table inventory_stockmovement
+    Creating table inventory_storagebin
+    Creating table inventory_itemattribute
+    Creating table inventory_itemattributevalue
+    Creating table inventory_itemtemplate
+    Creating table inventory_itemvariantvalue
+    Creating table inventory_stockvaluationsnapshot
+    Creating table inventory_stockposition
+    Creating table inventory_lot
+    Creating table inventory_adjustmentreason
+    Creating table inventory_stockadjustment
+    Creating table inventory_stockadjustmentline
+    Creating table inventory_stockcount
+    Creating table inventory_stockcountline
+    Creating table inventory_stockreservation
+    Creating table inventory_stocktransfer
+    Creating table inventory_stocktransferline
+    Creating table inventory_stocktransferstep
+    Creating table inventory_stocktransfershortclose
+    Creating table inventory_gatevisit
+    Creating table inventory_weighing
+    Creating table inventory_gatepass
+    Creating table inventory_gatepassline
+    Creating table inventory_gatepassreturn
+    Creating table inventory_gatepassloss
+    Creating table inventory_scankey
+    Creating table inventory_indent
+    Creating table inventory_indentline
+    Creating table inventory_storeissue
+    Creating table inventory_storeissueline
+    Creating table inventory_storereturn
+    Creating table inventory_storereturnline
+    Creating table inventory_packagingtype
+    Creating table inventory_packagingmovement
+    Creating table inventory_classificationrun
+    Creating table inventory_itemclassification
+    Creating table accounting_account
+    Creating table accounting_accountingperiod
+    Creating table accounting_journalentry
+    Creating table accounting_journalline
+    Creating table accounting_taxgroup
+    Creating table accounting_tax
+    Creating table accounting_chargetype
+    Creating table accounting_fiscalposition
+    Creating table accounting_fiscalpositiontaxmapping
+    Creating table accounting_partytaxprofile
+    Creating table accounting_payment
+    Creating table accounting_bankstatement
+    Creating table accounting_bankcutoffitem
+    Creating table accounting_bankstatementline
+    Creating table accounting_gstsettings
+    Creating table accounting_letterofundertaking
+    Creating table accounting_gstreturnfiled
+    Creating table accounting_costcentre
+    Creating table accounting_budget
+    Creating table accounting_budgetline
+    Creating table accounting_recurringjournal
+    Creating table accounting_recurringjournalline
+    Creating table accounting_tdssection
+    Creating table accounting_tdsrate
+    Creating table accounting_bankrate
+    Creating table accounting_tcssection
+    Creating table accounting_tcsrate
+    Creating table accounting_tcsdeclaration
+    Creating table accounting_tcscertificate
+    Creating table accounting_seededdefault
+    Creating table accounting_booksopening
+    Creating table accounting_restatement
+    Creating table accounting_restatementrate
+    Creating table accounting_restatementline
+    Creating table accounting_prepaidschedule
+    Creating table accounting_prepaidrelease
+    Creating table accounting_bankrule
+    Creating table sales_pricelist
+    Creating table sales_pricelistitem
+    Creating table sales_approvalpolicy
+    Creating table sales_itemsalesterms
+    Creating table sales_customerprofile
+    Creating table sales_salesorder
+    Creating table sales_supplieditem
+    Creating table sales_salesorderline
+    Creating table sales_invoice
+    Creating table sales_invoiceline
+    Creating table sales_invoicelinetax
+    Creating table sales_invoicepayment
+    Creating table sales_depositapplication
+    Creating table sales_deposittaxreversal
+    Creating table sales_invoicediscount
+    Creating table sales_invoicewriteoff
+    Creating table sales_delivery
+    Creating table sales_deliveryline
+    Creating table sales_deliveryallocation
+    Creating table sales_dunninglevel
+    Creating table sales_dunningnotice
+    Creating table sales_quotation
+    Creating table sales_quotationline
+    Creating table sales_commissionplan
+    Creating table sales_salesrep
+    Creating table sales_recurringinvoice
+    Creating table sales_recurringinvoiceline
+    Creating table sales_thirdpartyrelease
+    Creating table sales_thirdpartyreleaseline
+    Creating table sales_calloff
+    Creating table sales_priceindex
+    Creating table sales_priceindexvalue
+    Creating table sales_pricevariationclause
+    Creating table sales_pricevariationbill
+    Creating table sales_pricevariationline
+    Creating table sales_customertds
+    Creating table sales_tcscollection
+    Creating table sales_tcsadvancecount
+    Creating table sales_tcschallan
+    Creating table sales_campaign
+    Creating table sales_lead
+    Creating table sales_opportunity
+    Creating table sales_activity
+    Creating table sales_leadmerge
+    Creating table sales_activityplan
+    Creating table sales_activityplanstep
+    Creating table sales_quotationtext
+    Creating table sales_quotationtemplate
+    Creating table sales_quotationtemplateline
+    Creating table sales_salesteam
+    Creating table sales_salestarget
+    Creating table sales_returninspection
+    Creating table sales_salessettings
+    Creating table sales_brokerscheme
+    Creating table sales_brokercommission
+    Creating table sales_brokerbill
+    Creating table sales_tender
+    Creating table sales_tenderline
+    Creating table sales_tenderbid
+    Creating table sales_emdmovement
+    Creating table sales_artwork
+    Creating table sales_artworkversion
+    Creating table purchasing_vendorprofile
+    Creating table purchasing_receivingtolerance
+    Creating table purchasing_vendorprice
+    Creating table purchasing_requestforquotation
+    Creating table purchasing_rfqline
+    Creating table purchasing_rfqinvitation
+    Creating table purchasing_rfqquote
+    Creating table purchasing_purchaserequisition
+    Creating table purchasing_purchaserequisitionline
+    Creating table purchasing_subcontractcomponent
+    Creating table purchasing_blanketorder
+    Creating table purchasing_blanketorderline
+    Creating table purchasing_purchaseapprovalpolicy
+    Creating table purchasing_budget
+    Creating table purchasing_reorderrule
+    Creating table purchasing_approvaltier
+    Creating table purchasing_purchaseorder
+    Creating table purchasing_purchaseorderline
+    Creating table purchasing_bill
+    Creating table purchasing_billline
+    Creating table purchasing_billlinetax
+    Creating table purchasing_prepaymentapplication
+    Creating table purchasing_billdiscount
+    Creating table purchasing_billpayment
+    Creating table purchasing_goodsreceipt
+    Creating table purchasing_goodsreceiptline
+    Creating table purchasing_landedbyitsbill
+    Creating table purchasing_capitalisedfromstock
+    Creating table purchasing_landedcostapplication
+    Creating table purchasing_receiptroutemove
+    Creating table purchasing_receiptinspection
+    Creating table purchasing_tdsyeartodate
+    Creating table purchasing_tdsdeduction
+    Creating table purchasing_tdschallan
+    Creating table purchasing_freightdelivery
+    Creating table purchasing_freightrelease
+    Creating table purchasing_weightclaim
+    Creating table purchasing_customsvaluationdefault
+    Creating table purchasing_billofentry
+    Creating table purchasing_billofentryline
+    Creating table purchasing_purchaseratecontract
+    Creating table purchasing_ratecontractline
+    Creating table purchasing_ratedifferencenote
+    Creating table purchasing_ratedifferenceline
+    Creating table hr_publicholiday
+    Creating table hr_department
+    Creating table hr_employee
+    Creating table hr_leaverloginswitch
+    Creating table hr_leavepolicy
+    Creating table hr_leavepolicyyear
+    Creating table hr_leaveentitlement
+    Creating table hr_leaverequest
+    Creating table hr_timesheet
+    Creating table hr_timesheetentry
+    Creating table hr_statutoryfigure
+    Creating table hr_minimumwage
+    Creating table hr_paycomponent
+    Creating table hr_paycomponentslab
+    Creating table hr_employeecompensation
+    Creating table hr_payrun
+    Creating table hr_payslip
+    Creating table hr_payslipline
+    Creating table hr_statutoryremittance
+    Creating table hr_attendanceday
+    Creating table hr_labourcontractor
+    Creating table hr_contractworker
+    Creating table hr_expenseclaim
+    Creating table hr_expenseline
+    Creating table hr_appraisal
+    Creating table hr_jobopening
+    Creating table hr_applicant
+    Creating table hr_employeepaydetails
+    Creating table hr_salaryadvance
+    Creating table hr_shortfallsettlement
+    Creating table hr_bonusdeclaration
+    Creating table hr_bonusdeclarationline
+    Creating table hr_gratuitypayout
+    Creating table hr_leaveyearclose
+    Creating table hr_leaveyearcloseline
+    Creating table hr_payrevision
+    Creating table hr_arrearsmonth
+    Creating table hr_salarytransferfile
+    Creating table hr_salarytransfer
+    Creating table hr_pfmonthcharge
+    Creating table hr_salarytaxschedule
+    Creating table hr_employeetaxyear
+    Creating table hr_fullandfinalsettlement
+    Creating table hr_settlementrecovery
+    Creating table hr_compoffgrant
+    Creating table hr_halfpunch
+    Creating table hr_employeedocument
+    Creating table hr_trainingrecord
+    Creating table hr_accident
+    Creating table manufacturing_billofmaterials
+    Creating table manufacturing_bomcomponent
+    Creating table manufacturing_bombyproduct
+    Creating table manufacturing_bomsubstitute
+    Creating table manufacturing_shift
+    Creating table manufacturing_downtimereason
+    Creating table manufacturing_downtime
+    Creating table manufacturing_scalereading
+    Creating table manufacturing_fabricroll
+    Creating table manufacturing_costversion
+    Creating table manufacturing_standardcost
+    Creating table manufacturing_materialrate
+    Creating table manufacturing_stagerate
+    Creating table manufacturing_quotepolicy
+    Creating table manufacturing_costsheet
+    Creating table manufacturing_costsheetline
+    Creating table manufacturing_printdesign
+    Creating table manufacturing_tool
+    Creating table manufacturing_toolusage
+    Creating table manufacturing_toolrenewal
+    Creating table manufacturing_manufacturingsettings
+    Creating table manufacturing_workcentre
+    Creating table manufacturing_workorder
+    Creating table manufacturing_workordercomponent
+    Creating table manufacturing_workordersubstitute
+    Creating table manufacturing_workorderoperation
+    Creating table manufacturing_addedcost
+    Creating table manufacturing_materialissue
+    Creating table manufacturing_materialissueline
+    Creating table manufacturing_productionentry
+    Creating table manufacturing_productionbyproduct
+    Creating table manufacturing_timebooking
+    Creating table manufacturing_outsidemovement
+    Creating table manufacturing_testcertificate
+    Creating table manufacturing_energymeter
+    Creating table manufacturing_meterreading
+    Creating table manufacturing_energytariff
+    Creating table manufacturing_bagcount
+    Creating table manufacturing_bale
+    Creating table manufacturing_baleline
+    Creating table manufacturing_scrapreason
+    Creating table manufacturing_productionscrap
+    Creating table manufacturing_operationreport
+    Creating table manufacturing_rebatch
+    Creating table manufacturing_rebatchline
+    Creating table manufacturing_machineclock
+    Creating table manufacturing_tapedoff
+    Creating table manufacturing_coatingcheck
+    Creating table manufacturing_rollmount
+    Creating table manufacturing_processroll
+    Creating table manufacturing_tapespecification
+    Creating table manufacturing_fabricspecification
+    Creating table manufacturing_bagspecification
+    Creating table manufacturing_bagcoatingline
+    Creating table manufacturing_filmspecification
+    Creating table manufacturing_linerspecification
+    Creating table manufacturing_filmroll
+    Creating table manufacturing_tapeload
+    Creating table manufacturing_machine
+    Creating table manufacturing_crewassignment
+    Creating table manufacturing_customermaterialreceipt
+    Creating table manufacturing_customermaterialreceiptline
+    Creating table manufacturing_customermaterialreturn
+    Creating table manufacturing_customermaterialreturnline
+    Creating table manufacturing_jobworkchallan
+    Creating table manufacturing_jobworkline
+    Creating table manufacturing_jobworkloss
+    Creating table manufacturing_setupfamily
+    Creating table manufacturing_changeoverrule
+    Creating table manufacturing_bomchangeorder
+    Creating table manufacturing_complaint
+    Creating table manufacturing_complaintlot
+    Creating table manufacturing_correctiveaction
+    Creating table manufacturing_complaintsettlement
+    Creating table manufacturing_qualityalert
+    Creating table manufacturing_loomstation
+    Creating table manufacturing_stationattempt
+    Creating table manufacturing_coretype
+    Creating table manufacturing_tapecount
+    Creating table manufacturing_loomwaste
+    Creating table manufacturing_maintenanceschedule
+    Creating table manufacturing_maintenancejob
+    Creating table manufacturing_maintenancelabour
+    Creating table manufacturing_spareissue
+    Creating table manufacturing_routing
+    Creating table manufacturing_routingoperation
+    Creating table manufacturing_alternaterouting
+    Creating table manufacturing_taperunsetting
+    Creating table manufacturing_packingline
+    Creating table manufacturing_balepacking
+    Creating table manufacturing_machineposition
+    Creating table manufacturing_spareplacement
+    Creating table manufacturing_productiontarget
+    Creating table manufacturing_counterreading
+    Creating table manufacturing_equipment
+    Creating table manufacturing_maintenancerequest
+    Creating table manufacturing_photocheck
+    Creating table quality_qualitysettings
+    Creating table quality_characteristic
+    Creating table quality_inspectionplan
+    Creating table quality_planline
+    Creating table quality_inspection
+    Creating table quality_reading
+    Creating table quality_instrument
+    Creating table quality_calibration
+    Creating table quality_suppliercertificate
+    Creating table quality_suppliercertificateline
+    Creating table quality_bislicence
+    Creating table quality_bistest
+    Creating table quality_isimarking
+    Creating table planning_forecast
+    Creating table planning_planningsettings
+    Creating table planning_transferroute
+    Creating table planning_planningrun
+    Creating table planning_plannedorder
+    Creating table planning_planningaction
+    Creating table planning_planneddemand
+    Creating table planning_masterscheduleentry
+    Creating table planning_shipmenthistory
+    Creating table assets_assetcategory
+    Creating table assets_fixedasset
+    Creating table assets_depreciationentry
+    Creating table assets_taxblock
+    Creating table assets_taxblockrate
+    Creating table assets_taxblockopening
+    Creating table assets_taxdepreciationyear
+    Creating table assets_taxblockline
+    Creating table gst_unitquantitycode
+    Creating table gst_einvoice
+    Creating table gst_ewaybill
+    Creating table gst_creditclaim
+    Creating table gst_gstr2bstatement
+    Creating table gst_gstr2bline
+    Creating table gst_gstr2bimport
+    Creating table gst_selfinvoice
+    Creating table gst_paymentvoucher
+    Creating table gst_gstcashpayment
+    Creating table gst_gstcashpaymentrow
+    Creating table gst_reversechargecredit
+    Creating table gst_filedreturnfigures
+    Creating table gst_gstledgers
+    Creating table gst_creditreversal
+    Creating table gst_blockedcredit
+    Creating table gst_gstsetoff
+    Creating table portal_portalaccount
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
+test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels (apps.web.tests.AFailedBrowserSubtestTravelsTests.test_what_refers_back_to_the_test_stays_behind_and_the_rest_travels) ... ok
+test_every_search_filter_date_and_ordering_field_exists (apps.web.tests.DeclaredListFieldsTests.test_every_search_filter_date_and_ordering_field_exists) ... ok
+test_the_views_were_found (apps.web.tests.DeclaredListFieldsTests.test_the_views_were_found) ... ok
+test_every_adder_sends_each_field_its_list_requires (apps.web.tests.EveryAdderSendsWhatItsListRequiresTests.test_every_adder_sends_each_field_its_list_requires) ... ok
+test_every_api_path_in_the_office_application_resolves (apps.web.tests.EveryAddressAScreenAsksForExistsTests.test_every_api_path_in_the_office_application_resolves) ... ok
+test_every_collection_is_kept_on_a_screen_or_says_why_not (apps.web.tests.EveryCollectionIsKeptOnAScreenTests.test_every_collection_is_kept_on_a_screen_or_says_why_not) ... ok
+test_every_literal_link_is_registered_under_its_module (apps.web.tests.EveryLinkNamesAScreenTests.test_every_literal_link_is_registered_under_its_module) ... ok
+test_every_screen_is_grouped_once (apps.web.tests.EveryScreenIsInOneGroupTests.test_every_screen_is_grouped_once) ... ok
+test_every_count_asks_its_list_what_it_can_answer (apps.web.tests.EverySmartButtonNarrowsItsListTests.test_every_count_asks_its_list_what_it_can_answer) ... ok
+test_credit_notes_are_the_invoices_that_credit_one (apps.web.tests.HasOneFilterTests.test_credit_notes_are_the_invoices_that_credit_one) ... ok
+test_a_login_with_no_role_may_do_nothing (apps.web.tests.MeTests.test_a_login_with_no_role_may_do_nothing) ... ok
+test_it_cannot_be_written (apps.web.tests.MeTests.test_it_cannot_be_written) ... ok
+test_nobody_signed_in_is_nobody (apps.web.tests.MeTests.test_nobody_signed_in_is_nobody) ... ok
+test_the_screens_are_told_the_plants_time_zone (apps.web.tests.MeTests.test_the_screens_are_told_the_plants_time_zone) ... ok
+test_who_is_signed_in_and_what_they_may_do (apps.web.tests.MeTests.test_who_is_signed_in_and_what_they_may_do) ... ok
+test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role) ... ok
+test_a_write_without_the_csrf_token_is_refused (apps.web.tests.SignInTests.test_a_write_without_the_csrf_token_is_refused) ... ok
+test_signing_in_from_the_address_bar_lands_in_the_application (apps.web.tests.SignInTests.test_signing_in_from_the_address_bar_lands_in_the_application) ... ok
+test_signing_out_needs_the_form_and_ends_the_session (apps.web.tests.SignInTests.test_signing_out_needs_the_form_and_ends_the_session) ... ok
+test_the_page_speaks_to_whoever_is_signing_in (apps.web.tests.SignInTests.test_the_page_speaks_to_whoever_is_signing_in) ... ok
+test_any_address_under_the_application_is_the_same_page (apps.web.tests.ThePageTests.test_any_address_under_the_application_is_the_same_page) ... ok
+test_it_is_never_cached_and_hands_over_the_csrf_cookie (apps.web.tests.ThePageTests.test_it_is_never_cached_and_hands_over_the_csrf_cookie) ... ok
+test_it_may_load_and_talk_to_this_server_only (apps.web.tests.ThePageTests.test_it_may_load_and_talk_to_this_server_only) ... ok
+test_not_built_says_so_rather_than_a_blank_page (apps.web.tests.ThePageTests.test_not_built_says_so_rather_than_a_blank_page) ... ok
+test_signed_out_goes_to_sign_in_and_comes_back (apps.web.tests.ThePageTests.test_signed_out_goes_to_sign_in_and_comes_back) ... ok
+test_the_root_opens_the_application (apps.web.tests.ThePageTests.test_the_root_opens_the_application) ... ok
+test_it (apps.web.tests_audit2_stores_demo.TheHealthCheckAfterAwkwardAdjustments.test_it) ... ok
+test_the_controller_reads_it_as_exact_figures_and_the_stores_do_not (apps.web.tests_bank.StatementApiTests.test_the_controller_reads_it_as_exact_figures_and_the_stores_do_not) ... ok
+test_before_the_invoices_fell_due_every_debtor_is_within_ninety (apps.web.tests_bank.StatementTests.test_before_the_invoices_fell_due_every_debtor_is_within_ninety) ... ok
+test_creditors_eat_into_paid_stock_and_full_margins_leave_nothing (apps.web.tests_bank.StatementTests.test_creditors_eat_into_paid_stock_and_full_margins_leave_nothing) ... ok
+test_stock_by_class_creditors_debtors_and_the_power_the_margins_leave (apps.web.tests_bank.StatementTests.test_stock_by_class_creditors_debtors_and_the_power_the_margins_leave) ... ok
+test_before_the_invoices_fell_due_every_debtor_is_within_ninety (apps.web.tests_bank.StatementTestsTwoYearsOn.test_before_the_invoices_fell_due_every_debtor_is_within_ninety) ... ok
+test_creditors_eat_into_paid_stock_and_full_margins_leave_nothing (apps.web.tests_bank.StatementTestsTwoYearsOn.test_creditors_eat_into_paid_stock_and_full_margins_leave_nothing) ... ok
+test_stock_by_class_creditors_debtors_and_the_power_the_margins_leave (apps.web.tests_bank.StatementTestsTwoYearsOn.test_stock_by_class_creditors_debtors_and_the_power_the_margins_leave) ... ok
+setUpClass (apps.web.tests_browser.OfficeApplicationTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_accounts.BooksInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_accounts.PayrollInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_accounts.TheChartKeptOnScreenTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_admin_only.CoatingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_admin_only.PartyRoleInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_admin_only.WriteOffInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_alerts.AlertsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_assets.ATypoCorrectedOnTheDraftInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_assets.ReinstatingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_attendance.AttendanceInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_banking.ACutOffInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_banking.ReconciliationInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_bell_sign_ins.NotificationsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_bell_sign_ins.OlderNotificationsTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_bell_sign_ins.SignInsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_budgets.BudgetsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_buying.RfqInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_cancel_offered.CancelOfferedOnlyWhereItCanBeTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_cancel_offered.PurchaseCancelOfferedOnlyWhereItCanBeTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_charges.AChargeAddedFromTheAddRowTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_crm.ALapsedQuoteRevisedInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_crm.LeadToQuotationInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_crm_board.CrmBoardInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_customfields.CustomFieldsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_discount.SettlementDiscountInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_edit_log.EditLogInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_excel.ListToExcelInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_excel.ReportToExcelInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_floor.FloorInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gate.TheGateInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_grouped.GroupedListInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_grouped.PivotInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_drive.BillsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_drive.Gstr3bInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_round2.BelowNilInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_round2.GstSettingsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_round2.InvoicesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gst_round2.ReverseChargeWarningInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_gstr2b.Gstr2bInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_harness.TheFlushWaitsForTheServerTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_health.HealthInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_import.ImportInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_jobwork.JobWorkInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_leave.BackEarlyInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_leave.LeaveInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_logins.LoginsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_logins.OwnPasswordInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_logins.TwoFactorInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_lut.ChargedTaxesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_lut.LutAndSeededDefaultsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_making.ASackPutOnAQuotationInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_making.MakingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_money.AHeldChequeOnScreenTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_money.ALeaverPaidFromMoneyPaidTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_money.MoneyFromStaffOnScreenTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_money.TheDayBooksWindowTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_office.FindARecordInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_office.ListExportInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_papers.PapersInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_drive.APayslipOpenedFromItsRunTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_drive.OvertimeNothingPaysIsSaidWhereTheRunIsMadeTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_drive.TheNewButtonOnTheLeaveAndRevisionListsTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.ABankFileIsOfferedWhatPaysItAndWhatCameBackTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.AHalfPunchReadsAsPunchedTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.ALeaverSettledFromTheScreensTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.ARevisionNamesItsComponentTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.AnAccidentAndItsForm18Tests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.AnAdvanceIsOfferedWhatGivesItTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+test_the_list_offers_the_one_receipt_that_can_pay_the_slip_back_and_nothing_once_it_has (apps.web.tests_browser_payroll_screens.OwedBackIsOfferedWhatPaysItBackTests.test_the_list_offers_the_one_receipt_that_can_pay_the_slip_back_and_nothing_once_it_has) ... ok
+setUpClass (apps.web.tests_browser_payroll_screens.OwedBackPaidBackFromTheScreenTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.OwedBackPicksTheLeaversFinalSlipTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.TheAdvancesListNamesThePersonAndTheKindTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+test_the_list_finds_slips_by_number_name_and_run_and_narrows_to_what_is_owed_back (apps.web.tests_browser_payroll_screens.TheFinalSlipIsFoundByWhoseItIsTests.test_the_list_finds_slips_by_number_name_and_run_and_narrows_to_what_is_owed_back) ... ok
+setUpClass (apps.web.tests_browser_payroll_screens.TheRegistersAndCompOffsAsKiranReadsThemTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_payroll_screens.TheRunSaysWhatItDidNotPayTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_people.MyPayslipsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_people.PayrollScreensInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_people.PeopleInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_phone.OfficeScreensOnAPhoneTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_phone.StockOnAPhoneTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_picking.PickingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pilot_ui.PilotScreensInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plant.PlantInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plant_records.LicenceInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plant_records.TapeSettingsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat.ARefusedActionInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat.RecordScreenInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.ApprovalStagesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.BulkInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.BulkInTurnsTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.HelpInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.LanguageInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.LogoInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_plat2.RulesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_portal.PortalInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_production.ProductionInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_production_board.ProductionBoardInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_proof_of_delivery.ProofOfDeliveryInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur2.PendingOrderLinesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur2.ReorderInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.BillLineMadeAnAssetInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.BillTaxesRetakenInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.DrawConsignmentInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.PayablesScreensInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.PrepaymentInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.ReceiptObjectionInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.SubcontractComponentsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.SupplierCreditNoteInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_pur3.WhoToBuyFromInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_purchasing.PurchasingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_quality.AComputedPlanAsksForACertificateInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_quality.AnAdvisoryFailureInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_quality.OnlyTheQualityManagerLiftsAHoldInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_quality.QualityInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_quality.TheDecisionOfferedIsTheServersTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_receiving.FreightBillInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_receiving.ReceiptRouteInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_receiving.ReceivingToleranceInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_receiving.VendorScorecardInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_reverse_charge.ReverseChargeInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_review_purch.RatesAndTcsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_review_rcm.ReverseChargeScreensWithoutTheRight) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal.CancellingAnOrderInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal.ItemTermsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal.PendingOrdersInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal.RateContractInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal.ReturnInspectionInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.ArtworkInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.BrokersInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.CrmBasicsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.FreightInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.SamplesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sal2.TendersInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sales.SalesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sales_extras.SalesExtrasInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_scanning.IssuingInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_scanning.ScanningInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_session.ASessionEndsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_settings.PartyPageInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_settings.SettingsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_shared_views.SharedViewInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_statement_entries.StatementEntriesInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_stores.HeldBecauseInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_stores.StoresInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_stores_drive.AnIssueFillingAnIndentInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_stores_drive.TheStoresDeadEndsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sweep.PayrollSweepTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sweep.PlanningAndTheFloorSweepTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_sweep.SalesBuyingAndBooksSweepTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_tcs.TcsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_tds.ClaimInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_tds.CustomerTdsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_tds.VendorTdsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_teams.TeamsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_to_quote.ToQuoteInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_trace.TraceInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_trail.AttachmentsInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_whatsapp.WhatsAppInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_browser_yearend.YearEndInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+test_b1_a_field_the_list_does_not_name (apps.web.tests_bulk.RefusedWholeTests.test_b1_a_field_the_list_does_not_name) ... ok
+test_b2_no_rows_and_too_many (apps.web.tests_bulk.RefusedWholeTests.test_b2_no_rows_and_too_many) ... ok
+test_b3_a_list_that_names_nothing (apps.web.tests_bulk.RefusedWholeTests.test_b3_a_list_that_names_nothing) ... ok
+test_b4_a_person_who_may_not_change_invoices_changes_none (apps.web.tests_bulk.RowByRowTests.test_b4_a_person_who_may_not_change_invoices_changes_none) ... ok
+test_b5_a_row_the_person_may_not_read_is_not_found (apps.web.tests_bulk.RowByRowTests.test_b5_a_row_the_person_may_not_read_is_not_found) ... ok
+test_b6_a_value_the_serializer_refuses_is_refused_on_each_row (apps.web.tests_bulk.RowByRowTests.test_b6_a_value_the_serializer_refuses_is_refused_on_each_row) ... ok
+test_b7_b8_drafts_changed_the_posted_refused_in_its_own_words_one_line_each (apps.web.tests_bulk.RowByRowTests.test_b7_b8_drafts_changed_the_posted_refused_in_its_own_words_one_line_each) ... ok
+test_b9_the_reverse_sets_it_back_with_a_line_more_each (apps.web.tests_bulk.RowByRowTests.test_b9_the_reverse_sets_it_back_with_a_line_more_each) ... ok
+test_a_list_says_what_it_offers_and_only_to_whoever_may_change_its_records (apps.web.tests_bulk.TheAllowListTests.test_a_list_says_what_it_offers_and_only_to_whoever_may_change_its_records) ... ok
+test_every_list_named_serves_its_model_and_takes_each_field (apps.web.tests_bulk.TheAllowListTests.test_every_list_named_serves_its_model_and_takes_each_field) ... ok
+test_each_login_sees_what_it_may_act_on (apps.web.tests_checks.InboxTests.test_each_login_sees_what_it_may_act_on) ... ok
+test_the_api_answers_the_login_itself (apps.web.tests_checks.InboxTests.test_the_api_answers_the_login_itself) ... ok
+test_what_recurs_and_is_due_is_in_the_inbox_of_whoever_runs_it (apps.web.tests_checks.InboxTests.test_what_recurs_and_is_due_is_in_the_inbox_of_whoever_runs_it) ... ok
+test_each_login_sees_what_it_may_act_on (apps.web.tests_checks.InboxTestsTwoYearsOn.test_each_login_sees_what_it_may_act_on) ... ok
+test_the_api_answers_the_login_itself (apps.web.tests_checks.InboxTestsTwoYearsOn.test_the_api_answers_the_login_itself) ... ok
+test_what_recurs_and_is_due_is_in_the_inbox_of_whoever_runs_it (apps.web.tests_checks.InboxTestsTwoYearsOn.test_what_recurs_and_is_due_is_in_the_inbox_of_whoever_runs_it) ... ok
+test_a_bank_line_a_week_old_nobody_explained (apps.web.tests_checks.IncompleteTests.test_a_bank_line_a_week_old_nobody_explained) ... ok
+test_a_customer_with_no_gst_standing_and_an_item_with_no_hsn (apps.web.tests_checks.IncompleteTests.test_a_customer_with_no_gst_standing_and_an_item_with_no_hsn) ... ok
+test_a_pf_member_with_no_uan (apps.web.tests_checks.IncompleteTests.test_a_pf_member_with_no_uan) ... ok
+test_an_invoice_the_portal_never_saw (apps.web.tests_checks.IncompleteTests.test_an_invoice_the_portal_never_saw) ... ok
+test_last_months_depreciation_not_charged (apps.web.tests_checks.IncompleteTests.test_last_months_depreciation_not_charged) ... ok
+test_last_months_wages_not_posted (apps.web.tests_checks.IncompleteTests.test_last_months_wages_not_posted) ... ok
+test_money_received_and_applied_to_nothing_for_a_week (apps.web.tests_checks.IncompleteTests.test_money_received_and_applied_to_nothing_for_a_week) ... ok
+test_one_address_the_server_refuses_is_said_and_the_rest_are_mailed (apps.web.tests_checks.MorningMailTests.test_one_address_the_server_refuses_is_said_and_the_rest_are_mailed) ... ok
+test_one_mail_to_whoever_has_something_waiting (apps.web.tests_checks.MorningMailTests.test_one_mail_to_whoever_has_something_waiting) ... 0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+ok
+test_without_a_mail_server_it_prints_and_says_so (apps.web.tests_checks.MorningMailTests.test_without_a_mail_server_it_prints_and_says_so) ... ok
+test_a_check_read_this_morning_is_not_told_again_by_a_second_run (apps.web.tests_checks.TheBellIsToldTests.test_a_check_read_this_morning_is_not_told_again_by_a_second_run)
+O867: morning_checks run twice in a day gave back, unread, what a person had already read. ... ok
+test_each_check_once_brought_up_to_date_and_taken_back_when_quiet (apps.web.tests_checks.TheBellIsToldTests.test_each_check_once_brought_up_to_date_and_taken_back_when_quiet) ... ok
+test_one_lorry_two_orders_within_half_a_per_cent_and_the_scorecard_behind_it (apps.web.tests_demo_pur.DemoPurchasingTests.test_one_lorry_two_orders_within_half_a_per_cent_and_the_scorecard_behind_it) ... ok
+test_the_raffia_orders_name_their_buyer_and_the_night_counts_what_ravi_already_asked_for (apps.web.tests_demo_pur.DemoPurchasingTests.test_the_raffia_orders_name_their_buyer_and_the_night_counts_what_ravi_already_asked_for)
+Part 2: the buyer on the demo's raffia orders, and the reorder rule's asker. The masterbatch rule keeps UV-MB ... ok
+test_a_figure_is_compared_with_its_own_columns_field (apps.web.tests_export.ExportTests.test_a_figure_is_compared_with_its_own_columns_field) ... ok
+test_a_list_downloads_as_the_screen_shows_it (apps.web.tests_export.ExportTests.test_a_list_downloads_as_the_screen_shows_it) ... ok
+test_a_lists_foot_is_its_columns_total (apps.web.tests_export.ExportTests.test_a_lists_foot_is_its_columns_total) ... ok
+test_a_rep_downloads_from_the_list_they_read (apps.web.tests_export.ExportTests.test_a_rep_downloads_from_the_list_they_read) ... ok
+test_a_report_downloads_with_its_own_refusals (apps.web.tests_export.ExportTests.test_a_report_downloads_with_its_own_refusals) ... ok
+test_a_reports_foot_not_in_its_answer_is_named_as_worked_out (apps.web.tests_export.ExportTests.test_a_reports_foot_not_in_its_answer_is_named_as_worked_out) ... ok
+test_o855_rows_the_list_does_not_hold_are_refused (apps.web.tests_export.ExportTests.test_o855_rows_the_list_does_not_hold_are_refused)
+O855: typed-in rows were written under "Read from /api/sales/invoices/" and "Downloaded by". ... ok
+test_refusals (apps.web.tests_export.ExportTests.test_refusals) ... ok
+test_the_controller_reads_it_and_a_bookkeeper_may_not (apps.web.tests_health.ApiTests.test_the_controller_reads_it_and_a_bookkeeper_may_not) ... ok
+test_a_clean_set_of_books_agrees_everywhere (apps.web.tests_health.ProbeTests.test_a_clean_set_of_books_agrees_everywhere) ... ok
+test_a_hand_journal_to_the_control_account_is_found_and_counted (apps.web.tests_health.ProbeTests.test_a_hand_journal_to_the_control_account_is_found_and_counted) ... ok
+test_a_number_taken_and_never_issued_is_found (apps.web.tests_health.ProbeTests.test_a_number_taken_and_never_issued_is_found) ... ok
+test_a_probe_that_crashes_is_a_finding_not_a_blank (apps.web.tests_health.ProbeTests.test_a_probe_that_crashes_is_a_finding_not_a_blank) ... ok
+test_an_entry_that_does_not_balance_is_found (apps.web.tests_health.ProbeTests.test_an_entry_that_does_not_balance_is_found) ... ok
+test_posting_into_a_closed_month_after_it_closed_is_found (apps.web.tests_health.ProbeTests.test_posting_into_a_closed_month_after_it_closed_is_found) ... ok
+test_the_answer_is_kept_ten_minutes_for_the_inbox (apps.web.tests_health.ProbeTests.test_the_answer_is_kept_ten_minutes_for_the_inbox) ... ok
+test_the_payables_mirror (apps.web.tests_health.ProbeTests.test_the_payables_mirror) ... ok
+test_a_clean_set_of_books_agrees_everywhere (apps.web.tests_health.ProbeTestsTwoYearsOn.test_a_clean_set_of_books_agrees_everywhere) ... ok
+test_a_hand_journal_to_the_control_account_is_found_and_counted (apps.web.tests_health.ProbeTestsTwoYearsOn.test_a_hand_journal_to_the_control_account_is_found_and_counted) ... ok
+test_a_number_taken_and_never_issued_is_found (apps.web.tests_health.ProbeTestsTwoYearsOn.test_a_number_taken_and_never_issued_is_found) ... ok
+test_a_probe_that_crashes_is_a_finding_not_a_blank (apps.web.tests_health.ProbeTestsTwoYearsOn.test_a_probe_that_crashes_is_a_finding_not_a_blank) ... ok
+test_an_entry_that_does_not_balance_is_found (apps.web.tests_health.ProbeTestsTwoYearsOn.test_an_entry_that_does_not_balance_is_found) ... ok
+test_posting_into_a_closed_month_after_it_closed_is_found (apps.web.tests_health.ProbeTestsTwoYearsOn.test_posting_into_a_closed_month_after_it_closed_is_found) ... ok
+test_the_answer_is_kept_ten_minutes_for_the_inbox (apps.web.tests_health.ProbeTestsTwoYearsOn.test_the_answer_is_kept_ten_minutes_for_the_inbox) ... ok
+test_the_payables_mirror (apps.web.tests_health.ProbeTestsTwoYearsOn.test_the_payables_mirror) ... ok
+test_backups_fresh_stale_and_missing (apps.web.tests_health.ServerTests.test_backups_fresh_stale_and_missing) ... ok
+test_healthz_answers_nobody_in_particular (apps.web.tests_health.ServerTests.test_healthz_answers_nobody_in_particular) ... ok
+test_the_command_prints_every_answer_and_exits_one_on_trouble (apps.web.tests_health.ServerTests.test_the_command_prints_every_answer_and_exits_one_on_trouble) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTests.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTests.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTests.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsAtTheYearEnd.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsInMay.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsOnTheFirst.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_database_still_being_built_is_told_to_wait (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_still_being_built_is_told_to_wait)
+Run during the first start, before the migrations finish: refused in words, nothing made. ... ok
+test_a_database_with_anything_in_it_is_refused (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_database_with_anything_in_it_is_refused) ... ok
+test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTestsTwoYearsOn.test_a_whole_plant_loads_and_its_books_agree) ... ok
+test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_short_weight_claimed_and_a_circular_revised_back_dated_drafts_both_differences)
+O613 (weight claims, rate differences, price clauses): worked in calc_g57/cases.py. The copolymer's challan ... ok
+test_a_split_batch_the_laminators_trim_and_a_shipments_certificate (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_a_split_batch_the_laminators_trim_and_a_shipments_certificate) ... ok
+test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_reconciled_from_its_cut_off_september_closes_and_october_differs_by_the_charges_alone) ... ok
+test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_circular_bill_is_numbered_apart_from_the_bills_the_story_makes)
+O564: the bill for the raffia bought on the circular was typed as "GRAN/2610/118", the shape buy() gives every ... ok
+test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_floor_has_its_families_changeovers_positions_crew_tariff_and_tools) ... ok
+test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_lane_to_the_godown_the_tagged_customers_and_two_suppliers_banks) ... ok
+test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over (apps.web.tests_load_demo.TheBooksAndTheFloorsMastersShowTheDemoTests.test_the_posted_run_is_paid_by_its_salary_file_and_its_provident_fund_paid_over) ... ok
+test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_first_of_march_the_order_ships_that_day_and_is_billed_to_it) ... ok
+test_on_the_tenth_it_is_sahyadris_order_not_narmadas (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_tenth_it_is_sahyadris_order_not_narmadas) ... ok
+test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it (apps.web.tests_load_demo.TheCementVariationWhateverTheDayTests.test_on_the_thirty_first_of_january_the_demo_loads_and_bills_it) ... ok
+test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_crossing_the_year_end_is_moved_back_to_end_on_the_31st) ... ok
+test_a_span_inside_one_year_is_kept (apps.web.tests_load_demo.TheDemosLeaveStaysInsideOneYearTests.test_a_span_inside_one_year_is_kept) ... ok
+test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_an_advance_waits_for_this_months_run_and_the_contract_gang_is_on_its_register) ... ok
+test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_counters_have_read_twice_and_the_looms_picks_count_for_its_run)
+O875: the demo showed no counter readings. Figures in /home/user/work/calc_w3-portal/part3_counters.py. ... ok
+test_the_crews_hours_read_as_time_booked_and_operator_yield (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_crews_hours_read_as_time_booked_and_operator_yield) ... ok
+test_the_floor_kept_its_attendance_for_the_week (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_floor_kept_its_attendance_for_the_week) ... ok
+test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_morning_report_has_yesterdays_five_rolls_and_the_typed_one) ... ok
+test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled (apps.web.tests_load_demo.TheFloorScreensShowTheDemoTests.test_the_sacks_were_counted_at_each_step_scrapped_by_reason_and_baled) ... ok
+test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_invoice_is_built_for_a_sale_in_another_state_and_for_an_export) ... ok
+test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_an_e_way_bill_is_built_within_the_state_and_across_a_state_line) ... ok
+test_itc_04_lists_the_fabric_out_at_the_job_worker (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_itc_04_lists_the_fabric_out_at_the_job_worker) ... ok
+test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_tax_deducted_from_the_contractor_is_on_the_quarters_list_with_its_challan) ... ok
+test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_2b_match_shows_two_bills_matched_and_the_rest_not_filed) ... ok
+test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling (apps.web.tests_load_demo.TheStatutoryOutputsComeOutTests.test_the_pf_ecr_names_all_fourteen_members_at_the_ceiling) ... ok
+test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_a_customers_own_granule_came_in_at_no_value_and_what_was_not_used_went_back) ... ok
+test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_gate_weighed_a_lorry_passed_a_laptop_out_and_has_a_visitor_in) ... ok
+test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_plan_ran_on_a_years_shipments_a_forecast_and_a_build_ahead) ... ok
+test_the_store_counted_wrote_off_and_moved (apps.web.tests_load_demo.TheStoresAndPlanningShowTheDemoTests.test_the_store_counted_wrote_off_and_moved) ... ok
+test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_an_atta_sack_is_costed_for_a_quote_and_next_years_standards_drafted) ... ok
+test_each_shared_view_is_offered_to_someone_beside_its_keeper (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_each_shared_view_is_offered_to_someone_beside_its_keeper)
+O877: both shared views were shared with roles only their makers held, so nobody could pick them up. ... ok
+test_narmadas_buyer_agreed_to_whatsapp_and_a_rule_for_each_template_waits_for_a_provider (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_narmadas_buyer_agreed_to_whatsapp_and_a_rule_for_each_template_waits_for_a_provider)
+w3-portal part 2 (demo_w3portal): Sanjay's opt-in on a signed form; the four rules are off, the demo having ... ok
+test_narmadas_buyer_reads_what_narmada_owes_on_the_portal_and_nothing_of_the_office (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_narmadas_buyer_reads_what_narmada_owes_on_the_portal_and_nothing_of_the_office)
+w3-portal (demo_w3portal): Sanjay signs in with the demo's password; what he is shown owing is the books'. ... ok
+test_sahyadris_rate_contract_prices_imrans_draft_order (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_sahyadris_rate_contract_prices_imrans_draft_order)
+O876: the demo showed no rate contract. Figures in /home/user/work/calc_w3-portal/part3_demo.py. ... ok
+test_the_dealers_list_is_kept_and_is_nobodys_default (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_dealers_list_is_kept_and_is_nobodys_default) ... ok
+test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_imported_containers_bill_of_entry_is_entered_for_the_accountant_to_post) ... ok
+test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_latest_invoice_has_its_e_invoice_and_e_way_bill_built_and_waiting_for_the_portals) ... ok
+test_the_monthly_charge_waits_for_next_month (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_monthly_charge_waits_for_next_month) ... ok
+test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them)
+Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in ... ok
+test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_years_granule_is_on_a_blanket_agreement_and_its_first_lorry_called_off) ... ok
+test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_what_is_overdue_has_its_reminder_recorded_for_post_not_emailed) ... ok
+test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_everyone_is_given_the_gratuity_provision_and_the_posted_run_accrues_it)
+O560, worked in /home/user/work/calc_g40_people/o560.py. The demo seeded GRATUITY and gave it to nobody: ... ok
+test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_professional_tax_is_maharashtras_and_a_womans_salary_up_to_25000_pays_none) ... ok
+test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_provident_fund_is_taken_on_basic_up_to_the_ceiling_as_the_plants_own_setup_takes_it)
+O532, worked in /home/user/work/calc_g37_demo/o532.py. The demo took 12% of basic and HRA with no ceiling: ... ok
+test_the_executives_earn_commission_the_meters_are_read_and_leave_carries (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_executives_earn_commission_the_meters_are_read_and_leave_carries) ... ok
+test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_office_views_are_shared_each_is_told_their_checks_and_sign_ins_are_listed)
+demo_plat: views kept and shared, each login told its morning checks, a few days of sign-ins. ... ok
+test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released (apps.web.tests_load_demo.WhatTheDemoShowsTests.test_the_specifications_build_the_recipes_and_the_tapes_lots_are_inspected_and_released) ... ok
+test_a_vendors_drop_ship_is_not_a_load_from_the_plant (apps.web.tests_management.DropShipMarginTests.test_a_vendors_drop_ship_is_not_a_load_from_the_plant) ... ok
+test_costed_at_what_the_vendors_receipt_booked (apps.web.tests_management.DropShipMarginTests.test_costed_at_what_the_vendors_receipt_booked) ... ok
+test_sent_back_takes_its_cost_back (apps.web.tests_management.DropShipMarginTests.test_sent_back_takes_its_cost_back) ... ok
+test_a_period_takes_what_its_documents_are_dated_in (apps.web.tests_management.MarginTests.test_a_period_takes_what_its_documents_are_dated_in) ... ok
+test_a_return_takes_back_its_cost_and_its_revenue (apps.web.tests_management.MarginTests.test_a_return_takes_back_its_cost_and_its_revenue) ... ok
+test_an_unknown_grouping_is_refused (apps.web.tests_management.MarginTests.test_an_unknown_grouping_is_refused) ... ok
+test_each_side_in_the_month_the_books_put_it (apps.web.tests_management.MarginTests.test_each_side_in_the_month_the_books_put_it) ... ok
+test_sold_less_what_it_cost (apps.web.tests_management.MarginTests.test_sold_less_what_it_cost) ... ok
+test_a_return_the_same_day_is_not_a_load (apps.web.tests_management.PackTests.test_a_return_the_same_day_is_not_a_load) ... ok
+test_cash_and_collections_on_the_day (apps.web.tests_management.PackTests.test_cash_and_collections_on_the_day) ... ok
+test_lines_promised_and_still_owed (apps.web.tests_management.PackTests.test_lines_promised_and_still_owed) ... ok
+test_overdue_by_customer (apps.web.tests_management.PackTests.test_overdue_by_customer) ... ok
+test_the_months_margin_so_far (apps.web.tests_management.PackTests.test_the_months_margin_so_far) ... ok
+test_what_left_the_plant_and_what_was_billed (apps.web.tests_management.PackTests.test_what_left_the_plant_and_what_was_billed) ... ok
+test_a_login_kept_to_its_own_customers_is_refused_whatever_it_holds (apps.web.tests_management.WhoReadsItTests.test_a_login_kept_to_its_own_customers_is_refused_whatever_it_holds) ... ok
+test_a_mistyped_question_is_a_400 (apps.web.tests_management.WhoReadsItTests.test_a_mistyped_question_is_a_400) ... ok
+test_nobody_else_does (apps.web.tests_management.WhoReadsItTests.test_nobody_else_does) ... ok
+test_the_director_and_the_controller_read_the_figures (apps.web.tests_management.WhoReadsItTests.test_the_director_and_the_controller_read_the_figures) ... ok
+test_the_morning_mail_carries_the_figures_to_whoever_may_read_them (apps.web.tests_management.WhoReadsItTests.test_the_morning_mail_carries_the_figures_to_whoever_may_read_them) ... ok
+test_a_drill_older_than_35_days_is_due_and_the_server_is_not_broken_for_it (apps.web.tests_offsite_and_drill.TheChecksReadWhatTheBackupSideWroteTests.test_a_drill_older_than_35_days_is_due_and_the_server_is_not_broken_for_it) ... ok
+test_a_plant_that_sends_no_copy_is_not_asked_and_go_live_check_fails_it (apps.web.tests_offsite_and_drill.TheChecksReadWhatTheBackupSideWroteTests.test_a_plant_that_sends_no_copy_is_not_asked_and_go_live_check_fails_it) ... ok
+test_no_copy_recorded_or_one_older_than_thirty_hours_is_a_problem (apps.web.tests_offsite_and_drill.TheChecksReadWhatTheBackupSideWroteTests.test_no_copy_recorded_or_one_older_than_thirty_hours_is_a_problem) ... ok
+setUpClass (apps.web.tests_probe_review_sec_browser.DraftProbes) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_probe_review_sec_browser.ScreenProbes) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+setUpClass (apps.web.tests_review_people_browser.ReviewPayrollScreens) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+test_each_kind_at_its_own_screen (apps.web.tests_search.SearchTests.test_each_kind_at_its_own_screen) ... ok
+test_only_what_the_login_may_read (apps.web.tests_search.SearchTests.test_only_what_the_login_may_read) ... ok
+test_a_gstin_that_cannot_be_real_is_refused_beside_its_field (apps.web.tests_stores_papers.TheGatePass.test_a_gstin_that_cannot_be_real_is_refused_beside_its_field) ... ok
+test_a_returnable_pass_prints_as_the_challan_of_rule_55 (apps.web.tests_stores_papers.TheGatePass.test_a_returnable_pass_prints_as_the_challan_of_rule_55) ... ok
+test_a_value_below_nothing_is_refused (apps.web.tests_stores_papers.TheGatePass.test_a_value_below_nothing_is_refused) ... The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+ok
+test_a_value_unknown_prints_no_total (apps.web.tests_stores_papers.TheGatePass.test_a_value_unknown_prints_no_total) ... ok
+test_with_no_value_given_it_prints_what_the_stock_left_at (apps.web.tests_stores_papers.TheGatePass.test_with_no_value_given_it_prints_what_the_stock_left_at) ... ok
+test_goods_sent_back_print_as_the_return (apps.web.tests_stores_papers.TheGoodsReceivedNote.test_goods_sent_back_print_as_the_return) ... ok
+test_it_names_the_vendor_their_challan_and_each_line_and_no_price (apps.web.tests_stores_papers.TheGoodsReceivedNote.test_it_names_the_vendor_their_challan_and_each_line_and_no_price) ... ok
+test_an_issue_and_a_return_each_name_the_run_and_their_lines (apps.web.tests_stores_papers.TheIssueSlip.test_an_issue_and_a_return_each_name_the_run_and_their_lines) ... ok
+test_it_names_both_places_each_line_and_the_value_it_left_at (apps.web.tests_stores_papers.TheTransferChallan.test_it_names_both_places_each_line_and_the_value_it_left_at) ... ok
+test_by_currency_each_is_totalled (apps.web.tests_summary.AmountsInTwoCurrenciesTests.test_by_currency_each_is_totalled) ... ok
+test_by_customer_each_stands_and_the_whole_is_withheld (apps.web.tests_summary.AmountsInTwoCurrenciesTests.test_by_customer_each_stands_and_the_whole_is_withheld) ... ok
+test_crossed_with_months_march_is_withheld_and_each_cell_stands (apps.web.tests_summary.AmountsInTwoCurrenciesTests.test_crossed_with_months_march_is_withheld_and_each_cell_stands) ... ok
+test_each_group_column_and_cell_names_its_currency_where_the_list_has_two (apps.web.tests_summary.AmountsInTwoCurrenciesTests.test_each_group_column_and_cell_names_its_currency_where_the_list_has_two)
+Found driving the demo: grouped by customer, Gulf Bulk Packaging's 18,240.00 (in dollars) stood among rupee ... ok
+test_one_currency_is_totalled_and_named (apps.web.tests_summary.AmountsInTwoCurrenciesTests.test_one_currency_is_totalled_and_named) ... ok
+test_a_rep_adds_up_only_the_customers_they_carry (apps.web.tests_summary.GroupedListTests.test_a_rep_adds_up_only_the_customers_they_carry) ... ok
+test_invoices_by_customer_count_and_add_up_as_the_list_shows_them (apps.web.tests_summary.GroupedListTests.test_invoices_by_customer_count_and_add_up_as_the_list_shows_them) ... ok
+test_refusals (apps.web.tests_summary.GroupedListTests.test_refusals) ... ok
+test_the_lists_narrowing_and_the_month_apply (apps.web.tests_summary.GroupedListTests.test_the_lists_narrowing_and_the_month_apply) ... ok
+test_a_total_below_nothing_keeps_its_sign_in_its_share (apps.web.tests_summary.PivotTests.test_a_total_below_nothing_keeps_its_sign_in_its_share) ... ok
+test_customers_crossed_with_months (apps.web.tests_summary.PivotTests.test_customers_crossed_with_months) ... ok
+test_months_come_in_their_order_with_their_shares (apps.web.tests_summary.PivotTests.test_months_come_in_their_order_with_their_shares) ... ok
+test_refusals (apps.web.tests_summary.PivotTests.test_refusals) ... ok
+test_a_database_that_does_not_archive_reads_not_archiving_and_is_red_where_the_plant_archives (apps.web.tests_wal_archive.TheArchiveCheckAsksThisDatabaseTests.test_a_database_that_does_not_archive_reads_not_archiving_and_is_red_where_the_plant_archives) ... skipped 'PostgreSQL only'
+test_on_sqlite_it_does_not_apply (apps.web.tests_wal_archive.TheArchiveCheckAsksThisDatabaseTests.test_on_sqlite_it_does_not_apply) ... ok
+test_the_application_role_may_ask (apps.web.tests_wal_archive.TheArchiveCheckAsksThisDatabaseTests.test_the_application_role_may_ask) ... skipped 'PostgreSQL only'
+test_refused_the_trigger_and_the_log_while_a_posting_is_still_logged (apps.web.tests_books_log_roles.TheApplicationsRoleCannotDisableTheTrailTests.test_refused_the_trigger_and_the_log_while_a_posting_is_still_logged) ... skipped "the database's own log is PostgreSQL's"
+setUpClass (apps.web.tests_browser_gate.WeighedReceiptInTheBrowserTests) ... skipped "No usable Chromium: BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+test_a_request_that_never_ends_is_reported_not_waited_out (apps.web.tests_browser_harness.InFlightTests.test_a_request_that_never_ends_is_reported_not_waited_out) ... ok
+test_a_sheet_name_excel_refuses_is_made_one_it_takes (apps.web.tests_export.WriterTests.test_a_sheet_name_excel_refuses_is_made_one_it_takes) ... ok
+test_each_kind_of_cell_is_written_as_what_it_is (apps.web.tests_export.WriterTests.test_each_kind_of_cell_is_written_as_what_it_is) ... ok
+test_the_file_name_is_letters_digits_and_hyphens (apps.web.tests_export.WriterTests.test_the_file_name_is_letters_digits_and_hyphens) ... ok
+test_two_calls_for_one_key_leave_one_unread (apps.web.tests_notification_race.TwoNotifyAtOnceTests.test_two_calls_for_one_key_leave_one_unread) ... skipped 'races need PostgreSQL'
+test_a_copy_that_did_not_arrive_is_said_and_not_recorded (apps.web.tests_offsite_and_drill.TheOffsiteScriptTests.test_a_copy_that_did_not_arrive_is_said_and_not_recorded) ... ok
+test_the_newest_is_copied_looked_for_and_recorded (apps.web.tests_offsite_and_drill.TheOffsiteScriptTests.test_the_newest_is_copied_looked_for_and_recorded) ... ok
+test_a_backup_whose_books_do_not_read_fails_and_leaves_no_scratch_database (apps.web.tests_offsite_and_drill.TheRestoreDrillTests.test_a_backup_whose_books_do_not_read_fails_and_leaves_no_scratch_database) ... ok
+test_a_manifest_listing_a_file_the_archive_lacks_fails_the_drill (apps.web.tests_offsite_and_drill.TheRestoreDrillTests.test_a_manifest_listing_a_file_the_archive_lacks_fails_the_drill) ... ok
+test_an_archive_that_does_not_match_its_manifest_fails_the_drill (apps.web.tests_offsite_and_drill.TheRestoreDrillTests.test_an_archive_that_does_not_match_its_manifest_fails_the_drill) ... ok
+test_the_newest_backup_restores_beside_the_books_and_is_recorded (apps.web.tests_offsite_and_drill.TheRestoreDrillTests.test_the_newest_backup_restores_beside_the_books_and_is_recorded) ... ok
+test_a_write_into_a_table_another_connection_is_reading_waits_for_that_read_to_end (apps.web.tests_sqlite_locks.WriteWaitsForReadTests.test_a_write_into_a_table_another_connection_is_reading_waits_for_that_read_to_end) ... ok
+test_any_other_refusal_is_raised_at_once (apps.web.tests_sqlite_locks.WriteWaitsForReadTests.test_any_other_refusal_is_raised_at_once) ... ok
+test_no_screen_or_print_hard_codes_a_form_or_challan_name (apps.web.tests_statutory_names.NoScreenOrPrintNamesAFormItselfTests.test_no_screen_or_print_hard_codes_a_form_or_challan_name) ... ok
+test_the_pattern_catches_what_it_is_for (apps.web.tests_statutory_names.NoScreenOrPrintNamesAFormItselfTests.test_the_pattern_catches_what_it_is_for) ... ok
+test_the_scan_sees_every_key_names_csv_holds (apps.web.tests_statutory_names.NoScreenOrPrintNamesAFormItselfTests.test_the_scan_sees_every_key_names_csv_holds) ... ok
+test_a_quiet_night_after_a_clean_restart_is_not_red (apps.web.tests_wal_archive.AfterACleanRestartTests.test_a_quiet_night_after_a_clean_restart_is_not_red) ... ok
+test_segments_finished_before_the_shutdown_and_not_archived_are_still_red (apps.web.tests_wal_archive.AfterACleanRestartTests.test_segments_finished_before_the_shutdown_and_not_archived_are_still_red) ... ok
+test_stopped_twenty_minutes_ago_while_writing_is_still_red_with_the_server_up_since_before (apps.web.tests_wal_archive.AfterACleanRestartTests.test_stopped_twenty_minutes_ago_while_writing_is_still_red_with_the_server_up_since_before) ... ok
+test_the_archiver_hung_after_the_restart_with_postings_from_eight_is_red_from_a_quarter_past (apps.web.tests_wal_archive.AfterACleanRestartTests.test_the_archiver_hung_after_the_restart_with_postings_from_eight_is_red_from_a_quarter_past) ... ok
+test_a_copy_that_fails_fails_and_leaves_no_half_written_file (apps.web.tests_wal_archive.TheArchiveCommandTests.test_a_copy_that_fails_fails_and_leaves_no_half_written_file) ... ok
+test_a_segment_is_archived_whole_under_its_name_and_nothing_else_is_left (apps.web.tests_wal_archive.TheArchiveCommandTests.test_a_segment_is_archived_whole_under_its_name_and_nothing_else_is_left) ... ok
+test_no_archive_directory_fails_so_postgresql_keeps_the_segment (apps.web.tests_wal_archive.TheArchiveCommandTests.test_no_archive_directory_fails_so_postgresql_keeps_the_segment) ... ok
+test_the_same_segment_asked_again_succeeds_and_other_bytes_never_overwrite_it (apps.web.tests_wal_archive.TheArchiveCommandTests.test_the_same_segment_asked_again_succeeds_and_other_bytes_never_overwrite_it) ... ok
+test_a_copy_cut_short_bears_no_files_name_and_is_never_copied_back (apps.web.tests_wal_archive.TheAttachmentsBesideTheWalTests.test_a_copy_cut_short_bears_no_files_name_and_is_never_copied_back) ... ok
+test_a_newer_file_is_copied_again_and_one_gone_from_the_volume_stays_in_the_copy (apps.web.tests_wal_archive.TheAttachmentsBesideTheWalTests.test_a_newer_file_is_copied_again_and_one_gone_from_the_volume_stays_in_the_copy) ... ok
+test_between_nights_the_service_copies_them_every_media_every_seconds (apps.web.tests_wal_archive.TheAttachmentsBesideTheWalTests.test_between_nights_the_service_copies_them_every_media_every_seconds) ... ok
+test_new_files_are_copied_once_and_the_copy_recorded (apps.web.tests_wal_archive.TheAttachmentsBesideTheWalTests.test_new_files_are_copied_once_and_the_copy_recorded) ... ok
+test_no_media_volume_fails_and_says_so (apps.web.tests_wal_archive.TheAttachmentsBesideTheWalTests.test_no_media_volume_fails_and_says_so) ... ok
+test_the_attachments_must_have_been_copied_beside_the_wal_in_the_last_half_hour (apps.web.tests_wal_archive.TheBaseBackupBesideTheArchiveTests.test_the_attachments_must_have_been_copied_beside_the_wal_in_the_last_half_hour) ... ok
+test_the_newest_base_backup_must_be_from_the_last_day (apps.web.tests_wal_archive.TheBaseBackupBesideTheArchiveTests.test_the_newest_base_backup_must_be_from_the_last_day) ... ok
+test_where_a_copy_leaves_the_plant_the_wal_must_have_left_in_the_last_half_hour (apps.web.tests_wal_archive.TheBaseBackupBesideTheArchiveTests.test_where_a_copy_leaves_the_plant_the_wal_must_have_left_in_the_last_half_hour) ... ok
+test_without_a_base_backup_the_archive_replays_onto_nothing (apps.web.tests_wal_archive.TheBaseBackupBesideTheArchiveTests.test_without_a_base_backup_the_archive_replays_onto_nothing) ... ok
+test_a_base_backup_that_fails_keeps_every_older_one_and_all_the_wal (apps.web.tests_wal_archive.TheNightlyBaseBackupTests.test_a_base_backup_that_fails_keeps_every_older_one_and_all_the_wal) ... ok
+test_the_oldest_base_backup_goes_with_the_wal_only_it_needed (apps.web.tests_wal_archive.TheNightlyBaseBackupTests.test_the_oldest_base_backup_goes_with_the_wal_only_it_needed) ... ok
+test_a_base_backup_off_the_timelines_history_is_refused_before_anything_is_emptied (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_a_base_backup_off_the_timelines_history_is_refused_before_anything_is_emptied) ... ok
+test_a_moment_before_the_oldest_base_backup_is_refused_saying_when_that_finished (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_a_moment_before_the_oldest_base_backup_is_refused_saying_when_that_finished) ... ok
+test_a_moment_not_written_as_the_plant_writes_it_is_refused (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_a_moment_not_written_as_the_plant_writes_it_is_refused) ... ok
+test_a_timeline_the_archive_does_not_hold_or_not_a_number_is_refused (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_a_timeline_the_archive_does_not_hold_or_not_a_number_is_refused) ... ok
+test_timelines_lists_each_history_where_it_left_and_its_last_transaction (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_timelines_lists_each_history_where_it_left_and_its_last_transaction) ... ok
+test_without_a_base_backup_it_is_refused (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_without_a_base_backup_it_is_refused) ... ok
+test_without_the_attachments_copy_or_a_volume_to_put_it_into_it_is_refused (apps.web.tests_wal_archive.TheRestoreRefusesTests.test_without_the_attachments_copy_or_a_volume_to_put_it_into_it_is_refused) ... ok
+test_a_file_rewritten_at_ten_and_eleven_comes_back_as_it_stood_at_each_moment (apps.web.tests_wal_archive.TheVersionsAndTheWindowTests.test_a_file_rewritten_at_ten_and_eleven_comes_back_as_it_stood_at_each_moment) ... ok
+test_a_restore_keeps_what_the_volume_held_and_the_copy_records_what_it_put_back (apps.web.tests_wal_archive.TheVersionsAndTheWindowTests.test_a_restore_keeps_what_the_volume_held_and_the_copy_records_what_it_put_back) ... ok
+test_a_volume_with_no_file_while_the_copy_holds_some_is_refused_and_nothing_recorded_gone (apps.web.tests_wal_archive.TheVersionsAndTheWindowTests.test_a_volume_with_no_file_while_the_copy_holds_some_is_refused_and_nothing_recorded_gone) ... ok
+test_the_night_prunes_what_no_restore_in_the_window_wants_and_keeps_what_one_does (apps.web.tests_wal_archive.TheVersionsAndTheWindowTests.test_the_night_prunes_what_no_restore_in_the_window_wants_and_keeps_what_one_does) ... ok
+test_a_plant_that_archives_nothing_ships_nothing (apps.web.tests_wal_archive.TheWalLeavesThePlantTests.test_a_plant_that_archives_nothing_ships_nothing) ... ok
+test_a_segment_that_did_not_arrive_is_said_and_not_recorded (apps.web.tests_wal_archive.TheWalLeavesThePlantTests.test_a_segment_that_did_not_arrive_is_said_and_not_recorded) ... ok
+test_the_archive_and_the_base_backups_are_copied_looked_for_and_recorded (apps.web.tests_wal_archive.TheWalLeavesThePlantTests.test_the_archive_and_the_base_backups_are_copied_looked_for_and_recorded) ... ok
+test_the_attachments_beside_the_wal_go_with_it (apps.web.tests_wal_archive.TheWalLeavesThePlantTests.test_the_attachments_beside_the_wal_go_with_it) ... ok
+test_a_checkpoint_from_before_a_promotion_dates_nothing_on_the_new_timeline (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_a_checkpoint_from_before_a_promotion_dates_nothing_on_the_new_timeline) ... ok
+test_a_failure_archived_since_is_not (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_a_failure_archived_since_is_not) ... ok
+test_a_failure_since_the_last_success_is_red_however_fresh_the_writes (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_a_failure_since_the_last_success_is_red_however_fresh_the_writes) ... ok
+test_a_quiet_night_with_nothing_written_past_the_archive_is_not (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_a_quiet_night_with_nothing_written_past_the_archive_is_not) ... ok
+test_a_write_unarchived_ten_minutes_after_its_checkpoint_is_red (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_a_write_unarchived_ten_minutes_after_its_checkpoint_is_red) ... ok
+test_archive_mode_off_reads_not_archiving (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_archive_mode_off_reads_not_archiving) ... ok
+test_nothing_ever_archived_reads_not_archiving (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_nothing_ever_archived_reads_not_archiving) ... ok
+test_stopped_while_writes_go_on_is_red_five_minutes_after_a_checkpoint_past_a_finished_segment (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_stopped_while_writes_go_on_is_red_five_minutes_after_a_checkpoint_past_a_finished_segment) ... ok
+test_the_first_posting_after_a_quiet_night_is_not_red_while_its_segment_has_time (apps.web.tests_wal_archive.WhatPgStatArchiverSaysTests.test_the_first_posting_after_a_quiet_night_is_not_red_while_its_segment_has_time) ... ok
+test_the_newest_segment_of_this_timeline_on_the_disk_and_nothing_else (apps.web.tests_wal_archive.WhereTheArchiveEndsTests.test_the_newest_segment_of_this_timeline_on_the_disk_and_nothing_else) ... ok
+test_without_the_disk_the_name_pg_stat_archiver_gives_when_it_is_a_segment_of_this_timeline (apps.web.tests_wal_archive.WhereTheArchiveEndsTests.test_without_the_disk_the_name_pg_stat_archiver_gives_when_it_is_a_segment_of_this_timeline) ... ok
+test_a_quiet_night_after_a_base_backup_is_not_red_while_the_checkpoint_after_it_has_time (apps.web.tests_wal_archive.WhereTheArchivesEndIsUnknownTests.test_a_quiet_night_after_a_base_backup_is_not_red_while_the_checkpoint_after_it_has_time) ... ok
+test_archiving_failing_for_twenty_minutes_is_red_at_once (apps.web.tests_wal_archive.WhereTheArchivesEndIsUnknownTests.test_archiving_failing_for_twenty_minutes_is_red_at_once) ... ok
+test_nothing_archived_twenty_minutes_after_it_is_red_whatever_the_newest_checkpoint_says (apps.web.tests_wal_archive.WhereTheArchivesEndIsUnknownTests.test_nothing_archived_twenty_minutes_after_it_is_red_whatever_the_newest_checkpoint_says) ... ok
+test_restarted_since_a_checkpoint_after_the_start_cannot_tell_until_it_has_waited_then_red (apps.web.tests_wal_archive.WhereTheArchivesEndIsUnknownTests.test_restarted_since_a_checkpoint_after_the_start_cannot_tell_until_it_has_waited_then_red) ... ok
+test_the_rows_case_hung_after_the_base_backup_with_postings_from_eight_is_red_by_twenty_past (apps.web.tests_wal_archive.WhereTheArchivesEndIsUnknownTests.test_the_rows_case_hung_after_the_base_backup_with_postings_from_eight_is_red_by_twenty_past) ... ok
+
+----------------------------------------------------------------------
+Ran 271 tests in 2923.033s
+
+OK (skipped=166)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+exit=0

@@ -1,0 +1,24 @@
+Found 16 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+........F.......
+======================================================================
+FAIL: test_a_scrip_pays_no_igst (apps.purchasing.tests_licences.ScripPaysDutyTests.test_a_scrip_pays_no_igst)
+G7: under an AA not exempting IGST, the duty bill is IGST alone and no scrip pays it.
+----------------------------------------------------------------------
+django.core.exceptions.ValidationError: {'amount': ['BOE-2026-00001 assessed basic customs duty of 0.00, 0.00 of it not yet paid by scrip: a scrip pays that duty alone.']}
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/purchasing/tests_licences.py", line 373, in test_a_scrip_pays_no_igst
+    with self.assertRaisesMessage(ValidationError, "assessed basic customs duty of 0, 0 of it not yet paid by "
+  File "/usr/lib/python3.11/contextlib.py", line 158, in __exit__
+    self.gen.throw(typ, value, traceback)
+AssertionError: 'assessed basic customs duty of 0, 0 of it not yet paid by scrip' not found in "{'amount': ['BOE-2026-00001 assessed basic customs duty of 0.00, 0.00 of it not yet paid by scrip: a scrip pays that duty alone.']}"
+
+----------------------------------------------------------------------
+Ran 16 tests in 217.519s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...

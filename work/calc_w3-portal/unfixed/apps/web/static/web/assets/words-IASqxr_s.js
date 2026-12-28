@@ -1,0 +1,1 @@
+import{_ as e,f as t,h as n}from"./Toasts-Fe_plIhm.js";function r(t){let n=e(t==null?``:String(t));return n===`1`?`1 day`:`${n} days`}function i(e){return typeof e==`string`?e.slice(0,5):``}function a(e,t,n=`${t}s`){return`${e} ${e===1?t:n}`}function o(e){return`${String(e.kind??``)} of ${n(e.given)} from ${t(e.recover_from)}`}export{r as i,i as n,a as r,o as t};

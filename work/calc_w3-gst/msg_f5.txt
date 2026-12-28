@@ -1,0 +1,27 @@
+w3 review: s.17(5)(h) takes back the input tax the purchase claimed, in its heads
+
+The free-sample reversal (O848) worked its heads and rates from the item's
+sales taxes, so credit claimed as IGST on an inter-state purchase was taken
+back as CGST and SGST: the widget bought at 800.00 with IGST 18% (144.00 in
+4(A)(5)) and given away within the state booked Cr CGST input 72 / Cr SGST
+input 72, and 4(B)(1) showed IGST 0, CGST 72, SGST 72, leaving the IGST input
+account holding the blocked credit.
+
+The rates now come from the input tax recorded on the latest posted purchase
+bill that brought the item in on or before the delivery's day (its
+recorded_taxes, reverse charge and zero rates left out), named in the
+working's "from". A purchase that claimed no GST takes nothing back; goods
+with no purchase bill (made here) still take the item's GST taxes, said so.
+Rates once worked are kept for the delivery, so a take-back gives back in the
+heads it was taken in.
+
+Tests: TakenBackInTheHeadsClaimedTests (IGST 144.00 in 4(B)(1) and IGST
+input at 0; 40 back gives IGST 28.80 back; no-GST purchase takes nothing; the
+latest bill on or before the day decides; no bill falls back to the item's
+taxes). Without the fix: [(1, 's17_5h', 0, 72.00, 72.00)] !=
+[(1, 's17_5h', 144.00, 0, 0)].
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

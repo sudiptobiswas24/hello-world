@@ -1,0 +1,60 @@
+diff --git a/apps/accounting/confirmations.py b/apps/accounting/confirmations.py
+index a3fe945e..a1f25811 100644
+--- a/apps/accounting/confirmations.py
++++ b/apps/accounting/confirmations.py
+@@ -253,9 +253,12 @@ class BalanceConfirmation(AuditModel):
+                 items.append({"kind": LineKind.OTHER, "reference": "",
+                               "their_reference": "", "date": None, "currency_code": "", "open_in_currency": None,
+                               "amount": gap})
+-            count = cls.objects.filter(run=run).count()
+-            made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
+-                                      **audit)
++            # From a sequence, which never gives a number back: counted from the letters standing, a letter deleted
++            # unsent (its reverse) made the next one take a number already used, and every letter after it in the run
++            # was refused. A printed letter may have gone by post under the number of one deleted since.
++            number = DocumentSequence.next_for("accounting.balanceconfirmation", run.as_at,
++                                               name="Balance confirmation letters", prefix="BC-")
++            made = cls.objects.create(run=run, party=party, number=number, balance=balance, **audit)
+             BalanceConfirmationLine.objects.bulk_create([BalanceConfirmationLine(
+                 confirmation=made, kind=row["kind"], reference=row["reference"][:64],
+                 their_reference=(row["their_reference"] or "")[:64], date=row["date"],
+diff --git a/apps/accounting/tests_balance_confirmations.py b/apps/accounting/tests_balance_confirmations.py
+index 49d7fb0c..edb91eb3 100644
+--- a/apps/accounting/tests_balance_confirmations.py
++++ b/apps/accounting/tests_balance_confirmations.py
+@@ -324,3 +324,35 @@ class OverTheApi(ConfirmationTestCase):
+         self.assertEqual(keeper.get("/api/accounting/balance-confirmations/differences/").json()["count"], 0)
+         self.assertEqual(self.as_("Purchasing Clerk").post(f"/api/accounting/balance-confirmations/{pk}/withdraw_reply/",
+                                                            {}, format="json").status_code, 403)
++
++
++class ANumberIsNeverUsedTwice(OverTheApi):
++    """The review's p6: a letter deleted unsent left its run numbering into a number already taken."""
++
++    def test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted(self):
++        run = self.make_run()
++        with on(OCT5):
++            kosi = BalanceConfirmation.make(run, self.kosi)
++            ganga = BalanceConfirmation.make(run, self.ganga)
++        deleted = kosi.number
++        kosi.delete()  # not emailed, not answered: its reverse
++        with on(OCT5):
++            again = BalanceConfirmation.make(run, self.kosi)
++        self.assertNotIn(again.number, (deleted, ganga.number))
++        self.assertEqual(again.balance, Decimal("111100.00"))
++        third = self.vendor("V-THIRD", "Third Weavers", "")
++        self.bill(third, D(2026, 9, 20), "TW/1", "1000")
++        fourth = self.vendor("V-FOURTH", "Fourth Films", "")
++        self.bill(fourth, D(2026, 9, 21), "FF/9", "2000")
++        keeper = self.as_("Bookkeeper")
++        with on(D(2026, 10, 6)):
++            one = keeper.post("/api/accounting/balance-confirmations/", {"run": run.pk, "party": third.pk},
++                              format="json")
++            every = keeper.post(f"/api/accounting/balance-confirmation-runs/{run.pk}/add_every_party/", {},
++                                format="json")
++        self.assertEqual(one.status_code, 201, one.content)
++        self.assertEqual(one.json()["balance"], "1000.00")
++        self.assertEqual(every.status_code, 200, every.content)
++        numbers = list(BalanceConfirmation.objects.filter(run=run).values_list("number", flat=True))
++        self.assertEqual((len(numbers), len(set(numbers)), deleted in numbers), (4, 4, False))
++        self.assertEqual(BalanceConfirmation.objects.get(run=run, party=fourth).balance, Decimal("2000.00"))

@@ -1,0 +1,32 @@
+w3 review: the portal prints no papers of a cancelled order, and reads an account in two currencies one at a time
+
+Review of w3-portal, findings 1 and 2.
+
+A cancelled order stayed on the portal with both its buttons, and
+orders/{id}/pdf/ printed its acknowledgement ("will advise dispatch") and
+a proforma asking for the order's total to be remitted, where the office's
+own path (SalesOrder.email_to_customer) sends nothing of a cancelled order.
+refused_paper asks what email_to_customer asks: nothing of a cancelled
+order, an acknowledgement once confirmed, no line naming no tax on an item
+that bears it (refuse_untaxed_lines). The PDF refuses in those words, and
+each order lists the papers it prints as (papers), so the page offers only
+those: a cancelled order shows none. The rule is copied, not shared, because
+apps/sales is not mine; the shared method is asked for in the report.
+
+A customer billed in rupees and once in euros could open nothing: the
+summary, which every page waits on, asked for a statement in no currency,
+and sales refuses one across two. The summary now gives what is overdue in
+each currency the account is in (account_currencies: the currencies of its
+posted invoices and receipts, the company's own first), each tile opening
+the statement in that currency. The statement takes ?currency= (its PDF
+too), reads the first currency when none is named, says which others the
+account is in, and refuses a currency the account has nothing in, in words.
+
+Tests: apps.portal.tests.ReviewOfThePortalTests, failing on the unfixed
+code (KeyError 'papers'; summary 400 != 200), apps.portal and the portal
+browser test green.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

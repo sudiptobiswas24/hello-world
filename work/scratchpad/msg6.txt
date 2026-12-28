@@ -1,0 +1,17 @@
+w3: O855 an Excel download of a list is compared with the list it names before a byte is written
+
+The export read the named list as the person, then wrote whatever rows the
+browser sent, under "Read from" the list and "Downloaded by" the person. A
+list (a list answer with its X-Total-Count) is now read whole, page by page,
+as the person; the screen sends each row's id, the ids must be exactly the
+list's rows, and every figure, day, moment or yes-or-no in a row must be one
+that row holds. Words are the screen's own ("Draft") and are not compared.
+Anything else is a report: its figures are looked for in its answer, and a
+column holding any it does not hold is named on the About sheet as worked out
+on the screen. The grouped totals name what they are a download of, the
+summary with its grouping, not the list.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

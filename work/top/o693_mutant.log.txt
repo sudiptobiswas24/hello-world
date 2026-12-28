@@ -1,0 +1,31 @@
+Found 1 test(s).
+Using existing test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+F
+======================================================================
+FAIL: test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row (apps.e2e.tests_races.OneDecisionAtATimeRaceTests.test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row)
+O693: identify() held the station's row to count each guess, and every row lock takes the company's
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/g134/apps/e2e/tests_races.py", line 1641, in test_a_sign_in_does_not_wait_behind_a_posting_that_holds_the_numbering_row
+    self.assertEqual((seen["while it was held"], seen["who"]), (True, made.operator), outcomes)
+AssertionError: Tuples differ: (False, <Employee: EMP-0142 - Operator>) != (True, <Employee: EMP-0142 - Operator>)
+
+First differing element 0:
+False
+True
+
+- (False, <Employee: EMP-0142 - Operator>)
+?  ^^^^
+
++ (True, <Employee: EMP-0142 - Operator>)
+?  ^^^
+ : ['done', 'done']
+
+----------------------------------------------------------------------
+Ran 1 test in 17.104s
+
+FAILED (failures=1)
+Preserving test database for alias 'default'...

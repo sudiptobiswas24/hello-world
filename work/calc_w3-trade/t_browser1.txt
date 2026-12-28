@@ -1,0 +1,450 @@
+Found 4 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FF.F
+======================================================================
+FAIL: test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback (apps.web.tests_browser_incentives.IncentivesInTheBrowserTests.test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_incentives.py", line 82, in test_receivables_book_rodtep_and_drawback_on_the_shipping_bill_and_clear_the_drawback
+    expect(incentives.locator("tbody tr", has_text="RoDTEP")).to_contain_text("1,590.00")
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14961, in to_contain_text
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 303, in to_contain_text
+    await self._expect_impl(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to contain text '1,590.00'
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_contain_text" locator("section.related").filter(has_text="Export incentives").locator("tbody tr").filter(has_text="RoDTEP") with timeout 15000ms
+  - waiting for locator("section.related").filter(has_text="Export incentives").locator("tbody tr").filter(has_text="RoDTEP")
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/pending-orders
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/profitability
+  - link "How it's made":
+    - /url: /app/making/cost-sheets
+  - link "Quality":
+    - /url: /app/quality/complaints
+  - link "Accounts":
+    - /url: /app/accounts/cheques
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Sales
+  - navigation "Sales screens":
+    - button "Orders ▾"
+    - button "Invoicing ▾"
+    - button "Customers ▾"
+    - button "Pricing ▾"
+    - button "Team ▾"
+    - link "Broker commission":
+      - /url: /app/sales/broker-commission
+    - button "Reporting ▾"
+    - button "Configuration ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - article:
+    - navigation "Breadcrumb":
+      - link "Export invoices":
+        - /url: /app/sales/exports
+      - text: INV-2026-00001 · Hamburg Sacks GmbH
+    - heading "INV-2026-00001 · Hamburg Sacks GmbH" [level=1]
+    - text: Owed
+    - link "Invoice":
+      - /url: /app/sales/invoices/1
+    - link "Packing list":
+      - /url: /api/sales/export-invoices/1/packing_list/
+    - link "Certificate of origin":
+      - /url: /api/sales/export-invoices/1/certificate_of_origin/
+    - text: Invoiced
+    - status "Invoiced": 10 Sep 2026
+    - text: Currency
+    - status "Currency": EUR
+    - text: Invoice total
+    - status "Invoice total": 1,616.60
+    - text: IGST on it
+    - status "IGST on it": "246.60"
+    - text: IGST still on the buyer
+    - status "IGST still on the buyer": "0.00"
+    - text: Billed to the buyer
+    - status "Billed to the buyer": 1,370.00
+    - text: Realised
+    - status "Realised": "0.00"
+    - text: Still owed
+    - status "Still owed": 1,370.00
+    - text: Shipping bill
+    - status "Shipping bill": 1234567 of 14.09.2026 at INNSA1
+    - text: Shipped
+    - status "Shipped": 14 Sep 2026
+    - text: Realise by
+    - status "Realise by": 14 Jun 2027
+    - text: FEMA period
+    - status "FEMA period": 9 months for goods shipped from 12 Jan 2016 (not yet confirmed)
+    - text: Days overdue
+    - status "Days overdue": —
+    - text: eBRCs
+    - status "eBRCs": —
+    - heading "Shipping bill" [level=2]
+    - table:
+      - rowgroup:
+        - row "Number Date Port FOB FOB in rupees Filed under":
+          - columnheader "Number"
+          - columnheader "Date"
+          - columnheader "Port"
+          - columnheader "FOB"
+          - columnheader "FOB in rupees"
+          - columnheader "Filed under"
+          - columnheader
+      - rowgroup:
+        - row "1234567 14 Sep 2026 INNSA1 1,370.00 1,13,573.00 Remove the line":
+          - cell "1234567"
+          - cell "14 Sep 2026"
+          - cell "INNSA1"
+          - cell "1,370.00"
+          - cell "1,13,573.00"
+          - cell
+          - cell "Remove the line":
+            - button "Remove the line": ×
+    - heading "Export incentives" [level=2]
+    - table:
+      - rowgroup:
+        - row "Scheme Tariff line Booked Booked Outstanding":
+          - columnheader "Scheme"
+          - columnheader "Tariff line"
+          - columnheader "Booked"
+          - columnheader "Booked"
+          - columnheader "Outstanding"
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - form "Book an incentive":
+      - heading "Book an incentive" [level=2]
+      - text: Scheme
+      - combobox "Scheme":
+        - option "RoDTEP" [selected]
+        - option "Duty drawback"
+      - text: Quantity shipped
+      - textbox "Quantity shipped"
+      - text: Where the rate is capped a unit Tariff line
+      - textbox "Tariff line"
+      - text: "Blank: the goods' HSN code FOB claimed on"
+      - textbox "FOB claimed on" [invalid]
+      - text: This cannot be left empty. Booked on
+      - textbox "Booked on": 2026-12-26
+      - text: "Blank: the shipping bill's date"
+      - button "Book an incentive"
+      - button "Not now"
+    - heading "Realised" [level=2]
+    - table:
+      - rowgroup:
+        - row "eBRC eBRC date Receipt Applied Amount Exchange gain":
+          - columnheader "eBRC"
+          - columnheader "eBRC date"
+          - columnheader "Receipt"
+          - columnheader "Applied"
+          - columnheader "Amount"
+          - columnheader "Exchange gain"
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - button "Realise"
+    - heading "IGST claimed back" [level=2]
+    - table:
+      - rowgroup:
+        - row "Date Given back by In the invoice's currency In rupees":
+          - columnheader "Date"
+          - columnheader "Given back by"
+          - columnheader "In the invoice's currency"
+          - columnheader "In rupees"
+      - rowgroup:
+        - row "10 Sep 2026 Claimed 246.60 295.92":
+          - cell "10 Sep 2026"
+          - cell "Claimed"
+          - cell "246.60"
+          - cell "295.92"
+    - region "Follow-ups":
+      - heading "Follow-ups" [level=2]
+      - button "Plan a follow-up"
+    - region "Notes":
+      - heading "Notes" [level=2]
+      - textbox "A note":
+        - /placeholder: What was said, what was agreed…
+      - button "Add note" [disabled]
+    - region "Attachments":
+      - heading "Attachments" [level=2]
+      - paragraph: None yet.
+      - text: Attach a file
+    - region "History":
+      - heading "History" [level=2]
+      - table:
+        - rowgroup:
+          - 'row "26 Dec 2026, 17:29 nobody signed in (command:test) Changed b2cl limit: nothing → 100000.00 delivery state: nothing → 27 due date: nothing → 2026-09-10 exchange rate: nothing → 1.20000000 issued as: nothing → journal entry: nothing → JE-1 2026-09-10 Invoice INV-2026-00001 for EU-1 - Hambur number: nothing → INV-2026-00001 party registration: nothing → overseas place of supply: nothing → 96 port: nothing → posted: No → Yes posted at: nothing → 26 Dec 2026, 17:29 posted total: nothing → 1616.60 taxes recorded: No → Yes terms from: nothing → 2026-09-10"':
+            - cell "26 Dec 2026, 17:29"
+            - cell "nobody signed in (command:test)"
+            - 'cell "Changed b2cl limit: nothing → 100000.00 delivery state: nothing → 27 due date: nothing → 2026-09-10 exchange rate: nothing → 1.20000000 issued as: nothing → journal entry: nothing → JE-1 2026-09-10 Invoice INV-2026-00001 for EU-1 - Hambur number: nothing → INV-2026-00001 party registration: nothing → overseas place of supply: nothing → 96 port: nothing → posted: No → Yes posted at: nothing → 26 Dec 2026, 17:29 posted total: nothing → 1616.60 taxes recorded: No → Yes terms from: nothing → 2026-09-10"':
+              - text: Changed
+              - list:
+                - listitem: "b2cl limit: nothing → 100000.00"
+                - listitem: "delivery state: nothing → 27"
+                - listitem: "due date: nothing → 2026-09-10"
+                - listitem: "exchange rate: nothing → 1.20000000"
+                - listitem:
+                  - text: "issued as: nothing →"
+                  - group: 6 details kept
+                - listitem: "journal entry: nothing → JE-1 2026-09-10 Invoice INV-2026-00001 for EU-1 - Hambur"
+                - listitem: "number: nothing → INV-2026-00001"
+                - listitem: "party registration: nothing → overseas"
+                - listitem: "place of supply: nothing → 96"
+                - listitem:
+                  - text: "port: nothing →"
+                  - group: 6 details kept
+                - listitem: "posted: No → Yes"
+                - listitem: "posted at: nothing → 26 Dec 2026, 17:29"
+                - listitem: "posted total: nothing → 1616.60"
+                - listitem: "taxes recorded: No → Yes"
+                - listitem: "terms from: nothing → 2026-09-10"
+          - 'row "26 Dec 2026, 17:29 nobody signed in (command:test) Changed reported in: nothing → 2026-09"':
+            - cell "26 Dec 2026, 17:29"
+            - cell "nobody signed in (command:test)"
+            - 'cell "Changed reported in: nothing → 2026-09"':
+              - text: Changed
+              - list:
+                - listitem: "reported in: nothing → 2026-09"
+          - 'row "26 Dec 2026, 17:29 nobody signed in (command:test) Made corrects old supply: nothing → No currency: nothing → EUR customer: nothing → EU-1 - Hamburg Sacks GmbH invoice date: nothing → 2026-09-10 is down payment: nothing → No is opening balance: nothing → No port address: nothing → Jawaharlal Nehru Port, Sheva, Navi Mumbai, Maharashtra, 400707 posted: nothing → No receivable account: nothing → 1100 - AR reversed discount: nothing → 0.00 reversed write off: nothing → 0.00 settlement discount withdrawn: nothing → 0.00 taxes recorded: nothing → No tcs amount: nothing → 0.00 terms from receipt: nothing → No written off amount: nothing → 0.00"':
+            - cell "26 Dec 2026, 17:29"
+            - cell "nobody signed in (command:test)"
+            - 'cell "Made corrects old supply: nothing → No currency: nothing → EUR customer: nothing → EU-1 - Hamburg Sacks GmbH invoice date: nothing → 2026-09-10 is down payment: nothing → No is opening balance: nothing → No port address: nothing → Jawaharlal Nehru Port, Sheva, Navi Mumbai, Maharashtra, 400707 posted: nothing → No receivable account: nothing → 1100 - AR reversed discount: nothing → 0.00 reversed write off: nothing → 0.00 settlement discount withdrawn: nothing → 0.00 taxes recorded: nothing → No tcs amount: nothing → 0.00 terms from receipt: nothing → No written off amount: nothing → 0.00"':
+              - text: Made
+              - list:
+                - listitem: "corrects old supply: nothing → No"
+                - listitem: "currency: nothing → EUR"
+                - listitem: "customer: nothing → EU-1 - Hamburg Sacks GmbH"
+                - listitem: "invoice date: nothing → 2026-09-10"
+                - listitem: "is down payment: nothing → No"
+                - listitem: "is opening balance: nothing → No"
+                - listitem: "port address: nothing → Jawaharlal Nehru Port, Sheva, Navi Mumbai, Maharashtra, 400707"
+                - listitem: "posted: nothing → No"
+                - listitem: "receivable account: nothing → 1100 - AR"
+                - listitem: "reversed discount: nothing → 0.00"
+                - listitem: "reversed write off: nothing → 0.00"
+                - listitem: "settlement discount withdrawn: nothing → 0.00"
+                - listitem: "taxes recorded: nothing → No"
+                - listitem: "tcs amount: nothing → 0.00"
+                - listitem: "terms from receipt: nothing → No"
+                - listitem: "written off amount: nothing → 0.00"
+- status
+
+======================================================================
+FAIL: test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale (apps.web.tests_browser_incentives.IncentivesInTheBrowserTests.test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_incentives.py", line 148, in test_receivables_credit_a_scrip_sell_part_of_it_and_reverse_the_sale
+    self.toast(accounts, "Added")
+  File "/home/user/work/w3-trade/apps/web/tests_browser.py", line 377, in toast
+    expect(page.locator(".toast", has_text=text).first).to_be_visible()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 14811, in to_be_visible
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 852, in to_be_visible
+    await self._expect_impl(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to be visible
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_be_visible" locator(".toast").filter(has_text="Added").first with timeout 15000ms
+  - waiting for locator(".toast").filter(has_text="Added").first
+
+Aria snapshot:
+- navigation "Modules":
+  - link "Home":
+    - /url: /app
+    - text: TC
+  - link "Home":
+    - /url: /app
+  - link "Sales":
+    - /url: /app/sales/pending-orders
+  - link "Purchasing":
+    - /url: /app/purchasing/payments
+  - link "Production":
+    - /url: /app/production/profitability
+  - link "How it's made":
+    - /url: /app/making/cost-sheets
+  - link "Quality":
+    - /url: /app/quality/complaints
+  - link "Accounts":
+    - /url: /app/accounts/cheques
+  - link "Stores":
+    - /url: /app/stores/picking
+  - link "Settings":
+    - /url: /app/settings/role-proposals
+  - button "A"
+- banner:
+  - text: Test Co / Sales
+  - navigation "Sales screens":
+    - button "Orders ▾"
+    - button "Invoicing ▾"
+    - button "Customers ▾"
+    - button "Pricing ▾"
+    - button "Team ▾"
+    - link "Broker commission":
+      - /url: /app/sales/broker-commission
+    - button "Reporting ▾"
+    - button "Configuration ▾"
+  - button "Go to… Ctrl K"
+  - button "Help for this screen": "?"
+  - button "Notifications"
+- main:
+  - article:
+    - navigation "Breadcrumb":
+      - link "RoDTEP scrips":
+        - /url: /app/sales/rodtep-scrips
+      - text: Scrip RD2026000123
+    - heading "Scrip RD2026000123" [level=1]
+    - text: Draft
+    - button "Void"
+    - button "Delete"
+    - text: Scrip number
+    - textbox "Scrip number": RD2026000123
+    - text: As the ICEGATE ledger shows it Made on
+    - textbox "Made on": 2026-09-20
+    - text: Expires on
+    - textbox "Expires on": 2027-09-19
+    - text: Its last day of use Face
+    - status "Face": "0.00"
+    - text: Sold or used
+    - status "Sold or used": "0.00"
+    - text: Left on it
+    - status "Left on it": "0.00"
+    - text: Held in
+    - status "Held in": <method-wrapper '__str__' of NoneType object at 0x92ad80>
+    - text: Voided because
+    - status "Voided because": —
+    - heading "Shipping bills it credits" [level=2]
+    - table:
+      - rowgroup:
+        - row "Shipping bill Shipped Invoice Booked Credited":
+          - columnheader "Shipping bill"
+          - columnheader "Shipped"
+          - columnheader "Invoice"
+          - columnheader "Booked"
+          - columnheader "Credited"
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - form "Add a shipping bill":
+      - heading "Add a shipping bill" [level=2]
+      - text: RoDTEP on
+      - combobox "RoDTEP on": SB 1234567 · INV-2026-00001 · 1590.00 outstanding
+      - text: Credited
+      - textbox "Credited" [invalid]
+      - text: This cannot be left empty.
+      - button "Add a shipping bill"
+      - button "Not now"
+    - heading "Sold and used" [level=2]
+    - table:
+      - rowgroup:
+        - row "Date Face Price Loss Reference":
+          - columnheader "Date"
+          - columnheader
+          - columnheader "Face"
+          - columnheader "Price"
+          - columnheader "Loss"
+          - columnheader "Reference"
+          - columnheader
+          - columnheader
+      - rowgroup
+    - paragraph: None yet.
+    - region "Follow-ups":
+      - heading "Follow-ups" [level=2]
+      - button "Plan a follow-up"
+    - region "Notes":
+      - heading "Notes" [level=2]
+      - textbox "A note":
+        - /placeholder: What was said, what was agreed…
+      - button "Add note" [disabled]
+    - region "Attachments":
+      - heading "Attachments" [level=2]
+      - paragraph: None yet.
+      - text: Attach a file
+    - region "History":
+      - heading "History" [level=2]
+      - table:
+        - rowgroup:
+          - 'row "26 Dec 2026, 17:30 ar_manager Made created by: nothing → ar_manager expires on: nothing → 2027-09-19 scrip date: nothing → 2026-09-20 scrip number: nothing → RD2026000123 status: nothing → Draft updated by: nothing → ar_manager"':
+            - cell "26 Dec 2026, 17:30"
+            - cell "ar_manager"
+            - 'cell "Made created by: nothing → ar_manager expires on: nothing → 2027-09-19 scrip date: nothing → 2026-09-20 scrip number: nothing → RD2026000123 status: nothing → Draft updated by: nothing → ar_manager"':
+              - text: Made
+              - list:
+                - listitem: "created by: nothing → ar_manager"
+                - listitem: "expires on: nothing → 2027-09-19"
+                - listitem: "scrip date: nothing → 2026-09-20"
+                - listitem: "scrip number: nothing → RD2026000123"
+                - listitem: "status: nothing → Draft"
+                - listitem: "updated by: nothing → ar_manager"
+- status
+
+======================================================================
+FAIL: test_payables_keep_the_licence_discharge_it_redeem_it_and_reopen_it (apps.web.tests_browser_incentives.LicencesInTheBrowserTests.test_payables_keep_the_licence_discharge_it_redeem_it_and_reopen_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_incentives.py", line 242, in test_payables_keep_the_licence_discharge_it_redeem_it_and_reopen_it
+    expect(payables.get_by_label("Export by", exact=True)).to_have_text("01 Mar 2028")
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 15528, in to_have_text
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 648, in to_have_text
+    await self._expect_impl(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 128, in _expect_impl
+    _record_soft_or_raise(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_assertions.py", line 60, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to have text '01 Mar 2028'
+Actual value:  
+Call log:
+  - Expect "to_have_text" get_by_label("Export by", exact=True) with timeout 15000ms
+  - waiting for get_by_label("Export by", exact=True)
+    - locator resolved to <input value="" id="_r_f_" type="date" aria-describedby="_r_f_-help"/>
+    29 × unexpected value ""
+       - locator resolved to <input id="_r_10_" type="date" value="2028-03-01" aria-describedby="_r_10_-help"/>
+    - unexpected value ""
+
+Aria snapshot:
+- textbox "Export by": 2028-03-01
+
+----------------------------------------------------------------------
+Ran 4 tests in 191.342s
+
+FAILED (failures=3)
+Destroying test database for alias 'default'...

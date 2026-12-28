@@ -1,0 +1,41 @@
+squash (O879): step tests go with their steps; a history stopped part-way is refused; the lane builds fresh
+
+Migration-tagged tests: 71 methods in 60 classes before the squash, 3 after.
+- Deleted with the steps they test: 14 whole files and 36 classes in 29 others, with their helpers
+  (_migrated_to_the_leaves, _SalesTakenBack, _at), and core/tests_schema_window.py, which only they used.
+- Kept: web TheBooksLogMigrationTests (PostgreSQL), the change log's triggers through web to zero and back.
+- Rewritten: core TheGuardedRightsAreOnFileFromTheFirstMigrateTests, @tag now: core back to 0001_squashed_2026 (no
+  rights), forward, then GuardedRight equals the special migration's GUARDED equals SECOND_FACTOR.
+- New: apps/web/tests_fresh_build.py (PostgreSQL). It builds a database of its own as deploy/entrypoint.sh does
+  (owner role, an application role of its own, post_migrate) and asks: nothing left to migrate; every table's
+  trigger, the role owning nothing and only reading the log; the 17 rights before setup_roles, the numbering row,
+  the customs default of 2017-09-26; the trigram indexes by the history's names; and every column, constraint
+  (deferrable included), index and sequence of the project's tables against a schema built from the models alone.
+Untagged tests that named the history: core test_p01 reads the loader's project state; gst/tests_rcm_cutover loses
+its module-level import of accounting 0033 and that step's test; manufacturing/tests_trace, purchasing test_08 and
+sales' seed test go with their steps. imports/tests.py:892 stands: under replaces core 0047 is still recorded.
+
+apps/core/squash_guard.py: a database stopped part-way through the replaced history (a fresh migration some of
+whose names are recorded, or one read as applied while one it follows is not) is refused before anything runs,
+as check core.E879 (manage.py migrate runs it first) and at pre_migrate (call_command skips checks). On copies of
+the old-history database: one short of sales 0110 and one short of accounting 0051 refused, exit 1, 622 rows before
+and after; the whole copy migrates nothing. 6 tests with a stand-in recorder.
+
+Gate scripts: migneeded.py's TAGGED also reads tags = {"migration"} (a gap from before: core's two classes were
+missed by the range rule); lane.sh's mig section says what the lane is now, with 7,200 seconds an app (one build
+from the history) and 10,800 for PostgreSQL (two), about twice a build measured under load; gateline.py refuses a
+lane that needed web without the fresh build passing on PostgreSQL, whether or not web has tagged tests left;
+migcount.py and the README brought up to date.
+
+Docs: CLAUDE.md on the migration tests and their cost; RUNBOOK.md "A database built before the squash" (reach the
+last version before it, then update; the refusal names the section); RISKS.md O879 off. Comments that named deleted
+migrations reworded.
+
+Checks on this tree: gate tests "Ran 61 tests" OK; audit_invariants "No invariant findings."; makemigrations
+--check "No changes detected"; the 3 migration-tagged tests on PostgreSQL "Ran 3 tests in 3247.887s" OK; SQLite
+core, accounting and web (fastsettings, --exclude-tag migration) "Ran 2092 tests in 9718.770s" "OK (skipped=328)".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

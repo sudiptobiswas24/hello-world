@@ -1,0 +1,36 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..E
+======================================================================
+ERROR: test_the_overdue_list_names_the_export_past_its_period (apps.web.tests_browser_exports.ExportsInTheBrowserTests.test_the_overdue_list_names_the_export_past_its_period)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_exports.py", line 152, in test_the_overdue_list_names_the_export_past_its_period
+    accounts.get_by_label("Show", exact=True).select_option(label="Past the FEMA period")
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/sync_api/_generated.py", line 13173, in select_option
+    self._sync(
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_locator.py", line 652, in select_option
+    return await self._frame.select_option(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_frame.py", line 819, in select_option
+    return await self._channel.send("selectOption", self._timeout, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_connection.py", line 78, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/playwright/_impl/_connection.py", line 636, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.TimeoutError: Locator.select_option: Timeout 30000ms exceeded.
+Call log:
+  - waiting for get_by_label("Show", exact=True)
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 65.413s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...

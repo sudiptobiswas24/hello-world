@@ -1,0 +1,54 @@
+Found 65 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..............F.....................F.E..........................
+======================================================================
+ERROR: test_a_rate_dated_after_the_day_never_applies_to_it (apps.gst.tests_dated.FiguresByTheirDaysTests.test_a_rate_dated_after_the_day_never_applies_to_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/gst/tests_dated.py", line 102, in test_a_rate_dated_after_the_day_never_applies_to_it
+    self.assertEqual(late_fee("2026-09", PAID, False, "above"), {"cgst": D("750.00"), "sgst": D("750.00")})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/apps/gst/setoff.py", line 122, in late_fee
+    worked = sum((fee * span for fee, span in spans(per_day, due + datetime.timedelta(days=1), day)), ZERO)
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/apps/gst/figures.py", line 163, in spans
+    row = standing(rows, day, FigureKind(kind).label, "worked", SCREEN,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-gst/apps/accounting/dated_rates.py", line 166, in standing
+    raise ValidationError(f"{what} has no figure from {day:%d %b %Y} or before, so this cannot be worked: the "
+django.core.exceptions.ValidationError: ['Late fee a day under each of CGST and SGST (s.47) has no figure from 21 Oct 2026 or before, so this cannot be worked: the accountant enters the figure the law sets and the day it applies from, under Settings > GST figures.']
+
+======================================================================
+FAIL: test_an_answer_that_is_another_documents_is_not_kept (apps.gst.tests_gsp.NeverTwoIrnsTests.test_an_answer_that_is_another_documents_is_not_kept)
+----------------------------------------------------------------------
+django.core.exceptions.ValidationError: ['The signed QR code says the invoice is worth 1.0, not 17700.0.']
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/gst/tests_gsp.py", line 211, in test_an_answer_that_is_another_documents_is_not_kept
+    with self.assertRaisesMessage(ValidationError, "it is not kept here: The signed QR code says the invoice "
+  File "/usr/lib/python3.11/contextlib.py", line 158, in __exit__
+    self.gen.throw(typ, value, traceback)
+AssertionError: 'it is not kept here: The signed QR code says the invoice is worth 1.0, not 17700.0.' not found in "['The signed QR code says the invoice is worth 1.0, not 17700.0.']"
+
+======================================================================
+FAIL: test_a_figure_standing_and_not_confirmed_works_nothing (apps.gst.tests_dated.FigureRefusalTests.test_a_figure_standing_and_not_confirmed_works_nothing)
+----------------------------------------------------------------------
+django.core.exceptions.ValidationError: ['Interest on tax paid late, % a year (s.50(1)) has no figure from 21 Oct 2026 or before, so this cannot be worked: the accountant enters the figure the law sets and the day it applies from, under Settings > GST figures.']
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/gst/tests_dated.py", line 47, in test_a_figure_standing_and_not_confirmed_works_nothing
+    with self.assertRaisesMessage(ValidationError, "is not confirmed by the accountant"):
+  File "/usr/lib/python3.11/contextlib.py", line 158, in __exit__
+    self.gen.throw(typ, value, traceback)
+AssertionError: 'is not confirmed by the accountant' not found in "['Interest on tax paid late, % a year (s.50(1)) has no figure from 21 Oct 2026 or before, so this cannot be worked: the accountant enters the figure the law sets and the day it applies from, under Settings > GST figures.']"
+
+----------------------------------------------------------------------
+Ran 65 tests in 23.441s
+
+FAILED (failures=2, errors=1)
+Destroying test database for alias 'default'...

@@ -1,0 +1,27 @@
+squash (O879): the script and its classification of every special operation in the history
+
+scripts/squash_migrations.py squashes each app's migration history into fresh migrations written by makemigrations
+from the models, and is meant to be run again unchanged on the tree after wave 3. It refuses, changing nothing,
+while the models hold a change no migration describes, and while scripts/squash_classified.py does not cover the
+history: it names each special operation it does not classify (RunPython, RunSQL, SeparateDatabaseAndState, an
+operation the autodetector does not write, a special index, db_comment and the like, managed=False, anything that
+names project code), each classified file whose sha256 changed, each classified operation no longer there, each
+helper in a migrations package, each pre- or post_migrate hook and each reader of django_migrations not listed,
+and a frozen carry that no longer says what the history says (the guarded rights, the trigram columns). With
+--check it stops there; on 57248f7c it reads 605 files in 12 apps and 92 special operations, 75 of them RunPython:
+carry-schema 7, carry-seed 4, drop 64, regenerated 17.
+
+Then it deletes the old files and the one helper (_holds_money.py), runs makemigrations --name squashed_2026, names
+the autodetector's later parts _links, gives every fresh migration `replaces` (the app's old names split between
+its fresh migrations, every name once), and writes a 00NN_squashed_2026_special per app from the frozen source of
+what is carried: the trigram indexes (accounting, inventory, purchasing, sales), the numbering row and the 17
+guarded rights (core), the customs valuation default (purchasing), and the books' change log, which depends on
+every app's last fresh migration (web). It checks what it wrote and prints the files that still name the old
+history.
+
+Nothing runs it yet: the squash is the next commit.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

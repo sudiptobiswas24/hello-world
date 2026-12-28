@@ -1,0 +1,5 @@
+12:55 HEAD 44b22f8a
+15:52 pg-b ended: pg B exit=0 Ran 4176 tests in 10271.086s OK 
+15:52 start pg-c (MemAvailable 12.7 GB)
+19:12 pg-c: pg C exit=124 
+19:12 start ist (MemAvailable 13.5 GB)

@@ -1,0 +1,14 @@
+RISKS: O715 and O716 registered, TDS gaps found reading the code after the Stage 0 rehearsal
+
+O715: a vendor's TDS year starts at go-live. Nothing brings in what the old books credited to a vendor earlier in
+the financial year, or how much of it was taxed, so after a mid-year go-live a vendor near or past a 194C or 194Q
+threshold is under-deducted. It also questions O711's example: an old 90,000 and a new 20,000 pass 194C's 1,00,000,
+when tax is due on the whole. Moot at a 1 April go-live.
+
+O716: TDS on salary (section 192 of the 1961 Act, 392 of the 2025 Act), Form 24Q and Form 16 are not built. HANDOFF
+has named it since g23, but it was never registered, so no round picked it up.
+
+Gate: documentation only (docs/). No application code or test changed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

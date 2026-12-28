@@ -1,0 +1,16 @@
+gate: each app's migration tests get 18,000 seconds; the history's cost registered as O879
+
+Gate g135 stopped its migration lane at 12:52 on 26 December. A migration test undoes and redoes every
+migration after its own, and Django re-renders the models around each step. Waves 1 and 2 took the models
+from 358 to 426 and those chains up by half (cascade operations: accounting 3,144 to 4,992, inventory
+3,036 to 5,254, sales 4,438 to 6,598), and the same tests ran longer: assets 719 to 1,331 seconds,
+accounting 1,621 to 3,684. Inventory, sales and core were heading past the 7,000 each app had, which
+would have failed the lane with no test wrong. The limit is for a hang; 18,000 still stops one.
+
+O879 asks the owner whether to squash the migrations before the first real database: none has been
+built outside tests, so the history protects nobody yet, and the lane would take minutes.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

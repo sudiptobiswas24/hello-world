@@ -1,0 +1,23 @@
+review: returnable packaging: no movement is cancelled while a later decrease on its side stands
+
+cancel() refused to cancel an increase under a later decrease, but let a
+decrease be cancelled while a later decrease stood. That later one had
+recorded its refund by replaying layers with the cancelled one taking
+the cheap units first: sent 10 at 5 and 10 at 8, back 10 (refund 50),
+back 5 (refund 40); the first back cancelled, 15 back today refunded
+105 against 90 standing, and the register showed the customer refunded
+15 more than it was charged.
+
+Now a decrease is refused like an increase while a later decrease on its
+side stands; cancelled in the order the forward ran, the reverses leave
+20 held, 130.00 deposit, and the 20 back refund 130.00 exactly. A later
+increase still does not block: it records no figure that depends on an
+earlier movement.
+
+Failed without the fix: ADecreaseIsNotCancelledUnderALaterOne,
+"AssertionError: 200 != 400".
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

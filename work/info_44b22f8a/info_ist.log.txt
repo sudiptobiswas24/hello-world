@@ -1,0 +1,13 @@
+Found 10880 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+....................................................................................................The database refused a write: UNIQUE constraint failed: accounting_budgetline.budget_id, accounting_budgetline.account_id
+................................................................................................................................................................................................................................................................................................PASS sales payment_first notes=2 void_refund=False settled-with-balance 0/40
+..............................................................................................PASS sales payment_first notes=2 void_refund=True settled-with-balance 0/40
+..........PASS sales note_first notes=2 void_refund=False settled-with-balance 0/40
+.......PASS sales note_first notes=2 void_refund=True settled-with-balance 0/40
+.....PASS O24 a base-currency payment through a euro account is refused naming the currency  [1020 - EEFC EUR is kept in EUR; a payment through it is in EUR, not USD.]
+PASS O24 (mirror) a journal entry in base money on an account kept in euros is refused  [1020 EEFC EUR is kept in EUR; this entry carries base money only, so it is not posted to it. Record the movement as a payment in EUR.]
+..

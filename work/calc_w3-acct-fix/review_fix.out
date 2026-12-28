@@ -1,0 +1,21 @@
+REFUSALS
+R1 (finding 1) a part split off a capitalised draft keeps its machine: PATCH parent null -> 400;
+   uncapitalise of an asset standing on an entry another asset (not its own draft part) stands on -> refused.
+R2 (finding 2) the same days keyed twice at once on PostgreSQL: one done, one refused (overlap asked under the lock).
+R3 (finding 3) a replacement reinstated while a part of its slot (the part it replaced) is in service again -> refused;
+   also down a chain: A replaced by B replaced by C, C in service: A reinstated -> refused.
+R4 (finding 4) a component reinstated while its machine is disposed of -> refused (scrapped alone; replaced and
+   its replacement went with the machine).
+R5 (finding 5) a CategoryLife moved off a category whose assets were charged at it -> refused (400 over the API).
+R6 (finding 6) none: a letter added after an unsent one was deleted takes a new number, never one used.
+
+F1 machine after split: 80000 4000.00 screw residual 1000.00 ; plant account stays 100000
+F2 January extra shift once: 316.67 (twice it read 633.33 )
+F4 screw charged to October: 2216.67
+F5 Apr 337.78 May 633.33 base from June 113028.89 over 1777/15 months: ['954.10', '954.10', '954.10', '954.09', '954.10', '954.10', '954.10', '954.10']
+   December 954.10 January (at the 120-month life it stays on) 954.10
+F7 machine November extra shift: 211.11 (16-30 Nov only: 105.56 )
+F7 new screw November normal 190.00 extra 95.00
+F7 old screw to 15 Nov: 2375.00 (316.67 x 7 + 158.33)
+F8 residual percent 6,000 of 1,20,000: 5.00 ; 12,000 of 1,20,000: 10.00
+F9 default residual 5% of 1,20,000: 6000.00

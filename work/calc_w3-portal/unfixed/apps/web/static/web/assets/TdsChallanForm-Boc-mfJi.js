@@ -1,0 +1,1 @@
+import{i as e,t}from"./Challans-DA1Yzw5T.js";import{dt as n}from"./Toasts-Fe_plIhm.js";var r=n();function i(){return(0,r.jsx)(t,{kind:e})}export{i as default};

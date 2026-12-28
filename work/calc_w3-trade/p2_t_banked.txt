@@ -1,0 +1,15 @@
+Found 3 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E..
+======================================================================
+ERROR: IgstRefundClaimTests (unittest.loader._FailedTest.IgstRefundClaimTests)
+----------------------------------------------------------------------
+AttributeError: module 'apps.sales.tests_exports' has no attribute 'IgstRefundClaimTests'
+
+----------------------------------------------------------------------
+Ran 3 tests in 6.955s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...
+exit 1

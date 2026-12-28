@@ -1,0 +1,1 @@
+var e={open:`Being prepared`,submitted:`Submitted`,won:`Won`,lost:`Lost`},t={open:`draft`,submitted:`open`,won:`done`,lost:`cancelled`},n={endpoint:`/api/accounting/accounts/`,permission:`accounting.view_account`,query:{holds_money:`true`},label:e=>`${String(e.code)} · ${String(e.name)}`};export{e as n,t as r,n as t};

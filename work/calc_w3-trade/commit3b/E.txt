@@ -1,0 +1,22 @@
+w3: the reorder row shows on hand, so its figures add up to the projection (O830)
+
+The reorder screen and the night's requisition note showed On hand as
+available_at(), net of reservations, beside Committed, while projected()
+starts from on_hand_at(): reserved stock was taken off twice, and On hand
++ On order + Requisitioned - Committed did not come to the Projected
+shown. ReorderRule.on_hand() is the one shelf figure projected() and the
+row both read (nothing on a shelf nobody picks from).
+
+Test that failed without it:
+  tests_reorder ProjectionTests test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection
+    (Decimal('10.0000'), 0, 0, ...) != (Decimal('150'), 0, 0, ..., Decimal('10'))
+
+Two tests in apps/sales/tests_reservations.py (ReorderSeesReservationsTests)
+asserted On hand 5 for 30 on the shelf with 25 reserved: the defect itself.
+They now assert On hand 30, Committed 25, Projected 5, and that the row foots
+(30 + 0 + 0 - 25 = 5; shown as available it came to -20 beside 5).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

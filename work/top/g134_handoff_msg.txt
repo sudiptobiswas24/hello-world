@@ -1,0 +1,9 @@
+HANDOFF: g134 pushed, salary TDS and its forms, with its gate
+
+g134 (O693, O715, O716, O717, O718) passed all six lanes on one tip and is pushed. The entry gives each lane's
+figures, why pg-c waited for the migration lane, and what the accountant confirms before the first real payroll.
+
+Gate: documentation only (docs/). No application code or test changed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,24 @@
+w3 review: a part comes back only onto its machine in service, and never beside another part of its place
+
+What was wrong: reinstate() of a component asked one thing only, that the part which replaced it was not in
+service, and asked it one way. A replacement was reinstated while the part it had replaced stood again (both
+screws in service: 1,24,000 on the plant account for a machine with one screw, both depreciated); a part
+scrapped on its own, or one replaced whose replacement later went with the machine, came back onto a machine
+sold since and was charged 316.67 a month on it. place_in_service asked both (_refuse_a_part_out_of_turn);
+its reverse did not. Review findings 3 and 4, probes p1, q1 and q1b.
+
+What is true now: both ways onto a machine share the checks. _refuse_off_its_machine refuses a part whose
+machine is not in service (disposed of: "reinstate the machine first"); _refuse_a_second_in_its_place walks
+the part's place on the machine (the part it replaced, the part that replaced it, each of theirs, every way)
+and refuses while another of them is in service. place_in_service asks the second as well, leaving out the
+part it takes off that day. reinstate() now holds the machine and the part it replaced first (held_first, as
+place_in_service does), and a machine's own reinstate takes its parts and their replaced parts in key order.
+A part that went with its machine still comes back only with it.
+
+Failed without the fix: AReinstatedPartTests (four tests, "ValidationError not raised").
+apps.assets in full and apps.accounting.tests_annual OK; audit_invariants clean; makemigrations --check clean.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

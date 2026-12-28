@@ -1,0 +1,26 @@
+Found 1174 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...........................................................................................................................   refused: ['SDN-2026-00001 is a debit note: no goods move on it, so it has no e-way bill.']
+PASS O235 an e-way bill is not built for a debit note (no goods move on it)  [refused]
+.PASS O235 reverse: a credit note on a debit note is ntty C naming the debit note, 1,180.00  [C SDN-2026-00001 1180.00]
+.PASS O235 GSTR-1: a debit note on a small B2C sale adds 500 to B2CS, not CDNUR/CDNR  [b2cs 15000.00->15500.00 cdnur 0 cdnr 0]
+.PASS O235 export under LUT: debit note is zero tax, CDNUR EXPWOP ntty D, e-invoice DBN/EXPWOP  [tax 0.00 cdnur [('exp_without_payment', 'D', Decimal('8345.68'))] json [{'typ': 'EXPWOP', 'ntty': 'D', 'nt_num': 'SDN-2026-00001', 'nt_dt': '10-09-2026', 'val': Decimal('8345.68'), 'itms': [{'num': 1, 'itm_det': {'rt': Decimal('0'), 'txval': Decimal('8345.68'), 'iamt': Decimal('0.00'), 'csamt': Decimal('0')}}]}] supTyp EXPWOP]
+PASS    rate on the note  [83.45678900 total 100.00]
+.PASS O235 the debit note is in October's CDNR and Table 13, September's return untouched  [sep cdnr 0 oct docs [{'kind': 'debit_notes', 'from': 'SDN-2026-00001', 'to': 'SDN-2026-00001', 'total': 1, 'cancelled': 0}]]
+PASS O235 GSTR-3B October 3.1(a) IGST carries the note's 180.00  [igst 180.00]
+.PASS O235 Rule 53: the print says Debit Note, names the invoice and its date, HSN, tax  [{}]
+.PASS O235 e-invoice DBN: required keys present, values foot, RefDtls names the invoice  [missing [] []; item {'SlNo': '1', 'PrdDesc': 'Rate agreed at 126: SACK - Woven sack', 'IsServc': 'N', 'HsnCd': '63053300', 'Qty': 1.0, 'UnitPrice': 976.1, 'TotAmt': 976.1, 'Discount': 0.0, 'AssAmt': 976.1, 'GstRt': 18.0, 'IgstAmt': 175.7, 'CgstAmt': 0.0, 'SgstAmt': 0.0, 'CesRt': 0.0, 'CesAmt': 0.0, 'TotItemVal': 1151.8, 'Unit': 'KGS'}; parts 1180.0 vs 1180.0]
+.   HSN rows: [('63053300', 'KGS', Decimal('18.0000'), Decimal('123476.10'), Decimal('1000.0000')), ('996511', 'NA', Decimal('18.0000'), Decimal('3023.90'), Decimal('0'))]
+PASS O235 GSTR-1 HSN summary: debit note adds 1,000.00 taxable to the goods HSN row (not a UQC NA row), no warning  [goods HSN under NA []; uqcs ['KGS', 'NA'] qty 1000.0000->1000.0000 taxable 125500.00->126500.00 warnings []]
+.PASS O235 a debit note on an invoice already credited in full is refused  [refused]
+.PASS O235 a debit note on an invoice whose IRN is cancelled is refused  [refused]
+.PASS O235 reverse: a DBN whose IRN is cancelled is reversed in the books and off GSTR-1; Table 13 counts the DN cancelled once  [AR 18880->17700, cdnr 0, docs {'invoices': (1, 0), 'debit_notes': (1, 1), 'credit_notes': (1, 1)}]
+.   refused: ['RV-2026-00001 is dated before e-invoicing began.']
+PASS O238 an e-invoice payload is not built for a receipt voucher  [refused]
+.PASS O238 Table 11A: received 3,000/540 less refunded 1,000/180 = 2,000/360 net for the month  [taxable 2000.00 tax 360.00 rows [{'supply': 'intra', 'place_of_supply': '27', 'rate': Decimal('18.0000'), 'igst': Decimal('0'), 'cgst': Decimal('180.00'), 'sgst': Decimal('180.00'), 'cess': Decimal('0'), 'taxable': Decimal('2000.00')}]]
+.PASS O238 Table 13: the receipt voucher and refund voucher are not counted as an invoice and a credit note  [documents [{'kind': 'receipt_vouchers', 'from': 'RV-2026-00001', 'to': 'RV-2026-00001', 'total': 1, 'cancelled': 0}, {'kind': 'refund_vouchers', 'from': 'RF-2026-00001', 'to': 'RF-2026-00001', 'total': 1, 'cancelled': 0}]]
+.PASS O238 Rule 50/51 content: own series, amount, rate, reverse charge, receipt voucher date  [{} numbers RV-2026-00001 RF-2026-00001]
+.......................................................................................................................................................................................................................................................................................................................................................xROLE MATRIX (issue SI, voucher, pay, ledger, list SI, list PV, list challans, awaiting) {'Sales Rep': [403, 403, 403, 403, 403, 403, 403, 403], 'Warehouse Staff': [403, 403, 403, 403, 403, 403, 403, 403], 'Purchasing Clerk': [403, 403, 403, 403, 403, 403, 403, 403], 'AR Manager': [403, 403, 403, 403, 403, 403, 403, 403], 'HR Admin': [403, 403, 403, 403, 403, 403, 403, 403]}
+...LEDGER LEAK status 400 None
+............................................................................................................................................exit=143

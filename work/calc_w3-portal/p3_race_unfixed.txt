@@ -1,0 +1,18 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+F
+======================================================================
+FAIL: test_two_calls_for_one_key_leave_one_unread (apps.web.tests_notification_race.TwoNotifyAtOnceTests.test_two_calls_for_one_key_leave_one_unread)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_notification_race.py", line 27, in test_two_calls_for_one_key_leave_one_unread
+    self.assertEqual(len(rows), 1, rows)
+AssertionError: 2 != 1 : [('Invoices overdue: 4', None), ('Invoices overdue: 5', None)]
+
+----------------------------------------------------------------------
+Ran 1 test in 18.839s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+EXIT 1

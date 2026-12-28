@@ -1,0 +1,10 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+OUTCOMES ["refused: ['Nothing more is owed: 400.00 is booked already.']", 'done'] [Decimal('400.00')]
+.
+----------------------------------------------------------------------
+Ran 1 test in 18.859s
+
+OK
+Destroying test database for alias 'default'...

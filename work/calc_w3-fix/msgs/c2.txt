@@ -1,0 +1,29 @@
+w3: O822 a print design's approval is read off the customer's artwork in sales
+
+A design's approval was kept twice: PrintDesign.approved_on/approved_by,
+which readiness() and planning read, and sales.Artwork's versions, which
+the release gate reads. A design approved on itself while the customer's
+v2 waited in sales read as ready to print.
+
+PrintDesign.artwork now names the customer's artwork in sales (another
+customer's is refused), and approval(), is_approved() and readiness()
+read its latest version sent to the customer, approved, on an active
+artwork. The design's own fields are gone; the API reads the version,
+day and person off the artwork, and the design screen picks the artwork.
+The process engineer may read artworks to pick one.
+
+Migration 0100 links each approved design printing one bag to the
+customer's standing artwork for it, or records one with a v1 approved on
+the design's day by its person, and writes the old approval into the
+design's notes before the fields go. The demo's atta design names its
+artwork (apps/web/demo_w3fix.py, one line in load_demo).
+
+Failed without the fix: tests_cylinders TheApprovalIsTheArtworksInSalesTests,
+every test at its first design ("TypeError: PrintDesign() got unexpected
+keyword arguments: 'artwork'"): the design had no tie to the artwork whose
+v2 waited, so nothing could read it.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

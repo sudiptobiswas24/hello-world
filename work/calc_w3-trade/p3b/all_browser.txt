@@ -1,0 +1,18 @@
+Found 50 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...............................................F..
+======================================================================
+FAIL: test_the_buyer_given_then_their_overdue_lines_and_the_workbook (apps.web.tests_browser_pur2.PendingOrderLinesInTheBrowserTests.test_the_buyer_given_then_their_overdue_lines_and_the_workbook)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_browser_pur2.py", line 78, in test_the_buyer_given_then_their_overdue_lines_and_the_workbook
+    self.assertIn("<v>600.00</v>", sheet)
+AssertionError: '<v>600.00</v>' not found in '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="11" customWidth="1"/><col min="3" max="3" width="28" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="30" customWidth="1"/><col min="6" max="6" width="8" customWidth="1"/><col min="7" max="7" width="12" customWidth="1"/><col min="8" max="8" width="12" customWidth="1"/><col min="9" max="9" width="12" customWidth="1"/><col min="10" max="10" width="12" customWidth="1"/><col min="11" max="11" width="18" customWidth="1"/><col min="12" max="12" width="9" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">Pending order lines as of 27-12-2026</t></is></c></row><row r="2"><c r="A2" s="1" t="inlineStr"><is><t xml:space="preserve">Order</t></is></c><c r="B2" s="1" t="inlineStr"><is><t xml:space="preserve">Order date</t></is></c><c r="C2" s="1" t="inlineStr"><is><t xml:space="preserve">Vendor</t></is></c><c r="D2" s="1" t="inlineStr"><is><t xml:space="preserve">Buyer</t></is></c><c r="E2" s="1" t="inlineStr"><is><t xml:space="preserve">Item</t></is></c><c r="F2" s="1" t="inlineStr"><is><t xml:space="preserve">Unit</t></is></c><c r="G2" s="1" t="inlineStr"><is><t xml:space="preserve">Ordered</t></is></c><c r="H2" s="1" t="inlineStr"><is><t xml:space="preserve">Received</t></is></c><c r="I2" s="1" t="inlineStr"><is><t xml:space="preserve">Billed</t></is></c><c r="J2" s="1" t="inlineStr"><is><t xml:space="preserve">Open</t></is></c><c r="K2" s="1" t="inlineStr"><is><t xml:space="preserve">Due on</t></is></c><c r="L2" s="1" t="inlineStr"><is><t xml:space="preserve">Days late</t></is></c></row><row r="3"><c r="A3" s="0" t="inlineStr"><is><t xml:space="preserve">PO-2026-00001</t></is></c><c r="B3" s="2"><v>46368</v></c><c r="C3" s="0" t="inlineStr"><is><t xml:space="preserve">Polymer Supplier</t></is></c><c r="D3" s="0" t="inlineStr"><is><t xml:space="preserve">Mohan Buyer</t></is></c><c r="E3" s="0" t="inlineStr"><is><t xml:space="preserve">PP-RAFFIA - Polypropylene raffia</t></is></c><c r="F3" s="0" t="inlineStr"><is><t xml:space="preserve">kg</t></is></c><c r="G3" s="3"><v>1000</v></c><c r="H3" s="3"><v>400</v></c><c r="I3" s="3"><v>0</v></c><c r="J3" s="3"><v>600</v></c><c r="K3" s="2"><v>46373</v></c><c r="L3" s="0"><v>10</v></c></row></sheetData><autoFilter ref="A2:L3"/></worksheet>'
+
+----------------------------------------------------------------------
+Ran 50 tests in 1175.070s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+exit 1

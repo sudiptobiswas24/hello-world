@@ -1,0 +1,18 @@
+Found 284 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..........................................................E.................................................................................................................................................................................................................................
+======================================================================
+ERROR: test_a_note_names_only_a_return_that_brought_those_goods_back (apps.sales.tests_return_inspection.CreditedByHandFromItsInvoiceTests.test_a_note_names_only_a_return_that_brought_those_goods_back)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/sales/tests_return_inspection.py", line 372, in test_a_note_names_only_a_return_that_brought_those_goods_back
+    ar = self.ar()
+         ^^^^^^^^^
+TypeError: 'Account' object is not callable
+
+----------------------------------------------------------------------
+Ran 284 tests in 775.287s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...

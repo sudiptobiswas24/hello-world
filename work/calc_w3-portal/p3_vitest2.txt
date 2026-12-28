@@ -1,0 +1,49 @@
+
+ RUN  v5.0.3 /home/user/work/w3-portal/frontend
+
+ ❯ src/forms/Lines.test.tsx (5 tests | 1 failed) 7610ms
+   ❯ the add row choosing a charge (O495) (5)
+     × adds freight at the price typed, named by its charge, with no taxes named 5729ms
+ ❯ src/views/RecordScreen.render.test.tsx (4 tests | 1 failed) 7912ms
+   ❯ a new record's box typed in and cleared (inv6) (1)
+     × is sent empty, so the server refuses it, where a box left alone is not sent 5499ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/forms/Lines.test.tsx > the add row choosing a charge (O495) > adds freight at the price typed, named by its charge, with no taxes named
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/forms/Lines.test.tsx:57:3
+     55|
+     56| describe("the add row choosing a charge (O495)", () => {
+     57|   it("adds freight at the price typed, named by its charge, with no ta…
+       |   ^
+     58|     const asked = serve(["accounting.view_chargetype"]);
+     59|     const added: NewLine[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/views/RecordScreen.render.test.tsx > a new record's box typed in and cleared (inv6) > is sent empty, so the server refuses it, where a box left alone is not sent
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/views/RecordScreen.render.test.tsx:80:3
+     78|
+     79| describe("a new record's box typed in and cleared (inv6)", () => {
+     80|   it("is sent empty, so the server refuses it, where a box left alone …
+       |   ^
+     81|     const posted = serve({ cha_charges: [EMPTY] });
+     82|     show("/purchasing/bills-of-entry/new", <Entry />);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 41 passed (43)
+      Tests  2 failed | 169 passed (171)
+   Start at  21:52:13
+   Duration  272.78s (environment 70%, import 12%, tests 10%, transform 8%)
+
+Environment  jsdom was created 43 times · 502.12s total, 70% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+EXIT 1

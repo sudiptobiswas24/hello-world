@@ -1,0 +1,23 @@
+w3: O820 what came off a step is the step's own record, bookings only where it keeps none
+
+job_view._came_off showed max(time-booked quantity, step count): 600
+booked on time bookings and 400 counted on the step screen read 600,
+which neither record said came off. One flow could be recorded two ways
+and nothing said which counted.
+
+The step's own record counts where it keeps one (the run's output for
+the last step, the step counts for an earlier one, what came back for an
+outside one), as scrap.py holds the flow to it; a step that keeps none
+is read off its bookings. 600/400 reads 400, 1,800/1,500 reads 1,500,
+700 booked with nothing counted reads 700.
+
+Failed without the fix: tests_job_view
+test_the_steps_own_count_is_what_came_off_and_bookings_only_where_it_keeps_none
+(Decimal('600.0000') != Decimal('400')), and
+test_a_step_counted_twice_over_is_not_added_up
+(('10 Extrude', Decimal('1800.0000')) != ('10 Extrude', Decimal('1500'))).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

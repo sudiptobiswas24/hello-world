@@ -1,0 +1,8 @@
+Migrations for 'accounting':
+  apps/accounting/migrations/0053_duedaterule_tdsfigure_tdsstatement.py
+    + Create model DueDateRule
+    + Create model TdsFigure
+    + Create model TdsStatement
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0109_tdscharge.py
+    + Create model TdsCharge

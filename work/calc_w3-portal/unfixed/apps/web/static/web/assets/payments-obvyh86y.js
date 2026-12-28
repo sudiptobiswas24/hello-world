@@ -1,0 +1,1 @@
+import{f as e,h as t}from"./Toasts-Fe_plIhm.js";var n=n=>({endpoint:`/api/hr/payments/`,permission:`accounting.view_payment`,query:{unapplied:`true`,...n},label:n=>`${String(n.number)} · ${t(n.amount)} · ${e(n.payment_date)} · ${String(n.party_name??``)}`}),r=e=>e==null?``:String(e);export{n,r as t};

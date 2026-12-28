@@ -1,0 +1,30 @@
+w3: O813 a counter's movement is a run's only if that run was on the machine throughout
+
+post_reading gave a reading's whole movement since the reading before to
+the run on the machine when it arrived. A loom changed over from WO-A to
+WO-B between two readings gave WO-B every pick WO-A wove; a bridge that
+held its readings through an outage gave hours of WO-A's picks to the
+run on the loom when it reconnected.
+
+A reading now keeps when the counter showed it (taken_at, the bridge's
+word, refused if still to come or before the reading it counts from) and
+the run on the machine then (running; none when the run on it now was
+released after that moment). Its movement is a run's only if the reading
+before was read on the same run; otherwise it is nobody's and says why.
+Migration 0101 takes a kept reading's run as the one it was read on.
+
+Changeover: 1,000,000 to 1,050,000 on WO-A (13.333336 kg); WO-B named on
+the loom; 1,080,000 nobody's; 1,100,000 WO-B's 20,000 picks, 5.333335 kg
+(was 13.333). Held through an outage from 09:00 to 11:00 with WO-B
+released at 10:30: WO-B is given 8.000002 kg, not 26.667.
+
+Failed without the fix: tests_counters ACounterReadsOneRunAtATimeTests,
+all four (the reading kept no run it was read on, post_reading took no
+taken_at, the API answered 400). Asked without the new field, the
+changeover reading went to WO-B: (30000.000, WO-2026-00002, 8.000002)
+!= (30000, None, None).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

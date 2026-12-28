@@ -1,0 +1,22 @@
+w3 review: a supplementary debit note's IGST on an export stays on the buyer, where no claim was ever possible
+
+What was wrong: is_export() admits a debit note, so claim_as_it_posts moved its IGST off the buyer to the IGST
+refund receivable. But customs refund on the shipping bill alone (CGST rule 96), a shipping bill refuses a note, and
+a refund claim line needs a shipping bill: nothing could ever clear it. A note of USD 100.00 on the export moved
+1,485.00 into the receivable (20,467.80 to 21,952.80), asked of neither the buyer nor customs. The build report had
+said such a note "is not claimed under rule 96 here"; the code had moved the money.
+
+What is true now: a debit note claims nothing as it posts, and claim_back refuses one in words. Its IGST stays on the
+buyer's account (owed 118.00, 18.00 of it IGST), shown as IGST still on the buyer on the export screen, which no
+longer offers Claim IGST back for a note (the export invoice API now gives `debits`). The route for such IGST is a
+question for the tax adviser.
+
+Tests that failed without the fix: apps.sales.tests_exports.DebitNoteTests.
+test_a_supplementary_debit_notes_igst_stays_on_the_buyer (amount due 100.00 where 118.00 was expected);
+apps.web.tests_browser_exports...test_a_debit_notes_igst_stays_on_the_buyer_and_no_claim_is_offered without the
+screen's change ("Locator expected to have count '0'"). ExportApiTests drives it over the API as the AR Manager.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

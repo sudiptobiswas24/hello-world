@@ -1,0 +1,11 @@
+Found 112 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...............The database refused a write: UNIQUE constraint failed: purchasing_receivingtolerance.item_id, purchasing_receivingtolerance.vendor_id
+.................................................................................................
+----------------------------------------------------------------------
+Ran 112 tests in 392.054s
+
+OK
+Destroying test database for alias 'default'...
+exit 0

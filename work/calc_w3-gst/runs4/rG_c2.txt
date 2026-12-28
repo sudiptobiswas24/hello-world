@@ -1,0 +1,12 @@
+Found 86 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+........................................xROLE MATRIX (issue SI, voucher, pay, ledger, list SI, list PV, list challans, awaiting) {'Sales Rep': [403, 403, 403, 403, 403, 403, 403, 403], 'Warehouse Staff': [403, 403, 403, 403, 403, 403, 403, 403], 'Purchasing Clerk': [403, 403, 403, 403, 403, 403, 403, 403], 'AR Manager': [403, 403, 403, 403, 403, 403, 403, 403], 'HR Admin': [403, 403, 403, 403, 403, 403, 403, 403]}
+...LEDGER LEAK status 400 None
+..........................................
+----------------------------------------------------------------------
+Ran 86 tests in 527.220s
+
+OK (expected failures=1)
+Destroying test database for alias 'default'...
+exit=0

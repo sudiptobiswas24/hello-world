@@ -1,0 +1,26 @@
+Operations to perform:
+  Apply all migrations: accounting, admin, assets, auth, contenttypes, core, gst, hr, inventory, manufacturing, planning, purchasing, quality, sales, sessions
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 111, in wrapper
+    res = handle_func(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/commands/migrate.py", line 300, in handle
+    emit_pre_migrate_signal(
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/sql.py", line 32, in emit_pre_migrate_signal
+    models.signals.pre_migrate.send(
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/dispatch/dispatcher.py", line 189, in send
+    response = receiver(signal=self, sender=sender, **named)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/squash_guard.py", line 80, in refuse_a_history_stopped_part_way
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash").

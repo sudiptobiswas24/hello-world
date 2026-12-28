@@ -1,0 +1,99 @@
+Found 364 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+................................................................................................................................................................................................................
+O376 routes swept: 30 calls: 240
+.............................set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+   /api/inventory/items/5/ 200 True
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 True
+   /api/inventory/items/?ordering=standard_cost 200 True
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+SU ['/api/inventory/items/5/', '/api/core/history/?model=inventory.item&id=5', '/api/inventory/items/?search=TAPE', '/api/inventory/items/?ordering=standard_cost']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Quality Inspector ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Warehouse Staff ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Sales Rep ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Process Engineer ['/api/core/history/?model=inventory.item&id=5']
+   /api/inventory/items/5/ 200 False
+   /api/inventory/items/5/history/ 404 False
+   /api/inventory/items/5/revaluations/ 404 False
+   /api/core/history/ 400 False
+   /api/core/history/?model=inventory.item&id=5 200 True
+   /api/core/audit-log/ 404 False
+   /api/core/events/?model=inventory.item&id=5 404 False
+   /api/inventory/items/?search=TAPE 200 False
+   /api/inventory/items/?ordering=standard_cost 200 False
+   /api/inventory/items/?standard_cost=7.7777 400 False
+   /api/inventory/items/?format=csv 404 False
+   /api/inventory/items/export/ 404 False
+Purchasing Clerk ['/api/core/history/?model=inventory.item&id=5']
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+run cost needle 91.711340
+SU ['/api/core/edit-log/', '/api/manufacturing/work-orders/1/']
+.set_standard_cost 200 b'{"item":{"id":5,"sku":"TAPE-1000","gtin":null,"name":"PP tape, 1000 denier","description":"","item_type":"goods","stock_class":"","uom":1,"track_inventory":true,"tracking":"none","costing_method":"sta'
+SU leaks ['/api/core/edit-log/', '/api/inventory/items/']
+........The database refused a write: CHECK constraint failed: shipped_quantity_positive
+....................................................The database refused a write: CHECK constraint failed: received_quantity_positive
+................................................................
+----------------------------------------------------------------------
+Ran 364 tests in 1795.213s
+
+OK
+Destroying test database for alias 'default'...
+exit=0

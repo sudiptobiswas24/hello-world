@@ -1,0 +1,122 @@
+Found 5 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.FFFF
+======================================================================
+FAIL: test_a_receipt_booked_wrong_is_reversed_and_the_claim_then_voided (apps.sales.tests_exports.RefundClaimTests.test_a_receipt_booked_wrong_is_reversed_and_the_claim_then_voided)
+C4 and C5.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/sales/tests_exports.py", line 382, in test_a_receipt_booked_wrong_is_reversed_and_the_claim_then_voided
+    row = receive(claim.lines.get(), D("20467.80"), self.bank, on_date=datetime.date(2026, 11, 5))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/sales/exports.py", line 808, in receive
+    lock_rows(claim, line)
+  File "/home/user/work/w3-trade/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 238, in taken
+    raise LockedOutsideATransaction(
+apps.core.lock_order.LockedOutsideATransaction: sales.igstrefundclaim locked outside any transaction the code opened, at core/models.py:198 lock_rows < sales/exports.py:808 receive: the lock is gone when the statement ends. Open one where the decision is made.
+
+======================================================================
+FAIL: test_a_short_refund_leaves_the_rest_and_no_more_than_it (apps.sales.tests_exports.RefundClaimTests.test_a_short_refund_leaves_the_rest_and_no_more_than_it)
+C3b: 20,000.00 received leaves 467.80; 467.81 is refused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/sales/tests_exports.py", line 371, in test_a_short_refund_leaves_the_rest_and_no_more_than_it
+    receive(line, D("20000"), self.bank, on_date=datetime.date(2026, 11, 5))
+  File "/home/user/work/w3-trade/apps/sales/exports.py", line 808, in receive
+    lock_rows(claim, line)
+  File "/home/user/work/w3-trade/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 238, in taken
+    raise LockedOutsideATransaction(
+apps.core.lock_order.LockedOutsideATransaction: sales.igstrefundclaim locked outside any transaction the code opened, at core/models.py:198 lock_rows < sales/exports.py:808 receive: the lock is gone when the statement ends. Open one where the decision is made.
+
+======================================================================
+FAIL: test_claimed_lodged_and_received (apps.sales.tests_exports.RefundClaimTests.test_claimed_lodged_and_received)
+C1 and C3: 20,467.80 claimed, received into the bank on 5 November.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/sales/tests_exports.py", line 364, in test_claimed_lodged_and_received
+    receive(line, D("20467.80"), self.bank, on_date=datetime.date(2026, 11, 5), reference="SCROLL-11")
+  File "/home/user/work/w3-trade/apps/sales/exports.py", line 808, in receive
+    lock_rows(claim, line)
+  File "/home/user/work/w3-trade/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 238, in taken
+    raise LockedOutsideATransaction(
+apps.core.lock_order.LockedOutsideATransaction: sales.igstrefundclaim locked outside any transaction the code opened, at core/models.py:198 lock_rows < sales/exports.py:808 receive: the lock is gone when the statement ends. Open one where the decision is made.
+
+======================================================================
+FAIL: test_what_a_claim_refuses (apps.sales.tests_exports.RefundClaimTests.test_what_a_claim_refuses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/sales/tests_exports.py", line 419, in test_what_a_claim_refuses
+    receive(line, D("1"), self.bank, on_date=datetime.date(2026, 10, 1))
+  File "/home/user/work/w3-trade/apps/sales/exports.py", line 808, in receive
+    lock_rows(claim, line)
+  File "/home/user/work/w3-trade/apps/core/models.py", line 198, in lock_rows
+    list(row_lock_query(type(instance), instance.pk, no_key=not deleting))
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 386, in __iter__
+    self._fetch_all()
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1954, in _fetch_all
+    self._result_cache = list(self._iterable_class(self))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 273, in __iter__
+    for row in compiler.results_iter(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1572, in results_iter
+    results = self.execute_sql(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 537, in checked_execute_sql
+    taken(self.connection, self.query.model._meta.label_lower,
+  File "/home/user/work/w3-trade/apps/core/lock_order.py", line 238, in taken
+    raise LockedOutsideATransaction(
+apps.core.lock_order.LockedOutsideATransaction: sales.igstrefundclaim locked outside any transaction the code opened, at core/models.py:198 lock_rows < sales/exports.py:808 receive: the lock is gone when the statement ends. Open one where the decision is made.
+
+----------------------------------------------------------------------
+Ran 5 tests in 9.257s
+
+FAILED (failures=4)
+Destroying test database for alias 'default'...
+exit 1

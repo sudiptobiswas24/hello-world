@@ -1,0 +1,27 @@
+head=009e17c3 (+ working tree) start=2026-12-26T18:00:37Z load=17.01 17.15 18.00
+Found 2092 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+....................................................................................425 objects imported automatically (use -v 2 for details).
+
+...........sssss.s...Internal Server Error: /api/boom/
+Traceback (most recent call last):
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/tests_errors.py", line 26, in boom
+    raise RuntimeError("the loom caught fire")
+RuntimeError: the loom caught fire
+......................................................................................................................................................................................................................................................O17-STATUSES [(('country', 'delete'), 404), (('country', 'patch'), 200), (('country', 'post'), 405), (('country', 'put'), 200), (('filter', 'post'), 400), (('tag', 'delete'), 204), (('tag', 'patch'), 200), (('tag', 'post'), 405)]
+O17-STATUSES [(('einvoice', 'allow'), ''), (('einvoice', 'patch'), 404), (('einvoice', 'post'), 404), (('einvoice', 'put'), 404), (('eway', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('eway', 'patch'), 405), (('eway', 'post'), 405), (('eway', 'put'), 405), (('gstr2b', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('gstr2b', 'delete'), 204), (('gstr2b', 'patch'), 405), (('gstr2b', 'post'), 405), (('gstr2b', 'put'), 405)]
+O17-STATUSES []
+..................................................P07 routes tried: 2926
+.............s.......
+O45 posted models whose admin lacks the shared mixin: []
+..............P07 control (passed session) got 200 on 219; password-only reached 0
+...........................................................................................................................................................................................................................

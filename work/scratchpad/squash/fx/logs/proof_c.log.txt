@@ -1,0 +1,20 @@
+NOTICE:  database "sq_fx_c" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+before: rows, fresh names = 623|0
+head=61a927cd dirty=29 load=12.61 13.34 14.57
+migrate: exit=0 seconds=12.875844987
+check: exit=0 seconds=7.833389907
+show: exit=0 seconds=7.306190510
+mm: exit=0 seconds=9.256747252
+migrate said: Operations to perform: Running migrations: 
+showmigrations: [X] 39, [ ] 0, squashed lines 21
+makemigrations said: No changes detected
+after: rows, fresh names = 644|21
+sq_fx_c {"col": 6152, "con": 3408, "db": 1, "defacl": 2, "ext": 2, "extfn": 2, "fn": 2, "idx": 3122, "nsp": 1, "rel": 919, "role": 1, "seq": 459, "trg": 456}
+pg_dump exit=0
+/tmp/claude-0/s/887869910331/scratchpad/squash/fx/c/dump_sq_fx_c.sql 67435 lines; 21330 normalised
+sq_fx_c tables 460 with rows {"auth_group": 1, "auth_group_permissions": 1, "auth_permission": 1769, "core_documentnumbering": 1, "core_guardedright": 17, "core_recordevent": 7, "django_content_type": 426, "purchasing_customsvaluationdefault": 1} django_migrations 644
+catalogue vs sq_rv_old: 0 lines differ
+normalised dump vs sq_rv_old: 0 lines differ
+rows vs sq_rv_old: 0 lines differ; row lines 2223

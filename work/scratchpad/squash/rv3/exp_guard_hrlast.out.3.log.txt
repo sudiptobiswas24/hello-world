@@ -1,0 +1,79 @@
+Operations to perform:
+  Apply all migrations: accounting, admin, assets, auth, contenttypes, core, gst, inventory, manufacturing, planning, purchasing, quality, sales, sessions, web
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 111, in wrapper
+    res = handle_func(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/commands/migrate.py", line 299, in handle
+    pre_migrate_apps = pre_migrate_state.apps
+                       ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/utils/functional.py", line 47, in __get__
+    res = instance.__dict__[self.name] = self.func(instance)
+                                         ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/db/migrations/state.py", line 589, in apps
+    return StateApps(self.real_apps, self.models)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/db/migrations/state.py", line 660, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field inventory.Indent.department was declared with a lazy reference to 'hr.department', but app 'hr' isn't installed.
+The field inventory.Indent.requested_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field inventory.StoreIssue.department was declared with a lazy reference to 'hr.department', but app 'hr' isn't installed.
+The field inventory.StoreIssue.receiver was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.BagCount.operator was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.BagCount.supervisor was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.BagCount.voided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.Bale.packed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.CoatingCheck.checked_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.CoatingCheck.conceded_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.Complaint.decided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.CorrectiveAction.owner was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.CorrectiveAction.verified_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.CrewAssignment.employee was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.Downtime.booked_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.Downtime.voided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FabricRoll.approved_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FabricRoll.weighed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FabricRoll.woven_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FilmRoll.conceded_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FilmRoll.weighed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.FilmRoll.weight_approved_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.LoomStation.supervisors was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.LoomStation_supervisors.employee was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.LoomWaste.voided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.LoomWaste.weighed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MachineClock.crew was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MachineClock.started_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MachineClock.stopped_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MachineClock_crew.employee was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MaintenanceJob.technician was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MaintenanceLabour.technician was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MaintenanceRequest.raised_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.MeterReading.read_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.PhotoCheck.taken_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.ProcessRoll.conceded_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.ProcessRoll.weighed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.ProcessRoll.weight_approved_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.ProductionEntry.operator was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.QualityAlert.decided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.QualityAlert.owner was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.QualityAlert.raised_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.RollMount.mounted_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.SpareIssue.issued_to was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeCount.counted_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeCount.voided_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeDoff.conceded_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeDoff.weighed_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeDoff.weight_approved_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TapeLoad.loaded_by was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TimeBooking.operators was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.
+The field manufacturing.TimeBooking_operators.employee was declared with a lazy reference to 'hr.employee', but app 'hr' isn't installed.

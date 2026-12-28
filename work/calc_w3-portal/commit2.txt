@@ -1,0 +1,47 @@
+w3: L7 WhatsApp as a channel of the notification centre: template messages a rule sends to contacts who opted in, delivery by the provider's signed webhook, a failed one sent again once
+
+Part 2 of w3-portal (calc_w3-portal/whatsapp_scenarios.py, W1-W16, H1-H10, N1-N3).
+
+What is true now:
+- Templates as the provider approved them (apps/core/whatsapp.py WhatsAppTemplate, Settings > WhatsApp
+  templates): Meta's name and language forms, a body of at most 1,024 characters with places {{1}} to {{n}}. Once
+  sent, its name, language and body are kept: switched off, never changed or deleted.
+- Opt-in per contact (WhatsAppOptIn, Sales > Customers > WhatsApp opt-ins): the number (E.164 digits), the day,
+  how, the proof and who recorded it; one standing a contact; never edited or deleted, withdrawn on a day
+  (correction_date) and recorded afresh. A contact's STOP on WhatsApp withdraws it; a replayed STOP, or one dated
+  before a later opt-in, withdraws nothing.
+- Sent as an action of wave 2's rules engine (Rule.action "whatsapp": the template, whose people, what fills each
+  place: a field, a field up to three steps away, or a figure apps/portal/told.py registers - an invoice's total,
+  amount due and e-way bill, an order's total, a delivery's e-way bill). Which events send what is set up on the
+  Rules screen; nothing is coded into sales. It runs after the event commits; a rule that could not send is
+  refused beside its box.
+- Each message kept on its record (WhatsAppMessage, shown on every record's trail and in Sales > Customers >
+  WhatsApp messages) with what it said and its delivery status, moved on by the provider's webhook
+  (/api/core/whatsapp/webhook/): X-Hub-Signature-256 checked against the app secret, each receipt kept once (a
+  replay changes nothing), a status never moved back, a receipt heard before the provider's answer applied once it
+  is (looked up after that answer commits), a receipt without its id or a body out of shape changing nothing.
+  No message to a contact without a standing opt-in.
+- A failed message is listed and sent again once by whoever may (core.resend_whatsappmessage): the second try
+  names the first (one-to-one) and is made holding its row; a failed second try is never sent a third time. Each
+  failure is told through the notification centre, under one key, to whoever may send it again, with how many
+  wait.
+- Provider-neutral in Meta's Cloud API shape ("meta"), a fake one for tests and DEBUG ("fake"); credentials from
+  the settings only. Not set up, a message is kept failed, saying so.
+- Roles: the Controller keeps templates and rules; the Sales Manager and the AR Manager record opt-ins and their
+  withdrawal, read messages and send a failed one again; nobody else reads any of it.
+- Demo (demo_w3portal): the four templates (invoice sent, order confirmed, payment reminder, dispatched with its
+  e-way bill), a rule for each, switched off with no provider, and Narmada's buyer's opt-in.
+
+Also: apps/portal/tests.py (part 1) counted HEAD among the portal's detail routes once any earlier test in the
+same run had asked one of them by GET (DRF's view adds HEAD to the route's own actions then): with core's route
+walker first it asked 28, not 16, and failed. HEAD is left out; the run walker-then-portal fails without it.
+
+Tests: apps.core.tests_whatsapp (29), apps.portal.tests_told (2, dispatched on the e-way bill's number),
+apps.web.tests_browser_whatsapp (Controller sets up template and rule, AR Manager records the opt-in, posts the
+invoice and reads its message, resends a failed one once, withdraws; Sales Rep offered none; template switched
+off), apps.web.tests_load_demo.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

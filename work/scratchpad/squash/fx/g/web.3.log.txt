@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/sq-rehearsal/apps/core/management/commands/migrate.py", line 18, in handle
+    refuse_a_history_stopped_part_way(connections[options["database"]])
+  File "/home/user/work/sq-rehearsal/apps/core/squash_guard.py", line 72, in refuse_a_history_stopped_part_way
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the tag pre-squash-2026, the last commit with the old history, migrate there, and then migrate here (RUNBOOK.md, "A database built before the squash"). Nothing was migrated.

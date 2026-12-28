@@ -1,0 +1,19 @@
+NOTICE:  database "sq_rv_g_s2acct" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 1
+rows before: 622
+=== manage.py migrate --noinput
+exit=1 seconds=4.732224270
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2026_links, which it follows
+rows after: 622
+=== manage.py migrate --noinput --skip-checks
+exit=1 seconds=4.235749524
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2026_links, which it follows,
+rows after: 622
+=== CALL
+exit=1 seconds=7.214286863
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (accounting.0003_squashed_2026_special reads as applied, but accounting.0002_squashed_2026_links, which it follows, does not; assets.0002_squashed_2026_links reads as applied, but accounting.0002_squashed_2
+rows after: 622

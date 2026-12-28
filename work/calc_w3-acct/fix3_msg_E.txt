@@ -1,0 +1,32 @@
+w3 review: the notes print the policy each year's assets were charged under; an asset keeps its residual's justification
+
+What was wrong: notes.disclosure() read the method, the residual percentage, its justification and the Part C
+class off the category as it stands. Assets keep their own method and class, so a category set for assets to
+come rewrote the policy printed for years already charged. A machine charged straight line at 5% under Part C
+IV(i)(a) through 2026-27, its category then set to written-down value at 10% ("Scrap by weight.") under
+IV(i)(b): the 2026-27 notes printed written-down value, 10.00, "Scrap by weight." and 25 years, where they had
+printed straight line, 5.00 and 15 years. Review finding 8. No asset kept the justification its residual was
+allowed on, so there was nothing else to print.
+
+What is true now:
+- FixedAsset.residual_justification, set by the system (read-only in the API): its category's justification
+  as it goes into service, kept only where its residual is above 5% of cost (_settle_schedule_ii, saved by
+  place_in_service; emptied for a method outside Schedule II).
+- Migration assets 0011 adds it and fills it for assets in service or disposed, under Schedule II, with a
+  residual above 5% of cost: the category's justification, which is what the notes printed for them until now.
+- notes.disclosure() reads the period's assets: the methods and Part C classes each kept, the highest residual
+  as a percentage of cost, and the justifications kept (a draft its category's). The lives stay the category's
+  dated rows, which were facts already. Nothing is read off the category for want of assets: a category has
+  a row only for its period's assets (audit_invariants, kept_settings_read_live, reported such a fallback).
+
+Failed without the fix: TheNotesPrintThePolicyKeptTests.test_f8_a_category_changed_for_assets_to_come_does_not_
+rewrite_a_past_year ("Tuples differ: ('Written-down value, Schedule II', Decimal[106 chars], 25) !=
+('Straight line, Schedule II', ...15)"); its two siblings failed for want of the kept field (AttributeError).
+Tests: apps.assets 243 OK (1 skipped); browser schedule II 2 OK on this tree, and with load_demo 60 OK on it
+before an unreachable fallback came out of disclosure(); TheJustificationKeptOnUpgradeMigrationTests
+(tag migration, default settings) OK; audit_invariants no findings; makemigrations --check no changes.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

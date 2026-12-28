@@ -1,0 +1,313 @@
+Found 26 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+FFEFFF.FFFFFEFFEFEFFF.FFFF
+======================================================================
+ERROR: test_a_line_closed_short_after_the_day_was_open_on_it (apps.purchasing.tests_pending_lines.AsOfADayTests.test_a_line_closed_short_after_the_day_was_open_on_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_pending_lines.py", line 224, in test_a_line_closed_short_after_the_day_was_open_on_it
+    self.assertEqual((on_the_12th[closed.pk]["received"], on_the_12th[closed.pk]["open"]),
+                      ~~~~~~~~~~~^^^^^^^^^^^
+KeyError: 5
+
+======================================================================
+ERROR: test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order (apps.purchasing.tests_scorecard_by_value.ScorecardByValueTests.test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order)
+1,000 kg at EUR 2.00 confirmed when the euro stood at 90 for the day: 1,80,000.00 ordered. The day's rate is
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_scorecard_by_value.py", line 110, in test_a_rate_corrected_afterwards_does_not_re_value_a_confirmed_order
+    self.assertIsNone(PurchaseOrder.objects.get(pk=order.pk).exchange_rate)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'PurchaseOrder' object has no attribute 'exchange_rate'
+
+======================================================================
+ERROR: test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods (apps.purchasing.tests_drop_ship.ADropShippedSampleTests.test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_drop_ship.py", line 492, in test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods
+    self.assertEqual(delivery.samples_entry.lines.get(account=self.samples).debit, Decimal("60.00"))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'lines'
+
+======================================================================
+ERROR: test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back (apps.sales.tests_brokers.AccruedAndTakenBackTests.test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back)
+O844: 1,000 sacks at 10.00 accrue 200.00 at 2%. A 10,000.00 debit note (the rate revised) accrues 200.00 more,
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_brokers.py", line 156, in test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back
+    row = note.broker_commission
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade-proof/.venv/lib/python3.11/site-packages/django/db/models/fields/related_descriptors.py", line 534, in __get__
+    raise self.RelatedObjectDoesNotExist(
+apps.sales.models.Invoice.broker_commission.RelatedObjectDoesNotExist: Invoice has no broker_commission.
+
+======================================================================
+FAIL: test_as_of_a_past_day_the_report_is_that_days (apps.sales.tests_pending_orders.PendingOrdersTests.test_as_of_a_past_day_the_report_is_that_days)
+O838: as of 2 March, before SO-1's delivery and invoice (3 Mar), SO-1 had delivered and invoiced nothing and
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_pending_orders.py", line 145, in test_as_of_a_past_day_the_report_is_that_days
+    self.assertEqual((rows[so1.pk]["delivered"], rows[so1.pk]["invoiced"], rows[so1.pk]["due"]),
+AssertionError: Tuples differ: ('400.0000', '400.0000', '600.0000') != ('0.0000', '0.0000', '1000.0000')
+
+First differing element 0:
+'400.0000'
+'0.0000'
+
+- ('400.0000', '400.0000', '600.0000')
+?   --          --          ^
+
++ ('0.0000', '0.0000', '1000.0000')
+?                       ^^
+
+
+======================================================================
+FAIL: test_the_figures_are_read_once_not_three_queries_a_line (apps.sales.tests_pending_orders.PendingOrdersTests.test_the_figures_are_read_once_not_three_queries_a_line)
+O837: ten more open lines cost no more queries than none.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_pending_orders.py", line 175, in test_the_figures_are_read_once_not_three_queries_a_line
+    self.assertEqual(queries(), before)
+AssertionError: 83 != 23
+
+======================================================================
+FAIL: test_an_order_placed_after_the_day_is_not_listed (apps.purchasing.tests_pending_lines.AsOfADayTests.test_an_order_placed_after_the_day_is_not_listed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_pending_lines.py", line 215, in test_an_order_placed_after_the_day_is_not_listed
+    self.assertNotIn(later.pk, [row["id"] for row in pending_order_lines(as_of=AS_OF)])
+AssertionError: 5 unexpectedly found in [4, 1, 3, 5, 2]
+
+======================================================================
+FAIL: test_what_came_and_was_billed_by_that_day (apps.purchasing.tests_pending_lines.AsOfADayTests.test_what_came_and_was_billed_by_that_day)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_pending_lines.py", line 209, in test_what_came_and_was_billed_by_that_day
+    self.assertEqual(self.first_line(datetime.date(2026, 3, 11)), [(Decimal("0"), Decimal("0"), Decimal("1000"))])
+AssertionError: Lists differ: [(Decimal('400.0000'), Decimal('300.0000'), Decimal('600.0000'))] != [(Decimal('0'), Decimal('0'), Decimal('1000'))]
+
+First differing element 0:
+(Decimal('400.0000'), Decimal('300.0000'), Decimal('600.0000'))
+(Decimal('0'), Decimal('0'), Decimal('1000'))
+
+- [(Decimal('400.0000'), Decimal('300.0000'), Decimal('600.0000'))]
+?            -------              -------              ^^^^^
+
++ [(Decimal('0'), Decimal('0'), Decimal('1000'))]
+?                                        ^
+
+
+======================================================================
+FAIL: test_a_line_naming_none_is_listed_under_the_default (apps.purchasing.tests_pending_lines.TheDefaultWarehouseTests.test_a_line_naming_none_is_listed_under_the_default)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_pending_lines.py", line 251, in test_a_line_naming_none_is_listed_under_the_default
+    self.assertEqual(listed(self.warehouse), [unnamed.pk])
+AssertionError: Lists differ: [] != [1]
+
+Second list contains 1 additional elements.
+First extra element 0:
+1
+
+- []
++ [1]
+?  +
+
+
+======================================================================
+FAIL: test_over_the_api_as_the_purchasing_clerk (apps.purchasing.tests_receiving_tolerance.VendorChangedOnADraftTests.test_over_the_api_as_the_purchasing_clerk)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_receiving_tolerance.py", line 508, in test_over_the_api_as_the_purchasing_clerk
+    self.assertEqual((read["receiving_tolerance_percent"], read["most_receivable"]), ("0.50", "10050.0000"))
+AssertionError: Tuples differ: ('2.00', '10200.0000') != ('0.50', '10050.0000')
+
+First differing element 0:
+'2.00'
+'0.50'
+
+- ('2.00', '10200.0000')
+?   ^ ^       -
+
++ ('0.50', '10050.0000')
+?   ^ ^        +
+
+
+======================================================================
+FAIL: test_the_new_vendors_tolerance_replaces_the_old_vendors (apps.purchasing.tests_receiving_tolerance.VendorChangedOnADraftTests.test_the_new_vendors_tolerance_replaces_the_old_vendors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_receiving_tolerance.py", line 489, in test_the_new_vendors_tolerance_replaces_the_old_vendors
+    self.assertEqual((line.receiving_tolerance_percent, line.most_receivable()), (D("0.50"), D("10050")))
+AssertionError: Tuples differ: (Decimal('2.00'), Decimal('10200.0000')) != (Decimal('0.50'), Decimal('10050'))
+
+First differing element 0:
+Decimal('2.00')
+Decimal('0.50')
+
+- (Decimal('2.00'), Decimal('10200.0000'))
+?           ^ ^                - ^^^^^
+
++ (Decimal('0.50'), Decimal('10050'))
+?           ^ ^                 ^
+
+
+======================================================================
+FAIL: test_before_anything_posted_b_is_deleted_first (apps.purchasing.tests_receiving_tolerance.OneOfTheTruckOnACancelledOrderTests.test_before_anything_posted_b_is_deleted_first)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_receiving_tolerance.py", line 550, in test_before_anything_posted_b_is_deleted_first
+    with self.assertRaisesMessage(ValidationError, f"shares {self.weighed.number} with"):
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_once_the_other_posted_the_cancel_is_refused_until_b_is_posted_and_returned (apps.purchasing.tests_receiving_tolerance.OneOfTheTruckOnACancelledOrderTests.test_once_the_other_posted_the_cancel_is_refused_until_b_is_posted_and_returned)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_receiving_tolerance.py", line 530, in test_once_the_other_posted_the_cancel_is_refused_until_b_is_posted_and_returned
+    self.assertIn(f"whose net was split counting it when {self.a.number} posted: post it as it stands",
+AssertionError: 'whose net was split counting it when GRN-2026-00001 posted: post it as it stands' not found in ''
+
+======================================================================
+FAIL: test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection (apps.purchasing.tests_reorder.ProjectionTests.test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection)
+O830: 150 on hand, 140 of it reserved for a confirmed sale. The row showed On hand 10 (available, net of the
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_reorder.py", line 139, in test_the_row_shows_on_hand_so_its_figures_add_up_to_the_projection
+    self.assertEqual((row["on_hand"], row["on_order"], row["requisitioned"], row["committed"], row["projected"]),
+AssertionError: Tuples differ: (Decimal('10.0000'), Decimal('0'), Decimal('0'), Dec[32 chars]00')) != (Decimal('150'), Decimal('0'), Decimal('0'), Decimal[18 chars]10'))
+
+First differing element 0:
+Decimal('10.0000')
+Decimal('150')
+
++ (Decimal('150'), Decimal('0'), Decimal('0'), Decimal('140'), Decimal('10'))
+- (Decimal('10.0000'),
+-  Decimal('0'),
+-  Decimal('0'),
+-  Decimal('140.0000'),
+-  Decimal('10.0000'))
+
+======================================================================
+FAIL: test_ex_works_and_to_pay_are_neither_listed_nor_carried (apps.purchasing.tests_freight.FreightTheCustomerPaysTests.test_ex_works_and_to_pay_are_neither_listed_nor_carried)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_freight.py", line 114, in test_ex_works_and_to_pay_are_neither_listed_nor_carried
+    self.assertEqual([row["number"] for row in unbilled_freight(self.carrier)],
+AssertionError: Lists differ: ['DO-2026-00001', 'DO-2026-00002', 'DO-2026-00003', 'DO-2026-00004'] != ['DO-2026-00001', 'DO-2026-00004']
+
+First differing element 1:
+'DO-2026-00002'
+'DO-2026-00004'
+
+First list contains 2 additional elements.
+First extra element 2:
+'DO-2026-00003'
+
+- ['DO-2026-00001', 'DO-2026-00002', 'DO-2026-00003', 'DO-2026-00004']
++ ['DO-2026-00001', 'DO-2026-00004']
+
+======================================================================
+FAIL: test_over_the_api_as_accounts (apps.purchasing.tests_freight.FreightTheCustomerPaysTests.test_over_the_api_as_accounts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/purchasing/tests_freight.py", line 136, in test_over_the_api_as_accounts
+    self.assertEqual([row["number"] for row in listed], [self.delivery.number])
+AssertionError: Lists differ: ['DO-2026-00001', 'DO-2026-00002'] != ['DO-2026-00001']
+
+First list contains 1 additional elements.
+First extra element 1:
+'DO-2026-00002'
+
+- ['DO-2026-00001', 'DO-2026-00002']
++ ['DO-2026-00001']
+
+======================================================================
+FAIL: test_the_deliveries_list_takes_no_ever_charged_filter (apps.sales.tests_freight.FreightOverTheApiTests.test_the_deliveries_list_takes_no_ever_charged_filter)
+O835: ?freight_charge__isnull= meant "ever charged on a freight bill", so a delivery charged in error and taken
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_freight.py", line 304, in test_the_deliveries_list_takes_no_ever_charged_filter
+    self.assertEqual(refused.status_code, 400, refused.content)
+AssertionError: 200 != 400 : b'[]'
+
+======================================================================
+FAIL: test_a_reprint_draws_the_logo_it_was_issued_with (apps.sales.tests_documents.InvoicePdfTests.test_a_reprint_draws_the_logo_it_was_issued_with)
+O841: posted with no logo, an invoice reprints with none; posted under logo A, it prints A, and once logo B is
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_documents.py", line 130, in test_a_reprint_draws_the_logo_it_was_issued_with
+    self.assertEqual(drawn, [first.pk, first.pk, None])
+AssertionError: Lists differ: [1, 2, 2] != [1, 1, None]
+
+First differing element 1:
+2
+1
+
+- [1, 2, 2]
++ [1, 1, None]
+
+======================================================================
+FAIL: test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager (apps.sales.tests_approvals.AQuotationNeedingTwoStagesTests.test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_approvals.py", line 819, in test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager
+    self.assertEqual(accepted.status_code, 200, accepted.content)
+AssertionError: 400 != 200 : b'["This order needs approval before it can be confirmed: Stage 1, Sales head (Sales Manager): approved by sm. Stage 2, Credit (AR Manager) (from 5,00,000.00 USD): awaits approval."]'
+
+======================================================================
+FAIL: test_a_free_samples_challan_says_the_goods_go_free (apps.sales.tests_samples.TheChallanSaysTheGoodsGoFreeTests.test_a_free_samples_challan_says_the_goods_go_free)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_samples.py", line 155, in test_a_free_samples_challan_says_the_goods_go_free
+    self.assertIn("Free sample: no consideration", text)
+AssertionError: 'Free sample: no consideration' not found in 'Delivery Challan\nTest Co\nDELIVER TO\nDETAILS\nAcme\nNumber\nDO-2026-00001\nDate\n03 Mar 2026\nOrder\nSO-2026-00001\nDescription\nLot\nQuantity\nUnit\nWDG-1 - Widget\n—\n50\neach\nTotal quantity\n50\nReceived the above goods in good condition.\nTest Co'
+
+======================================================================
+FAIL: test_a_note_names_only_a_return_that_brought_those_goods_back (apps.sales.tests_return_inspection.CreditedByHandFromItsInvoiceTests.test_a_note_names_only_a_return_that_brought_those_goods_back)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_return_inspection.py", line 376, in test_a_note_names_only_a_return_that_brought_those_goods_back
+    self.assertIn(f"{returned.number} brought back 20 of", str(refused.json()))
+AssertionError: 'RET-2026-00001 brought back 20 of' not found in "{'settles_return': ['This does not take `settles_return`, and would drop it without a word; it takes `amount`, `memo`, `quantities`.']}"
+
+======================================================================
+FAIL: test_credited_by_hand_naming_no_return_it_is_not_sent_again_free (apps.sales.tests_return_inspection.CreditedByHandFromItsInvoiceTests.test_credited_by_hand_naming_no_return_it_is_not_sent_again_free)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_return_inspection.py", line 396, in test_credited_by_hand_naming_no_return_it_is_not_sent_again_free
+    with self.assertRaisesMessage(ValidationError, f"{note.number} credited WDG-1 - Widget by hand, and sent "
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_only_an_inspection_bay_of_the_companys_own_takes_them (apps.sales.tests_return_inspection.TakenBackIntoTheBayTests.test_only_an_inspection_bay_of_the_companys_own_takes_them)
+O851: nobody picks from a place in transit, out for repair, a vendor's consignment bay or a customer's held
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_return_inspection.py", line 70, in test_only_an_inspection_bay_of_the_companys_own_takes_them
+    with self.assertRaisesMessage(ValidationError, f"{place} is not an inspection bay"):
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_a_contract_in_no_currency_clashes_with_one_in_any (apps.sales.tests_rate_contracts.WhatAContractAgreedStandsTests.test_a_contract_in_no_currency_clashes_with_one_in_any)
+O852: RC-ACME-MAR names no currency (as Tender.make_rate_contract makes one), so it is offered to an order in
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade-proof/apps/sales/tests_rate_contracts.py", line 117, in test_a_contract_in_no_currency_clashes_with_one_in_any
+    with self.assertRaisesMessage(ValidationError, "WDG-1 - Widget is agreed with C-1 - Acme on RC-ACME-MAR from "
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+----------------------------------------------------------------------
+Ran 26 tests in 116.025s
+
+FAILED (failures=20, errors=4)
+Destroying test database for alias 'default'...

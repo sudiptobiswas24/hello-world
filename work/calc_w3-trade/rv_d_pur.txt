@@ -1,0 +1,40 @@
+Found 1799 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................................................................................................................................................
+O434 the batches page: 20 queries for 11 batches, 18 for 31
+...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................legacy fifo None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+.legacy average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+.legacy average None {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+.recorded average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+.recorded standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+.recorded standard 30.3333 ['2', '5'] in: (Decimal('172.66'), Decimal('172.660000000000'), Decimal('-170.350000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+.legacy standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+.legacy fifo None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+.legacy average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+.legacy average None {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+.recorded average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+.recorded standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+.recorded standard 30.3333 ['2', '5'] in: (Decimal('172.66'), Decimal('172.660000000000'), Decimal('-170.350000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+.legacy standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+.PASS  legacy standard 3.3333 ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 30.3333 ['2', '5'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+PASS  legacy standard 0.01 ['7'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 3.3333 ['7'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 5.55555 ['1', '1', '1', '1', '1', '1', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-15'), Decimal('0E-14'))
+PASS  legacy standard 3.3333 {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  recorded standard 3.3333 ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  recorded standard 30.3333 ['2', '5'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+PASS  legacy average None ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+PASS  legacy fifo None ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+PASS  legacy fifo None ['1', '1', '1', '1', '1', '1', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+...................................................................................The database refused a write: UNIQUE constraint failed: purchasing_receivingtolerance.item_id, purchasing_receivingtolerance.vendor_id
+.........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................P11 50.00 50 0 80
+.............................................................The database refused a write: CHECK constraint failed: received_quantity_positive
+....................................................................................................................................................................................................................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 1799 tests in 1372.931s
+
+OK
+Destroying test database for alias 'default'...
+exit 0

@@ -1,0 +1,20 @@
+w3: a quotation accepted past one of two approval stages leaves its order a draft for the next stage (O842)
+
+Quotation.accept confirmed the order unconditionally. With stage 1 Sales
+Manager and stage 2 AR Manager from 5,00,000.00, a 6,00,000.00
+quotation accepted with approve_as a Sales Manager got stage 1, then
+confirm() refused for stage 2, the whole acceptance was refused, and no
+AR Manager ever had an order to approve. Now an order still awaiting a
+stage (approval_stages.awaiting) is left a draft beside the accepted
+quotation, for the next stage's role to approve and confirm (the sales
+half of reports/w2-plat-fix.md, F3).
+
+Test that failed without it:
+  tests_approvals AQuotationNeedingTwoStagesTests test_accepted_by_the_sales_manager_it_waits_a_draft_for_the_ar_manager
+    400 != 200 : "This order needs approval before it can be confirmed: ... Stage 2, Credit (AR Manager)
+    (from 5,00,000.00 USD): awaits approval."
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

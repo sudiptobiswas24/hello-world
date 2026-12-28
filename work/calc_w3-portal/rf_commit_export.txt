@@ -1,0 +1,28 @@
+w3 review: O855 a list's foot is its columns' total, and each figure is compared with its own column's field
+
+Review of w3-portal, finding 3. O855's comparison looked only at rows, and
+accepted a cell if its figure was anywhere in its row. A foot of
+99,999,999.00 under two invoices of 300.00 and 1,000.00 was written bold
+beneath "Read from /api/sales/invoices/" and "Downloaded by"; a Total
+column holding each row's id (2 and 1) passed as well.
+
+The screen now sends each column's field (lib/excel.ts sheetOf, the
+Currency column as foreign_currency), and a figure, day, moment or
+yes-or-no in a list's column must be what that row holds in that field. A
+column holding figures that names no field is refused. Each figure in a
+list's foot must be its column's total over the rows. A report's foot total
+that is neither in its answer nor its column's total is named on the About
+sheet as worked out on the screen ("Sold (total)"), as its columns are.
+
+ListView sends no foot, and each of its cells comes from the row's own
+field, so every list download still compares; the list and report browser
+tests download as before.
+
+Tests: apps.web.tests_export (three new, failing on the unfixed code: 200
+!= 400 twice, KeyError 'Worked out on the screen'), lib/excel.test.ts, the
+Excel browser tests green.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

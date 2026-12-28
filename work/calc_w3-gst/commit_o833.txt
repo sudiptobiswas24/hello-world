@@ -1,0 +1,41 @@
+w3: O833 194H deducted on brokers' bills paid over by the TDS challan, listed in 26Q and held at the close
+
+What was wrong: the 194H deducted on a broker's bill (sales.brokers.BrokerBill) reached no challan, no
+26Q and no deposit check. TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only
+purchasing's own deductions, so with 440.00 of broker TDS on the books (review probe K: 22,000 billed
+on 10 June 2026 at 2%) the April-June 26Q listed no 194H row, TDS payable kept 440.00 that no challan
+cleared, and June closed with it undeposited.
+
+What is true now:
+- purchasing.BrokerBillDeposit records the challan that paid a broker bill's 194H over. Sales may not
+  import purchasing, so the pointer is on purchasing's side. There is one row per challan: a voided
+  challan keeps its row, and the bill waits for the next challan, which adds its own. Never edited or
+  deleted.
+- TdsChallan.pay pays the month's broker bills with the month's deductions through
+  challans.pay_over's new `beside` (PaidBeside). pay_over locks the bills after the deductions,
+  re-reads them under the lock, totals them, checks them against the counterfoil, and marks them paid.
+  June's challan for a broker bill of 440.00 and a vendor bill of 500.00 pays 940.00, and TDS payable
+  reads nothing.
+- A broker bill is not voided while a live challan pays its tax over ("void the challan first"),
+  which matches how a deduction cannot be reversed while it is paid over. The check is a pre_save of
+  sales.BrokerBill registered by purchasing, inside the void's transaction, so the reversal entry goes
+  with the refusal.
+- tds_return lists each broker bill as a 194H row with its challan. A bill voided after its quarter
+  stays listed there, and its void is a negative row of the quarter it was voided in. Each row has a
+  `key`, so the screen no longer keys rows by deduction id. Since the 26Q fee ceiling reads
+  tds_return, it now counts the broker's tax (940.00). charges_owed counts a 26Q quarter from the
+  first broker bill as well.
+- tds_deposited (the close check) and the statutory calendar's TDS deposit row count the broker bills
+  not paid over by a live challan.
+- The TDS return screen shows the bill column (the purchase bill or the BB- number).
+
+Test that failed without the fix: apps.purchasing.tests_tds_brokers, with the return,
+challan and close changes taken out: BrokerTdsPaidOverTests.test_the_probe_june_challan_pays_the_440_over_and_
+the_quarter_lists_it "AssertionError: Lists differ: [] != [('broker-bill-1', '194H', 'Shah Brokers', ..."
+(the probe's empty 26Q), and BrokerTdsBeforeTheCloseTests.test_undeposited_holds_the_close_and_a_challan_frees_it
+"AssertionError: ValidationError not raised" (June closed with 440.00 undeposited).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

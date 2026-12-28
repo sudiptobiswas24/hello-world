@@ -1,0 +1,42 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+F
+======================================================================
+FAIL: test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 739, in test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year
+    self.assertEqual((row["method"], row["residual_percent"], row["residual_justification"], row["part_c"],
+AssertionError: Tuples differ: ('Written-down value, Schedule II', Decimal[106 chars], 25) != ('Straight line, Schedule II', Decimal('5.0[91 chars], 15)
+
+First differing element 0:
+'Written-down value, Schedule II'
+'Straight line, Schedule II'
+
+- ('Written-down value, Schedule II',
++ ('Straight line, Schedule II',
+-  Decimal('10.00'),
+?           ^^
+
++  Decimal('5.00'),
+?           ^
+
+-  'Scrap by weight.',
+-  'IV(i)(b) Continuous process plant for which no special rate is prescribed',
++  '',
++  'IV(i)(a) Plant and machinery, other than continuous process plant (general '
++  'rate)',
+-  25)
+?  ^
+
++  15)
+?  ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 1.062s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...
+exit=1

@@ -1,0 +1,8 @@
+Found 19 test(s).
+Creating test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+.
+  sales 0079: kept the B2CL limit 100000.00 on 0 posted invoice(s).
+E

@@ -1,0 +1,6 @@
+Migrations for 'accounting':
+  apps/accounting/migrations/0052_tds_thresholds_dated.py
+    + Add field annual_threshold to tdsrate
+    + Add field single_threshold to tdsrate
+    ~ Alter field annual_threshold on tdssection
+    ~ Alter field single_threshold on tdssection

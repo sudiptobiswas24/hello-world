@@ -1,0 +1,9 @@
+Found 626 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+......................................................................................................................The database refused a write: UNIQUE constraint failed: accounting_budgetline.budget_id, accounting_budgetline.account_id
+....................................................................................................................................................................................................................................PASS sales payment_first notes=2 void_refund=False settled-with-balance 0/40
+PASS sales payment_first notes=2 void_refund=True settled-with-balance 0/40
+PASS sales note_first notes=2 void_refund=False settled-with-balance 0/40
+PASS sales note_first notes=2 void_refund=True settled-with-balance 0/40
+PASS purchasing payment_first notes=2 void_refund=False settled-with-balance 0/40

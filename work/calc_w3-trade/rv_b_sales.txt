@@ -1,0 +1,83 @@
+Found 1483 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................441 objects imported automatically (use -v 2 for details).
+
+................................................................................................................................................................................................................................................................................................................................................................................................PASS invoice total  
+PASS note total (26550 + 266 give-back)  
+PASS absorbed = invoice left 7262  
+PASS refund due 19554  
+PASS invoice due  
+PASS note due  
+PASS AR control  
+PASS TCS payable keeps collected less given back (796)  
+PASS after void of refund: AR == -(note due)   
+PASS after void: note due 19554  
+.PASS nothing absorbed  
+PASS refund = whole note 26816  
+PASS AR - after full pay, note refunded: AR == invoice residue of the other 1500kg  
+.PASS paid in full: 1000/50 
+PASS note total 600 (planted TCS has no collection to give back) 
+PASS whole period: 500/25 
+PASS April alone: -500/-25 
+PASS March alone: 1000/50 
+.PASS 12 paid (the TCS figure) counts as 12 of 1212: 10.00 
+PASS all paid: 1000 
+PASS May alone 990 
+....................................................................................................................................................................................................................
+ROLE MATRIX (403 = refused): {'cancel': {'Controller': 403, 'AR Manager': 403, 'GST Officer': 400, 'Sales Rep': 403, 'Bookkeeper': 403}, 'confirm': {'Controller': 400, 'AR Manager': 403, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'declare': {'Controller': 400, 'AR Manager': 400, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'pay': {'Controller': 400, 'AR Manager': 400, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}, 'void': {'Controller': 403, 'AR Manager': 404, 'GST Officer': 403, 'Sales Rep': 403, 'Bookkeeper': 403}}
+...................................
+PROBE p31 sqlite: build on 2.46s off 1.60s; post on 5.59s off 4.77s
+............................The database refused a write: CHECK constraint failed: shipped_quantity_positive
+......................................................................................................................................................................PASS O77 exposure in the base of an invoice already booked does not move with the rate  [134916.24 -> 134916.24 (booked rate 83.45678900)]
+PASS O77 the exposure endpoint reads what the check reads  [{'customer': 'MH-REG - MH-REG', 'outstanding': '134916.24', 'credit_limit': '100000.00', 'available': '-34916.24'}]
+.PASS O243 27,000 taken (270), 9,000 refunded (90 back), then 2,000 kg invoiced: 1,062 payable in all  [note tcs 90 after refund 180 total 1062 invoice tcs 882.00]
+.PASS O243 30 random sequences of invoice/credit/refund wind back to a zero TCS payable and the documents match AR  [0 bad: []]
+.PASS O243 the September challan pays 1,062 and clears the TCS payable  [challan 1062.00 ledger 0]
+PASS O243 (by design) a give-back after its month's challan is carried: account reads -1,062 and October's challan is refused in words  [note gave back 1062.00; account reads -1062 after the September challan; October challan refused: ["What is waiting under 206C(1) nets to -1062.00: more was given back than collected, and nothing is paid over. It is set against a later month's."]]
+.PASS O243 advance at 1% on its day (270), the rest at the 2% of the invoice's day (1,584): 1,854 payable  [advance 270.00@1.0000 invoice 1584.00@2.0000 base 79200.00 ledger 1854]
+PASS O243 goods credited (advance drawn down): one note gives back 1,584 at 2% and 270 at 1%, account 0  [note 1854.00 ledger 0]
+.PASS O245 return rows keep the section the law named on the day after the section is edited  [{}]
+.ROLE MATRIX (403 = refused; 404/400/200/201 = let through to the object)
+                      debit_ credit take_d take_d bill m req su stmt u stmt r LUT li LUT cr seeded seeded tcs co
+AP Manager            403    403    403    404    404    404    403    403    403    403    403    403    403   
+AR Manager            404    404    404    403    403    403    403    403    403    403    403    403    200   
+Auditor               403    403    403    403    404    403    404    404    200    403    200    403    200   
+Bookkeeper            403    403    403    403    403    403    404    404    403    403    403    403    403   
+Controller            403    403    403    403    404    403    404    404    200    400    200    404    200   
+Counter bridge        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Director              403    403    403    403    404    403    404    404    200    403    200    403    200   
+Employee Self Service 403    403    403    403    403    403    403    403    403    403    403    403    403   
+GST Officer           403    403    403    403    404    403    403    403    200    400    403    403    403   
+HR Admin              403    403    403    403    403    403    403    403    403    403    403    403    403   
+Line Manager          403    403    403    403    403    403    403    403    403    403    403    403    403   
+Maintenance           403    403    403    403    403    403    403    403    403    403    403    403    403   
+Payroll Officer       403    403    403    403    403    403    403    403    403    403    403    403    403   
+Process Engineer      403    403    403    403    403    403    403    403    403    403    403    403    403   
+Production Planner    403    403    403    403    403    403    403    403    403    403    403    403    403   
+Production Supervisor 403    403    403    403    403    403    403    403    403    403    403    403    403   
+Purchase Manager      403    403    403    403    404    403    403    403    403    403    403    403    403   
+Purchasing Clerk      403    403    403    403    404    404    403    403    403    403    403    403    403   
+Quality Inspector     403    403    403    403    403    403    403    403    403    403    403    403    403   
+Quality Manager       403    403    403    403    403    403    403    403    403    403    403    403    403   
+Sales Manager         403    403    403    403    403    403    403    403    403    403    403    403    403   
+Sales Rep             403    403    403    403    403    403    403    403    403    403    403    403    403   
+Scale bridge          403    403    403    403    403    403    403    403    403    403    403    403    403   
+Security Guard        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Station               403    403    403    403    403    403    403    403    403    403    403    403    403   
+Stores Manager        403    403    403    403    403    403    403    403    403    403    403    403    403   
+Warehouse Staff       403    403    403    403    403    403    403    403    403    403    403    403    403   
+debit_note allowed: ['AR Manager']
+credit_note allowed: ['AR Manager']
+take_discount(sales) allowed: ['AR Manager']
+take_discount(purch) allowed: ['AP Manager']
+LUT create allowed: ['Controller', 'GST Officer']
+seeded review allowed: ['Controller']
+PASS O235 who may raise a debit note is who may raise a credit note  [['AR Manager'] vs ['AR Manager']]
+........................................................................................................
+----------------------------------------------------------------------
+Ran 1483 tests in 1449.600s
+
+OK
+Destroying test database for alias 'default'...
+exit 0

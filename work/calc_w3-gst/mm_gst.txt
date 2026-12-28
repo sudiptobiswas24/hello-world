@@ -1,0 +1,4 @@
+Migrations for 'gst':
+  apps/gst/migrations/0019_dated_figures_and_rates.py
+    + Create model GstFigure
+    + Create model GstRate

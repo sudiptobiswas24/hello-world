@@ -1,0 +1,10 @@
+Found 29 test(s).
+Using existing test database for alias 'default'...
+System check identified no issues (0 silenced).
+.............................
+----------------------------------------------------------------------
+Ran 29 tests in 756.923s
+
+OK
+Preserving test database for alias 'default'...
+exit=0

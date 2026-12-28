@@ -1,0 +1,21 @@
+w3: a drop-shipped sample's cost goes to samples, and comes back with the goods (O845)
+
+samples.book_to_samples moved cost only from the delivery's own journal
+entry. A drop-shipped delivery has none (the vendor's receipt charged
+cost of sales), so a drop-shipped sample's cost stayed in cost of sales.
+The receipt that raises and posts the delivery now passes what it booked
+to cost of sales for those goods (Delivery.post drop_ship_cost), and
+book_to_samples moves that: Dr Samples / Cr Cost of sales. A return to
+the vendor gives each sales delivery's return the share of cost it took
+back (_drop_ship_cost_by_delivery: each part at the line's frozen unit
+cost, the last part what is left, so the parts add to what the entry
+booked), and the sample's return moves it back.
+
+Test that failed without it:
+  tests_drop_ship ADropShippedSampleTests test_the_vendors_cost_goes_to_samples_and_comes_back_with_the_goods
+    AttributeError: 'NoneType' object has no attribute 'lines' (no samples entry)
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

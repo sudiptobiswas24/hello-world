@@ -1,0 +1,10 @@
+Found 749 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................ssssssssssssssssssssssssssssssssssssss.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss...
+----------------------------------------------------------------------
+Ran 749 tests in 3898.178s
+
+OK (skipped=185)
+Destroying test database for alias 'default'...
+exit=0

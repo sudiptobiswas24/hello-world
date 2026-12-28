@@ -1,0 +1,8 @@
+accounting.bankrate	apps.accounting.dated_rates.DatedRate
+accounting.tdsrate	apps.accounting.dated_rates.DatedRate
+assets.taxblockrate	apps.accounting.dated_rates.DatedRate
+manufacturing.bagspecification	apps.manufacturing.woven.SpecificationMixin
+manufacturing.fabricspecification	apps.manufacturing.woven.SpecificationMixin
+manufacturing.filmspecification	apps.manufacturing.woven.SpecificationMixin
+manufacturing.linerspecification	apps.manufacturing.woven.SpecificationMixin
+manufacturing.tapespecification	apps.manufacturing.woven.SpecificationMixin

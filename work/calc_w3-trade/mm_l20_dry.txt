@@ -1,0 +1,16 @@
+Migrations for 'sales':
+  apps/sales/migrations/0111_salessettings_export_igst_refund_account_and_more.py
+    + Add field export_igst_refund_account to salessettings
+    + Create model IgstRefundClaim
+    + Create model IgstRefundClaimLine
+    + Create model IgstRefundReceipt
+    + Create model RealisationPeriod
+    + Create model ShippingBill
+    + Add field shipping_bill to igstrefundclaimline
+    + Create model ExportIgst
+    + Create model ExportRealisation
+    + Create constraint igst_refund_claim_number_unique on model igstrefundclaim
+    + Create constraint igst_refund_receipt_positive on model igstrefundreceipt
+    + Create constraint realisation_period_months_positive on model realisationperiod
+    + Create constraint igst_refund_line_once on model igstrefundclaimline
+    + Create constraint igst_refund_line_not_negative on model igstrefundclaimline

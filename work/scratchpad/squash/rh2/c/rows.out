@@ -1,0 +1,10 @@
+tables: sq_old 459, sq_old_copy 459; only in sq_old: []; only in sq_old_copy: []
+same     auth_group: 1 rows
+same     auth_group_permissions: 1 rows
+same     auth_permission: 1769 rows
+same     core_documentnumbering: 1 rows
+same     core_guardedright: 17 rows
+same     core_recordevent: 7 rows
+same     django_content_type: 426 rows
+same     purchasing_customsvaluationdefault: 1 rows
+tables holding rows in either: 8; identical: 8; differing: 0

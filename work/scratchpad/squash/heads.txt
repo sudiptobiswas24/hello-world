@@ -1,0 +1,837 @@
+===== apps/gst/tests_rcm_cash.py:369 KeptAsIssuedMigrationTests (27 lines) bases=IssuedThenMoved
+  369: @tag("migration")
+  370: class KeptAsIssuedMigrationTests(IssuedThenMoved):
+  371:     """gst 0012 run as it runs: a row issued before it keeps the settings as they stand on the day it runs."""
+  372: 
+  373:     @classmethod
+  374:     def _databases_support_transactions(cls):
+  375:         return False  # a TransactionTestCase: the executor changes the schema
+  376: 
+  377:     def migrate(self, target):
+  378:         executor = MigrationExecutor(connection)
+  379:         executor.migrate(target)
+  380: 
+  381:     def test_rows_issued_before_are_filled_from_the_settings_on_the_day_it_runs(self):
+  382:         made, voucher = self.issued()
+  383:         self.migrate([("gst", "0011_where_goods_went")])
+  384:         new = self.moved()
+  385:         self.migrate([("gst", "0012_kept_as_issued")])
+  386:         for model, pk in ((SelfInvoice, made.pk), (PaymentVoucher, voucher.pk)):
+  394:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/hr/tests_attendance.py:327 PunchedDaysCorrectedByHandMigrate (43 lines) bases=TransactionTestCase
+  327: @tag("migration")
+  328: class PunchedDaysCorrectedByHandMigrate(TransactionTestCase):
+  329:     """
+  330:     O365: days the punch file wrote and a hand corrected before O304 kept source=import, and the next file put
+  331:     them back to present. The file writes a present day with both times and nothing else: a day marked as its
+  332:     that holds another status, one time, overtime or a note was a hand's. One with only a time changed cannot be
+  333:     told, and stays the file's.
+  334:     """
+  335: 
+  336:     before = [("hr", "0042_the_gratuity_ceiling_is_a_dated_figure")]
+  337:     after = [("hr", "0043_punched_days_a_hand_corrected")]
+  338: 
+  339:     def test_a_day_holding_what_the_file_never_writes_is_marked_as_entered(self):
+  340:         from django.db import connection
+  341:         from django.db.migrations.executor import MigrationExecutor
+  342: 
+  343:         executor = MigrationExecutor(connection)
+  344:         executor.migrate(self.before)
+  346:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  364:         executor.migrate(self.after)
+  369:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/hr/tests_sealed_particulars.py:96 WhatIsThereIsSealedTests (42 lines) bases=TransactionTestCase
+   96: @tag("migration")
+   97: class WhatIsThereIsSealedTests(TransactionTestCase):
+   98:     before = [("hr", "0044_alter_statutoryfigure_kind_pfmonthcharge")]
+   99:     after = [("hr", "0045_seal_a_persons_particulars")]
+  100: 
+  101:     def test_plain_rows_are_sealed_their_log_scrubbed_and_opened_again_going_back(self):
+  102:         from django.db.migrations.executor import MigrationExecutor
+  103: 
+  104:         executor = MigrationExecutor(connection)
+  105:         executor.migrate(self.before)
+  106:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  107:         old = executor.loader.project_state(self.before).apps
+  108:         party = now.get_model("core", "Party").objects.create(code="E", name="E")
+  109:         person = old.get_model("hr", "Employee").objects.create(
+  110:             party_id=party.pk, employee_number="E", hire_date=datetime.date(2020, 1, 1), uan="100200300400")
+  111:         details = old.get_model("hr", "EmployeePayDetails").objects.create(
+  112:             employee=person, account_holder="E", account_number="30012345678", ifsc="SBIN0000300", pan="ABCPP1234K",
+  113:             date_of_birth=datetime.date(1990, 5, 1))
+  121:         executor.migrate(self.after)
+  133:         executor.migrate(self.before)
+  137:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/hr/tests_statutory.py:510 LinesAlreadyPostedMigrate (57 lines) bases=TransactionTestCase
+  510: @tag("migration")
+  511: class LinesAlreadyPostedMigrate(TransactionTestCase):
+  512:     """
+  513:     Lines posted before the liability account was frozen on them: a
+  514:     deduction was owed into the account it landed on, an employer
+  515:     contribution into its component's liability account. A draft run's
+  516:     lines owe nothing yet and are left alone.
+  517:     """
+  518: 
+  519:     before = [("hr", "0008_paycomponent_measure_payslipline_quantity_and_more")]
+  520:     after = [("hr", "0009_statutory_contributions")]
+  521: 
+  522:     def test_posted_lines_learn_what_they_were_owed_into(self):
+  523:         from django.db import connection
+  524:         from django.db.migrations.executor import MigrationExecutor
+  525: 
+  526:         executor = MigrationExecutor(connection)
+  527:         executor.migrate(self.before)
+  531:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  558:         executor.migrate(self.after)
+  566:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_bag_finishing.py:206 PrintedFacesMigrate (39 lines) bases=TransactionTestCase
+  206: @tag("migration")
+  207: class PrintedFacesMigrate(TransactionTestCase):
+  208:     """Colours on two faces become the same colours on the back; ink is unchanged."""
+  209: 
+  210:     before = [("manufacturing", "0031_weight_contract_and_shrink")]
+  211:     after = [("manufacturing", "0032_fold_thread_colours_solvents")]
+  212: 
+  213:     def test_faces_become_back_colours(self):
+  214:         executor = MigrationExecutor(connection)
+  215:         executor.migrate(self.before)
+  216:         apps = executor.loader.project_state(self.before).apps
+  217:         uom = apps.get_model("core", "UnitOfMeasure").objects.create(
+  218:             code="kg", name="kg", category="weight")
+  219:         pcs = apps.get_model("core", "UnitOfMeasure").objects.create(
+  220:             code="pcs", name="pcs", category="count")
+  221:         item = apps.get_model("inventory", "Item")
+  222:         tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
+  223:             code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
+  236:         executor.migrate(self.after)
+  244:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_coating.py:165 SinglePolymerMigrates (37 lines) bases=TransactionTestCase
+  165: @tag("migration")
+  166: class SinglePolymerMigrates(TransactionTestCase):
+  167:     before = [("manufacturing", "0032_fold_thread_colours_solvents")]
+  168:     after = [("manufacturing", "0033_coating_blend")]
+  169: 
+  170:     def test_the_polymer_becomes_the_whole_blend(self):
+  171:         executor = MigrationExecutor(connection)
+  172:         executor.migrate(self.before)
+  173:         apps = executor.loader.project_state(self.before).apps
+  174:         uom = apps.get_model("core", "UnitOfMeasure").objects.create(
+  175:             code="kg", name="kg", category="weight")
+  176:         pcs = apps.get_model("core", "UnitOfMeasure").objects.create(
+  177:             code="pcs", name="pcs", category="count")
+  178:         item = apps.get_model("inventory", "Item")
+  179:         tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
+  180:             code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
+  181:             denier=1000, tape_width_mm=2.5,
+  182:             virgin_granule=item.objects.create(sku="PP", name="PP", uom=uom))
+  195:         executor.migrate(self.after)
+  201:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_orders.py:901 RunsKeepTheAccountTheyWereReleasedOnTests (66 lines) bases=TransactionTestCase
+  901: @tag("migration")
+  902: class RunsKeepTheAccountTheyWereReleasedOnTests(TransactionTestCase):
+  903:     """
+  904:     The upgrade freezes the present account onto runs released or closed,
+  905:     except a run whose close names another: closed before the account
+  906:     moved, it keeps the one it cleared, which its reopening reverses onto.
+  907:     """
+  908: 
+  909:     before = [("manufacturing", "0077_maintenance_completion_withdrawn"),
+  910:               ("accounting", "0023_account_holds_money")]
+  911:     after = [("manufacturing", "0078_workorder_wip_account")]
+  912: 
+  913:     def test_released_and_closed_runs_take_the_account_they_were_kept_on(self):
+  914:         executor = MigrationExecutor(connection)
+  915:         executor.migrate(self.before)
+  916:         apps = executor.loader.project_state(self.before).apps
+  917:         account = lambda code, name, kind: apps.get_model("accounting", "Account").objects.create(
+  918:             code=code, name=name, account_type=kind)
+  957:         executor.migrate(self.after)
+  966:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_routing.py:533 ABankAtNoughtStopsTheMigrationTests (28 lines) bases=TransactionTestCase
+  533: @tag("migration")
+  534: class ABankAtNoughtStopsTheMigrationTests(TransactionTestCase):
+  535:     """O520: a plant already keeping a bank at nought is told which, in words, before the constraint."""
+  536: 
+  537:     before = [("manufacturing", "0089_shift_code_unique_whatever_the_case")]
+  538:     after = [("manufacturing", "0090_work_centre_rate_positive")]
+  539: 
+  540:     def test_the_bank_is_named_and_the_migration_runs_once_it_is_rated(self):
+  541:         from django.db import connection
+  542:         from django.db.migrations.executor import MigrationExecutor
+  543: 
+  544:         executor = MigrationExecutor(connection)
+  545:         executor.migrate(self.before)
+  546:         apps = executor.loader.project_state(self.before).apps
+  547:         Old = apps.get_model("manufacturing", "WorkCentre")
+  548:         Old.objects.create(code="LAM", name="Laminator", capacity_per_hour=Decimal("0"))
+  549:         Old.objects.create(code="LOOM", name="Looms", capacity_per_hour=Decimal("60"))
+  550:         Old.objects.create(code="HAND", name="By hand", capacity_per_hour=None)
+  552:         with self.assertRaisesMessage(RuntimeError, "rated at nought or less an hour, which a work "
+  554:             executor.migrate(self.after)
+  557:         executor.migrate(self.after)
+  559:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_shifts.py:659 ShiftCodesTheSameInOtherLettersStopTheMigrationTests (24 lines) bases=TransactionTestCase
+  659: @tag("migration")
+  660: class ShiftCodesTheSameInOtherLettersStopTheMigrationTests(TransactionTestCase):
+  661:     """O493: a plant already keeping N and n is told which, in words, before the constraint."""
+  662: 
+  663:     before = [("manufacturing", "0088_scale_reading_names_its_weighing")]
+  664:     after = [("manufacturing", "0089_shift_code_unique_whatever_the_case")]
+  665: 
+  666:     def test_the_pair_is_named_and_the_migration_runs_once_one_is_renamed(self):
+  667:         executor = MigrationExecutor(connection)
+  668:         executor.migrate(self.before)
+  669:         apps = executor.loader.project_state(self.before).apps
+  670:         Old = apps.get_model("manufacturing", "Shift")
+  671:         for code, hour in (("N", 22), ("n", 6), ("A", 14)):
+  672:             Old.objects.create(code=code, name=code, starts_at=datetime.time(hour), hours=Decimal("8"))
+  673:         executor = MigrationExecutor(connection)
+  674:         with self.assertRaisesMessage(RuntimeError, "same code in other letters, which a shift code "
+  675:                                                     "may no longer have: N and n. Rename one"):
+  676:             executor.migrate(self.after)
+  679:         executor.migrate(self.after)
+  681:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_station_scale.py:306 ScaleReadingRightMovesToTheBridgeMigrationTests (36 lines) bases=TransactionTestCase
+  306: @tag("migration")
+  307: class ScaleReadingRightMovesToTheBridgeMigrationTests(TransactionTestCase):
+  308:     """manufacturing 0086 over a database whose Station and supervisor roles hold add_scalereading."""
+  309: 
+  310:     BEFORE = [("manufacturing", "0085_scale_reading_net_and_key")]
+  311:     AFTER = [("manufacturing", "0086_scale_readings_are_the_bridges")]
+  312: 
+  313:     def holders(self, apps):
+  314:         Group = apps.get_model("auth", "Group")
+  315:         return sorted(Group.objects.filter(permissions__codename="add_scalereading").values_list("name", flat=True))
+  316: 
+  317:     def test_the_right_leaves_the_tablet_and_the_supervisor_and_comes_back_on_reverse(self):
+  318:         executor = MigrationExecutor(connection)
+  319:         executor.migrate(self.BEFORE)
+  320:         old = MigrationExecutor(connection).loader.project_state(self.BEFORE).apps
+  321:         ContentType = old.get_model("contenttypes", "ContentType")
+  322:         Permission_ = old.get_model("auth", "Permission")
+  323:         Group = old.get_model("auth", "Group")
+  332:         executor.migrate(self.AFTER)
+  338:         executor.migrate(self.BEFORE)
+  341:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/manufacturing/tests_weight_contract.py:257 ExistingFabricsKeepTheirWeight (29 lines) bases=TransactionTestCase
+  257: @tag("migration")
+  258: class ExistingFabricsKeepTheirWeight(TransactionTestCase):
+  259:     """The migration must not reweigh a fabric whose sacks were costed on it."""
+  260: 
+  261:     before = [("manufacturing", "0030_bag_constructions")]
+  262:     after = [("manufacturing", "0031_weight_contract_and_shrink")]
+  263: 
+  264:     def test_existing_rows_arrive_at_no_shrink(self):
+  265:         executor = MigrationExecutor(connection)
+  266:         executor.migrate(self.before)
+  267:         apps = executor.loader.project_state(self.before).apps
+  268:         uom = apps.get_model("core", "UnitOfMeasure").objects.create(
+  269:             code="kg", name="kg", category="weight")
+  270:         item = apps.get_model("inventory", "Item")
+  271:         tape = apps.get_model("manufacturing", "TapeSpecification").objects.create(
+  272:             code="T", tape_item=item.objects.create(sku="T", name="T", uom=uom),
+  273:             denier=1000, tape_width_mm=2.5,
+  274:             virgin_granule=item.objects.create(sku="PP", name="PP", uom=uom))
+  280:         executor.migrate(self.after)
+  285:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests.py:495 SupplierNoteKeyMigrationTests (83 lines) bases=_MigrationTestCase
+  495: @_tag("migration")
+  496: class SupplierNoteKeyMigrationTests(_MigrationTestCase):
+  497:     """
+  498:     purchasing 0063 keys the supplier credit notes the old exact constraint
+  499:     allowed (O177, review_stat2 #1). "CN-9" and "cn-9" of one vendor stood
+  500:     side by side; adding the new constraint over them crashed the migration.
+  501:     """
+  502: 
+  503:     P62 = [("purchasing", "0062_debit_note_keeps_the_suppliers_credit_note")]
+  504:     P63 = [("purchasing", "0063_a_supplier_credit_note_is_one_in_its_year")]
+  505: 
+  506:     def migrate(self, target):
+  507:         from django.db import connection
+  508:         from django.db.migrations.executor import MigrationExecutor
+  509: 
+  510:         executor = MigrationExecutor(connection)
+  511:         executor.migrate(target)
+  512:         return executor
+  515:         self.addCleanup(lambda: self.migrate(self.migrate([]).loader.graph.leaf_nodes()))
+  516:         executor = self.migrate(self.P62)
+  518:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  537:             executor = self.migrate(self.P63)
+  576:         with self.assertRaises(IntegrityError), transaction.atomic():
+===== apps/purchasing/tests.py:580 VendorInvoiceKeyMigrationTests (69 lines) bases=_MigrationTestCase
+  580: @_tag("migration")
+  581: class VendorInvoiceKeyMigrationTests(_MigrationTestCase):
+  582:     """
+  583:     purchasing 0076 keys each bill's vendor invoice number within its year
+  584:     (O95). The old exact constraint let "INV-77" and "inv-77" of one vendor
+  585:     stand side by side; the new one would have crashed over them.
+  586:     """
+  587: 
+  588:     P75 = [("purchasing", "0075_order_approved_figures")]
+  589:     P76 = [("purchasing", "0076_a_vendor_invoice_is_one_in_its_year")]
+  590: 
+  591:     def migrate(self, target):
+  592:         from django.db import connection
+  593:         from django.db.migrations.executor import MigrationExecutor
+  594: 
+  595:         executor = MigrationExecutor(connection)
+  596:         executor.migrate(target)
+  597:         return executor
+  600:         self.addCleanup(lambda: self.migrate(self.migrate([]).loader.graph.leaf_nodes()))
+  601:         executor = self.migrate(self.P75)
+  603:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  622:             executor = self.migrate(self.P76)
+  647:         with self.assertRaises(IntegrityError), transaction.atomic():
+===== apps/purchasing/tests.py:651 OneRuleForDocumentNumbersMigrationTests (31 lines) bases=VendorInvoiceKeyMigrationTests
+  651: @_tag("migration")
+  652: class OneRuleForDocumentNumbersMigrationTests(VendorInvoiceKeyMigrationTests):
+  653:     """
+  654:     purchasing 0079 keys every vendor invoice and supplier credit note again by
+  655:     the one rule (accounting.gst.document_number, the g22 decision): separators
+  656:     kept, case, whitespace, Unicode forms and dashes folded.
+  657:     """
+  658: 
+  659:     P75 = [("purchasing", "0078_a_bill_keeps_the_tcs_its_supplier_collected")]
+  660:     P76 = [("purchasing", "0079_document_numbers_keyed_by_one_rule")]
+  661: 
+  662:     def test_keys_each_invoice_in_its_year_and_reports_what_it_makes_one(self):
+  663:         from django.db import IntegrityError, transaction
+  664: 
+  665:         D = datetime.date
+  666:         rows = {
+  667:             "first": self.bill(self.v1, D(2026, 1, 10), "INV-77"),
+  668:             "slash": self.bill(self.v1, D(2026, 1, 11), "INV/77"),
+  680:         with self.assertRaises(IntegrityError), transaction.atomic():
+===== apps/purchasing/tests_budgets.py:325 ApprovedFiguresPutInTheBaseMigrationTests (42 lines) bases=TransactionTestCase
+  325: @tag("migration")
+  326: class ApprovedFiguresPutInTheBaseMigrationTests(TransactionTestCase):
+  327:     """O337: an approval kept before O293 in the order's currency is put in the base at the order's rate."""
+  328: 
+  329:     before = [("purchasing", "0080_allocation_keeps_its_base")]
+  330:     after = [("purchasing", "0081_approved_figures_in_base")]
+  331: 
+  332:     def test_a_euro_order_is_put_in_the_base_and_the_others_are_left(self):
+  333:         from django.db import connection
+  334:         from django.db.migrations.executor import MigrationExecutor
+  335:         from django.utils import timezone
+  336: 
+  337:         from apps.core.models import Currency, ExchangeRate
+  338:         from .models import PurchaseOrder
+  339: 
+  340:         executor = MigrationExecutor(connection)
+  341:         executor.migrate(self.before)
+  342:         window = TodaysColumns()  # today's models written at the old schema (apps.core.tests_schema_window)
+  357:             MigrationExecutor(connection).migrate(self.after)
+  366:             executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_discount_rows_migration.py:18 EachBillDiscountBecomesItsRowTests (46 lines) bases=TransactionTestCase
+   18: @tag("migration")
+   19: class EachBillDiscountBecomesItsRowTests(TransactionTestCase):
+   20:     # Not serialized_rollback, as the other migration tests: the schema is put back to the latest instead.
+   21: 
+   22:     def setUp(self):
+   23:         from .tests_audit import VendorSettlementDiscountTests
+   24: 
+   25:         self.made = fixture(self, VendorSettlementDiscountTests)
+   26: 
+   27:     def tearDown(self):
+   28:         executor = MigrationExecutor(connection)
+   29:         executor.migrate(executor.loader.graph.leaf_nodes())
+   30:         super().tearDown()
+   31: 
+   32:     def test_a_discount_and_its_withdrawal_come_through_as_its_row(self):
+   33:         from apps.accounting.models import Account, AccountType, Payment, PaymentDirection
+   34: 
+   35:         from .models import BillDiscount, BillPayment
+   50:         executor.migrate([BEFORE])
+   56:         MigrationExecutor(connection).migrate([AFTER])
+   58:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_msme.py:186 CategoryKeptMigrationTests (29 lines) bases=TransactionTestCase
+  186: @tag("migration")
+  187: class CategoryKeptMigrationTests(TransactionTestCase):
+  188:     """Bills posted before the bill kept a category read their vendor's; that is what they keep."""
+  189: 
+  190:     before = [("purchasing", "0060_allocation_dated_on_its_own_day")]
+  191:     after = [("purchasing", "0061_bill_keeps_its_msme_category")]
+  192: 
+  193:     def test_posted_bills_take_their_vendors_category(self):
+  194:         from django.db import connection
+  195:         from django.db.migrations.executor import MigrationExecutor
+  196: 
+  197:         executor = MigrationExecutor(connection)
+  198:         executor.migrate(self.before)
+  199:         model = executor.loader.project_state(self.before).apps.get_model
+  200:         micro = model("core", "Party").objects.create(code="M", name="Micro")
+  201:         plain = model("core", "Party").objects.create(code="P", name="Plain")
+  202:         model("accounting", "PartyTaxProfile").objects.create(party=micro, msme_category="micro",
+  203:                                                               udyam_number="UDYAM-MH-26-0012345")
+  209:         executor.migrate(self.after)
+  214:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_msme.py:816 TermsDayKeptMigrationTests (45 lines) bases=TransactionTestCase
+  816: @tag("migration")
+  817: class TermsDayKeptMigrationTests(TransactionTestCase):
+  818:     """
+  819:     O498: bills posted before 0090 kept the terms' day as due_date. Each keeps it as its terms' day; a micro
+  820:     vendor's posted bill of 1 June on net 60 is then due on 16 July (after migrate), a medium vendor's stays
+  821:     on 31 July, and a draft has neither.
+  822:     """
+  823: 
+  824:     before = [("purchasing", "0089_taxes_taken_under")]
+  825:     after = [("purchasing", "0090_bill_keeps_its_terms_due_date")]
+  826: 
+  827:     def test_posted_bills_keep_the_terms_day_and_fall_due_by_the_act(self):
+  828:         from django.db import connection
+  829:         from django.db.migrations.executor import MigrationExecutor
+  830: 
+  831:         from .msme import keep_unkept_due_dates
+  832: 
+  833:         executor = MigrationExecutor(connection)
+  834:         executor.migrate(self.before)
+  850:         executor.migrate(self.after)
+  856:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_note_undo_migration.py:21 WhatEachNoteUndidIsKeptTests (56 lines) bases=TransactionTestCase
+   21: @tag("migration")
+   22: class WhatEachNoteUndidIsKeptTests(TransactionTestCase):
+   23:     # Not serialized_rollback, as the other migration tests: the schema is put back to the latest instead.
+   24: 
+   25:     def setUp(self):
+   26:         from apps.accounting.tests_settlement_and_reconciliation_facts import SettlementDiscountOnAPartPayment
+   27: 
+   28:         self.made = fixture(self, SettlementDiscountOnAPartPayment)
+   29: 
+   30:     def tearDown(self):
+   31:         executor = MigrationExecutor(connection)
+   32:         executor.migrate(executor.loader.graph.leaf_nodes())
+   33:         super().tearDown()
+   34: 
+   35:     def forward(self, document, more_undone=None):
+   36:         """Back to before 0095, the notes' total moved there when asked, and forward again: what it said."""
+   37:         executor = MigrationExecutor(connection)
+   38:         executor.migrate([BEFORE])
+   43:             MigrationExecutor(connection).migrate([AFTER])
+   45:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_receiving_tolerance_migration.py:19 LinesPlacedBeforeTheToleranceTests (31 lines) bases=TransactionTestCase
+   19: @tag("migration")
+   20: class LinesPlacedBeforeTheToleranceTests(TransactionTestCase):
+   21:     # Not serialized_rollback, as the other migration tests: the schema is put back to the latest instead.
+   22: 
+   23:     def setUp(self):
+   24:         from .tests_receiving_tolerance import ToleranceCase
+   25: 
+   26:         self.made = fixture(self, ToleranceCase)
+   27: 
+   28:     def tearDown(self):
+   29:         executor = MigrationExecutor(connection)
+   30:         executor.migrate(executor.loader.graph.leaf_nodes())
+   31:         super().tearDown()
+   32: 
+   33:     def test_an_order_placed_before_takes_nothing_either_way_and_a_posted_receipt_its_whole_net(self):
+   34:         from .models import GoodsReceipt, PurchaseOrderLine
+   35: 
+   36:         line = self.made.order("10000")
+   40:         MigrationExecutor(connection).migrate([BEFORE])
+   41:         MigrationExecutor(connection).migrate([AFTER])
+   43:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/purchasing/tests_review_purch_migrations.py:16 KeyedAndDatedMigrationTests (52 lines) bases=TransactionTestCase
+   16: @tag("migration")
+   17: class KeyedAndDatedMigrationTests(TransactionTestCase):
+   18:     def migrate(self, *targets):
+   19:         executor = MigrationExecutor(connection)
+   20:         executor.migrate(list(targets))
+   21:         return MigrationExecutor(connection).loader.project_state(list(targets)).apps
+   22: 
+   23:     def tearDown(self):
+   24:         executor = MigrationExecutor(connection)
+   25:         executor.migrate(executor.loader.graph.leaf_nodes())
+   26: 
+   27:     def test_01_every_old_tds_rate_becomes_one_unconfirmed_row_from_2000_with_its_figures(self):
+   28:         old = self.migrate(("accounting", "0029_tcs_section_by_date"))
+   29:         Section = old.get_model("accounting", "TdsSection")
+   30:         Section.objects.create(code="194C", name="C", mode="whole", rate_percent=Z("1.5"), no_pan_rate_percent=Z("20"))
+   31:         Section.objects.create(code="194Q", name="Q", mode="excess", annual_threshold=Z("5000000"),
+   32:                                rate_percent=Z("0.1"), no_pan_rate_percent=Z("5"))
+   33:         new = self.migrate(("accounting", "0030_tds_rates_by_date"))
+   38:                                 ("194Q", D(2000, 4, 1), Z("0.1"), Z("5"), None)])
+   41:         old = self.migrate(("purchasing", "0075_order_approved_figures"))
+   59:             new = self.migrate(("purchasing", "0076_a_vendor_invoice_is_one_in_its_year"))
+===== apps/purchasing/tests_tds.py:1393 DeductionsAlreadyPostedMigrationTests (80 lines) bases=TransactionTestCase
+ 1393: @tag("migration")
+ 1394: class DeductionsAlreadyPostedMigrationTests(TransactionTestCase):
+ 1395:     """
+ 1396:     purchasing 0074: a deduction posted before it kept posted_account keeps the account its own entry
+ 1397:     credited, never the one its section names at the upgrade. Every deduction has an entry (the column
+ 1398:     is not nullable) and an amount over nothing, so there is no unposted or entry-less row to build.
+ 1399:     From calc_fix_mig/scenarios.py:
+ 1400: 
+ 1401:       D1  1,000.00 on B-1, Dr 2100 / Cr 2250, while 194C read 2250          -> 2250
+ 1402:       D2    500.00 on B-2, Dr 2100 / Cr 2250, reversed Dr 2250 / Cr 2100    -> 2250, not the reversal's 2100
+ 1403:       --  194C moved to 2251: D1 and D2 are the rows whose section moved after they posted
+ 1404:       D3    700.00 on B-3, Dr 2100 / Cr 2251                                -> 2251
+ 1405:       D4    300.00 on B-4 under 194J, wired to the bill's own 2100: Dr 2100 / Cr 2100 -> 2100
+ 1406:           (the old read took a credit to anything but 2100, found none, and the constraint refused
+ 1407:           the upgrade)
+ 1408:       D5    250.00 on B-5, an entry no deduct() made: Cr 2250 200.00 and Cr 2251 50.00
+ 1409:           -> the upgrade stops and names it (the old read took 2250, a guess); taken off, it runs.
+ 1410:       Back: the column goes, and the four rows and their amounts stay.
+ 1413:     before = [("purchasing", "0073_landing_keeps_where_it_went")]
+ 1414:     after = [("purchasing", "0074_posted_account")]
+ 1420:         executor.migrate(self.before)
+ 1424:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+ 1457:         with self.assertRaisesMessage(RuntimeError, f"TDS deduction {d5.pk} of 250.00 on bill {d5.bill_id} "
+ 1459:             MigrationExecutor(connection).migrate(self.after)
+ 1461:         MigrationExecutor(connection).migrate(self.after)
+ 1467:         MigrationExecutor(connection).migrate(self.before)
+===== apps/purchasing/tests_tds.py:1613 TdsRatesByDateMigrationTests (29 lines) bases=TransactionTestCase
+ 1613: @tag("migration")
+ 1614: class TdsRatesByDateMigrationTests(TransactionTestCase):
+ 1615:     """accounting 0030 makes each section's rate a dated row, from 1 April 2000, not confirmed (O233)."""
+ 1616: 
+ 1617:     BEFORE = [("accounting", "0029_tcs_section_by_date")]
+ 1618:     AFTER = [("accounting", "0030_tds_rates_by_date")]
+ 1619: 
+ 1620:     def migrate(self, target):
+ 1621:         from django.db.migrations.executor import MigrationExecutor
+ 1622: 
+ 1623:         executor = MigrationExecutor(connection)
+ 1624:         executor.migrate(target)
+ 1625:         return executor
+ 1626: 
+ 1627:     def test_each_sections_rate_is_kept_as_a_row_to_confirm(self):
+ 1628:         self.addCleanup(lambda: self.migrate(self.migrate([]).loader.graph.leaf_nodes()))
+ 1629:         executor = self.migrate(self.BEFORE)
+ 1630:         old = executor.loader.project_state(self.BEFORE).apps.get_model("accounting", "TdsSection")
+ 1635:         executor = self.migrate(self.AFTER)
+ 1641:              (goods.pk, "2000-04-01", Decimal("0.1000"), Decimal("5.0000"), None)])
+===== apps/purchasing/tests_tds.py:1645 ReversedOnMigrationTests (66 lines) bases=TransactionTestCase
+ 1645: @tag("migration")
+ 1646: class ReversedOnMigrationTests(TransactionTestCase):
+ 1647:     """
+ 1648:     purchasing 0098 (O618): every reversal keeps its day, so a row at a nil rate, which has no entry to reverse, can
+ 1649:     be taken back too. Each deduction reversed before it takes its reversal entry's day:
+ 1650:       D1  700.00 on B-1, 10 June, standing                  -> reversed_on empty
+ 1651:       D2  500.00 on B-2, 10 June, reversed by an entry of 5 July -> reversed_on 5 July
+ 1652:     Back: refused while a row at nil (no entry) exists, naming it; with it gone, the column goes and both rows stay.
+ 1653:     """
+ 1654: 
+ 1655:     before = [("purchasing", "0097_deduction_split_at_a_certificate")]
+ 1656:     after = [("purchasing", "0098_deduction_at_a_nil_rate")]
+ 1657: 
+ 1658:     def test_each_reversal_keeps_its_entrys_day_and_a_row_at_nil_holds_the_way_back(self):
+ 1659:         from django.db.migrations.executor import MigrationExecutor
+ 1660: 
+ 1661:         executor = MigrationExecutor(connection)
+ 1662:         executor.migrate(self.before)
+ 1665:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+ 1691:         MigrationExecutor(connection).migrate(self.after)
+ 1700:         with self.assertRaisesMessage(RuntimeError, f"1 TDS deduction(s) at a certificate's nil rate have no entry, "
+ 1703:             MigrationExecutor(connection).migrate(self.before)
+ 1705:         MigrationExecutor(connection).migrate(self.before)
+ 1710:                          [(Decimal("500.00"), d2.reversed_entry_id), (Decimal("700.00"), None)])
+===== apps/sales/tests_approvals.py:718 ApprovedFiguresPutInTheBaseMigrationTests (46 lines) bases=TransactionTestCase
+  718: @tag("migration")
+  719: class ApprovedFiguresPutInTheBaseMigrationTests(TransactionTestCase):
+  720:     """O337: an approval kept before O293 in the order's currency is put in the base at the order's rate."""
+  721: 
+  722:     before = [("sales", "0079_b2cl_limit_filled")]
+  723:     after = [("sales", "0080_approved_figures_in_base")]
+  724: 
+  725:     def test_a_euro_order_is_put_in_the_base_and_the_others_are_left(self):
+  726:         from django.db import connection
+  727:         from django.db.migrations.executor import MigrationExecutor
+  728:         from django.utils import timezone
+  729: 
+  730:         from apps.core.models import Currency, ExchangeRate, Party, PartyRole, PartyRoleAssignment
+  731:         from .models import SalesOrder
+  732: 
+  733:         executor = MigrationExecutor(connection)
+  734:         executor.migrate(self.before)
+  735:         window = TodaysColumns()  # today's models written at the old schema (apps.core.tests_schema_window)
+  753:             MigrationExecutor(connection).migrate(self.after)
+  763:             executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_b2cl_migration.py:12 TheKeptLimitIsFilledMigrationTests (37 lines) bases=TransactionTestCase
+   12: @tag("migration")
+   13: class TheKeptLimitIsFilledMigrationTests(TransactionTestCase):
+   14:     before = [("sales", "0078_b2cl_limit_kept_at_posting")]
+   15:     after = [("sales", "0079_b2cl_limit_filled")]
+   16: 
+   17:     def test_posted_invoices_take_the_limit_as_it_stands_and_the_count_is_said(self):
+   18:         from apps.e2e.tests_races import fixture
+   19:         from apps.gst.tests import GstReturnTestCase
+   20: 
+   21:         from .models import Invoice, InvoiceLine
+   22: 
+   23:         MigrationExecutor(connection).migrate(self.before)
+   24:         window = TodaysColumns()  # today's models written at the old schema (apps.core.tests_schema_window)
+   25:         try:
+   26:             made = fixture(self, GstReturnTestCase)
+   27:             retail = made.party("KA-UNREG", gst_state="29", gst_registration="unregistered")
+   28:             first = made.sell(retail, "150000", taxes=[made.igst])
+   29:             second = made.sell(retail, "90000", taxes=[made.igst])
+   40:                 MigrationExecutor(connection).migrate(self.after)
+   48:             executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_crm.py:368 OneOpportunityAnOrderMigrationTests (42 lines) bases=TransactionTestCase
+  368: @tag("migration")
+  369: class OneOpportunityAnOrderMigrationTests(TransactionTestCase):
+  370:     """O136: two opportunities on one order are reported by the migration, not merged; once one is unlinked
+  371:     the constraint stands."""
+  372: 
+  373:     before = [("sales", "0076_debit_note")]
+  374:     after = [("sales", "0077_one_opportunity_an_order")]
+  375: 
+  376:     def test_two_on_one_order_are_named_and_the_constraint_waits_for_a_person(self):
+  377:         import datetime
+  378: 
+  379:         from django.db import IntegrityError, connection
+  380:         from django.db.migrations.executor import MigrationExecutor
+  381: 
+  382:         from apps.core.models import Party
+  383: 
+  384:         from .crm import Opportunity
+  385:         from .models import SalesOrder
+  388:         executor.migrate(self.before)
+  397:             with self.assertRaisesMessage(RuntimeError, "Cement sacks), ") as caught:
+  398:                 MigrationExecutor(connection).migrate(self.after)
+  403:             MigrationExecutor(connection).migrate(self.after)
+  404:             with self.assertRaises(IntegrityError), transaction.atomic():
+  409:             executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_discount_rows_migration.py:18 EachInvoiceDiscountBecomesItsRowTests (51 lines) bases=TransactionTestCase
+   18: @tag("migration")
+   19: class EachInvoiceDiscountBecomesItsRowTests(TransactionTestCase):
+   20:     # Not serialized_rollback, as the other migration tests: the schema is put back to the latest instead.
+   21: 
+   22:     def setUp(self):
+   23:         from .tests_discount_returned import DiscountReturnedTests
+   24: 
+   25:         self.made = fixture(self, DiscountReturnedTests)
+   26: 
+   27:     def tearDown(self):
+   28:         executor = MigrationExecutor(connection)
+   29:         executor.migrate(executor.loader.graph.leaf_nodes())
+   30:         super().tearDown()
+   31: 
+   32:     def test_a_discount_and_its_withdrawal_come_through_as_its_row(self):
+   33:         from .models import InvoiceDiscount
+   34:         from .tests_discount_returned import RETURNED
+   35: 
+   41:         executor.migrate([BEFORE])
+   47:         MigrationExecutor(connection).migrate([AFTER])
+   49:         executor.migrate(executor.loader.graph.leaf_nodes())
+   66:         with self.assertRaisesMessage(RuntimeError, "more than one settlement discount"):
+   67:             MigrationExecutor(connection).migrate([BEFORE])
+===== apps/sales/tests_note_undo_migration.py:21 WhatEachNoteUndidIsKeptTests (69 lines) bases=TransactionTestCase
+   21: @tag("migration")
+   22: class WhatEachNoteUndidIsKeptTests(TransactionTestCase):
+   23:     # Not serialized_rollback, as the other migration tests: the schema is put back to the latest instead.
+   24: 
+   25:     def setUp(self):
+   26:         from apps.accounting.tests_settlement_and_reconciliation_facts import SettlementDiscountOnAPartPayment
+   27: 
+   28:         self.made = fixture(self, SettlementDiscountOnAPartPayment)
+   29: 
+   30:     def tearDown(self):
+   31:         executor = MigrationExecutor(connection)
+   32:         executor.migrate(executor.loader.graph.leaf_nodes())
+   33:         super().tearDown()
+   34: 
+   35:     def forward(self, document, more_undone=None):
+   36:         """Back to before 0088, the notes' total moved there when asked, and forward again: what it said."""
+   37:         executor = MigrationExecutor(connection)
+   38:         executor.migrate([BEFORE])
+   43:             MigrationExecutor(connection).migrate([AFTER])
+   45:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_reps.py:399 EveryoneKeepsSeeingEveryCustomerMigrationTests (37 lines) bases=TransactionTestCase
+  399: @tag("migration")
+  400: class EveryoneKeepsSeeingEveryCustomerMigrationTests(TransactionTestCase):
+  401:     """Upgraded without setup_roles, nobody but a Sales Rep is limited."""
+  402: 
+  403:     before = [("sales", "0045_opening_balance_flag")]
+  404:     after = [("sales", "0046_customer_sales_rep")]
+  405: 
+  406:     def test_groups_and_people_that_read_parties_are_given_it_but_the_rep(self):
+  407:         from django.db import connection
+  408:         from django.db.migrations.executor import MigrationExecutor
+  409: 
+  410:         executor = MigrationExecutor(connection)
+  411:         executor.migrate(self.before)
+  412:         apps = executor.loader.project_state(self.before).apps
+  413:         Group_ = apps.get_model("auth", "Group")
+  414:         Permission_ = apps.get_model("auth", "Permission")
+  415:         ContentType_ = apps.get_model("contenttypes", "ContentType")
+  416:         party_type, _ = ContentType_.objects.get_or_create(app_label="core", model="party")
+  426:         executor.migrate(self.after)
+  435:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_return_inspection.py:285 ReturnsMadeBeforeReplacementsMigrate (35 lines) bases=TransactionTestCase
+  285: @tag("migration")
+  286: class ReturnsMadeBeforeReplacementsMigrate(TransactionTestCase):
+  287:     """
+  288:     0103: a return posted before replacements existed counts as credited, the old meaning (create_return credited
+  289:     by default and wrote nothing on the return), so none is replaced over the new path; a delivery that is not a
+  290:     return, and a return still a draft, are left as they were.
+  291:     """
+  292: 
+  293:     before = [("sales", "0102_returns_wait_for_inspection")]
+  294:     after = [("sales", "0103_returns_made_before_replacements_count_as_credited")]
+  295: 
+  296:     def test_every_posted_return_standing_counts_as_credited(self):
+  297:         from django.db import connection
+  298:         from django.db.migrations.executor import MigrationExecutor
+  299: 
+  300:         executor = MigrationExecutor(connection)
+  301:         executor.migrate(self.before)
+  302:         apps = executor.loader.project_state(self.before).apps
+  304:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  314:         executor.migrate(self.after)
+  319:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_review_core_migration.py:15 OneOpportunityAnOrderMigrationProbe (60 lines) bases=TransactionTestCase
+   15: @tag("migration")
+   16: class OneOpportunityAnOrderMigrationProbe(TransactionTestCase):
+   17:     before = [("sales", "0076_debit_note")]
+   18:     after = [("sales", "0077_one_opportunity_an_order")]
+   19: 
+   20:     def test_every_clash_is_named_nothing_is_merged_nulls_stand_and_it_reverses(self):
+   21:         from .crm import Opportunity
+   22:         from .models import SalesOrder
+   23: 
+   24:         MigrationExecutor(connection).migrate(self.before)
+   25:         window = TodaysColumns()  # today's models written at the old schema (apps.core.tests_schema_window)
+   26:         try:
+   27:             customer = Party.objects.create(code="C-OPP", name="Bengal Cement")
+   28:             PartyRoleAssignment.objects.create(party=customer, role=PartyRole.CUSTOMER)
+   29:             day = datetime.date(2026, 9, 1)
+   30:             first, second, third, fourth = (SalesOrder.objects.create(customer=customer, order_date=day)
+   31:                                             for _ in range(4))
+   32:             make = lambda title, order=None: Opportunity.objects.create(  # noqa: E731
+   43:             with self.assertRaises(RuntimeError) as caught:
+   44:                 MigrationExecutor(connection).migrate(self.after)
+   62:             MigrationExecutor(connection).migrate(self.after)
+   63:             with self.assertRaises(IntegrityError), transaction.atomic():
+   66:             MigrationExecutor(connection).migrate(self.before)
+   74:             executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_seed_approved_figures.py:15 AnOrderApprovedBefore0063KeepsItsApprovalTests (59 lines) bases=TransactionTestCase
+   15: @tag("migration")
+   16: class AnOrderApprovedBefore0063KeepsItsApprovalTests(TransactionTestCase):
+   17:     # Not serialized_rollback: restoring the snapshot collides with content
+   18:     # types another test already made, and errored in setUpClass whenever this
+   19:     # ran after one (apps/e2e/tests_races.py says the same). The schema is put
+   20:     # back to the latest migrations instead, as the assets migration test does.
+   21:     setUp = SalesTestCase.setUp
+   22: 
+   23:     def tearDown(self):
+   24:         executor = MigrationExecutor(connection)
+   25:         executor.migrate(executor.loader.graph.leaf_nodes())
+   26:         super().tearDown()
+   27: 
+   28:     def approved_at_20(self):
+   29:         order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 1),
+   30:                                           currency=self.usd)
+   31:         line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10"),
+   32:                                              unit_price=Decimal("100"), discount_percent=Decimal("20"),
+   53:         executor.migrate([("sales", "0064_salesorder_approved_figures")])
+   55:         executor.migrate([("sales", "0065_seed_approved_figures")])
+   59:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_seed_approved_figures.py:92 AChargeLineCutBeforeTheSeedKeepsItsApprovalTests (54 lines) bases=TransactionTestCase
+   92: @tag("migration")
+   93: class AChargeLineCutBeforeTheSeedKeepsItsApprovalTests(TransactionTestCase):
+   94:     """
+   95:     O200. Approved before 0065 at 20% on its 'Shipping' charge line, the
+   96:     note naming it; cut to 10% before the seed. 0065 could not name a charge
+   97:     line (no ChargeType.__str__ on a historical model) and seeded 10.00;
+   98:     0067 matches it by the charge's name and puts back the 20.00 approved.
+   99:     """
+  100: 
+  101:     setUp = SalesTestCase.setUp
+  102: 
+  103:     def tearDown(self):
+  104:         executor = MigrationExecutor(connection)
+  105:         executor.migrate(executor.loader.graph.leaf_nodes())
+  106:         super().tearDown()
+  107: 
+  108:     def test_a_charge_line_is_matched_by_its_charges_name(self):
+  109:         from django.utils import timezone
+  132:         executor.migrate([("sales", "0066_write_off_recovered_amount")])
+  134:         executor.migrate([("sales", "0067_seed_charge_lines_by_name")])
+  138:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_taxes_taken_under_migration.py:15 ADocumentMadeBeforeTheFieldTests (30 lines) bases=TransactionTestCase
+   15: @tag("migration")
+   16: class ADocumentMadeBeforeTheFieldTests(TransactionTestCase):
+   17:     setUp = SalesTestCase.setUp
+   18: 
+   19:     def tearDown(self):
+   20:         executor = MigrationExecutor(connection)
+   21:         executor.migrate(executor.loader.graph.leaf_nodes())
+   22:         super().tearDown()
+   23: 
+   24:     def test_it_is_recorded_under_its_partys_position_then(self):
+   25:         lut = FiscalPosition.objects.create(code="LUT", name="Export under LUT")
+   26:         PartyTaxProfile.objects.update_or_create(party=self.customer, defaults={"fiscal_position": lut})
+   27:         invoice = Invoice.objects.create(customer=self.customer, invoice_date=datetime.date(2026, 3, 1),
+   28:                                          receivable_account=self.ar)
+   29:         order = SalesOrder.objects.create(customer=self.customer, order_date=datetime.date(2026, 3, 1))
+   30:         from apps.core.models import Party, PartyRole, PartyRoleAssignment
+   31: 
+   32:         trust = Party.objects.create(code="C-EX", name="Exempt trust", default_currency=self.usd)
+   38:         executor.migrate([("sales", "0083_index_revisions")])
+   40:         executor.migrate(executor.loader.graph.leaf_nodes())
+===== apps/sales/tests_tcs.py:730 CollectionsAlreadyPostedMigrationTests (51 lines) bases=_SalesTakenBack
+  730: @tag("migration")
+  731: class CollectionsAlreadyPostedMigrationTests(_SalesTakenBack):
+  732:     """
+  733:     sales 0071: a row posted before it kept posted_account keeps the account its own entry booked to the
+  734:     payable side (a collection's credit, a give-back's debit), never the one its section names at the
+  735:     upgrade. From calc_fix_mig/scenarios.py:
+  736: 
+  737:       C1  1,062.00 on INV-1, Dr 1200 / Cr 2290, while SCRAP read 2290       -> 2290
+  738:       G1    266.00 given back by CN-1, Dr 2290 / Cr 1200                    -> 2290 (its debit)
+  739:       --  SCRAP moved to 2291: C1 and G1 are the rows whose section moved after they posted
+  740:       C2  1,062.00 on INV-2, Dr 1200 / Cr 2291                              -> 2291
+  741:       C3      0.00 on INV-3: collected nothing, no entry                    -> none, as the constraint allows
+  742:       C4    100.00 on INV-4 under a section wired to the receivable: Dr 1200 / Cr 1200 -> 1200
+  743:           (the old read took a line to anything but 1200, found none, and the constraint refused)
+  744:       C5     50.00 on INV-5 with no entry: no code made it -> the upgrade stops and names it;
+  745:           taken off, it runs.
+  746:       Back: the column goes, and the five rows and their amounts stay.
+  747:     """
+  749:     before = [("sales", "0070_tcs")]
+  750:     after = [("sales", "0071_posted_account")]
+  766:         with self.assertRaisesMessage(RuntimeError, f"TCS collection {c5.pk} of 50.00 on invoice {c5.invoice_id} "
+===== apps/sales/tests_tcs.py:783 SectionsAlreadyCollectedUnderMigrationTests (57 lines) bases=_SalesTakenBack
+  783: @tag("migration")
+  784: class SectionsAlreadyCollectedUnderMigrationTests(_SalesTakenBack):
+  785:     """
+  786:     sales 0072: a row collected before it kept its section keeps the code it was issued under, read off
+  787:     its own entry's memo as it posted; never the section's code at the upgrade. SCRAP was made "206C(1)"
+  788:     on 1 April 2025 and renamed "394(1)" on 1 April 2026 (calc_fix_mig/scenarios.py):
+  789: 
+  790:       N1  INV-1, 10 Sep 2025, 1,062.00, memo "TCS 206C(1) on INV-1"          -> 206C(1)
+  791:       N2  INV-3, 12 Sep 2025, collected nothing (no entry), made before the rename -> empty: nothing says
+  792:       N6  INV-5, 15 Sep 2025, 1,062.00, a memo not in the code's shape, before the rename -> empty
+  793:       N4  INV-2, 16 Apr 2026, 1,062.00, memo "TCS 394(1) on INV-2"          -> 394(1)
+  794:       N5  INV-4, 17 Apr 2026, collected nothing, made after the rename      -> 394(1): unsaved since
+  795:       N3  CN-1, 20 Apr 2026, gives 266.00 of INV-1 back, memo "TCS 394(1) given back ..." -> 206C(1),
+  796:           its collection's
+  797:       The old read gave all six 394(1): a 2025 invoice under the 2025 Act, reprinted and returned so.
+  798:       Back: the column goes, and the six rows stay.
+  799:     """
+  800: 
+  801:     before = [("sales", "0071_posted_account")]
+  802:     after = [("sales", "0072_tcs_section_by_date")]
+===== apps/sales/tests_tolerance.py:245 LinesAlreadyTakenMigrate (38 lines) bases=TransactionTestCase
+  245: @tag("migration")
+  246: class LinesAlreadyTakenMigrate(TransactionTestCase):
+  247:     """Lines on the books before tolerances existed were taken exact."""
+  248: 
+  249:     before = [("sales", "0036_price_variation")]
+  250:     after = [("sales", "0037_order_line_tolerance")]
+  251: 
+  252:     def test_item_lines_are_written_exact_and_charges_left_alone(self):
+  253:         from django.db import connection
+  254:         from django.db.migrations.executor import MigrationExecutor
+  255: 
+  256:         executor = MigrationExecutor(connection)
+  257:         executor.migrate(self.before)
+  258:         apps = executor.loader.project_state(self.before).apps
+  259:         # Only sales is taken back. What its lines point at is made as it stands now and pointed
+  260:         # at by id: a party made by core's old model missed the columns core has gained since.
+  261:         now = executor.loader.project_state(executor.loader.graph.leaf_nodes()).apps
+  262:         uom = now.get_model("core", "UnitOfMeasure").objects.create(code="each", name="Each")
+  275:         executor.migrate(self.after)
+  282:         executor.migrate(executor.loader.graph.leaf_nodes())

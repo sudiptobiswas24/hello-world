@@ -1,0 +1,4 @@
+Migrations for 'inventory':
+  apps/inventory/migrations/0061_write_off_waiting_for_approval.py
+    + Add field write_off_waiting to gatepass
+    + Add field write_off_waiting to stocktransfer

@@ -1,0 +1,11 @@
+accounting 3
+assets 1
+core 7
+gst 1
+hr 3
+inventory 13
+manufacturing 7
+purchasing 17
+sales 18
+web 1
+total 71

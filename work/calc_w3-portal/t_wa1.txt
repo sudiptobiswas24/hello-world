@@ -1,0 +1,29 @@
+Found 27 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...............E.F.........
+======================================================================
+ERROR: test_a_records_messages_are_read_with_the_record (apps.core.tests_whatsapp.ThroughTheApiTests.test_a_records_messages_are_read_with_the_record)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_whatsapp.py", line 446, in test_a_records_messages_are_read_with_the_record
+    self.assertEqual([(row["contact_name"], row["status"], row["record"]) for row in rows],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/apps/core/tests_whatsapp.py", line 446, in <listcomp>
+    self.assertEqual([(row["contact_name"], row["status"], row["record"]) for row in rows],
+                       ~~~^^^^^^^^^^^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+FAIL: test_the_sales_manager_records_an_opt_in_and_its_withdrawal_never_an_edit (apps.core.tests_whatsapp.ThroughTheApiTests.test_the_sales_manager_records_an_opt_in_and_its_withdrawal_never_an_edit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_whatsapp.py", line 411, in test_the_sales_manager_records_an_opt_in_and_its_withdrawal_never_an_edit
+    self.assertEqual(client.patch(f"/api/core/whatsapp-opt-ins/{row['id']}/", {"number": "1"},
+AssertionError: 403 != 405
+
+----------------------------------------------------------------------
+Ran 27 tests in 79.772s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...

@@ -1,0 +1,19 @@
+w3: the deliveries list drops the ever-charged freight filter (O835)
+
+?freight_charge__isnull= on DeliveryViewSet has meant "ever charged on a
+freight bill" since purchasing 0108 made FreightDelivery.delivery a
+foreign key: a delivery charged in error and taken back by a debit note
+still read charged, and =false listed a twice-charged delivery once per
+charge. No screen used it. It is dropped; asked for, it is refused in
+words (the list's unknown-filter refusal). What a freight bill charges
+now is purchasing.freight.standing, and the bill's picker lists what
+nothing charges (unbilled_freight).
+
+Test that failed without it:
+  tests_freight FreightOverTheApiTests test_the_deliveries_list_takes_no_ever_charged_filter
+    AssertionError: 200 != 400 : b'[]'
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

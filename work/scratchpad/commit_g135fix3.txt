@@ -1,0 +1,13 @@
+g135 pg-c: the gate race sends its rollers out from a shelf, as O730 has every stocked returnable pass do
+
+O730 made a returnable pass carrying stock say the warehouse it leaves, its goods moved to the out-for-repair
+warehouse as the vehicle goes, and updated the gate tests that sent stock out from no shelf. This race, PostgreSQL
+only, was missed: its pass named no warehouse, so approval was refused and neither order of approval and check-out
+reached the race. The code is right and the test was stale. The race now stocks ten rollers on a shelf and checks
+that the three on the pass left it with the vehicle, and that nothing moved when the vehicle went without it. Both
+orders pass on PostgreSQL with migrations; the gate tests pass on SQLite.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,10 @@
+kind,state,effective_from,value,source,confirmed_by
+epf_ceiling,,2014-09-01,15000,"EPF Scheme 1952 para 2(f), as amended by G.S.R. 609(E) of 22 August 2014, from 1 September 2014",
+eps_ceiling,,2014-09-01,15000,"EPS 1995 para 3, as amended by G.S.R. 610(E) of 22 August 2014, from 1 September 2014",
+epf_ceiling,,2026-05-29,15000,"S.O. 2702(E) of 29 May 2026 under the Code on Social Security 2020 kept 15,000 (Lexplosion, KPMG flash alert 2026-153, Bombay Chamber). Gazette not read",
+eps_ceiling,,2026-05-29,15000,"S.O. 2702(E) of 29 May 2026 (as epf_ceiling)",
+epf_ceiling,,2026-09-17,25000,"S.O. 5109(E) of 17 September 2026, effective on publication: 25,000 for EPF, EPS and EDLI (BDO alert; EPFO wage-ceiling FAQs as reproduced by StudyCafe and StaffNews; TaxGuru on the September split 1-16 at 15,000, 17-30 at 25,000). Gazette not read. The ERP reads the ceiling standing on the period's last day: September 2026 is paid at 25,000 for the whole month unless the accountant enters otherwise",
+eps_ceiling,,2026-09-17,25000,"S.O. 5109(E) of 17 September 2026 (as epf_ceiling)",
+pf_admin_rate,,2018-06-01,0.50,"EPFO's contribution-rate table (epfindia.gov.in, ContributionRate.pdf): administration charges 0.50% of EPF wages from 1 June 2018 (Zoho and Tally payroll guides, 2026, agree). Notification not read. Earlier months are not entered",
+pf_admin_minimum,,2018-06-01,500,"EPFO's contribution-rate table: Rs 500 a month the least administration charge for an establishment with contributing members (Rs 75 for one without, which files no ECR here). Notification not read",
+edli_rate,,2018-06-01,0.50,"EPFO's contribution-rate table: EDLI 0.50% of EDLI wages (to the EPF ceiling), the employer's alone; EDLI's own administration charge (A/c 22) is nil. Notification not read. Entered from 1 June 2018 with the administration charge",

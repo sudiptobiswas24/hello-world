@@ -1,0 +1,30 @@
+w3: wave 2's manufacturing screens read as the floor reads them, found driving the demo plant
+
+Driven on the demo plant as the people who use them (production supervisor,
+quality inspector, maintenance, the loom-exit operator by PIN). Fixed where a
+person read wrong or could not act:
+
+- Yesterday against target, the targets list and a target's page rounded made
+  and target to the kilo: 437.3 kg against 520 read "437 kg" at 84.1%, and a
+  437.5 kg target read 438. Shown to the gramme the target keeps.
+- The job view (job_view.py) called a line late only when a scheduled finish
+  fell after its promise. SO-2026-00011, promised 15 Nov, still owed on 27 Dec
+  with nothing on a run, read on time. A promised day gone with the line still
+  owed is late now, for an open run and for a line nothing is making; a closed
+  run never is. open_jobs and job_rows take the day they read on. The tests
+  that read on the machine's today and expected "not late" for a promise
+  months gone now read on a fixed day before it (calc_w3-fix/job_late.py).
+- The ISI marking and target headings showed raw ISO dates.
+- The counter screens showed only when a reading arrived. Which run a reading
+  counts for is decided by when the counter showed it (O813), so a bridge
+  that held its readings through an outage showed hours of them at one time.
+  "Counter showed" now, with "Received" beside it on the reading's page.
+- The plan linked a firmed make to its draft run by number, and a draft has
+  none: an empty link. Named "Draft run" until released.
+- A run refused its close "Take them at the station", said to a supervisor at
+  the office screen that takes them (O818); it names both places now.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

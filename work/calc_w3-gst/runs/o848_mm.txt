@@ -1,0 +1,7 @@
+Migrations for 'gst':
+  apps/gst/migrations/0022_credit_reversal_on_a_free_sample.py
+    + Add field delivery to creditreversal
+    + Add field worked to creditreversal
+    ~ Alter field bill on creditreversal
+    ~ Alter field kind on creditreversal
+    + Create constraint credit_reversal_on_one_document on model creditreversal

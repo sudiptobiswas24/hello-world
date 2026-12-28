@@ -1,0 +1,1555 @@
+old history: 605 migration files in 12 apps; special operations: 92 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 75
+every special operation is classified and every classified file is the one read
+Migrations for 'accounting':
+  apps/accounting/migrations/0001_squashed_2026.py
+    + Create model AccountingPeriod
+    + Create model BankCutOffItem
+    + Create model BankRate
+    + Create model BankRule
+    + Create model BankStatement
+    + Create model BankStatementLine
+    + Create model BooksOpening
+    + Create model Budget
+    + Create model BudgetLine
+    + Create model ChargeType
+    + Create model CostCentre
+    + Create model FiscalPosition
+    + Create model FiscalPositionTaxMapping
+    + Create model GstReturnFiled
+    + Create model GstSettings
+    + Create model JournalEntry
+    + Create model JournalLine
+    + Create model LetterOfUndertaking
+    + Create model PartyTaxProfile
+    + Create model Payment
+    + Create model PrepaidRelease
+    + Create model PrepaidSchedule
+    + Create model RecurringJournal
+    + Create model RecurringJournalLine
+    + Create model Restatement
+    + Create model RestatementLine
+    + Create model RestatementRate
+    + Create model SeededDefault
+    + Create model Tax
+    + Create model TaxGroup
+    + Create model TcsCertificate
+    + Create model TcsDeclaration
+    + Create model TcsRate
+    + Create model TcsSection
+    + Create model TdsRate
+    + Create model TdsSection
+    + Create model Account
+  apps/accounting/migrations/0002_squashed_2026.py
+    + Add field currency to account
+    + Add field parent to account
+    + Add field updated_by to account
+    + Add field closed_by to accountingperiod
+    + Add field created_by to accountingperiod
+    + Add field updated_by to accountingperiod
+    + Add field bank_account to bankcutoffitem
+    + Add field created_by to bankcutoffitem
+    + Add field updated_by to bankcutoffitem
+    + Add field confirmed_by to bankrate
+    + Add field created_by to bankrate
+    + Add field updated_by to bankrate
+    + Add field account to bankrule
+    + Add field bank_account to bankrule
+    + Add field created_by to bankrule
+    + Add field party to bankrule
+    + Add field updated_by to bankrule
+    + Add field bank_account to bankstatement
+    + Add field created_by to bankstatement
+    + Add field updated_by to bankstatement
+    + Add field created_by to bankstatementline
+    + Add field cut_off_item to bankstatementline
+    + Add field statement to bankstatementline
+    + Add field updated_by to bankstatementline
+    + Add field created_by to booksopening
+    + Add field opening_account to booksopening
+    + Add field updated_by to booksopening
+    + Add field created_by to budget
+    + Add field updated_by to budget
+    + Add field account to budgetline
+    + Add field budget to budgetline
+    + Add field created_by to budgetline
+    + Add field updated_by to budgetline
+    + Add field created_by to chargetype
+    + Add field expense_account to chargetype
+    + Add field revenue_account to chargetype
+    + Add field updated_by to chargetype
+    + Add field created_by to costcentre
+    + Add field updated_by to costcentre
+    + Add field cost_centre to budgetline
+    + Add field country to fiscalposition
+    + Add field created_by to fiscalposition
+    + Add field updated_by to fiscalposition
+    + Add field created_by to fiscalpositiontaxmapping
+    + Add field fiscal_position to fiscalpositiontaxmapping
+    + Add field updated_by to fiscalpositiontaxmapping
+    + Add field created_by to gstreturnfiled
+    + Add field updated_by to gstreturnfiled
+    + Add field created_by to gstsettings
+    + Add field interstate_position to gstsettings
+    + Add field updated_by to gstsettings
+    + Add field accrual to journalentry
+    + Add field created_by to journalentry
+    + Add field reverses to journalentry
+    + Add field updated_by to journalentry
+    + Add field booked_entry to bankstatementline
+    + Add field journal_entry to bankstatementline
+    + Add field cancelled_by to bankcutoffitem
+    + Add field entry to bankcutoffitem
+    + Add field account to journalline
+    + Add field cost_centre to journalline
+    + Add field created_by to journalline
+    + Add field entry to journalline
+    + Add field party to journalline
+    + Add field updated_by to journalline
+    + Add field created_by to letterofundertaking
+    + Add field registration to letterofundertaking
+    + Add field updated_by to letterofundertaking
+    + Add field created_by to partytaxprofile
+    + Add field fiscal_position to partytaxprofile
+    + Add field party to partytaxprofile
+    + Add field updated_by to partytaxprofile
+    + Add field bank_account to payment
+    + Add field bounce_charges_account to payment
+    + Add field bounce_charges_entry to payment
+    + Add field counterpart_account to payment
+    + Add field created_by to payment
+    + Add field currency to payment
+    + Add field journal_entry to payment
+    + Add field paid_to to payment
+    + Add field party to payment
+    + Add field updated_by to payment
+    + Add field voided_entry to payment
+    + Add field payment to bankstatementline
+    + Add field returned_payment to bankstatementline
+    + Add field payment to bankcutoffitem
+    + Add field created_by to prepaidrelease
+    + Add field entry to prepaidrelease
+    + Add field updated_by to prepaidrelease
+    + Add field voided_entry to prepaidrelease
+    + Add field cost_centre to prepaidschedule
+    + Add field created_by to prepaidschedule
+    + Add field held_in to prepaidschedule
+    + Add field release_account to prepaidschedule
+    + Add field updated_by to prepaidschedule
+    + Add field schedule to prepaidrelease
+    + Add field created_by to recurringjournal
+    + Add field updated_by to recurringjournal
+    + Add field recurring_journal to journalentry
+    + Add field account to recurringjournalline
+    + Add field cost_centre to recurringjournalline
+    + Add field created_by to recurringjournalline
+    + Add field party to recurringjournalline
+    + Add field schedule to recurringjournalline
+    + Add field updated_by to recurringjournalline
+    + Add field created_by to restatement
+    + Add field gain_account to restatement
+    + Add field journal_entry to restatement
+    + Add field loss_account to restatement
+    + Add field reversal_entry to restatement
+    + Add field updated_by to restatement
+    + Add field void_entry to restatement
+    + Add field void_reversal_entry to restatement
+    + Add field account to restatementline
+    + Add field created_by to restatementline
+    + Add field currency to restatementline
+    + Add field party to restatementline
+    + Add field restatement to restatementline
+    + Add field updated_by to restatementline
+    + Add field created_by to restatementrate
+    + Add field currency to restatementrate
+    + Add field restatement to restatementrate
+    + Add field updated_by to restatementrate
+    + Add field created_by to seededdefault
+    + Add field reviewed_by to seededdefault
+    + Add field updated_by to seededdefault
+    + Add field collected_account to tax
+    + Add field created_by to tax
+    + Add field paid_account to tax
+    + Add field reverse_charge_account to tax
+    + Add field reverse_charge_waiting_account to tax
+    + Add field updated_by to tax
+    + Add field source_tax to fiscalpositiontaxmapping
+    + Add field target_tax to fiscalpositiontaxmapping
+    + Add field taxes to chargetype
+    + Add field created_by to taxgroup
+    + Add field updated_by to taxgroup
+    + Add field group to tax
+    + Add field created_by to tcscertificate
+    + Add field party to tcscertificate
+    + Add field updated_by to tcscertificate
+    + Add field created_by to tcsdeclaration
+    + Add field party to tcsdeclaration
+    + Add field updated_by to tcsdeclaration
+    + Add field confirmed_by to tcsrate
+    + Add field created_by to tcsrate
+    + Add field updated_by to tcsrate
+    + Add field created_by to tcssection
+    + Add field payable_account to tcssection
+    + Add field updated_by to tcssection
+    + Add field section to tcsrate
+    + Add field section to tcsdeclaration
+    + Add field section to tcscertificate
+    + Add field confirmed_by to tdsrate
+    + Add field created_by to tdsrate
+    + Add field updated_by to tdsrate
+    + Add field created_by to tdssection
+    + Add field payable_account to tdssection
+    + Add field receivable_account to tdssection
+    + Add field updated_by to tdssection
+    + Add field section to tdsrate
+    + Add field tds_section to partytaxprofile
+    + Create constraint one_period_per_span on model accountingperiod
+    + Create constraint bank_rate_not_negative on model bankrate
+    + Create constraint bank_rule_amount_from_not_negative on model bankrule
+    + Create constraint bank_rule_amount_to_not_negative on model bankrule
+    + Create constraint budget_line_amount_not_negative on model budgetline
+    + Create constraint one_budget_line_per_account_and_centre on model budgetline
+    + Create constraint one_budget_line_per_account_uncentred on model budgetline
+    + Create constraint one_filing_per_return_and_month on model gstreturnfiled
+    + Create constraint line_not_both_debit_and_credit on model journalline
+    + Create constraint line_amounts_non_negative on model journalline
+    + Create constraint lut_ends_after_it_starts on model letterofundertaking
+    + Create constraint one_lut_per_arn on model letterofundertaking
+    + Create index payment_by_date on field(s) payment_date, id of model payment
+    + Create constraint payment_amount_positive on model payment
+    + Create constraint payment_bounce_charges_not_negative on model payment
+    + Create constraint unique_payment_number on model payment
+    + Create constraint statement_line_amount_not_zero on model bankstatementline
+    + Create constraint one_statement_line_per_payment on model bankstatementline
+    + Create constraint one_statement_line_per_booked_entry on model bankstatementline
+    + Create constraint cut_off_item_amount_not_zero on model bankcutoffitem
+    + Create constraint cut_off_item_a_payment_or_an_entry on model bankcutoffitem
+    + Create constraint one_cut_off_item_per_payment on model bankcutoffitem
+    + Create constraint one_cut_off_item_per_entry on model bankcutoffitem
+    + Create constraint one_cut_off_item_per_cancelling_entry on model bankcutoffitem
+    + Create constraint prepaid_amount_positive on model prepaidschedule
+    + Create constraint prepaid_months_in_range on model prepaidschedule
+    + Create constraint one_release_a_month on model prepaidrelease
+    + Create constraint prepaid_release_positive on model prepaidrelease
+    + Create index journal_entry_by_date on field(s) date, id of model journalentry
+    + Create constraint recurring_line_not_both_debit_and_credit on model recurringjournalline
+    + Create constraint recurring_line_amounts_non_negative on model recurringjournalline
+    + Create constraint one_standing_restatement_a_day on model restatement
+    + Create constraint unique_restatement_number on model restatement
+    + Create index restatement_line_item on field(s) item_type, item_id of model restatementline
+    + Create constraint one_rate_per_restatement on model restatementrate
+    + Create constraint one_seeded_default_per_record on model seededdefault
+    + Create constraint unique_tax_mapping_per_position on model fiscalpositiontaxmapping
+    + Create constraint tax_rate_not_negative on model tax
+    + Create constraint one_tcs_rate_per_section_and_day on model tcsrate
+    + Create constraint tcs_rates_not_negative on model tcsrate
+    + Create constraint tcs_declaration_ends_after_it_starts on model tcsdeclaration
+    + Create constraint tcs_certificate_ends_after_it_starts on model tcscertificate
+    + Create constraint tcs_certificate_amount_positive on model tcscertificate
+    + Create constraint tcs_certificate_rate_not_negative on model tcscertificate
+    + Create constraint tds_excess_has_an_annual_threshold on model tdssection
+    + Create constraint one_tds_rate_per_section_and_day on model tdsrate
+    + Create constraint tds_rate_rows_not_negative on model tdsrate
+    + Create constraint one_party_per_gstin on model partytaxprofile
+Migrations for 'assets':
+  apps/assets/migrations/0001_squashed_2026.py
+    + Create model TaxBlock
+    + Create model TaxBlockLine
+    + Create model TaxBlockOpening
+    + Create model TaxBlockRate
+    + Create model TaxDepreciationYear
+    + Create model AssetCategory
+    + Create model DepreciationEntry
+    + Create model FixedAsset
+  apps/assets/migrations/0002_squashed_2026.py
+    + Add field bill_line to fixedasset
+    + Add field buyer to fixedasset
+    + Add field capitalisation_entry to fixedasset
+    + Add field category to fixedasset
+    + Add field created_by to fixedasset
+    + Add field disposal_entry to fixedasset
+    + Add field proceeds_account to fixedasset
+    + Add field reinstatement_entry to fixedasset
+    + Add field updated_by to fixedasset
+    + Add field vendor to fixedasset
+    + Add field asset to depreciationentry
+    + Add field created_by to taxblock
+    + Add field updated_by to taxblock
+    + Add field tax_block to fixedasset
+    + Add field tax_block to assetcategory
+    + Add field block to taxblockline
+    + Add field created_by to taxblockline
+    + Add field updated_by to taxblockline
+    + Add field block to taxblockopening
+    + Add field created_by to taxblockopening
+    + Add field updated_by to taxblockopening
+    + Add field confirmed_by to taxblockrate
+    + Add field created_by to taxblockrate
+    + Add field section to taxblockrate
+    + Add field updated_by to taxblockrate
+    + Add field rate to taxblockline
+    + Add field created_by to taxdepreciationyear
+    + Add field filed_by to taxdepreciationyear
+    + Add field updated_by to taxdepreciationyear
+    + Add field withdrawn_by to taxdepreciationyear
+    + Add field year to taxblockline
+    + Create constraint depreciation_amount_positive on model depreciationentry
+    + Create constraint one_standing_charge_per_asset_and_period on model depreciationentry
+    + Create constraint unique_asset_number on model fixedasset
+    + Create constraint asset_cost_positive on model fixedasset
+    + Create constraint asset_salvage_not_negative on model fixedasset
+    + Create constraint asset_salvage_below_cost on model fixedasset
+    + Create constraint asset_in_service_after_acquisition on model fixedasset
+    + Create constraint one_tax_opening_a_year on model taxblockopening
+    + Create constraint tax_opening_not_negative on model taxblockopening
+    + Create constraint one_tax_block_rate_a_day on model taxblockrate
+    + Create constraint tax_block_rate_a_percentage on model taxblockrate
+    + Create constraint one_filed_tax_schedule_a_year on model taxdepreciationyear
+Migrations for 'core':
+  apps/core/migrations/0001_squashed_2026.py
+    + Create model LedgerChange
+    + Create model Country
+    + Create model DocumentNumbering
+    + Create model LoginFailure
+    + Create model PartyTag
+    + Create model Address
+    + Create model ApiKey
+    + Create model ApiKeyUse
+    + Create model ApprovalStage
+    + Create model Attachment
+    + Create model CompanyLogo
+    + Create model Currency
+    + Create model Company
+    + Create model CustomField
+    + Create model DocumentSequence
+    + Create model DocumentSequenceYear
+    + Create model DowntimeBook
+    + Create model ExchangeRate
+    + Create model FollowUp
+    + Create model GuardedRight
+    + Create model Integration
+    + Add field integration to apikey
+    + Create model KeptCredential
+    + Create model Licence
+    + Create model Note
+    + Create model Notification
+    + Create model Party
+    + Create model Contact
+    + Add field party to address
+    + Create model PartyBankAccount
+    + Create model PartyRoleAssignment
+    + Create model PaymentTerms
+    + Add field payment_terms to party
+    + Create model PaymentTermsLine
+    + Create model Preference
+    + Create model RecordEvent
+    + Create model RoleProposal
+    + Create model Rule
+    + Create model RuleRun
+    + Create model SavedFilter
+    + Create model ScheduledRun
+    + Create model SecondFactor
+    + Create model RecoveryCode
+    + Create model ServerError
+    + Create model SignInEvent
+    + Create model SpoiledLeaf
+    + Create model StageApproval
+    + Create model UnitOfMeasure
+    + Create constraint one_stage_a_turn on model approvalstage
+    + Create index attachment_by_record on field(s) content_type, object_id of model attachment
+    + Create constraint unique_base_currency on model currency
+    + Create constraint one_custom_field_per_key on model customfield
+    + Create constraint one_counter_per_year on model documentsequenceyear
+    + Create constraint downtime_book_in_order on model downtimebook
+    + Create constraint unique_rate_per_currency_date on model exchangerate
+    + Create constraint exchange_rate_positive on model exchangerate
+    + Create index follow_up_by_record on field(s) content_type, object_id of model followup
+    + Create index follow_up_by_person on field(s) assigned_to, done_on, due_on of model followup
+    + Create constraint follow_up_done_by_someone on model followup
+    + Create constraint one_kept_credential_per_kind on model keptcredential
+    + Create constraint licence_ends_after_it_starts on model licence
+    + Create constraint licence_issued_once on model licence
+    + Create index note_by_record on field(s) content_type, object_id, -created_at of model note
+    + Create index notification_unread on field(s) user, read_at of model notification
+    + Create constraint one_primary_contact_per_party on model contact
+    + Create constraint one_primary_address_per_party_and_type on model address
+    + Create constraint one_primary_bank_account_per_party on model partybankaccount
+    + Create constraint unique_party_role on model partyroleassignment
+    + Create constraint installment_percent_positive on model paymenttermsline
+    + Create index record_event_by_record on field(s) content_type, object_id, -at of model recordevent
+    + Create index record_event_by_time on field(s) -at of model recordevent
+    + Create constraint one_pending_proposal_per_role on model roleproposal
+    + Create index rule_run_by_rule on field(s) rule, -at of model rulerun
+    + Create constraint saved_filter_name_once_a_list on model savedfilter
+    + Create index stage_approval_of on field(s) content_type, object_id of model stageapproval
+    + Create constraint uom_conversion_factor_positive on model unitofmeasure
+Migrations for 'hr':
+  apps/hr/migrations/0001_squashed_2026.py
+    + Create model BonusDeclaration
+    + Create model Department
+    + Create model Employee
+    + Add field manager to department
+    + Create model CompOffGrant
+    + Create model AttendanceDay
+    + Create model Appraisal
+    + Create model Accident
+    + Create model EmployeeCompensation
+    + Create model BonusDeclarationLine
+    + Create model EmployeeDocument
+    + Create model EmployeePayDetails
+    + Create model EmployeeTaxYear
+    + Create model ExpenseClaim
+    + Create model ExpenseLine
+    + Create model HalfPunch
+    + Create model JobOpening
+    + Create model Applicant
+    + Create model LabourContractor
+    + Create model ContractWorker
+    + Create model LeavePolicy
+    + Create model LeaveEntitlement
+    + Create model LeavePolicyYear
+    + Create model LeaveRequest
+    + Create model LeaverLoginSwitch
+    + Create model LeaveYearClose
+    + Create model LeaveYearCloseLine
+    + Create model MinimumWage
+    + Create model PayComponent
+    + Add field component to employeecompensation
+    + Create model PayComponentSlab
+    + Create model PayRevision
+    + Create model PayRun
+    + Create model Payslip
+    + Create model FullAndFinalSettlement
+    + Create model ArrearsMonth
+    + Create model PfMonthCharge
+    + Create model PublicHoliday
+    + Create model SalaryAdvance
+    + Create model PayslipLine
+    + Create model SalaryTaxSchedule
+    + Create model SalaryTransferFile
+    + Create model SalaryTransfer
+    + Create model SettlementRecovery
+    + Create model ShortfallSettlement
+    + Create model StatutoryFigure
+    + Create model GratuityPayout
+    + Add field gratuity_figure to fullandfinalsettlement
+    + Create model StatutoryRemittance
+    + Create model Timesheet
+    + Create model TimesheetEntry
+    + Create model TrainingRecord
+    + Create constraint one_bonus_declaration_stands_for_a_year on model bonusdeclaration
+    + Create constraint bonus_declaration_percent_positive on model bonusdeclaration
+    + Create constraint comp_off_hours_not_negative on model compoffgrant
+    + Create constraint comp_off_earns_something on model compoffgrant
+    + Create constraint one_attendance_a_day on model attendanceday
+    + Create constraint attendance_overtime_in_a_day on model attendanceday
+    + Create constraint one_appraisal_per_employee_per_start on model appraisal
+    + Create constraint appraisal_rating_out_of_five on model appraisal
+    + Create constraint appraisal_period_in_order on model appraisal
+    + Create constraint bonus_line_once_a_person on model bonusdeclarationline
+    + Create constraint employee_document_lapses_after_issue on model employeedocument
+    + Create constraint employee_document_issued_once on model employeedocument
+    + Create constraint employee_tax_year_once on model employeetaxyear
+    + Create constraint employee_tax_year_not_negative on model employeetaxyear
+    + Create constraint unique_expense_claim_number on model expenseclaim
+    + Create constraint expense_line_amount_positive on model expenseline
+    + Create constraint one_half_punch_a_day on model halfpunch
+    + Create constraint half_punch_is_half on model halfpunch
+    + Create constraint opening_wants_someone on model jobopening
+    + Create constraint applicant_rating_out_of_five on model applicant
+    + Create constraint contractor_licence_covers_someone on model labourcontractor
+    + Create constraint contract_wage_positive on model contractworker
+    + Create constraint contract_worker_leaves_after_joining on model contractworker
+    + Create constraint one_entitlement_per_year on model leaveentitlement
+    + Create constraint entitlement_days_not_negative on model leaveentitlement
+    + Create constraint one_kept_figure_a_policy_year on model leavepolicyyear
+    + Create constraint leave_ends_after_it_starts on model leaverequest
+    + Create constraint one_standing_close_a_policy_year on model leaveyearclose
+    + Create constraint minimum_wage_once_a_day on model minimumwage
+    + Create constraint minimum_wage_positive on model minimumwage
+    + Create constraint compensation_dates_in_order on model employeecompensation
+    + Create constraint compensation_amount_positive on model employeecompensation
+    + Create constraint slab_amount_not_negative on model paycomponentslab
+    + Create constraint slab_above_not_negative on model paycomponentslab
+    + Create constraint slab_up_to_above_its_floor on model paycomponentslab
+    + Create constraint slab_month_is_a_month on model paycomponentslab
+    + Create constraint pay_revision_amount_positive on model payrevision
+    + Create constraint pay_run_number_unique on model payrun
+    + Create constraint pay_period_ends_after_it_starts on model payrun
+    + Create constraint one_payslip_per_employee_per_run on model payslip
+    + Create index hr_publicho_date_698c37_idx on field(s) date of model publicholiday
+    + Create constraint one_public_holiday_per_date_and_region on model publicholiday
+    + Create constraint advance_amount_positive on model salaryadvance
+    + Create constraint advance_instalment_positive on model salaryadvance
+    + Create constraint payslip_line_amount_positive on model payslipline
+    + Create constraint salary_tax_schedule_once_a_year on model salarytaxschedule
+    + Create constraint salary_tax_schedule_not_negative on model salarytaxschedule
+    + Create constraint salary_file_total_positive on model salarytransferfile
+    + Create constraint salary_transfer_positive on model salarytransfer
+    + Create constraint settlement_recovery_amount_positive on model settlementrecovery
+    + Create constraint shortfall_settlement_amount_positive on model shortfallsettlement
+    + Create constraint shortfall_settlement_settles_something on model shortfallsettlement
+    + Create constraint shortfall_settlement_receipt_has_its_payment on model shortfallsettlement
+    + Create constraint statutory_figure_once_a_day on model statutoryfigure
+    + Create constraint statutory_figure_positive on model statutoryfigure
+    + Create constraint gratuity_payout_amount_positive on model gratuitypayout
+    + Create constraint gratuity_payout_wages_positive on model gratuitypayout
+    + Create constraint final_settlement_net_not_negative on model fullandfinalsettlement
+    + Create constraint remittance_amount_positive on model statutoryremittance
+    + Create constraint timesheet_ends_after_it_starts on model timesheet
+    + Create index hr_timeshee_date_bb2b4a_idx on field(s) date of model timesheetentry
+    + Create constraint timesheet_hours_positive on model timesheetentry
+    + Create constraint timesheet_hours_within_a_day on model timesheetentry
+    + Create constraint training_takes_some_hours on model trainingrecord
+    + Create constraint training_holds_after_it_was_given on model trainingrecord
+Migrations for 'gst':
+  apps/gst/migrations/0001_squashed_2026.py
+    + Create model BlockedCredit
+    + Create model CreditClaim
+    + Create model CreditReversal
+    + Create model EInvoice
+    + Create model EwayBill
+    + Create model FiledReturnFigures
+    + Create model GstCashPayment
+    + Create model GstCashPaymentRow
+    + Create model GstLedgers
+    + Create model Gstr2bImport
+    + Create model Gstr2bLine
+    + Create model Gstr2bStatement
+    + Create model GstSetOff
+    + Create model PaymentVoucher
+    + Create model ReverseChargeCredit
+    + Create model SelfInvoice
+    + Create model UnitQuantityCode
+  apps/gst/migrations/0002_squashed_2026.py
+    + Add field bill_line to blockedcredit
+    + Add field created_by to blockedcredit
+    + Add field updated_by to blockedcredit
+    + Add field bill to creditclaim
+    + Add field created_by to creditclaim
+    + Add field filing to creditclaim
+    + Add field updated_by to creditclaim
+    + Add field account to creditreversal
+    + Add field bill to creditreversal
+    + Add field created_by to creditreversal
+    + Add field journal_entry to creditreversal
+    + Add field updated_by to creditreversal
+    + Add field cancellation_note to einvoice
+    + Add field created_by to einvoice
+    + Add field invoice to einvoice
+    + Add field updated_by to einvoice
+    + Add field carried_on to ewaybill
+    + Add field challan to ewaybill
+    + Add field created_by to ewaybill
+    + Add field delivery to ewaybill
+    + Add field invoice to ewaybill
+    + Add field updated_by to ewaybill
+    + Add field created_by to filedreturnfigures
+    + Add field filing to filedreturnfigures
+    + Add field updated_by to filedreturnfigures
+    + Add field bank_account to gstcashpayment
+    + Add field cash_ledger_account to gstcashpayment
+    + Add field created_by to gstcashpayment
+    + Add field journal_entry to gstcashpayment
+    + Add field updated_by to gstcashpayment
+    + Add field voided_entry to gstcashpayment
+    + Add field account to gstcashpaymentrow
+    + Add field payment to gstcashpaymentrow
+    + Add field row to gstcashpaymentrow
+    + Add field blocked_credit to gstledgers
+    + Add field cash_ledger to gstledgers
+    + Add field created_by to gstledgers
+    + Add field credit_on_hold to gstledgers
+    + Add field input_cess to gstledgers
+    + Add field input_cgst to gstledgers
+    + Add field input_igst to gstledgers
+    + Add field input_sgst to gstledgers
+    + Add field interest to gstledgers
+    + Add field lapsed_credit to gstledgers
+    + Add field late_fee to gstledgers
+    + Add field output_cess to gstledgers
+    + Add field output_cgst to gstledgers
+    + Add field output_igst to gstledgers
+    + Add field output_sgst to gstledgers
+    + Add field updated_by to gstledgers
+    + Add field created_by to gstr2bstatement
+    + Add field updated_by to gstr2bstatement
+    + Add field statement to gstr2bline
+    + Add field statement to gstr2bimport
+    + Add field bank_account to gstsetoff
+    + Add field created_by to gstsetoff
+    + Add field journal_entry to gstsetoff
+    + Add field updated_by to gstsetoff
+    + Add field voided_entry to gstsetoff
+    + Add field bill to paymentvoucher
+    + Add field created_by to paymentvoucher
+    + Add field payment to paymentvoucher
+    + Add field updated_by to paymentvoucher
+    + Add field journal_entry to reversechargecredit
+    + Add field paid to reversechargecredit
+    + Add field taken_back_entry to reversechargecredit
+    + Add field bill to selfinvoice
+    + Add field created_by to selfinvoice
+    + Add field updated_by to selfinvoice
+    + Add field created_by to unitquantitycode
+    + Add field uom to unitquantitycode
+    + Add field updated_by to unitquantitycode
+    + Create constraint einvoice_irn_unique on model einvoice
+    + Create constraint eway_bill_one_document on model ewaybill
+    + Create constraint eway_bill_number_unique on model ewaybill
+    + Create constraint eway_bill_consignment_of_an_invoice on model ewaybill
+    + Create constraint one_standing_eway_bill_per_invoice on model ewaybill
+    + Create constraint one_standing_eway_bill_per_consignment on model ewaybill
+    + Create constraint one_standing_eway_bill_per_challan on model ewaybill
+    + Create constraint one_standing_eway_bill_per_delivery on model ewaybill
+    + Create constraint one_2b_line_per_document on model gstr2bline
+    + Create constraint one_2b_import_per_bill_of_entry on model gstr2bimport
+    + Create constraint gst_one_standing_setoff_a_month on model gstsetoff
+    + Create constraint one_standing_voucher_per_payment_and_bill on model paymentvoucher
+    + Create constraint payment_voucher_positive on model paymentvoucher
+    + Create constraint one_standing_credit_per_paid_tax on model reversechargecredit
+    + Create constraint one_standing_self_invoice_per_bill on model selfinvoice
+Migrations for 'inventory':
+  apps/inventory/migrations/0001_squashed_2026.py
+    + Create model ScanKey
+    + Create model AdjustmentReason
+    + Create model ClassificationRun
+    + Create model GateVisit
+    + Create model GatePass
+    + Create model Indent
+    + Create model Item
+    + Create model IndentLine
+    + Create model ItemAttribute
+    + Create model ItemAttributeValue
+    + Create model ItemClassification
+    + Create model ItemTemplate
+    + Add field template to item
+    + Create model ItemUnit
+    + Create model ItemVariantValue
+    + Create model Lot
+    + Create model PackagingType
+    + Create model PackagingMovement
+    + Create model StockAdjustment
+    + Create model GatePassLoss
+    + Add field write_off_waiting to gatepass
+    + Create model StockCount
+    + Add field count to stockadjustment
+    + Create model StockTransfer
+    + Create model StockTransferShortClose
+    + Create model StorageBin
+    + Create model StockTransferLine
+    + Create model StockMovement
+    + Create model StockCountLine
+    + Create model StockAdjustmentLine
+    + Create model GatePassLine
+    + Create model StoreIssue
+    + Create model StoreIssueLine
+    + Create model StoreReturn
+    + Create model StoreReturnLine
+    + Create model Warehouse
+    + Add field warehouse to storeissue
+    + Add field warehouse to storagebin
+    + Create model StockValuationSnapshot
+    + Create model StockTransferStep
+    + Add field from_warehouse to stocktransfer
+    + Add field to_warehouse to stocktransfer
+    + Add field transit_warehouse to stocktransfer
+    + Create model StockReservation
+    + Create model StockPosition
+    + Add field warehouse to stockmovement
+    + Add field warehouse to stockcount
+    + Add field warehouse to stockadjustment
+    + Add field warehouse to indent
+    + Create model GatePassReturn
+    + Add field from_warehouse to gatepass
+    + Add field repair_warehouse to gatepass
+    + Create model Weighing
+    + Create constraint classification_run_number_unique on model classificationrun
+    + Create constraint classification_shares_in_order on model classificationrun
+    + Create constraint classification_limits_in_order on model classificationrun
+    + Create constraint classification_intervals_positive on model classificationrun
+    + Create constraint gate_visit_number_unique on model gatevisit
+    + Create constraint indent_line_quantity_positive on model indentline
+    + Create constraint one_value_code_per_attribute on model itemattributevalue
+    + Create constraint one_classification_per_run_item on model itemclassification
+    + Create constraint one_variant_per_combination on model item
+    + Create constraint one_item_unit_per_uom on model itemunit
+    + Create constraint item_unit_factor_positive on model itemunit
+    + Create constraint one_variant_value_per_item on model itemvariantvalue
+    + Create index inventory_l_item_id_3d1927_idx on field(s) item, expires_on of model lot
+    + Create constraint one_lot_code_per_item on model lot
+    + Create constraint packaging_deposit_not_negative on model packagingtype
+    + Create constraint packaging_movement_number_unique on model packagingmovement
+    + Create constraint packaging_movement_quantity_positive on model packagingmovement
+    + Create constraint one_standing_loss_per_gate_pass on model gatepassloss
+    + Create constraint one_standing_short_close_per_transfer on model stocktransfershortclose
+    + Create constraint transfer_line_quantity_positive on model stocktransferline
+    + Create constraint one_transfer_line_per_untracked_item on model stocktransferline
+    + Create constraint one_transfer_line_per_item_lot on model stocktransferline
+    + Create constraint one_count_line_per_untracked_item on model stockcountline
+    + Create constraint one_count_line_per_item_lot on model stockcountline
+    + Create constraint one_count_line_per_item_bin on model stockcountline
+    + Create constraint one_count_line_per_item_lot_bin on model stockcountline
+    + Create constraint count_line_quantity_not_negative on model stockcountline
+    + Create constraint adjustment_line_moves_quantity_or_value on model stockadjustmentline
+    + Create constraint gate_pass_line_quantity_positive on model gatepassline
+    + Create constraint gate_pass_line_value_not_negative on model gatepassline
+    + Create constraint gate_pass_line_item_or_asset on model gatepassline
+    + Create constraint store_issue_line_quantity_positive on model storeissueline
+    + Create constraint store_return_number_unique on model storereturn
+    + Create constraint store_return_line_quantity_positive on model storereturnline
+    + Create constraint one_default_receiving_warehouse on model warehouse
+    + Create constraint store_issue_number_unique on model storeissue
+    + Create index inventory_s_warehou_f1fb15_idx on field(s) warehouse, is_pickable of model storagebin
+    + Create constraint one_bin_code_per_warehouse on model storagebin
+    + Create index inventory_s_item_id_45be17_idx on field(s) item, warehouse, method of model stockvaluationsnapshot
+    + Create constraint one_snapshot_per_item_and_method on model stockvaluationsnapshot
+    + Create constraint one_snapshot_per_position_and_method on model stockvaluationsnapshot
+    + Create constraint stock_transfer_number_unique on model stocktransfer
+    + Create index inventory_s_item_id_15655d_idx on field(s) item, warehouse, released_at of model stockreservation
+    + Create constraint reservation_quantity_positive on model stockreservation
+    + Create constraint one_open_reservation_per_source on model stockreservation
+    + Create constraint one_position_per_item_and_warehouse on model stockposition
+    + Create index movement_by_time on field(s) occurred_at, id of model stockmovement
+    + Create index movement_replay on field(s) item, warehouse, occurred_at, id of model stockmovement
+    + Create constraint stock_count_number_unique on model stockcount
+    + Create constraint stock_adjustment_number_unique on model stockadjustment
+    + Create constraint indent_number_unique on model indent
+    + Create constraint gate_pass_return_quantity_positive on model gatepassreturn
+    + Create constraint gate_pass_number_unique on model gatepass
+    + Create constraint weighing_number_unique on model weighing
+    + Create constraint one_current_weighing_per_visit on model weighing
+Migrations for 'quality':
+  apps/quality/migrations/0001_squashed_2026.py
+    + Create model BisLicence
+    + Create model Characteristic
+    + Create model BisTest
+    + Create model InspectionPlan
+    + Create model Inspection
+    + Create model Instrument
+    + Create model Calibration
+    + Create model IsiMarking
+    + Create model PlanLine
+    + Create model QualitySettings
+    + Create model Reading
+    + Create model SupplierCertificate
+    + Create model SupplierCertificateLine
+    + Create constraint bis_licence_window_runs_forwards on model bislicence
+    + Create constraint one_open_ended_plan_per_item on model inspectionplan
+    + Create constraint one_unstarted_plan_per_item on model inspectionplan
+    + Create constraint plan_window_runs_forwards on model inspectionplan
+    + Create constraint inspection_number_unique on model inspection
+    + Create constraint instrument_interval_positive on model instrument
+    + Create constraint instrument_range_in_order on model instrument
+    + Create constraint calibration_number_unique on model calibration
+    + Create constraint isi_marking_marks_some_bags on model isimarking
+    + Create constraint one_plan_line_per_characteristic on model planline
+    + Create constraint sample_size_positive on model planline
+    + Create constraint one_standing_supplier_certificate_per_lot on model suppliercertificate
+    + Create constraint supplier_certificate_number_unique on model suppliercertificate
+    + Create constraint one_certificate_line_per_characteristic on model suppliercertificateline
+Migrations for 'sales':
+  apps/sales/migrations/0001_squashed_2026.py
+    + Create model ActivityPlan
+    + Create model ActivityPlanStep
+    + Create model ApprovalPolicy
+    + Create model Artwork
+    + Create model ArtworkVersion
+    + Create model BrokerBill
+    + Create model BrokerScheme
+    + Create model Campaign
+    + Create model CommissionPlan
+    + Create model Delivery
+    + Create model DeliveryLine
+    + Create model DeliveryAllocation
+    + Create model DepositApplication
+    + Create model DepositTaxReversal
+    + Create model DunningLevel
+    + Create model Invoice
+    + Create model DunningNotice
+    + Add field deposit to depositapplication
+    + Add field invoice to depositapplication
+    + Add field invoice to delivery
+    + Create model CustomerTds
+    + Create model BrokerCommission
+    + Create model InvoiceDiscount
+    + Create model InvoiceLine
+    + Create model InvoiceLineTax
+    + Create model InvoicePayment
+    + Create model InvoiceWriteOff
+    + Create model ItemSalesTerms
+    + Create model Lead
+    + Create model LeadMerge
+    + Create model Opportunity
+    + Create model Activity
+    + Create model PriceIndex
+    + Create model PriceIndexValue
+    + Create model PriceList
+    + Create model CustomerProfile
+    + Create model PriceListItem
+    + Create model Quotation
+    + Add field quotation to opportunity
+    + Create model QuotationLine
+    + Create model QuotationTemplate
+    + Create model QuotationTemplateLine
+    + Create model QuotationText
+    + Create model RecurringInvoice
+    + Create model RecurringInvoiceLine
+    + Create model ReturnInspection
+    + Create model SalesOrder
+    + Add field sales_order to quotation
+    + Create model PriceVariationBill
+    + Add field sales_order to opportunity
+    + Add field sales_order to invoice
+    + Add field sales_order to delivery
+    + Create model SalesOrderLine
+    + Create model PriceVariationLine
+    + Create model PriceVariationClause
+    + Add field order_line to invoiceline
+    + Add field varies to invoiceline
+    + Add field order_line to deliveryline
+    + Create model CallOff
+    + Create model SalesRep
+    + Create model SalesSettings
+    + Create model SalesTeam
+    + Create model SalesTarget
+    + Add field team to salesrep
+    + Create model SuppliedItem
+    + Create model TcsChallan
+    + Create model TcsCollection
+    + Create model TcsAdvanceCount
+    + Create model Tender
+    + Create model EmdMovement
+    + Create model TenderBid
+    + Create model TenderLine
+    + Create model ThirdPartyRelease
+    + Create model ThirdPartyReleaseLine
+    + Create constraint one_active_artwork_a_bag on model artwork
+    + Create constraint one_number_a_version on model artworkversion
+    + Create constraint unique_broker_bill_number on model brokerbill
+    + Create constraint broker_bill_moves_money on model brokerbill
+    + Create constraint broker_scheme_rate_positive on model brokerscheme
+    + Create constraint campaign_budget_not_negative on model campaign
+    + Create constraint campaign_ends_after_it_starts on model campaign
+    + Create constraint commission_percent_not_negative on model commissionplan
+    + Create constraint delivery_allocation_quantity_positive on model deliveryallocation
+    + Create constraint deposit_tax_reversal_positive on model deposittaxreversal
+    + Create constraint unique_dunning_threshold on model dunninglevel
+    + Create constraint one_notice_per_invoice_and_level on model dunningnotice
+    + Create constraint deposit_application_positive on model depositapplication
+    + Create constraint one_application_per_invoice_and_deposit on model depositapplication
+    + Create constraint customer_tds_positive on model customertds
+    + Create constraint broker_commission_moves_money on model brokercommission
+    + Create constraint broker_commission_on_goods on model brokercommission
+    + Create constraint sales_invoicediscount_amounts on model invoicediscount
+    + Create constraint sales_invoicediscount_one_standing_a_payment on model invoicediscount
+    + Create constraint sales_invoicelinetax_not_negative on model invoicelinetax
+    + Create constraint one_allocation_per_invoice_and_payment on model invoicepayment
+    + Create constraint allocation_amount_positive on model invoicepayment
+    + Create constraint write_off_amount_positive on model invoicewriteoff
+    + Create constraint write_off_undone_within_it on model invoicewriteoff
+    + Create constraint unique_lead_number on model lead
+    + Create constraint a_lead_merged_once_at_a_time on model leadmerge
+    + Create constraint activity_about_one_thing on model activity
+    + Create constraint one_index_value_a_day on model priceindexvalue
+    + Create constraint one_index_revision_a_day on model priceindexvalue
+    + Create constraint index_value_positive on model priceindexvalue
+    + Create constraint customer_bales_hold_some_sacks on model customerprofile
+    + Create constraint customer_material_rules_are_percentages on model customerprofile
+    + Create constraint unique_price_break on model pricelistitem
+    + Create constraint price_break_quantity_positive on model pricelistitem
+    + Create constraint price_not_negative on model pricelistitem
+    + Create constraint quote_line_quantity_positive on model quotationline
+    + Create constraint quote_line_price_not_negative on model quotationline
+    + Create constraint quote_line_is_item_or_charge on model quotationline
+    + Create constraint template_row_quantity_positive on model quotationtemplateline
+    + Create constraint template_row_price_not_negative on model quotationtemplateline
+    + Create constraint quotation_text_from_one on model quotationtext
+    + Create constraint interval_count_positive on model recurringinvoice
+    + Create constraint recurring_quantity_positive on model recurringinvoiceline
+    + Create index sales_order_by_date on field(s) order_date, id of model salesorder
+    + Create constraint unique_sales_order_number on model salesorder
+    + Create constraint sales_order_bales_hold_some_sacks on model salesorder
+    + Create index quotation_by_date on field(s) quotation_date, id of model quotation
+    + Create constraint unique_quotation_number on model quotation
+    + Create constraint price_variation_bill_number_unique on model pricevariationbill
+    + Create constraint unique_opportunity_number on model opportunity
+    + Create constraint opportunity_value_not_negative on model opportunity
+    + Create constraint opportunity_chance_is_a_percent on model opportunity
+    + Create constraint one_opportunity_won_into_an_order on model opportunity
+    + Create index invoice_by_date on field(s) invoice_date, id of model invoice
+    + Create constraint unique_invoice_number on model invoice
+    + Create constraint invoice_dispute_whole on model invoice
+    + Create index delivery_by_date on field(s) delivery_date, id of model delivery
+    + Create constraint unique_delivery_number on model delivery
+    + Create constraint delivery_credit_release_whole on model delivery
+    + Create constraint order_line_quantity_positive on model salesorderline
+    + Create constraint order_line_price_not_negative on model salesorderline
+    + Create constraint order_line_is_item_or_charge on model salesorderline
+    + Create constraint order_line_tolerances_sensible on model salesorderline
+    + Create constraint price_variation_amount_signed_as_quantity_times_rate on model pricevariationline
+    + Create constraint price_clause_figures_sensible on model pricevariationclause
+    + Create constraint invoice_line_quantity_positive on model invoiceline
+    + Create constraint invoice_line_price_not_negative on model invoiceline
+    + Create constraint shipped_quantity_positive on model deliveryline
+    + Create constraint call_off_quantity_positive on model calloff
+    + Create constraint sales_target_amount_not_negative on model salestarget
+    + Create constraint sales_target_period_in_order on model salestarget
+    + Create constraint sales_target_for_a_team_or_a_rep on model salestarget
+    + Create constraint one_team_target_per_period_start on model salestarget
+    + Create constraint one_rep_target_per_period_start on model salestarget
+    + Create constraint one_supplied_item_per_order on model supplieditem
+    + Create constraint tcs_challan_positive on model tcschallan
+    + Create constraint tcs_collection_not_negative on model tcscollection
+    + Create constraint tcs_collection_keeps_its_account on model tcscollection
+    + Create constraint one_tcs_collection_per_invoice_and_section on model tcscollection
+    + Create constraint one_tcs_certificate_part_per_invoice_and_section on model tcscollection
+    + Create constraint one_give_back_per_note_and_collection on model tcscollection
+    + Create constraint unique_tender_number on model tender
+    + Create constraint tender_emd_not_negative on model tender
+    + Create constraint tender_rank_from_one on model tender
+    + Create constraint emd_movement_amount_positive on model emdmovement
+    + Create constraint tender_bid_amount_positive on model tenderbid
+    + Create constraint tender_bid_rank_from_one on model tenderbid
+    + Create constraint one_bidder_a_rank on model tenderbid
+    + Create constraint tender_line_figures on model tenderline
+    + Create constraint third_party_release_number_unique on model thirdpartyrelease
+    + Create constraint one_release_per_agency_certificate on model thirdpartyrelease
+    + Create constraint third_party_release_quantities_in_order on model thirdpartyreleaseline
+    + Create constraint one_line_per_batch_per_release on model thirdpartyreleaseline
+Migrations for 'manufacturing':
+  apps/manufacturing/migrations/0001_squashed_2026.py
+    + Create model Bale
+    + Create model BaleLine
+    + Create model BalePacking
+    + Create model BillOfMaterials
+    + Create model BagSpecification
+    + Create model BomByproduct
+    + Create model BomChangeOrder
+    + Create model BomComponent
+    + Create model BomSubstitute
+    + Create model Complaint
+    + Create model ComplaintLot
+    + Create model ComplaintSettlement
+    + Create model CoreType
+    + Create model CostSheet
+    + Create model CostSheetLine
+    + Create model CostVersion
+    + Create model CustomerMaterialReceipt
+    + Create model CustomerMaterialReceiptLine
+    + Create model CustomerMaterialReturn
+    + Create model CustomerMaterialReturnLine
+    + Create model DowntimeReason
+    + Create model EnergyTariff
+    + Create model FabricSpecification
+    + Add field fabric to bagspecification
+    + Create model FilmSpecification
+    + Create model JobWorkChallan
+    + Create model JobWorkLine
+    + Create model JobWorkLoss
+    + Create model LoomStation
+    + Create model LoomWaste
+    + Create model Machine
+    + Add field machines to loomstation
+    + Create model EnergyMeter
+    + Create model Downtime
+    + Create model MachinePosition
+    + Create model MaintenanceJob
+    + Create model MaintenanceLabour
+    + Create model MaintenanceRequest
+    + Create model MaintenanceSchedule
+    + Add field schedule to maintenancejob
+    + Create model ManufacturingSettings
+    + Create model MaterialIssue
+    + Create model MaterialIssueLine
+    + Create model MaterialRate
+    + Create model OperationReport
+    + Create model PackingLine
+    + Create model PrintDesign
+    + Add field print_design to bagspecification
+    + Create model ProcessRoll
+    + Create model ProductionEntry
+    + Create model ProductionByproduct
+    + Create model QualityAlert
+    + Create model CorrectiveAction
+    + Create model QuotePolicy
+    + Create model Rebatch
+    + Create model RebatchLine
+    + Create model RollMount
+    + Add field mount to processroll
+    + Create model Routing
+    + Create model LinerSpecification
+    + Add field routing to filmspecification
+    + Add field routing to fabricspecification
+    + Add field routing to billofmaterials
+    + Add field routing to bagspecification
+    + Create model AlternateRouting
+    + Create model ScaleReading
+    + Add field scale_reading to processroll
+    + Create model ScrapReason
+    + Create model Shift
+    + Add field shift to productionentry
+    + Add field shift to processroll
+    + Create model MeterReading
+    + Create model FilmRoll
+    + Create model FabricRoll
+    + Add field shift to downtime
+    + Create model CoatingCheck
+    + Create model SpareIssue
+    + Create model SparePlacement
+    + Create model StandardCost
+    + Create model StationAttempt
+    + Create model TapeCount
+    + Create model TapeDoff
+    + Create model TapeSpecification
+    + Add field warp_tape to fabricspecification
+    + Add field weft_tape to fabricspecification
+    + Create model TestCertificate
+    + Create model Tool
+    + Create model ToolRenewal
+    + Create model ToolUsage
+    + Create model WorkCentre
+    + Add field work_centre to tool
+    + Create model StageRate
+    + Create model SetupFamily
+    + Create model RoutingOperation
+    + Add field work_centre to qualityalert
+    + Create model ProductionTarget
+    + Add field work_centre to productionentry
+    + Add field work_centre to maintenanceschedule
+    + Add field work_centre to maintenancejob
+    + Add field work_centre to machine
+    + Create model Equipment
+    + Add field work_centre to energymeter
+    + Add field work_centre to downtime
+    + Create model CrewAssignment
+    + Create model ChangeoverRule
+    + Create model WorkOrder
+    + Create model TapeRunSetting
+    + Create model TapeLoad
+    + Add field work_order to qualityalert
+    + Add field work_order to productionentry
+    + Add field work_order to materialissue
+    + Add field work_order to downtime
+    + Create model CounterReading
+    + Create model BagCount
+    + Create model AddedCost
+    + Create model WorkOrderComponent
+    + Create model WorkOrderOperation
+    + Create model TimeBooking
+    + Add field operation to rollmount
+    + Create model ProductionScrap
+    + Create model PhotoCheck
+    + Create model OutsideMovement
+    + Add field operation to operationreport
+    + Create model MachineClock
+    + Add field operation to jobworkline
+    + Create model WorkOrderSubstitute
+    + Create model BagCoatingLine
+    + Create constraint bale_number_unique on model bale
+    + Create constraint bale_line_positive on model baleline
+    + Create constraint bom_byproduct_quantity_positive on model bombyproduct
+    + Create constraint bom_byproduct_share_needs_a_percentage on model bombyproduct
+    + Create constraint unique_bom_change_number on model bomchangeorder
+    + Create constraint bom_component_quantity_positive on model bomcomponent
+    + Create constraint bom_component_waste_under_one_hundred on model bomcomponent
+    + Create constraint bom_substitute_ratio_positive on model bomsubstitute
+    + Create constraint one_substitute_per_component_item on model bomsubstitute
+    + Create constraint complaint_number_unique on model complaint
+    + Create constraint complaint_quantity_positive on model complaint
+    + Create constraint complaint_names_a_lot_once on model complaintlot
+    + Create constraint core_tare_not_negative on model coretype
+    + Create constraint cost_sheet_quantity_positive on model costsheet
+    + Create constraint cost_sheet_line_not_negative on model costsheetline
+    + Create constraint customer_material_receipt_number_unique on model customermaterialreceipt
+    + Create constraint one_receipt_per_customer_challan on model customermaterialreceipt
+    + Create constraint customer_material_receipt_line_sensible on model customermaterialreceiptline
+    + Create constraint customer_material_return_number_unique on model customermaterialreturn
+    + Create constraint customer_material_return_line_positive on model customermaterialreturnline
+    + Create constraint one_energy_tariff_a_day on model energytariff
+    + Create constraint energy_tariff_not_negative on model energytariff
+    + Create constraint job_work_challan_number_unique on model jobworkchallan
+    + Create constraint job_work_loss_positive on model jobworkloss
+    + Create constraint loom_waste_positive on model loomwaste
+    + Create constraint station_limits_positive on model loomstation
+    + Create constraint bridged_station_names_its_scale on model loomstation
+    + Create constraint one_position_code_a_machine on model machineposition
+    + Create constraint maintenance_labour_positive on model maintenancelabour
+    + Create constraint material_issue_quantity_positive on model materialissueline
+    + Create constraint one_material_rate_a_day on model materialrate
+    + Create constraint material_rate_not_negative on model materialrate
+    + Create constraint one_packing_line_a_material on model packingline
+    + Create constraint packing_line_takes_something on model packingline
+    + Create constraint production_byproduct_positive on model productionbyproduct
+    + Create constraint corrective_action_on_a_complaint_or_an_alert on model correctiveaction
+    + Create constraint one_quote_policy_a_day on model quotepolicy
+    + Create constraint overhead_not_negative on model quotepolicy
+    + Create constraint rebatch_number_unique on model rebatch
+    + Create constraint rebatch_line_positive on model rebatchline
+    + Create constraint liner_has_a_length on model linerspecification
+    + Create constraint liner_percentages_sensible on model linerspecification
+    + Create constraint film_has_a_size on model filmspecification
+    + Create constraint film_blend_shares_not_negative on model filmspecification
+    + Create constraint film_percentages_sensible on model filmspecification
+    + Create constraint one_bom_per_item_and_version on model billofmaterials
+    + Create constraint one_open_ended_default_bom_per_item on model billofmaterials
+    + Create constraint one_unstarted_default_bom_per_item on model billofmaterials
+    + Create constraint bom_window_runs_forwards on model billofmaterials
+    + Create constraint phantom_has_no_run_of_its_own on model billofmaterials
+    + Create constraint bom_batch_is_positive on model billofmaterials
+    + Create constraint bom_reject_under_one_hundred on model billofmaterials
+    + Create constraint bag_dimensions_positive on model bagspecification
+    + Create constraint unlaminated_bag_has_no_coating_weight on model bagspecification
+    + Create constraint bag_recovery_is_a_fraction_of_the_loss on model bagspecification
+    + Create constraint bag_waste_under_one_hundred on model bagspecification
+    + Create constraint bag_hems_not_negative on model bagspecification
+    + Create constraint bag_coating_tolerance_not_negative on model bagspecification
+    + Create constraint bag_quantities_not_negative on model bagspecification
+    + Create constraint bag_thread_and_solvents_not_negative on model bagspecification
+    + Create constraint bag_fold_type_known on model bagspecification
+    + Create constraint bag_handle_cut_and_metallic_in_range on model bagspecification
+    + Create constraint bag_film_waste_under_one_hundred on model bagspecification
+    + Create constraint bag_closure_known on model bagspecification
+    + Create constraint bag_gussets_leave_a_face on model bagspecification
+    + Create constraint bag_bopp_faces_known on model bagspecification
+    + Create constraint bag_target_weight_positive on model bagspecification
+    + Create constraint bag_weight_tolerance_not_negative on model bagspecification
+    + Create constraint one_alternate_per_routing on model alternaterouting
+    + Create constraint one_alternate_per_priority on model alternaterouting
+    + Create constraint alternate_priority_positive on model alternaterouting
+    + Create constraint one_reading_per_side_of_a_weighing on model scalereading
+    + Create constraint shift_hours_in_a_day on model shift
+    + Create constraint shift_code_unique_whatever_the_case on model shift
+    + Create constraint process_roll_is_a_real_roll on model processroll
+    + Create constraint process_roll_typed_weight_is_approved on model processroll
+    + Create constraint one_standing_reading_a_shift on model meterreading
+    + Create constraint meter_reading_demand_positive on model meterreading
+    + Create constraint meter_reading_power_factor_within_one on model meterreading
+    + Create constraint film_roll_is_a_real_roll on model filmroll
+    + Create constraint film_roll_typed_weight_is_approved on model filmroll
+    + Create constraint fabric_roll_manual_weight_is_approved on model fabricroll
+    + Create constraint fabric_roll_is_a_real_roll on model fabricroll
+    + Create constraint fabric_roll_core_not_negative on model fabricroll
+    + Create constraint coating_check_metres_positive on model coatingcheck
+    + Create constraint spare_placement_positive on model spareplacement
+    + Create constraint one_cost_per_item_per_version on model standardcost
+    + Create constraint one_tape_count_per_contractor_per_day on model tapecount
+    + Create constraint tape_count_not_negative on model tapecount
+    + Create constraint tape_doff_net_positive on model tapedoff
+    + Create constraint tape_doff_typed_weight_is_approved on model tapedoff
+    + Create constraint tape_denier_positive on model tapespecification
+    + Create constraint tape_width_positive on model tapespecification
+    + Create constraint tape_recovery_is_a_fraction_of_the_loss on model tapespecification
+    + Create constraint tape_waste_under_one_hundred on model tapespecification
+    + Create constraint tape_blend_shares_not_negative on model tapespecification
+    + Create constraint fabric_mesh_positive on model fabricspecification
+    + Create constraint fabric_width_positive on model fabricspecification
+    + Create constraint fabric_target_gsm_positive on model fabricspecification
+    + Create constraint fabric_tolerance_not_negative on model fabricspecification
+    + Create constraint fabric_recovery_is_a_fraction_of_the_loss on model fabricspecification
+    + Create constraint fabric_waste_under_one_hundred on model fabricspecification
+    + Create constraint fabric_shrink_under_one_hundred on model fabricspecification
+    + Create constraint test_certificate_number_unique on model testcertificate
+    + Create constraint one_standing_certificate_per_delivery on model testcertificate
+    + Create constraint one_standing_renewal_a_day on model toolrenewal
+    + Create constraint tool_usage_quantity_positive on model toolusage
+    + Create constraint one_tool_usage_per_entry on model toolusage
+    + Create constraint work_centre_efficiency_a_percentage on model workcentre
+    + Create constraint work_centre_crew_per_machine_positive on model workcentre
+    + Create constraint work_centre_rates_not_negative on model workcentre
+    + Create constraint work_centre_hours_in_a_day on model workcentre
+    + Create constraint work_centre_works_some_day on model workcentre
+    + Create constraint work_centre_rate_positive on model workcentre
+    + Create constraint tool_life_limit_positive on model tool
+    + Create constraint tool_life_needs_a_unit on model tool
+    + Create constraint tool_on_order_says_when on model tool
+    + Create constraint one_stage_rate_a_day on model stagerate
+    + Create constraint stage_rate_not_negative on model stagerate
+    + Create constraint stage_rate_stage_known on model stagerate
+    + Create constraint stage_rate_typed_or_from_a_work_centre on model stagerate
+    + Create constraint one_setup_family_per_item_and_centre on model setupfamily
+    + Create constraint setup_family_is_named on model setupfamily
+    + Create constraint one_operation_per_routing_sequence on model routingoperation
+    + Create constraint setup_minutes_not_negative on model routingoperation
+    + Create constraint operation_rate_positive on model routingoperation
+    + Create constraint operation_rate_says_what_it_counts on model routingoperation
+    + Create constraint operation_is_inside_or_outside on model routingoperation
+    + Create constraint outside_charge_says_what_it_counts on model routingoperation
+    + Create constraint production_target_positive on model productiontarget
+    + Create constraint maintenance_takes_some_time on model maintenanceschedule
+    + Create constraint maintenance_has_a_clock on model maintenanceschedule
+    + Create constraint maintenance_days_positive on model maintenanceschedule
+    + Create constraint maintenance_run_hours_positive on model maintenanceschedule
+    + Create constraint maintenance_job_takes_some_time on model maintenancejob
+    + Create constraint breakdown_rests_on_a_stoppage on model maintenancejob
+    + Create constraint one_standing_job_per_stoppage on model maintenancejob
+    + Create constraint one_open_job_per_schedule on model maintenancejob
+    + Create constraint machine_hours_in_a_day on model machine
+    + Create constraint machine_rate_positive on model machine
+    + Create constraint machine_rate_says_what_it_counts on model machine
+    + Create constraint machine_size_range_sensible on model machine
+    + Create constraint equipment_warranty_after_bought on model equipment
+    + Create constraint equipment_installed_after_bought on model equipment
+    + Create constraint equipment_one_per_maker_serial on model equipment
+    + Create constraint energy_meter_serves_one_thing on model energymeter
+    + Create constraint energy_meter_multiplier_positive on model energymeter
+    + Create constraint energy_meter_initial_not_negative on model energymeter
+    + Create constraint energy_meter_retired_after_installed on model energymeter
+    + Create constraint crew_assignment_window_forwards on model crewassignment
+    + Create constraint one_changeover_rule_per_pair on model changeoverrule
+    + Create constraint changeover_not_negative on model changeoverrule
+    + Create constraint changeover_is_between_two_families on model changeoverrule
+    + Create constraint work_order_number_unique on model workorder
+    + Create constraint work_order_quantity_positive on model workorder
+    + Create constraint tape_draw_ratio_stretches on model taperunsetting
+    + Create constraint tape_load_kg_positive on model tapeload
+    + Create constraint unique_quality_alert_number on model qualityalert
+    + Create constraint quality_alert_quantity_not_negative on model qualityalert
+    + Create constraint production_entry_number_unique on model productionentry
+    + Create constraint production_quantities_not_negative on model productionentry
+    + Create constraint material_issue_number_unique on model materialissue
+    + Create constraint downtime_number_unique on model downtime
+    + Create constraint downtime_minutes_positive on model downtime
+    + Create constraint counter_reading_not_negative on model counterreading
+    + Create constraint bag_count_positive on model bagcount
+    + Create constraint added_cost_moves_something on model addedcost
+    + Create constraint one_work_order_operation_per_sequence on model workorderoperation
+    + Create constraint work_order_operation_is_inside_or_outside on model workorderoperation
+    + Create constraint time_booking_number_unique on model timebooking
+    + Create constraint time_booking_minutes_positive on model timebooking
+    + Create constraint time_booking_quantity_not_negative on model timebooking
+    + Create constraint mount_is_a_stock_roll_or_one_made_here on model rollmount
+    + Create constraint one_roll_mounted_per_machine on model rollmount
+    + Create constraint production_scrap_positive on model productionscrap
+    + Create constraint one_standing_photo_per_check on model photocheck
+    + Create constraint outside_movement_moves_something on model outsidemovement
+    + Create constraint outside_movement_value_not_negative on model outsidemovement
+    + Create constraint outside_movement_number_unique on model outsidemovement
+    + Create constraint operation_report_positive on model operationreport
+    + Create constraint one_running_clock_per_machine on model machineclock
+    + Create constraint job_work_line_sensible on model jobworkline
+    + Create constraint work_order_substitute_ratio_positive on model workordersubstitute
+    + Create constraint one_work_order_substitute_per_component_item on model workordersubstitute
+Migrations for 'planning':
+  apps/planning/migrations/0001_squashed_2026.py
+    + Create model PlanningAction
+    + Create model PlanningRun
+    + Create model PlanningSettings
+    + Create model ShipmentHistory
+    + Create model TransferRoute
+    + Create model Forecast
+    + Create model MasterScheduleEntry
+    + Create model PlannedDemand
+    + Create model PlannedOrder
+  apps/planning/migrations/0002_squashed_2026.py
+    + Add field requisition_line to plannedorder
+    + Add field routing to plannedorder
+    + Add field transfer to plannedorder
+    + Add field updated_by to plannedorder
+    + Add field vendor to plannedorder
+    + Add field warehouse to plannedorder
+    + Add field work_order to plannedorder
+    + Add field parent to planneddemand
+    + Add field planned_order to planneddemand
+    + Add field created_by to planningaction
+    + Add field item to planningaction
+    + Add field purchase_order_line to planningaction
+    + Add field requisition_line to planningaction
+    + Add field updated_by to planningaction
+    + Add field warehouse to planningaction
+    + Add field work_order to planningaction
+    + Add field created_by to planningrun
+    + Add field updated_by to planningrun
+    + Add field warehouse to planningrun
+    + Add field run to planningaction
+    + Add field run to plannedorder
+    + Add field created_by to planningsettings
+    + Add field requisition_requester to planningsettings
+    + Add field updated_by to planningsettings
+    + Add field created_by to shipmenthistory
+    + Add field item to shipmenthistory
+    + Add field updated_by to shipmenthistory
+    + Add field warehouse to shipmenthistory
+    + Add field created_by to transferroute
+    + Add field from_warehouse to transferroute
+    + Add field to_warehouse to transferroute
+    + Add field updated_by to transferroute
+    + Create index planning_fo_item_id_e286ba_idx on field(s) item, warehouse, starts_on of model forecast
+    + Create constraint forecast_quantity_positive on model forecast
+    + Create constraint forecast_ends_after_it_starts on model forecast
+    + Create constraint master_schedule_quantity_positive on model masterscheduleentry
+    + Create constraint planned_demand_quantity_positive on model planneddemand
+    + Create constraint planning_action_quantity_positive on model planningaction
+    + Create constraint planning_action_cancel_wants_nothing on model planningaction
+    + Create constraint planned_order_quantity_positive on model plannedorder
+    + Create constraint one_history_figure_a_month on model shipmenthistory
+    + Create constraint shipment_history_not_negative on model shipmenthistory
+    + Create constraint one_route_per_pair on model transferroute
+    + Create constraint a_route_goes_somewhere_else on model transferroute
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0001_squashed_2026.py
+    + Create model Bill
+    + Create model BillLine
+    + Create model BillOfEntry
+    + Create model BillPayment
+    + Create model BlanketOrder
+    + Create model BlanketOrderLine
+    + Create model Budget
+    + Create model CapitalisedFromStock
+    + Create model CustomsValuationDefault
+    + Create model FreightDelivery
+    + Create model FreightRelease
+    + Create model GoodsReceipt
+    + Create model GoodsReceiptLine
+    + Create model BillOfEntryLine
+    + Create model LandedByItsBill
+    + Create model PrepaymentApplication
+    + Create model PurchaseApprovalPolicy
+    + Create model ApprovalTier
+    + Create model PurchaseOrder
+    + Add field purchase_order to goodsreceipt
+    + Add field purchase_order to bill
+    + Create model PurchaseOrderLine
+    + Add field order_line to goodsreceiptline
+    + Add field order_line to billline
+    + Add field varies to billline
+    + Create model PurchaseRateContract
+    + Add field rate_contract to purchaseorderline
+    + Create model PurchaseRequisition
+    + Create model PurchaseRequisitionLine
+    + Add field requisition_line to purchaseorderline
+    + Create model RateContractLine
+    + Create model RateDifferenceNote
+    + Create model RateDifferenceLine
+    + Create model LandedCostApplication
+    + Create model ReceiptInspection
+    + Create model ReceiptRouteMove
+    + Create model ReceivingTolerance
+    + Create model ReorderRule
+    + Add field reorder_rule to purchaserequisitionline
+    + Create model RequestForQuotation
+    + Create model RfqInvitation
+    + Create model RfqLine
+    + Create model RfqQuote
+    + Create model SubcontractComponent
+    + Create model TdsChallan
+    + Create model TdsDeduction
+    + Create model TdsYearToDate
+    + Create model VendorPrice
+    + Create model VendorProfile
+    + Create model WeightClaim
+    + Create model BillDiscount
+    + Create model BillLineTax
+    + Create constraint bill_of_entry_number_unique on model billofentry
+    + Create constraint bill_of_entry_rate_positive on model billofentry
+    + Create constraint one_allocation_per_bill_and_payment on model billpayment
+    + Create constraint bill_allocation_amount_positive on model billpayment
+    + Create constraint unique_blanket_order_number on model blanketorder
+    + Create constraint blanket_line_quantity_positive on model blanketorderline
+    + Create constraint budget_amount_positive on model budget
+    + Create constraint bill_of_entry_rates_not_negative on model billofentryline
+    + Create constraint bill_of_entry_quantity_positive on model billofentryline
+    + Create constraint landed_by_its_bill_amount_positive on model landedbyitsbill
+    + Create constraint prepayment_application_positive on model prepaymentapplication
+    + Create constraint one_application_per_bill_and_prepayment on model prepaymentapplication
+    + Create constraint approval_tier_limit_positive on model approvaltier
+    + Create constraint one_tier_per_group_and_policy on model approvaltier
+    + Create index purchase_order_by_date on field(s) order_date, id of model purchaseorder
+    + Create constraint unique_purchase_order_number on model purchaseorder
+    + Create index receipt_by_date on field(s) receipt_date, id of model goodsreceipt
+    + Create constraint unique_goods_receipt_number on model goodsreceipt
+    + Create index bill_by_date on field(s) bill_date, id of model bill
+    + Create constraint unique_bill_number on model bill
+    + Create constraint one_bill_per_vendor_invoice_in_its_year on model bill
+    + Create constraint one_debit_note_per_supplier_credit_note on model bill
+    + Create constraint received_quantity_positive on model goodsreceiptline
+    + Create constraint bill_line_quantity_positive on model billline
+    + Create constraint rate_contract_number_unique on model purchaseratecontract
+    + Create constraint rate_contract_period_forward on model purchaseratecontract
+    + Create constraint rate_contract_discount_not_negative on model purchaseratecontract
+    + Create constraint unique_requisition_number on model purchaserequisition
+    + Create constraint po_line_is_item_or_charge on model purchaseorderline
+    + Create constraint po_line_quantity_positive on model purchaseorderline
+    + Create constraint po_line_receiving_tolerance_sensible on model purchaseorderline
+    + Create constraint one_rate_contract_line_per_item on model ratecontractline
+    + Create constraint rate_contract_quantity_positive on model ratecontractline
+    + Create constraint rate_difference_number_unique on model ratedifferencenote
+    + Create constraint rate_difference_window_forward on model ratedifferencenote
+    + Create constraint rate_difference_line_moves on model ratedifferenceline
+    + Create constraint landed_cost_amount_not_zero on model landedcostapplication
+    + Create constraint landed_cost_negative_only_for_a_fall on model landedcostapplication
+    + Create constraint landed_cost_has_one_source on model landedcostapplication
+    + Create constraint inspection_quantity_positive on model receiptinspection
+    + Create constraint receipt_route_move_quantity_positive on model receiptroutemove
+    + Create constraint receiving_tolerance_sensible on model receivingtolerance
+    + Create constraint one_receiving_tolerance_per_item on model receivingtolerance
+    + Create constraint one_receiving_tolerance_per_item_and_vendor on model receivingtolerance
+    + Create constraint reorder_minimum_not_negative on model reorderrule
+    + Create constraint reorder_minimum_order_quantity_positive on model reorderrule
+    + Create constraint reorder_maximum_order_quantity_positive on model reorderrule
+    + Create constraint one_reorder_rule_per_item_and_warehouse on model reorderrule
+    + Create constraint requisition_line_quantity_positive on model purchaserequisitionline
+    + Create constraint unique_rfq_number on model requestforquotation
+    + Create constraint one_invitation_per_vendor on model rfqinvitation
+    + Create constraint rfq_line_quantity_positive on model rfqline
+    + Create constraint rfq_quote_not_negative on model rfqquote
+    + Create constraint one_quote_per_vendor_and_line on model rfqquote
+    + Create constraint component_quantity_positive on model subcontractcomponent
+    + Create constraint one_component_row_per_item on model subcontractcomponent
+    + Create constraint tds_challan_positive on model tdschallan
+    + Create constraint tds_deduction_positive_or_nil_at_a_certificate on model tdsdeduction
+    + Create constraint tds_deduction_reversed_whole on model tdsdeduction
+    + Create constraint tds_deduction_keeps_its_account on model tdsdeduction
+    + Create constraint one_standing_tds_per_bill_section_and_certificate on model tdsdeduction
+    + Create constraint tds_year_to_date_once on model tdsyeartodate
+    + Create constraint tds_year_to_date_untaxed_within_credited on model tdsyeartodate
+    + Create constraint vendor_price_not_negative on model vendorprice
+    + Create constraint vendor_price_min_quantity_not_negative on model vendorprice
+    + Create constraint weight_claim_number_unique on model weightclaim
+    + Create constraint weight_claim_quantity_positive on model weightclaim
+    + Create constraint weight_claim_value_not_negative on model weightclaim
+No changes detected
+verified: 605 old names each replaced once by 21 fresh migrations; one leaf an app; makemigrations --check clean
+
+summary
+  deleted: 605 old migration files; helpers: apps/accounting/migrations/_holds_money.py
+  accounting: 51 old -> 0001_squashed_2026 (replaces 49); 0002_squashed_2026_links (replaces 1); 0003_squashed_2026_special (replaces 1; carries accounting/0016_list_indexes#2)
+  assets: 9 old -> 0001_squashed_2026 (replaces 8); 0002_squashed_2026_links (replaces 1)
+  core: 61 old -> 0001_squashed_2026 (replaces 58); 0002_squashed_2026_special (replaces 3; carries core/0042_documentnumbering#1, core/0038_guarded_rights_seeded#0, core/0055_guarded_rights_added#0)
+  gst: 18 old -> 0001_squashed_2026 (replaces 17); 0002_squashed_2026_links (replaces 1)
+  hr: 55 old -> 0001_squashed_2026 (replaces 55)
+  inventory: 64 old -> 0001_squashed_2026 (replaces 63); 0002_squashed_2026_special (replaces 1; carries inventory/0033_list_indexes#3)
+  manufacturing: 99 old -> 0001_squashed_2026 (replaces 99)
+  planning: 16 old -> 0001_squashed_2026 (replaces 15); 0002_squashed_2026_links (replaces 1)
+  purchasing: 108 old -> 0001_squashed_2026 (replaces 106); 0002_squashed_2026_special (replaces 2; carries purchasing/0044_list_indexes#3, purchasing/0087_customs_valuation_defaults#0)
+  quality: 11 old -> 0001_squashed_2026 (replaces 11)
+  sales: 110 old -> 0001_squashed_2026 (replaces 109); 0002_squashed_2026_special (replaces 1; carries sales/0043_list_indexes#4)
+  web: 3 old -> 0001_squashed_2026_special (replaces 3; carries web/0001_books_change_log#0, web/0002_books_log_two_roles#0, web/0003_every_table_logged#0)
+  operations: {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}: carried 11, written again by makemigrations 17, dropped 64
+
+files outside the migrations that still name the replaced history: 126 line(s)
+  apps/accounting/tests_fx_settlement.py:495: ("purchasing", "0059_landed_cost_keeps_each_shelf"), ("sales", "0062_allocation_keeps_its_cost")
+  apps/accounting/tests_fx_settlement.py:496: ("accounting", "0045_one_party_per_gstin")
+  apps/accounting/tests_fx_settlement.py:497: ("sales", "0063_allocation_dated_on_its_own_day")
+  apps/accounting/tests_fx_settlement.py:498: ("purchasing", "0060_allocation_dated_on_its_own_day")
+  apps/accounting/tests_money_accounts.py:277: ("accounting", "0022_statement_line_returns_a_payment"), ("hr", "0018_people")
+  apps/accounting/tests_money_accounts.py:278: ("purchasing", "0057_returned_payment_releases_fx")
+  apps/accounting/tests_money_accounts.py:279: ("accounting", "0023_account_holds_money"), ("hr", "0019_claims_paid_from_hold_money")
+  apps/accounting/tests_money_accounts.py:280: ("purchasing", "0058_challans_paid_from_hold_money")
+  apps/accounting/tests_waiting_account_migration.py:14: ("accounting", "0032_tax_reverse_charge_waiting_account")
+  apps/accounting/tests_waiting_account_migration.py:15: ("accounting", "0033_reverse_charge_waiting_account_cutover")
+  apps/assets/tests_posted_facts.py:236: ("assets", "0006_disposal_in_error_reinstated")
+  apps/assets/tests_posted_facts.py:237: ("assets", "0007_what_each_asset_stands_on")
+  apps/core/chatter.py:138: ("core", "0047_followup_raised_by_a_rule")
+  apps/core/tests_numbering_years.py:52: ("core", "0016_company_net_pay_account")
+  apps/core/tests_numbering_years.py:53: ("core", "0017_sequence_counter_per_year")
+  apps/core/tests_review_audit.py:24: ("core", "0043_edit_log")
+  apps/core/tests_review_numbering.py:116: ("core", "0041_secondfactor_sealed_secret")
+  apps/core/tests_review_numbering.py:117: ("core", "0042_documentnumbering")
+  apps/core/tests_second_factor.py:123: ("core", "0037_apikey_apikeyuse_integration_apikey_integration"), ("core", "0038_guarded_rights_seeded")
+  apps/core/tests_second_factor.py:494: ("core", "0040_apikeyuse_prefix_apikeyuse_refused_and_more")
+  apps/core/tests_second_factor.py:495: ("core", "0041_secondfactor_sealed_secret")
+  apps/core/tests_users_api.py:603: ("core", "0032_kept_credentials")
+  apps/core/tests_users_api.py:604: ("core", "0033_kept_credentials_digested")
+  apps/core/tests_users_api.py:812: ("core", "0033_kept_credentials_digested")
+  apps/core/tests_users_api.py:813: ("core", "0034_kept_credentials_at_the_event")
+  apps/gst/tests_rcm_cash.py:383: ("gst", "0011_where_goods_went")
+  apps/gst/tests_rcm_cash.py:385: ("gst", "0012_kept_as_issued")
+  apps/gst/tests_rcm_cutover.py:18: apps.accounting.migrations.0033_reverse_charge_waiting_account_cutover
+  apps/hr/tests_attendance.py:336: ("hr", "0042_the_gratuity_ceiling_is_a_dated_figure")
+  apps/hr/tests_attendance.py:337: ("hr", "0043_punched_days_a_hand_corrected")
+  apps/hr/tests_sealed_particulars.py:98: ("hr", "0044_alter_statutoryfigure_kind_pfmonthcharge")
+  apps/hr/tests_sealed_particulars.py:99: ("hr", "0045_seal_a_persons_particulars")
+  apps/hr/tests_statutory.py:519: ("hr", "0008_paycomponent_measure_payslipline_quantity_and_more")
+  apps/hr/tests_statutory.py:520: ("hr", "0009_statutory_contributions")
+  apps/inventory/tests_audit2_stores_migration.py:20: ("inventory", "0039_moved_from")
+  apps/inventory/tests_audit2_stores_migration.py:21: ("inventory", "0040_movement_money")
+  apps/inventory/tests_gate.py:407: ("manufacturing", "0087_fabric_roll_lot_protected")
+  apps/inventory/tests_gate.py:408: ("inventory", "0042_item_weight_tolerance_percent_gatepass_gatepassline_and_more")
+  apps/inventory/tests_gate.py:409: ("manufacturing", "0088_scale_reading_names_its_weighing")
+  apps/inventory/tests_gate.py:443: ("manufacturing", "0087_fabric_roll_lot_protected")
+  apps/inventory/tests_migrations.py:53: ("inventory", "0029_warehouse_held_for")
+  apps/inventory/tests_migrations.py:54: ("inventory", "0030_refold_company_wide_valuation")
+  apps/inventory/tests_migrations.py:67: ("inventory", "0036_adjustment_line_keeps_its_value")
+  apps/inventory/tests_migrations.py:68: ("inventory", "0037_refold_below_zero_fifo_and_specific")
+  apps/inventory/tests_migrations.py:80: ("inventory", "0038_tcs")
+  apps/inventory/tests_migrations.py:81: ("inventory", "0039_moved_from")
+  apps/inventory/tests_migrations.py:132: ("inventory", "0039_moved_from")
+  apps/inventory/tests_migrations.py:133: ("inventory", "0040_movement_money")
+  apps/inventory/tests_migrations.py:175: ("inventory", "0039_moved_from")
+  apps/inventory/tests_migrations.py:176: ("inventory", "0040_movement_money")
+  apps/inventory/tests_migrations.py:266: ("inventory", "0046_scankey_item_gtin")
+  apps/inventory/tests_migrations.py:267: ("inventory", "0047_reason_follows_books_opening")
+  apps/inventory/tests_migrations.py:306: ("inventory", "0051_gate_pass_challan_particulars")
+  apps/inventory/tests_migrations.py:307: ("inventory", "0052_movement_booked_on")
+  apps/inventory/tests_migrations.py:336: ("accounting", "0051_bank_rules"), ("hr", "0055_papers_training_accidents")
+  apps/inventory/tests_migrations.py:337: ("core", "0055_guarded_rights_added")
+  apps/inventory/tests_migrations.py:338: ("inventory", "0062_store_issue_approved_above_the_limit")
+  apps/inventory/tests_migrations.py:339: ("inventory", "0063_stockmovement_gives_back")
+  apps/manufacturing/tests_bag_finishing.py:210: ("manufacturing", "0031_weight_contract_and_shrink")
+  apps/manufacturing/tests_bag_finishing.py:211: ("manufacturing", "0032_fold_thread_colours_solvents")
+  apps/manufacturing/tests_coating.py:167: ("manufacturing", "0032_fold_thread_colours_solvents")
+  apps/manufacturing/tests_coating.py:168: ("manufacturing", "0033_coating_blend")
+  apps/manufacturing/tests_orders.py:909: ("manufacturing", "0077_maintenance_completion_withdrawn")
+  apps/manufacturing/tests_orders.py:910: ("accounting", "0023_account_holds_money")
+  apps/manufacturing/tests_orders.py:911: ("manufacturing", "0078_workorder_wip_account")
+  apps/manufacturing/tests_routing.py:537: ("manufacturing", "0089_shift_code_unique_whatever_the_case")
+  apps/manufacturing/tests_routing.py:538: ("manufacturing", "0090_work_centre_rate_positive")
+  apps/manufacturing/tests_shifts.py:663: ("manufacturing", "0088_scale_reading_names_its_weighing")
+  apps/manufacturing/tests_shifts.py:664: ("manufacturing", "0089_shift_code_unique_whatever_the_case")
+  apps/manufacturing/tests_station_scale.py:310: ("manufacturing", "0085_scale_reading_net_and_key")
+  apps/manufacturing/tests_station_scale.py:311: ("manufacturing", "0086_scale_readings_are_the_bridges")
+  apps/manufacturing/tests_trace.py:182: apps.sales.migrations.0032_return_allocations
+  apps/manufacturing/tests_weight_contract.py:261: ("manufacturing", "0030_bag_constructions")
+  apps/manufacturing/tests_weight_contract.py:262: ("manufacturing", "0031_weight_contract_and_shrink")
+  apps/purchasing/tests.py:503: ("purchasing", "0062_debit_note_keeps_the_suppliers_credit_note")
+  apps/purchasing/tests.py:504: ("purchasing", "0063_a_supplier_credit_note_is_one_in_its_year")
+  apps/purchasing/tests.py:588: ("purchasing", "0075_order_approved_figures")
+  apps/purchasing/tests.py:589: ("purchasing", "0076_a_vendor_invoice_is_one_in_its_year")
+  apps/purchasing/tests.py:659: ("purchasing", "0078_a_bill_keeps_the_tcs_its_supplier_collected")
+  apps/purchasing/tests.py:660: ("purchasing", "0079_document_numbers_keyed_by_one_rule")
+  apps/purchasing/tests_budgets.py:329: ("purchasing", "0080_allocation_keeps_its_base")
+  apps/purchasing/tests_budgets.py:330: ("purchasing", "0081_approved_figures_in_base")
+  apps/purchasing/tests_discount_rows_migration.py:15: ("purchasing", "0092_a_deduction_keeps_its_certificate"), ("purchasing", "0093_a_discount_a_row")
+  apps/purchasing/tests_msme.py:190: ("purchasing", "0060_allocation_dated_on_its_own_day")
+  apps/purchasing/tests_msme.py:191: ("purchasing", "0061_bill_keeps_its_msme_category")
+  apps/purchasing/tests_msme.py:824: ("purchasing", "0089_taxes_taken_under")
+  apps/purchasing/tests_msme.py:825: ("purchasing", "0090_bill_keeps_its_terms_due_date")
+  apps/purchasing/tests_note_undo_migration.py:18: ("purchasing", "0094_one_standing_discount_a_payment"), ("purchasing", "0095_what_a_note_undid_of_each_discount")
+  apps/purchasing/tests_receiving_tolerance_migration.py:16: ("purchasing", "0104_requisition_line_from_indent"), ("purchasing", "0105_receiving_tolerance")
+  apps/purchasing/tests_review_purch.py:343: apps.purchasing.migrations.0079_document_numbers_keyed_by_one_rule
+  apps/purchasing/tests_review_purch_migrations.py:28: ("accounting", "0029_tcs_section_by_date")
+  apps/purchasing/tests_review_purch_migrations.py:33: ("accounting", "0030_tds_rates_by_date")
+  apps/purchasing/tests_review_purch_migrations.py:41: ("purchasing", "0075_order_approved_figures")
+  apps/purchasing/tests_review_purch_migrations.py:59: ("purchasing", "0076_a_vendor_invoice_is_one_in_its_year")
+  apps/purchasing/tests_tds.py:1413: ("purchasing", "0073_landing_keeps_where_it_went")
+  apps/purchasing/tests_tds.py:1414: ("purchasing", "0074_posted_account")
+  apps/purchasing/tests_tds.py:1617: ("accounting", "0029_tcs_section_by_date")
+  apps/purchasing/tests_tds.py:1618: ("accounting", "0030_tds_rates_by_date")
+  apps/purchasing/tests_tds.py:1655: ("purchasing", "0097_deduction_split_at_a_certificate")
+  apps/purchasing/tests_tds.py:1656: ("purchasing", "0098_deduction_at_a_nil_rate")
+  apps/sales/tests_approvals.py:722: ("sales", "0079_b2cl_limit_filled")
+  apps/sales/tests_approvals.py:723: ("sales", "0080_approved_figures_in_base")
+  apps/sales/tests_b2cl_migration.py:14: ("sales", "0078_b2cl_limit_kept_at_posting")
+  apps/sales/tests_b2cl_migration.py:15: ("sales", "0079_b2cl_limit_filled")
+  apps/sales/tests_crm.py:373: ("sales", "0076_debit_note")
+  apps/sales/tests_crm.py:374: ("sales", "0077_one_opportunity_an_order")
+  apps/sales/tests_discount_rows_migration.py:15: ("sales", "0085_where_goods_went"), ("sales", "0086_a_discount_a_row")
+  apps/sales/tests_note_undo_migration.py:18: ("sales", "0087_one_standing_discount_a_payment"), ("sales", "0088_what_a_note_undid_of_each_discount")
+  apps/sales/tests_reps.py:403: ("sales", "0045_opening_balance_flag")
+  apps/sales/tests_reps.py:404: ("sales", "0046_customer_sales_rep")
+  apps/sales/tests_return_inspection.py:293: ("sales", "0102_returns_wait_for_inspection")
+  apps/sales/tests_return_inspection.py:294: ("sales", "0103_returns_made_before_replacements_count_as_credited")
+  apps/sales/tests_review_core_migration.py:17: ("sales", "0076_debit_note")
+  apps/sales/tests_review_core_migration.py:18: ("sales", "0077_one_opportunity_an_order")
+  apps/sales/tests_seed_approved_figures.py:53: ("sales", "0064_salesorder_approved_figures")
+  apps/sales/tests_seed_approved_figures.py:55: ("sales", "0065_seed_approved_figures")
+  apps/sales/tests_seed_approved_figures.py:86: apps.sales.migrations.0065_seed_approved_figures
+  apps/sales/tests_seed_approved_figures.py:132: ("sales", "0066_write_off_recovered_amount")
+  apps/sales/tests_seed_approved_figures.py:134: ("sales", "0067_seed_charge_lines_by_name")
+  apps/sales/tests_taxes_taken_under_migration.py:38: ("sales", "0083_index_revisions")
+  apps/sales/tests_tcs.py:749: ("sales", "0070_tcs")
+  apps/sales/tests_tcs.py:750: ("sales", "0071_posted_account")
+  apps/sales/tests_tcs.py:801: ("sales", "0071_posted_account")
+  apps/sales/tests_tcs.py:802: ("sales", "0072_tcs_section_by_date")
+  apps/sales/tests_tolerance.py:249: ("sales", "0036_price_variation")
+  apps/sales/tests_tolerance.py:250: ("sales", "0037_order_line_tolerance")

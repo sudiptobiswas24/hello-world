@@ -1,0 +1,5 @@
+Found 42 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+...[26/Dec/2026 14:39:08,745] - Broken pipe from ('127.0.0.1', 60554)
+.[26/Dec/2026 15:27:17,898] - Broken pipe from ('127.0.0.1', 60550)

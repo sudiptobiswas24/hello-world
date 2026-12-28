@@ -1,0 +1,72 @@
+Found 2258 test(s).
+Creating test database for alias 'default'...
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+System check identified no issues (0 silenced).
+.................................................................................................................................................................................................................................................
+O434 the batches page: 20 queries for 11 batches, 18 for 31
+................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................legacy fifo None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+legacy fifo None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+legacy average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+legacy average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+legacy average None {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+legacy average None {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+recorded average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+recorded average None ['3', '3', '1'] in: (Decimal('2.31'), Decimal('2.31000000000000'), Decimal('0')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-14'), Decimal('0'))
+recorded standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+recorded standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+recorded standard 30.3333 ['2', '5'] in: (Decimal('172.66'), Decimal('172.660000000000'), Decimal('-170.350000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+recorded standard 30.3333 ['2', '5'] in: (Decimal('172.66'), Decimal('172.660000000000'), Decimal('-170.350000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+legacy standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 3.3333 ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+legacy standard 3.3333 ['3', '3', '1'] in: (Decimal('-16.34'), Decimal('-16.3400000000000'), Decimal('18.6500000000000')) after returns delta vs before: (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+.......PASS  legacy standard 30.3333 ['2', '5'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+PASS  legacy standard 0.01 ['7'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 3.3333 ['7'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  legacy standard 5.55555 ['1', '1', '1', '1', '1', '1', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-15'), Decimal('0E-14'))
+PASS  legacy standard 3.3333 {Decimal('3'): ['1', '2'], Decimal('4'): ['1', '3']} delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  recorded standard 3.3333 ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-13'), Decimal('0E-13'))
+PASS  recorded standard 30.3333 ['2', '5'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-12'), Decimal('0E-12'))
+PASS  legacy average None ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+PASS  legacy fifo None ['3', '3', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+..PASS  legacy fifo None ['1', '1', '1', '1', '1', '1', '1'] delta(shelf,books,variance)= (Decimal('0.00'), Decimal('0E-14'), Decimal('0E-16'))
+.........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................P11 50.00 50 0 80
+.........................................................The database refused a write: CHECK constraint failed: received_quantity_positive
+...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................The database refused a write: UNIQUE constraint failed: accounting_budgetline.budget_id, accounting_budgetline.account_id
+..........................................................................................................................................................................................................................................................PASS sales payment_first notes=2 void_refund=False settled-with-balance 0/40
+........................................................................................PASS sales payment_first notes=2 void_refund=True settled-with-balance 0/40
+........PASS sales note_first notes=2 void_refund=False settled-with-balance 0/40
+............PASS O24 a base-currency payment through a euro account is refused naming the currency  [1020 - EEFC EUR is kept in EUR; a payment through it is in EUR, not USD.]
+PASS O24 (mirror) a journal entry in base money on an account kept in euros is refused  [1020 EEFC EUR is kept in EUR; this entry carries base money only, so it is not posted to it. Record the movement as a payment in EUR.]
+..PASS sales note_first notes=2 void_refund=True settled-with-balance 0/40
+PASS purchasing payment_first notes=2 void_refund=False settled-with-balance 0/40
+PASS O109/O209 AR clears when a discount is taken last, 120 amounts  [0 bad: []]
+PASS purchasing payment_first notes=2 void_refund=True settled-with-balance 0/40
+PASS O209 sales: AR clears and FX = invoice base - receipts base over 54 orders  [[]]
+PASS purchasing note_first notes=2 void_refund=False settled-with-balance 0/40
+PASS O209 purchasing: AP clears and FX = -(bill base - payments base) over 54 orders  [[]]
+PASS purchasing note_first notes=2 void_refund=True settled-with-balance 0/40
+.PASS O209 EUR advance drawn on posting then a receipt split, one deleted and applied again: AR (net of the unpaid advance) and deposits 0  [[]]
+.PASS O230 a return line (28 Jan) matched to a payment voided 2 Feb: January foots or the match is refused  [matched True difference 0.00 items 0+0]
+PASS O230 bounce voided in Feb, return in March: Jan, Feb, Mar and Feb-again foot  [feb 0.00 mar 0 feb-again 0.00]
+PASS O230 unmatch/match steps: matched both  [difference 0, unresolved 0, items 0/0]
+PASS O230 unmatch/match steps: deposit unmatched  [difference -1000.00, unresolved 1, items 1/0]
+PASS O230 unmatch/match steps: deposit matched again  [difference 0, unresolved 0, items 0/0]
+PASS O230 unmatch/match steps: return unmatch refused: That payment's own line is still matched to it; unmatch that line first.  [difference 0, unresolved 0, items 0/0]
+PASS O209 one receipt over three invoices, delete+reapply any: AR clears, FX exact  [[]]
+PASS O230 void before the deposit's statement: January, February, January again all foot  [jan 0 feb 0 jan-again 0]
+....PASS O209 receipt/note/receipt then re-apply the first: AR 0  [due 0.00/0.00, AR 0E-13/0E-13]
+.....PASS O109 reverse: after the earning receipt bounces the invoice owes 1,000 again (or the void is refused)  [voided True, due 0.00 -> 1000.00, discount standing 0.00]
+....PASS O109 sales: a receipt applied elsewhere earns no discount here
+PASS O109 sales: a receipt outside the days is refused
+.......PASS O109 sales: discount on a 100 part payment of a 1,000 invoice is 2.04  [taken 2.04]
+...................................................PASS O250 sales: 490 + 490 within the days earn 10 + 10 and settle 1,000  [earned [Decimal('10.00'), Decimal('10.00')] due 0.00]
+PASS O109 purchasing: discount on a 100 part payment of a 1,000 bill is 2.04  [taken 2.04]
+..........................
+----------------------------------------------------------------------
+Ran 2258 tests in 1092.062s
+
+OK
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...

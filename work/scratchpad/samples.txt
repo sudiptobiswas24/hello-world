@@ -1,0 +1,573 @@
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.789
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.78874154499499
+            when: 82543.479113921
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.92
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.919599699991522
+            when: 82544.65268103
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.941
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.940826039004605
+            when: 82545.846615231
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.726
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.72510391200194
+            when: 82545.846615231
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.998
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.997973361998447
+            when: 82547.019313096
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.505
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.504215545995976
+            when: 82547.019313096
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.75
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.749977494997438
+            when: 82548.230633806
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 30
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.999422900000354
+            when: 82549.153970937
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.763
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.762072990997694
+            when: 82549.153970937
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.954
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.953358149010455
+            when: 82550.043317753
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.818
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.817606190001243
+            when: 82551.006922459
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.841
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.840232233997085
+            when: 82552.064850286
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: -1
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 0
+            timeout: None
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>
+Thread 26731 (idle): "MainThread"
+    EpollSelector.select (selectors.py:468)
+        Arguments:
+            self: <EpollSelector at 0x7fd3ddbf71d0>
+            timeout: 29.808
+        Locals:
+            max_ev: 3
+            ready: []
+    BaseEventLoop._run_once (asyncio/base_events.py:1898)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            sched_count: 1
+            timeout: 29.807810680998955
+            when: 82553.014660527
+    BaseEventLoop.run_forever (asyncio/base_events.py:608)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+        Locals:
+            old_agen_hooks: (None, None)
+    BaseEventLoop.run_until_complete (asyncio/base_events.py:641)
+        Arguments:
+            self: <_UnixSelectorEventLoop at 0x7fd3ddbf41d0>
+            future: <_asyncio.Task at 0x7fd3c7d1be80>
+        Locals:
+            new_task: False
+    PlaywrightContextManager.__enter__.<locals>.greenlet_main (playwright/sync_api/_context_manager.py:60)
+        Locals:
+            task: <_asyncio.Task at 0x7fd3c7d1be80>

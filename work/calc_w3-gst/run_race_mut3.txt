@@ -1,0 +1,26 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+F
+======================================================================
+FAIL: test_a_fee_booked_twice_at_once_is_booked_once (apps.purchasing.tests_tds_charges.ChargeRaceTests.test_a_fee_booked_twice_at_once_is_booked_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-gst/apps/purchasing/tests_tds_charges.py", line 435, in test_a_fee_booked_twice_at_once_is_booked_once
+    self.once(outcomes)
+  File "/home/user/work/w3-gst/apps/e2e/tests_races.py", line 349, in once
+    self.assertEqual(sorted(o == "done" for o in outcomes), [False, True], outcomes)
+AssertionError: Lists differ: [True, True] != [False, True]
+
+First differing element 0:
+True
+False
+
+- [True, True]
++ [False, True] : ['done', 'done']
+
+----------------------------------------------------------------------
+Ran 1 test in 19.916s
+
+FAILED (failures=1)
+Destroying test database for alias 'default'...

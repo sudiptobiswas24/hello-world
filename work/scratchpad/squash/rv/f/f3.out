@@ -1,0 +1,5 @@
+old history: 607 migration files in 12 apps; special operations: 93 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 75
+
+REFUSED: 1 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED sales/0111_fake_sdas#0: SeparateDatabaseAndState apps/sales/migrations/0111_fake_sdas.py []
+exit=1

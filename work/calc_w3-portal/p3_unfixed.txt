@@ -1,0 +1,636 @@
+Excluding test tag(s): migration.
+Found 21 test(s).
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Operations to perform:
+  Synchronize unmigrated apps: accounting, admin, assets, auth, contenttypes, core, gst, hr, imports, inventory, manufacturing, messages, planning, portal, purchasing, quality, rest_framework, sales, sessions, staticfiles, web
+  Apply all migrations: (none)
+Synchronizing apps without migrations:
+  Creating tables...
+    Creating table django_admin_log
+    Creating table auth_permission
+    Creating table auth_group
+    Creating table auth_user
+    Creating table django_content_type
+    Creating table django_session
+    Creating table core_country
+    Creating table core_currency
+    Creating table core_exchangerate
+    Creating table core_unitofmeasure
+    Creating table core_partytag
+    Creating table core_party
+    Creating table core_partyroleassignment
+    Creating table core_address
+    Creating table core_contact
+    Creating table core_partybankaccount
+    Creating table core_paymentterms
+    Creating table core_paymenttermsline
+    Creating table core_documentsequence
+    Creating table core_documentnumbering
+    Creating table core_loginfailure
+    Creating table core_documentsequenceyear
+    Creating table core_company
+    Creating table core_recordevent
+    Creating table core_attachment
+    Creating table core_integration
+    Creating table core_apikey
+    Creating table core_apikeyuse
+    Creating table core_guardedright
+    Creating table core_secondfactor
+    Creating table core_recoverycode
+    Creating table core_customfield
+    Creating table core_servererror
+    Creating table core_note
+    Creating table core_followup
+    Creating table core_savedfilter
+    Creating table core_licence
+    Creating table core_roleproposal
+    Creating table core_keptcredential
+    Creating table core_scheduledrun
+    Creating table core_downtimebook
+    Creating table core_spoiledleaf
+    Creating table core_notification
+    Creating table core_signinevent
+    Creating table core_preference
+    Creating table core_companylogo
+    Creating table core_rule
+    Creating table core_rulerun
+    Creating table core_approvalstage
+    Creating table core_stageapproval
+    Creating table core_whatsapptemplate
+    Creating table core_whatsappoptin
+    Creating table core_whatsappmessage
+    Creating table core_whatsappreceipt
+    Creating table inventory_warehouse
+    Creating table inventory_item
+    Creating table inventory_itemunit
+    Creating table inventory_stockmovement
+    Creating table inventory_storagebin
+    Creating table inventory_itemattribute
+    Creating table inventory_itemattributevalue
+    Creating table inventory_itemtemplate
+    Creating table inventory_itemvariantvalue
+    Creating table inventory_stockvaluationsnapshot
+    Creating table inventory_stockposition
+    Creating table inventory_lot
+    Creating table inventory_adjustmentreason
+    Creating table inventory_stockadjustment
+    Creating table inventory_stockadjustmentline
+    Creating table inventory_stockcount
+    Creating table inventory_stockcountline
+    Creating table inventory_stockreservation
+    Creating table inventory_stocktransfer
+    Creating table inventory_stocktransferline
+    Creating table inventory_stocktransferstep
+    Creating table inventory_stocktransfershortclose
+    Creating table inventory_gatevisit
+    Creating table inventory_weighing
+    Creating table inventory_gatepass
+    Creating table inventory_gatepassline
+    Creating table inventory_gatepassreturn
+    Creating table inventory_gatepassloss
+    Creating table inventory_scankey
+    Creating table inventory_indent
+    Creating table inventory_indentline
+    Creating table inventory_storeissue
+    Creating table inventory_storeissueline
+    Creating table inventory_storereturn
+    Creating table inventory_storereturnline
+    Creating table inventory_packagingtype
+    Creating table inventory_packagingmovement
+    Creating table inventory_classificationrun
+    Creating table inventory_itemclassification
+    Creating table accounting_account
+    Creating table accounting_accountingperiod
+    Creating table accounting_journalentry
+    Creating table accounting_journalline
+    Creating table accounting_taxgroup
+    Creating table accounting_tax
+    Creating table accounting_chargetype
+    Creating table accounting_fiscalposition
+    Creating table accounting_fiscalpositiontaxmapping
+    Creating table accounting_partytaxprofile
+    Creating table accounting_payment
+    Creating table accounting_bankstatement
+    Creating table accounting_bankcutoffitem
+    Creating table accounting_bankstatementline
+    Creating table accounting_gstsettings
+    Creating table accounting_letterofundertaking
+    Creating table accounting_gstreturnfiled
+    Creating table accounting_costcentre
+    Creating table accounting_budget
+    Creating table accounting_budgetline
+    Creating table accounting_recurringjournal
+    Creating table accounting_recurringjournalline
+    Creating table accounting_tdssection
+    Creating table accounting_tdsrate
+    Creating table accounting_bankrate
+    Creating table accounting_tcssection
+    Creating table accounting_tcsrate
+    Creating table accounting_tcsdeclaration
+    Creating table accounting_tcscertificate
+    Creating table accounting_seededdefault
+    Creating table accounting_booksopening
+    Creating table accounting_restatement
+    Creating table accounting_restatementrate
+    Creating table accounting_restatementline
+    Creating table accounting_prepaidschedule
+    Creating table accounting_prepaidrelease
+    Creating table accounting_bankrule
+    Creating table sales_pricelist
+    Creating table sales_pricelistitem
+    Creating table sales_approvalpolicy
+    Creating table sales_itemsalesterms
+    Creating table sales_customerprofile
+    Creating table sales_salesorder
+    Creating table sales_supplieditem
+    Creating table sales_salesorderline
+    Creating table sales_invoice
+    Creating table sales_invoiceline
+    Creating table sales_invoicelinetax
+    Creating table sales_invoicepayment
+    Creating table sales_depositapplication
+    Creating table sales_deposittaxreversal
+    Creating table sales_invoicediscount
+    Creating table sales_invoicewriteoff
+    Creating table sales_delivery
+    Creating table sales_deliveryline
+    Creating table sales_deliveryallocation
+    Creating table sales_dunninglevel
+    Creating table sales_dunningnotice
+    Creating table sales_quotation
+    Creating table sales_quotationline
+    Creating table sales_commissionplan
+    Creating table sales_salesrep
+    Creating table sales_recurringinvoice
+    Creating table sales_recurringinvoiceline
+    Creating table sales_thirdpartyrelease
+    Creating table sales_thirdpartyreleaseline
+    Creating table sales_calloff
+    Creating table sales_priceindex
+    Creating table sales_priceindexvalue
+    Creating table sales_pricevariationclause
+    Creating table sales_pricevariationbill
+    Creating table sales_pricevariationline
+    Creating table sales_customertds
+    Creating table sales_tcscollection
+    Creating table sales_tcsadvancecount
+    Creating table sales_tcschallan
+    Creating table sales_campaign
+    Creating table sales_lead
+    Creating table sales_opportunity
+    Creating table sales_activity
+    Creating table sales_leadmerge
+    Creating table sales_activityplan
+    Creating table sales_activityplanstep
+    Creating table sales_quotationtext
+    Creating table sales_quotationtemplate
+    Creating table sales_quotationtemplateline
+    Creating table sales_salesteam
+    Creating table sales_salestarget
+    Creating table sales_returninspection
+    Creating table sales_salessettings
+    Creating table sales_brokerscheme
+    Creating table sales_brokercommission
+    Creating table sales_brokerbill
+    Creating table sales_tender
+    Creating table sales_tenderline
+    Creating table sales_tenderbid
+    Creating table sales_emdmovement
+    Creating table sales_artwork
+    Creating table sales_artworkversion
+    Creating table purchasing_vendorprofile
+    Creating table purchasing_receivingtolerance
+    Creating table purchasing_vendorprice
+    Creating table purchasing_requestforquotation
+    Creating table purchasing_rfqline
+    Creating table purchasing_rfqinvitation
+    Creating table purchasing_rfqquote
+    Creating table purchasing_purchaserequisition
+    Creating table purchasing_purchaserequisitionline
+    Creating table purchasing_subcontractcomponent
+    Creating table purchasing_blanketorder
+    Creating table purchasing_blanketorderline
+    Creating table purchasing_purchaseapprovalpolicy
+    Creating table purchasing_budget
+    Creating table purchasing_reorderrule
+    Creating table purchasing_approvaltier
+    Creating table purchasing_purchaseorder
+    Creating table purchasing_purchaseorderline
+    Creating table purchasing_bill
+    Creating table purchasing_billline
+    Creating table purchasing_billlinetax
+    Creating table purchasing_prepaymentapplication
+    Creating table purchasing_billdiscount
+    Creating table purchasing_billpayment
+    Creating table purchasing_goodsreceipt
+    Creating table purchasing_goodsreceiptline
+    Creating table purchasing_landedbyitsbill
+    Creating table purchasing_capitalisedfromstock
+    Creating table purchasing_landedcostapplication
+    Creating table purchasing_receiptroutemove
+    Creating table purchasing_receiptinspection
+    Creating table purchasing_tdsyeartodate
+    Creating table purchasing_tdsdeduction
+    Creating table purchasing_tdschallan
+    Creating table purchasing_freightdelivery
+    Creating table purchasing_freightrelease
+    Creating table purchasing_weightclaim
+    Creating table purchasing_customsvaluationdefault
+    Creating table purchasing_billofentry
+    Creating table purchasing_billofentryline
+    Creating table purchasing_purchaseratecontract
+    Creating table purchasing_ratecontractline
+    Creating table purchasing_ratedifferencenote
+    Creating table purchasing_ratedifferenceline
+    Creating table hr_publicholiday
+    Creating table hr_department
+    Creating table hr_employee
+    Creating table hr_leaverloginswitch
+    Creating table hr_leavepolicy
+    Creating table hr_leavepolicyyear
+    Creating table hr_leaveentitlement
+    Creating table hr_leaverequest
+    Creating table hr_timesheet
+    Creating table hr_timesheetentry
+    Creating table hr_statutoryfigure
+    Creating table hr_minimumwage
+    Creating table hr_paycomponent
+    Creating table hr_paycomponentslab
+    Creating table hr_employeecompensation
+    Creating table hr_payrun
+    Creating table hr_payslip
+    Creating table hr_payslipline
+    Creating table hr_statutoryremittance
+    Creating table hr_attendanceday
+    Creating table hr_labourcontractor
+    Creating table hr_contractworker
+    Creating table hr_expenseclaim
+    Creating table hr_expenseline
+    Creating table hr_appraisal
+    Creating table hr_jobopening
+    Creating table hr_applicant
+    Creating table hr_employeepaydetails
+    Creating table hr_salaryadvance
+    Creating table hr_shortfallsettlement
+    Creating table hr_bonusdeclaration
+    Creating table hr_bonusdeclarationline
+    Creating table hr_gratuitypayout
+    Creating table hr_leaveyearclose
+    Creating table hr_leaveyearcloseline
+    Creating table hr_payrevision
+    Creating table hr_arrearsmonth
+    Creating table hr_salarytransferfile
+    Creating table hr_salarytransfer
+    Creating table hr_pfmonthcharge
+    Creating table hr_salarytaxschedule
+    Creating table hr_employeetaxyear
+    Creating table hr_fullandfinalsettlement
+    Creating table hr_settlementrecovery
+    Creating table hr_compoffgrant
+    Creating table hr_halfpunch
+    Creating table hr_employeedocument
+    Creating table hr_trainingrecord
+    Creating table hr_accident
+    Creating table manufacturing_billofmaterials
+    Creating table manufacturing_bomcomponent
+    Creating table manufacturing_bombyproduct
+    Creating table manufacturing_bomsubstitute
+    Creating table manufacturing_shift
+    Creating table manufacturing_downtimereason
+    Creating table manufacturing_downtime
+    Creating table manufacturing_scalereading
+    Creating table manufacturing_fabricroll
+    Creating table manufacturing_costversion
+    Creating table manufacturing_standardcost
+    Creating table manufacturing_materialrate
+    Creating table manufacturing_stagerate
+    Creating table manufacturing_quotepolicy
+    Creating table manufacturing_costsheet
+    Creating table manufacturing_costsheetline
+    Creating table manufacturing_printdesign
+    Creating table manufacturing_tool
+    Creating table manufacturing_toolusage
+    Creating table manufacturing_toolrenewal
+    Creating table manufacturing_manufacturingsettings
+    Creating table manufacturing_workcentre
+    Creating table manufacturing_workorder
+    Creating table manufacturing_workordercomponent
+    Creating table manufacturing_workordersubstitute
+    Creating table manufacturing_workorderoperation
+    Creating table manufacturing_addedcost
+    Creating table manufacturing_materialissue
+    Creating table manufacturing_materialissueline
+    Creating table manufacturing_productionentry
+    Creating table manufacturing_productionbyproduct
+    Creating table manufacturing_timebooking
+    Creating table manufacturing_outsidemovement
+    Creating table manufacturing_testcertificate
+    Creating table manufacturing_energymeter
+    Creating table manufacturing_meterreading
+    Creating table manufacturing_energytariff
+    Creating table manufacturing_bagcount
+    Creating table manufacturing_bale
+    Creating table manufacturing_baleline
+    Creating table manufacturing_scrapreason
+    Creating table manufacturing_productionscrap
+    Creating table manufacturing_operationreport
+    Creating table manufacturing_rebatch
+    Creating table manufacturing_rebatchline
+    Creating table manufacturing_machineclock
+    Creating table manufacturing_tapedoff
+    Creating table manufacturing_coatingcheck
+    Creating table manufacturing_rollmount
+    Creating table manufacturing_processroll
+    Creating table manufacturing_tapespecification
+    Creating table manufacturing_fabricspecification
+    Creating table manufacturing_bagspecification
+    Creating table manufacturing_bagcoatingline
+    Creating table manufacturing_filmspecification
+    Creating table manufacturing_linerspecification
+    Creating table manufacturing_filmroll
+    Creating table manufacturing_tapeload
+    Creating table manufacturing_machine
+    Creating table manufacturing_crewassignment
+    Creating table manufacturing_customermaterialreceipt
+    Creating table manufacturing_customermaterialreceiptline
+    Creating table manufacturing_customermaterialreturn
+    Creating table manufacturing_customermaterialreturnline
+    Creating table manufacturing_jobworkchallan
+    Creating table manufacturing_jobworkline
+    Creating table manufacturing_jobworkloss
+    Creating table manufacturing_setupfamily
+    Creating table manufacturing_changeoverrule
+    Creating table manufacturing_bomchangeorder
+    Creating table manufacturing_complaint
+    Creating table manufacturing_complaintlot
+    Creating table manufacturing_correctiveaction
+    Creating table manufacturing_complaintsettlement
+    Creating table manufacturing_qualityalert
+    Creating table manufacturing_loomstation
+    Creating table manufacturing_stationattempt
+    Creating table manufacturing_coretype
+    Creating table manufacturing_tapecount
+    Creating table manufacturing_loomwaste
+    Creating table manufacturing_maintenanceschedule
+    Creating table manufacturing_maintenancejob
+    Creating table manufacturing_maintenancelabour
+    Creating table manufacturing_spareissue
+    Creating table manufacturing_routing
+    Creating table manufacturing_routingoperation
+    Creating table manufacturing_alternaterouting
+    Creating table manufacturing_taperunsetting
+    Creating table manufacturing_packingline
+    Creating table manufacturing_balepacking
+    Creating table manufacturing_machineposition
+    Creating table manufacturing_spareplacement
+    Creating table manufacturing_productiontarget
+    Creating table manufacturing_counterreading
+    Creating table manufacturing_equipment
+    Creating table manufacturing_maintenancerequest
+    Creating table manufacturing_photocheck
+    Creating table quality_qualitysettings
+    Creating table quality_characteristic
+    Creating table quality_inspectionplan
+    Creating table quality_planline
+    Creating table quality_inspection
+    Creating table quality_reading
+    Creating table quality_instrument
+    Creating table quality_calibration
+    Creating table quality_suppliercertificate
+    Creating table quality_suppliercertificateline
+    Creating table quality_bislicence
+    Creating table quality_bistest
+    Creating table quality_isimarking
+    Creating table planning_forecast
+    Creating table planning_planningsettings
+    Creating table planning_transferroute
+    Creating table planning_planningrun
+    Creating table planning_plannedorder
+    Creating table planning_planningaction
+    Creating table planning_planneddemand
+    Creating table planning_masterscheduleentry
+    Creating table planning_shipmenthistory
+    Creating table assets_assetcategory
+    Creating table assets_fixedasset
+    Creating table assets_depreciationentry
+    Creating table assets_taxblock
+    Creating table assets_taxblockrate
+    Creating table assets_taxblockopening
+    Creating table assets_taxdepreciationyear
+    Creating table assets_taxblockline
+    Creating table gst_unitquantitycode
+    Creating table gst_einvoice
+    Creating table gst_ewaybill
+    Creating table gst_creditclaim
+    Creating table gst_gstr2bstatement
+    Creating table gst_gstr2bline
+    Creating table gst_gstr2bimport
+    Creating table gst_selfinvoice
+    Creating table gst_paymentvoucher
+    Creating table gst_gstcashpayment
+    Creating table gst_gstcashpaymentrow
+    Creating table gst_reversechargecredit
+    Creating table gst_filedreturnfigures
+    Creating table gst_gstledgers
+    Creating table gst_creditreversal
+    Creating table gst_blockedcredit
+    Creating table gst_gstsetoff
+    Creating table portal_portalaccount
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
+test_a_notify_that_finds_one_made_since_its_read_brings_that_one_up_to_date (apps.core.tests_notifications.OneUnreadAKeyTests.test_a_notify_that_finds_one_made_since_its_read_brings_that_one_up_to_date) ... ok
+test_an_old_one_is_not_marked_unread_beside_a_newer_unread_one (apps.core.tests_notifications.OneUnreadAKeyTests.test_an_old_one_is_not_marked_unread_beside_a_newer_unread_one) ... FAIL
+test_the_database_holds_one_unread_a_key (apps.core.tests_notifications.OneUnreadAKeyTests.test_the_database_holds_one_unread_a_key) ... FAIL
+test_read_more_than_ninety_days_ago_removed (apps.core.tests_notifications.PrunedTests.test_read_more_than_ninety_days_ago_removed) ... ERROR
+test_read_notifications_are_pruned_each_night (apps.core.tests_schedule.TheNightsJobsTests.test_read_notifications_are_pruned_each_night)
+O858: each morning's read check left its row for good. ... ERROR
+test_the_reorder_runs_each_night_after_the_plan (apps.core.tests_schedule.TheNightsJobsTests.test_the_reorder_runs_each_night_after_the_plan)
+O873: the nightly requisition for items fallen to their reorder point ran only by hand. ... FAIL
+test_o864_the_lists_count_in_their_own_query (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o864_the_lists_count_in_their_own_query) ... FAIL
+test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up) ... FAIL
+test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing) ... FAIL
+test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more) ... FAIL
+test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed) ... FAIL
+test_a_new_date_under_the_same_rate_stands (apps.core.tests_approval_stages.AConfirmedOrdersHeaderChangedTests.test_a_new_date_under_the_same_rate_stands) ... ok
+test_a_new_date_whose_rate_crosses_stage_two_is_refused (apps.core.tests_approval_stages.AConfirmedOrdersHeaderChangedTests.test_a_new_date_whose_rate_crosses_stage_two_is_refused) ... FAIL
+test_a_confirmed_order_keeps_the_stages_it_was_given (apps.core.tests_approval_stages.AnOrderConfirmedBeforeAStageTests.test_a_confirmed_order_keeps_the_stages_it_was_given) ... ok
+test_it_reads_as_needing_none_and_awaits_no_stage (apps.core.tests_approval_stages.AnOrderConfirmedBeforeAStageTests.test_it_reads_as_needing_none_and_awaits_no_stage) ... FAIL
+test_a_code_given_again_is_kept_as_used_not_wrong (apps.core.tests_sign_ins.RecordedTests.test_a_code_given_again_is_kept_as_used_not_wrong)
+O860: a right code replayed within its thirty seconds read as "Wrong code" in the history. ... FAIL
+test_o855_rows_the_list_does_not_hold_are_refused (apps.web.tests_export.ExportTests.test_o855_rows_the_list_does_not_hold_are_refused)
+O855: typed-in rows were written under "Read from /api/sales/invoices/" and "Downloaded by". ... FAIL
+test_b1_a_field_the_list_does_not_name (apps.web.tests_bulk.RefusedWholeTests.test_b1_a_field_the_list_does_not_name) ... ok
+test_b2_no_rows_and_too_many (apps.web.tests_bulk.RefusedWholeTests.test_b2_no_rows_and_too_many) ... 
+  test_b2_no_rows_and_too_many (apps.web.tests_bulk.RefusedWholeTests.test_b2_no_rows_and_too_many) (ids=[1, 2]) ... ERROR
+test_b3_a_list_that_names_nothing (apps.web.tests_bulk.RefusedWholeTests.test_b3_a_list_that_names_nothing) ... ok
+test_a_check_read_this_morning_is_not_told_again_by_a_second_run (apps.web.tests_checks.TheBellIsToldTests.test_a_check_read_this_morning_is_not_told_again_by_a_second_run)
+O867: morning_checks run twice in a day gave back, unread, what a person had already read. ... FAIL
+
+======================================================================
+ERROR: test_read_more_than_ninety_days_ago_removed (apps.core.tests_notifications.PrunedTests.test_read_more_than_ninety_days_ago_removed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_notifications.py", line 212, in test_read_more_than_ninety_days_ago_removed
+    from .notifications import KEPT_READ_DAYS, prune
+ImportError: cannot import name 'KEPT_READ_DAYS' from 'apps.core.notifications' (/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/notifications.py)
+
+======================================================================
+ERROR: test_read_notifications_are_pruned_each_night (apps.core.tests_schedule.TheNightsJobsTests.test_read_notifications_are_pruned_each_night)
+O858: each morning's read check left its row for good.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_schedule.py", line 113, in test_read_notifications_are_pruned_each_night
+    self.assertEqual(get_commands()["prune_notifications"], "apps.core")
+                     ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'prune_notifications'
+
+======================================================================
+ERROR: test_b2_no_rows_and_too_many (apps.web.tests_bulk.RefusedWholeTests.test_b2_no_rows_and_too_many) (ids=[1, 2])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_bulk.py", line 94, in test_b2_no_rows_and_too_many
+    self.assertEqual((answer.status_code, answer.data["ids"]), (400, [words]))
+                                          ~~~~~~~~~~~^^^^^^^
+KeyError: 'ids'
+
+======================================================================
+FAIL: test_an_old_one_is_not_marked_unread_beside_a_newer_unread_one (apps.core.tests_notifications.OneUnreadAKeyTests.test_an_old_one_is_not_marked_unread_beside_a_newer_unread_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_notifications.py", line 130, in test_an_old_one_is_not_marked_unread_beside_a_newer_unread_one
+    self.assertEqual(refused.status_code, 400, refused.content)
+AssertionError: 200 != 400 : b'{"id":1,"text":"Invoices overdue: 3","link":"/sales/invoices","key":"check:overdue","created_at":"2026-12-26T21:14:21.395742Z","read_at":null,"read":false}'
+
+======================================================================
+FAIL: test_the_database_holds_one_unread_a_key (apps.core.tests_notifications.OneUnreadAKeyTests.test_the_database_holds_one_unread_a_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_notifications.py", line 115, in test_the_database_holds_one_unread_a_key
+    with self.assertRaises(IntegrityError), transaction.atomic():
+AssertionError: IntegrityError not raised
+
+======================================================================
+FAIL: test_the_reorder_runs_each_night_after_the_plan (apps.core.tests_schedule.TheNightsJobsTests.test_the_reorder_runs_each_night_after_the_plan)
+O873: the nightly requisition for items fallen to their reorder point ran only by hand.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_schedule.py", line 104, in test_the_reorder_runs_each_night_after_the_plan
+    self.assertIn("reorder_nightly", commands)
+AssertionError: 'reorder_nightly' not found in ['plan_nightly', 'prune_api_key_uses', 'generate_recurring', 'morning_checks', 'send_payment_reminders', 'send_customer_statements']
+
+======================================================================
+FAIL: test_o864_the_lists_count_in_their_own_query (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o864_the_lists_count_in_their_own_query)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_rules.py", line 425, in test_o864_the_lists_count_in_their_own_query
+    self.assertEqual(queries("/api/core/approval-stages/"), one_stage)
+AssertionError: 5 != 3
+
+======================================================================
+FAIL: test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_rules.py", line 331, in test_o866_a_follow_up_for_a_login_who_cannot_open_the_kind_is_refused_when_set_up
+    self.assertEqual(answer.status_code, 400, answer.content)
+AssertionError: 201 != 400 : b'{"id":1,"name":"Every lead to stores","active":true,"model":172,"model_label":"Lead","event":"created","event_label":"Is made","field":"","to_value":"","conditions":[],"action":"follow_up","action_label":"Plan a follow-up","notify_role":null,"notify_role_name":"","message":"Ring them","set_field":"","set_value":"","follow_up_to":"","follow_up_login":5,"follow_up_days":0,"follow_up_kind":"call","whatsapp_template":null,"whatsapp_template_name":"","whatsapp_to":"","whatsapp_params":"","runs":0}'
+
+======================================================================
+FAIL: test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_rules.py", line 383, in test_o868_a_role_that_lost_the_right_to_read_the_kind_is_told_nothing
+    self.assertFalse(Notification.objects.filter(user=desk).exists())
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_rules.py", line 366, in test_o868_a_rule_whose_maker_lost_the_right_to_change_leads_sets_no_more
+    self.assertIsNone(Lead.objects.get(pk=second.pk).owner_id)
+AssertionError: 3 is not None
+
+======================================================================
+FAIL: test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed (apps.core.tests_rules.ItsPeopleAskedAgainTests.test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_rules.py", line 395, in test_o869_a_rule_on_a_kind_its_reader_may_not_read_is_not_listed
+    self.assertEqual([row["name"] for row in listed], ["Posted invoices"])
+AssertionError: Lists differ: ['Exhibition leads', 'Posted invoices'] != ['Posted invoices']
+
+First differing element 0:
+'Exhibition leads'
+'Posted invoices'
+
+First list contains 1 additional elements.
+First extra element 1:
+'Posted invoices'
+
+- ['Exhibition leads', 'Posted invoices']
++ ['Posted invoices']
+
+======================================================================
+FAIL: test_a_new_date_whose_rate_crosses_stage_two_is_refused (apps.core.tests_approval_stages.AConfirmedOrdersHeaderChangedTests.test_a_new_date_whose_rate_crosses_stage_two_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_approval_stages.py", line 404, in test_a_new_date_whose_rate_crosses_stage_two_is_refused
+    with self.assertRaises(PolicyRefusal) as refused:
+AssertionError: PolicyRefusal not raised
+
+======================================================================
+FAIL: test_it_reads_as_needing_none_and_awaits_no_stage (apps.core.tests_approval_stages.AnOrderConfirmedBeforeAStageTests.test_it_reads_as_needing_none_and_awaits_no_stage)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_approval_stages.py", line 432, in test_it_reads_as_needing_none_and_awaits_no_stage
+    self.assertEqual(order.approval_status(), "not_required")
+AssertionError: ApprovalStatus.PENDING != 'not_required'
+
+======================================================================
+FAIL: test_a_code_given_again_is_kept_as_used_not_wrong (apps.core.tests_sign_ins.RecordedTests.test_a_code_given_again_is_kept_as_used_not_wrong)
+O860: a right code replayed within its thirty seconds read as "Wrong code" in the history.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/core/tests_sign_ins.py", line 88, in test_a_code_given_again_is_kept_as_used_not_wrong
+    self.assertContains(replayed, "That code has been used already.")
+AssertionError: False is not true : Couldn't find 'That code has been used already.' in the following response
+b'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Sign-in code</title>\n<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231f5f8b%27/%3E%3Ctext x=%2716%27 y=%2721%27 font-family=%27sans-serif%27 font-size=%2713%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EDP%3C/text%3E%3C/svg%3E">\n<style>\n  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #EFECE4;\n    color: #16181A; font-family: "IBM Plex Sans", system-ui, sans-serif; }\n  form, .card { background: #fff; border: 1px solid #D5D0C4; border-radius: 16px; padding: 32px; width: 400px;\n    max-width: 92vw; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }\n  h1 { margin: 0 0 4px; font-size: 26px; }\n  p { margin: 0; color: #4A4F55; }\n  label { font-weight: 600; }\n  input { font: inherit; font-size: 22px; letter-spacing: 2px; padding: 10px 12px; border: 1px solid #D5D0C4; border-radius: 10px; }\n  button, .button { font: inherit; font-size: 18px; font-weight: 700; padding: 12px; border: 0; border-radius: 12px;\n    background: #B8430F; color: #fff; cursor: pointer; text-align: center; text-decoration: none; }\n  .error { color: #991B1B; font-weight: 600; }\n  .qr svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }\n  code { font-size: 15px; word-break: break-all; background: #F6F4EE; padding: 6px 8px; border-radius: 6px; }\n  ol { margin: 0; padding-left: 24px; columns: 2; font-family: ui-monospace, monospace; font-size: 16px; }\n</style>\n</head>\n<body>\n\n<form method="post">\n  <input type="hidden" name="csrfmiddlewaretoken" value="mbPPGyLBXNWTxaVfeNq3l5Auq5DPfrWWJ8HYVNjblLPB6K6DY4tSU9yhgz7jOtYM">\n  \n  <h1>Sign-in code</h1>\n  <p>Type the six digits your authenticator app shows for ctl, or one of your recovery codes.</p>\n  \n  <div class="error" role="alert">That code did not match. Try the one your app shows now.</div>\n  \n  <label for="id_code">Code</label>\n  <input id="id_code" name="code" autocomplete="one-time-code" inputmode="text" required>\n  <input type="hidden" name="next" value="/app/">\n  <button type="submit">Sign in</button>\n</form>\n\n</body>\n</html>\n'
+
+======================================================================
+FAIL: test_o855_rows_the_list_does_not_hold_are_refused (apps.web.tests_export.ExportTests.test_o855_rows_the_list_does_not_hold_are_refused)
+O855: typed-in rows were written under "Read from /api/sales/invoices/" and "Downloaded by".
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_export.py", line 181, in test_o855_rows_the_list_does_not_hold_are_refused
+    refused({"rows": typed}, "rows", f"Row 1: 999.00 is not what {INVOICES} holds for that row.")
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_export.py", line 177, in refused
+    self.assertEqual(answer.status_code, 400, (changes, answer.content))
+AssertionError: 200 != 400 : ({'rows': [['INV-2026-00002', {'d': '2026-12-26'}, {'n': '999.00'}], ['INV-2026-00001', {'d': '2026-12-26'}, {'n': '1000.00'}]]}, b'PK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]F\x11\x8a\xd8\x0f\x01\x00\x00/\x03\x00\x00\x13\x00\x00\x00[Content_Types].xml\xc5\x92\xcdN\xc30\x10\x84_\xc5\xf2\xb5\x8a\xdd\xf6\x80\x10J\xd2\x03?G\xe0P\x1e`q6\x89\x15\xff\xc9\xeb\x96\xe4\xedq\xd3\xc2\x01\x15\x10R%N\x96\xbd3\xf3\x8dl\x97\x9b\xd1\x1a\xb6\xc7H\xda\xbb\x8a\xaf\xc4\x923t\xca7\xdau\x15\x7f\xd9>\x14\xd7\x9cQ\x02\xd7\x80\xf1\x0e+>!\xf1M]n\xa7\x80\xc4\xb2\xd7Q\xc5\xfb\x94\xc2\x8d\x94\xa4z\xb4@\xc2\x07ty\xd2\xfah!\xe5m\xecd\x005@\x87r\xbd\\^I\xe5]B\x97\x8at\xc8\xe0uy\x87-\xecLb\xf7c>>\xf6\x88h\x88\xb3\xdb\xa3\xf0\xc0\xaa8\x84`\xb4\x82\x94\xe7r\xef\x9a/\x94\xe2D\x10\xd99k\xa8\xd7\x81\x16Y\xc0\xe5Y\xc2a\xf2=\xe0\xe4{\xca\x17\x13u\x83\xec\x19bz\x04\x9bUr4\xf2\xcd\xc7\xe1\xd5\xfbA\xfc\x1cr\xa6\xa5o[\xad\xb0\xf1jg\xb3EP\x88\x08\r\xf5\x88\xc9\x1a1\xaf\xc2\x82v\x8b\xdf\xf9\xb3\x98\xe4\xbc\xac.\\\xe43\xff\x8f=\xd6\xff\xd4\x83\xd2d\x90.\xfd\x1as\xe8\x07Y\xce\x1f\xbe~\x07PK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x98\xda\xeb\x8b\xae\x00\x00\x00\'\x01\x00\x00\x0b\x00\x00\x00_rels/.rels\x8d\xcf\xc1\x0e\x820\x0c\x06\xe0WYz\x97\x81\x07c\x0c\x83\x8b1\xe1j\xf0\x01\xe6V\x06\x01\xd6e\x9b\no\xef\x8eb<xl\xfa\xf7\xfb\xd3\xb2^\xe6\x89=\xd1\x87\x81\xac\x80"\xcb\x81\xa1U\xa4\x07k\x04\xdc\xda\xcb\xee\x08,Di\xb5\x9c\xc8\xa2\x80\x15\x03\xd4Uy\xc5I\xc6t\x12\xfa\xc1\x05\x96\x0c\x1b\x04\xf41\xba\x13\xe7A\xf58\xcb\x90\x91C\x9b6\x1d\xf9Y\xc64z\xc3\x9dT\xa34\xc8\xf7y~\xe0\xfe\xd3\x80\xad\xc9\x1a-\xc07\xba\x00\xd6\xae\x0e\xff\xb1\xa9\xeb\x06\x85gR\x8f\x19m\xfcQ\xf1\x95H\xb2\xf4\x06\xa3\x80e\xe2/\xf2\xe3\x9dh\xcc\x12\n\xbc*\xf9\xe6\xc1\xea\rPK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]*\x93O\xa0\r\x01\x00\x00\xcf\x01\x00\x00\x0f\x00\x00\x00xl/workbook.xml\x8dQ\xc1n\xc20\x0c\xfd\x95\xcc\xaa\xc4i\x04:i\x9a\xaa\xb6\x08\x81\x90z\xd9e\xdb\x19\x85\xc6\xa5\x11I\\\xc5\x81\xb1\xbf_\x18T\x82\xdbN\xc9s\x9e\xdf{\x8e\xcb\xc5\xd9Yq\xc2\xc0\x86|\x05\xf3\xe9\x0c\x04\xfa\x96\xb4\xf1\xfb\n\xbe>7\xcfo 8*\xaf\x95%\x8f\x15\xfc \xc3\xa2.\xbf)\x1cvD\x07\x91\xda=W\xd0\xc78\x14Rr\xdb\xa3S<\xa5\x01}z\xe9(8\x15\x13\x0c{\xc9C@\xa5\xb9G\x8c\xce\xca|6{\x95N\x19\x0fW\x85"\xfcG\x83\xba\xce\xb4\xb8\xa6\xf6\xe8\xd0\xc7\xabH@\xabb\n\xcf\xbd\x19\x18\xea\xf2\xcf\x81o\xa7\xf0\xca\xa5\xd0\x8d?Qj\xe44\xca\xa5\xda\xe84)\x88P\x98t\t\x8d\x9e\x83|\xe4/wt\x8cw\xe4\xfc\x8e\x9c_\xc8rt\xd1\xd8\x19\x8f\xfa=\xb5=\xa2\x9b\xd2\xf6l\xbd\x9bn7\xc6F\x0ck\x15\xd5N1\x82\xb0\xd4*\xfb1\xca\xa7?\xef\x8d\xd6xY\x00\xd4\x931\xed\xe4)[f\xf3"[e/\xa5\xbc\x93\xae\x1fP\xb2\x95\xe36\xea_PK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x13\x9bD\x8a\xcc\x00\x00\x004\x02\x00\x00\x1a\x00\x00\x00xl/_rels/workbook.xml.rels\xbd\x91\xcf\x8a\xc2@\x0c\x87_e\xc8}\x9b\xb6\x0b"\xe2\xd8\x8b\x08^\x17}\x80a\x9a\xfe\xc1vf\x98dW\xfb\xf6\x0e\xca\xca\n"\x1edO\xe1\x97\x90/\x1fdY\x9d\xc6A\xfdP\xe4\xde;\rE\x96\x83"g}\xdd\xbbV\xc3~\xb7\xf9\x98\x83b1\xae6\x83w\xa4a"\x86j\xb5\xfc\xa2\xc1HZ\xe1\xae\x0f\xac\x12\xc3\xb1\x86N$,\x10\xd9v4\x1a\xce| \x97&\x8d\x8f\xa3\x91\x14c\x8b\xc1\xd8\x83i\t\xcb<\x9fa\xfc\xcb\x80{\xa6\xda\xd6\x1a\xe2\xb6.@\xed\xa6@\xaf\xb0}\xd3\xf4\x96\xd6\xde~\x8f\xe4\xe4\xc1\t<\xfax\xe0\x8eH\x12\xd4\xc4\x96D\xc3\xad\xc5x)E\x96\xa8\x80\x8fe\xca\x7f\x96)\x9f\xc9|\xbeS\x86e\x1a\xd2co&\xd7\xfc{\x1e\xef\xbe\xbd:\x03PK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]%\xa1\xe2)\x91\x01\x00\x00\x94\x04\x00\x00\r\x00\x00\x00xl/styles.xml\xb5\x94Ko\xc20\x0c\x80\xffJ\x14\xae\x83\xb4l\xa0\t\xb5\xe5\x80Ti\x97]`\xd2\xae\x81\xa4\x0f)\x8f*\t\x88\xee\xd7\xcfi\xcak\x02\xb1M[\x0f\xf5#\xf6g\xa7\xb6\x9a\xcc\xf7R\xa0\x1d7\xb6\xd6*\xc5\xf1(\xc2\x88\xab\x8df\xb5*S\xfc\xb6\xca\x87\xcf\x18YG\x15\xa3B+\x9e\xe2\x96[<\xcf\x12\xebZ\xc1\x97\x15\xe7\x0e\x01@\xd9\x14W\xce53B\xec\xa6\xe2\x92\xda\x91n\xb8\x82\x93B\x1bI\x1d\x98\xa6$\xb61\x9c2\xeb\x93\xa4 \xe3(\x9a\x12Ik\x85\xb3Dme.\x9dE\x1b\xbdU.\xc5\x8fG\x17\n\xe2\x85Ak\xd3\'\x8c\x02n\xa1\x19t\xc2\xd8P\xcaa\x0b\x0f&W\xe3\'\x97\xf1\x83\x87\xc1 \x1aE\xd1\x8d\xe8\xe9-:\xaa\xaa\x99\x94>\x8b\xf4}fI\xa1\xd5\xa9\xdd1\x0e\x0e\xf8*\x1fhG\x05\xd0\xe2\xae\x08\x95<\xd8\x0b*\xea\xb5\xa9;F\x88\x0c\xef5\xf9IN\'|\xf1Z\x88\xcb\xe2\xe0\xc8\x92\x86:\xc7\x8d\xca\xc1@\xbd\xbej\x1b\xb8\x8a\x82\xc1\x05L\x17w\'\xba4\xb4\x8d\xc7\x93\xb3\x84N@\xdd\xb56\x0c\x16\xe5P9\xc6\x07W\x96\x08^8H0uYy\xe9tC\xfc\xa1sZ\x82\xc2jZjE\x85G\x1e2z\x05\xb0\x1b.\xc4\xd2\xaf\xd3{q\xc1\xde\x17g\xf3\x89\xfct\xd4Q\x85\x86z5`\x82\xe1\xf9\xe7\xb4\xc0>\xc3N~\x85E\xfb\xe2\xc8\xbf\x95\x1d\xdf\xcfF\xb4iD\x9b\xebp\xbf\xaf\xac~\xbd\xbf\xddK\xa0\xbdn\xe5\x9a\x9b\xbc\xdb\xdb\xeb\xd4\xc9\xbfP\xa7\x7fC%\xfd|@;\xfdP\xb2OPK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x1c\x07\xc3\x1f\xad\x01\x00\x001\x04\x00\x00\x18\x00\x00\x00xl/worksheets/sheet1.xml\xa5\x93aO\xdb0\x10\x86\xff\x8a\xe5\xef\xadSg\xabh\x95\x04\x01\x13\x12\xd2\x84&\xc1\xe0\xb3\x9b\\\xa9\x85cG\xf65\x85\xfd\xfa\x9d\x9d*\x04\xad\xda4\xc8\x87\xe4\xec\xf3\xfb\xdes\xb6S\x9c\xbf\xb4\x86\xf5\xe0\x83v\xb6\xe4\x8by\xc6\x19\xd8\xda5\xda>\x95\xfc\xe7\xfd\xf5\xec\x8c\xb3\x80\xca6\xca8\x0b%\x7f\x85\xc0\xcf\xab\xe2\xe0\xfcs\xd8\x01 #\xbd\r%\xdf!vk!B\xbd\x83V\x85\xb9\xeb\xc0Rf\xeb|\xab\x90\x86\xfeI\x84\xce\x83j\x92\xa85Bf\xd9R\xb4J[^\x15i\xeeA\xc3!Lb\x16Kl\x9c{\x8e\x83\x9b\xa6\xe4\x19\xad\xec\x94\x05\xf6z\xd7\x19\x8d\x04\xcb\x19\xba\xee;l\xf1\n\x8c)\xf9\x85\xe4L\xd5\xa8{\xf8\xa1"\xea\xc6!\xba6\xe6S\x0bHS[\xef~\x81\xe5\xa2*\xc4Xh\x1a\x13@\xed\xcc\xf0f\xad\xb6\xa9H\xab^\xd2\xf7\xa0\x1b\xdcQ\xb4\xe4\xac\xde\x07\xb2~<ND\xbfQ \x8f\x02\xf9&\x90\x7f\x15\xe4GA\xfe&\xf8zJ \x06\xb2\xc4\xfaM\xa1\xaa\n\xef\x0e\xcc\xc7,\xb9\xc5\xe0\x82 \xc3\xb0/%\xd7\xd6h\x0bw\xe8)\xabI\x97Nj\x1d:U\xd3>\xd0Q\x04\xf0=\xf0\xeav\xdfn\xc0\x17\x02\xa9@\\&\xea\xa3\xd9\xe5\x07\xcc\x08\x0bNX]}\xc0\xea\xde\xa12\xef\xbd\x04\xf5;6-\xc7\xa6e2\xcf\xfe\xc7\xfc\xe6\xf6a&3\xb9\x9ce\xf4\xc8S\xcd\x0f\xa6\xb1H_}Y\xe6g\xb4\xa8\x9fv4\xe4\xf3\x94_\xadV\xf3,\x1b\x17\xbc\xc3\xccG\xcc\xfc\x93\x98\x8bS\x98\xf9?0\xf3\t\xe6\x82L\xfe\xe4\x14\x93\xfb\xa4\xf6\xe8\xae\xb5A\xf0\xcc\xc36\xde\xa759\xc4\xab7\xfe\xee\xd5oPK\x03\x04\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\xc7\xacE\xd2\x86\x01\x00\x00\xab\x04\x00\x00\x18\x00\x00\x00xl/worksheets/sheet2.xml\x9d\x94QO\x830\x14\x85\xffJ\xd3wW\xc6\x18[\x16`\x99YL|\xd0\x98\xa91>\x99\nw[#mIo\x85\xed\xdf\xdb\xd5I\xa6\xc1%\xe3\x01(\xbd\x9c\xf3\x9d^\xd2&\xf3\x9d,I\r\x06\x85V)\x1d\x0e\x02J@\xe5\xba\x10j\x93\xd2\xe7\xa7\x9b\xab)%h\xb9*x\xa9\x15\xa4t\x0fH\xe7Y\xd2h\xf3\x81[\x00K\x9c^aJ\xb7\xd6V3\xc60\xdf\x82\xe48\xd0\x15(WYk#\xb9u\xaff\xc3\xb02\xc0\x0b/\x92%\x0b\x83 f\x92\x0bE\xb3$\xd7%\xfa;\x91\xe2\x10\x82\x12\xc9w\xfe\xd9\x88\xc2n\xdd(\xa6$\xffD\xab\xe5\xcbq\x82\xb2\x13Ax\x14\x84\xad \x0e\xba\x04\xec\x1b\xe4#,\xb9\xe5YbtC\xcc\xa1\xea\xdc\x0e\x83\x85c\xa2\'\xdb\x94\nU\n\x05\x8f\xd6\xb8\xaap:\xbf\xd6\x19V<w}p\x8bA05\xd0\xecV\xd5Z\xe4\x80\t\xb3\x0eq\xf8\x90\xe5\xeer\xd6\xad\x7fH\xffL\x8cZ\xe0\xc8\x03\x83K\x80\xf7\xdc8\x1b(\xc8\xfb\xfe7\xd3;^\xf7p|\xd0h\xa1\x98\x91\xd7\xb3\xab\x88\xda\xd0\xd1\xe5\x88\x95n\xb0+\xed\x8fU\x96\xd4Y\x98\xb0\xba\x83;n\xb9\xe3\xcb\xb9K\xdd\xa8R\xf3\xe2\xdfv\xf5\xf0\\\xac\xde\xee\xb8\xe2\x1b0g\xba\x15\xb7\xa9\xe3\x1e\x04\xdb\x15\xf5\xdb(\xf2\xbd\x8a\xe2\xd14\x1cL\xa7\xf1x\x12\x05\x93h\xd8\xdd\xbaI\x1bb\xd2\xe3\x97\xb9\xedJ\xd6F\xcb\xae,=\xfc\x18\xaf\x04C^\x022q\xdc3\xac\xab\x81\xecd\x83\xb2\xf6\xa0\xc9\xbe\x00PK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]F\x11\x8a\xd8\x0f\x01\x00\x00/\x03\x00\x00\x13\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\x00\x00\x00\x00[Content_Types].xmlPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x98\xda\xeb\x8b\xae\x00\x00\x00\'\x01\x00\x00\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01@\x01\x00\x00_rels/.relsPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]*\x93O\xa0\r\x01\x00\x00\xcf\x01\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\x17\x02\x00\x00xl/workbook.xmlPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x13\x9bD\x8a\xcc\x00\x00\x004\x02\x00\x00\x1a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01Q\x03\x00\x00xl/_rels/workbook.xml.relsPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]%\xa1\xe2)\x91\x01\x00\x00\x94\x04\x00\x00\r\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01U\x04\x00\x00xl/styles.xmlPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\x1c\x07\xc3\x1f\xad\x01\x00\x001\x04\x00\x00\x18\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\x11\x06\x00\x00xl/worksheets/sheet1.xmlPK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x14\xaa\x9a]\xc7\xacE\xd2\x86\x01\x00\x00\xab\x04\x00\x00\x18\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\xf4\x07\x00\x00xl/worksheets/sheet2.xmlPK\x05\x06\x00\x00\x00\x00\x07\x00\x07\x00\xc6\x01\x00\x00\xb0\t\x00\x00\x00\x00')
+
+======================================================================
+FAIL: test_a_check_read_this_morning_is_not_told_again_by_a_second_run (apps.web.tests_checks.TheBellIsToldTests.test_a_check_read_this_morning_is_not_told_again_by_a_second_run)
+O867: morning_checks run twice in a day gave back, unread, what a person had already read.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/887869910331/scratchpad/base/apps/web/tests_checks.py", line 196, in test_a_check_read_this_morning_is_not_told_again_by_a_second_run
+    self.assertEqual(list(Notification.objects.filter(user=controller, key="check:invoices_overdue")
+AssertionError: Lists differ: [(4, 'Invoices past due: 1'), (2, 'Invoices past due: 1')] != [(2, 'Invoices past due: 1')]
+
+First differing element 0:
+(4, 'Invoices past due: 1')
+(2, 'Invoices past due: 1')
+
+First list contains 1 additional elements.
+First extra element 1:
+(2, 'Invoices past due: 1')
+
+- [(4, 'Invoices past due: 1'), (2, 'Invoices past due: 1')]
++ [(2, 'Invoices past due: 1')]
+
+----------------------------------------------------------------------
+Ran 21 tests in 193.934s
+
+FAILED (failures=13, errors=3)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+EXIT 1

@@ -1,0 +1,7 @@
+# 33 non-Model class bases
+historical sales.invoicepayment: save from apps.accounting.settlement.RealisedOnItsOwnDay; delete from apps.accounting.settlement.RealisedOnItsOwnDay
+historical purchasing.billpayment: save from apps.accounting.settlement.RealisedOnItsOwnDay; delete from apps.accounting.settlement.RealisedOnItsOwnDay
+historical manufacturing.materialissue: save from django.db.models.base.Model; delete from apps.manufacturing.orders.VoidedNotDeleted
+historical sales.invoice: save from django.db.models.base.Model; delete from django.db.models.base.Model
+historical purchasing.purchaseorder: save from django.db.models.base.Model; delete from django.db.models.base.Model
+exit=0

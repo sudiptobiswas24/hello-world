@@ -1,0 +1,19 @@
+w3: a sales debit note accrues brokerage on the raise, and a note on it takes that back (O844)
+
+brokers.accrue returned nothing for a sales debit note, though a credit
+note takes commission back: a price raised by a 10,000.00 debit note on
+an order paying 2% brokerage accrued no 200.00. A broker paid a
+percentage now earns it on the raise as on the goods; a broker paid by
+the unit earns nothing more (a debit note carries value and no goods).
+The note's lines are followed back to the invoice line that billed the
+goods (_origin) for the order and the charge test, and a credit note on
+the debit note takes its accrual back as any credit note does.
+
+Test that failed without it:
+  tests_brokers AccruedAndTakenBackTests test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back
+    Invoice.broker_commission.RelatedObjectDoesNotExist: Invoice has no broker_commission.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

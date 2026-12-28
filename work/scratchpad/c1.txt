@@ -1,0 +1,35 @@
+review: O731/O730 a write-off a transfer or gate pass raises is held to the approval limit
+
+StockAdjustment.follows_its_source() exempted every adjustment a document
+raised from the company's approval limit (g105). That was right for
+spares issued to a job and bale packing, which are consumption their own
+documents govern, and wrong for the losses O730 and O731 added: a
+transfer closed short, a pass closed as lost, damaged goods written off
+as they came back. With the limit at 100, the Stores Manager closed a
+transfer 3 short and 300.60 posted with nobody's approval; close_lost
+needed only the right to approve a pass.
+
+Now:
+- losses_raised() names the loss raisers; they are asked the limit.
+- raise_write_off(), shared by transfers and gate passes, posts within
+  the limit; above it the draft (created_by the person asking) waits in
+  the source's new write_off_waiting, the Controller approves it on the
+  adjustments screen, and closing again posts it. A draft that no longer
+  says what is outstanding is replaced and needs approving again.
+- The reverse of the request: deleting the draft, or anything received,
+  returned or cancelled on the source, withdraws it.
+- A raised adjustment posts only through its document (post(through=)),
+  as it voids only through it; the two manufacturing raisers pass it.
+- Damaged goods back above the limit are refused with the way out:
+  quarantine, then a stock adjustment, which asks the approval.
+- close_lost and reopen also need add_stockadjustment.
+- close-short and close-lost answer 202 while waiting; the screens say so.
+
+Failed without the fix: AShortCloseAboveTheLimitWaitsForApproval and
+AGatePassLossAboveTheLimitWaitsForApproval, "AssertionError: 200 != 202"
+(and "200 != 400" for the damaged return).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

@@ -1,0 +1,208 @@
+Found 13 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+EFFFFFEEFFE.E
+======================================================================
+ERROR: test_a_part_bought_on_a_bill_of_its_own_is_still_linked_and_unlinked (apps.assets.tests_schedule_ii.ASplitPartStaysOnItsMachineTests.test_a_part_bought_on_a_bill_of_its_own_is_still_linked_and_unlinked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 596, in test_a_part_bought_on_a_bill_of_its_own_is_still_linked_and_unlinked
+    self.assertFalse(unlinked.json()["split_off"])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+KeyError: 'split_off'
+
+======================================================================
+ERROR: test_f7_a_part_scrapped_alone_mid_month_does_not_hold_up_the_machines_record_nor_its_removal (apps.assets.tests_schedule_ii.AShiftRecordAfterAPartWentTests.test_f7_a_part_scrapped_alone_mid_month_does_not_hold_up_the_machines_record_nor_its_removal)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 693, in test_f7_a_part_scrapped_alone_mid_month_does_not_hold_up_the_machines_record_nor_its_removal
+    span = ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/usr/lib/python3.11/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/schedule_ii.py", line 338, in save
+    self._refuse_on_charged_or_closed(asset, first, max(self.to_date, first), f"{asset}'s shift record from "
+  File "/home/user/work/w3-acct/apps/assets/schedule_ii.py", line 293, in _refuse_on_charged_or_closed
+    raise ValidationError(
+django.core.exceptions.ValidationError: ["FA-2026-00001 Extrusion line's shift record from 01 Nov 2026 is not kept: FA-2026-00002 Screw and barrel is charged through 15 Nov 2026, and the extra shift for those days would be charged on nothing. The shift record comes before the month's depreciation run; once charged, what was charged stands."]
+
+======================================================================
+ERROR: test_f7_the_machines_month_takes_its_shift_record_after_a_part_was_replaced_in_it (apps.assets.tests_schedule_ii.AShiftRecordAfterAPartWentTests.test_f7_the_machines_month_takes_its_shift_record_after_a_part_was_replaced_in_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 674, in test_f7_the_machines_month_takes_its_shift_record_after_a_part_was_replaced_in_it
+    span = ShiftWorking.objects.create(asset=line, from_date=D(2026, 11, 1), to_date=D(2026, 11, 30), shifts=2)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/usr/lib/python3.11/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/assets/schedule_ii.py", line 338, in save
+    self._refuse_on_charged_or_closed(asset, first, max(self.to_date, first), f"{asset}'s shift record from "
+  File "/home/user/work/w3-acct/apps/assets/schedule_ii.py", line 293, in _refuse_on_charged_or_closed
+    raise ValidationError(
+django.core.exceptions.ValidationError: ["FA-2026-00001 Extrusion line's shift record from 01 Nov 2026 is not kept: FA-2026-00002 Screw and barrel is charged through 15 Nov 2026, and the extra shift for those days would be charged on nothing. The shift record comes before the month's depreciation run; once charged, what was charged stands."]
+
+======================================================================
+ERROR: test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 743, in test_f8_the_justification_printed_is_the_one_its_residual_went_into_service_under
+    self.assertEqual(asset.residual_justification, "Steel holds ten per cent as scrap.")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'FixedAsset' object has no attribute 'residual_justification'
+
+======================================================================
+ERROR: test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted (apps.accounting.tests_balance_confirmations.ANumberIsNeverUsedTwice.test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: UNIQUE constraint failed: accounting_balanceconfirmation.number
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/accounting/tests_balance_confirmations.py", line 340, in test_a_party_is_written_to_again_after_its_unsent_letter_was_deleted
+    again = BalanceConfirmation.make(run, self.kosi)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/accounting/confirmations.py", line 257, in make
+    made = cls.objects.create(run=run, party=party, number=f"{run.number}-{count + 1}", balance=balance,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/home/user/work/w3-acct/apps/accounting/confirmations.py", line 272, in save
+    super().save(*args, **kwargs)
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 902, in save
+    self.save_base(
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1008, in save_base
+    updated = self._save_table(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1169, in _save_table
+    results = self._do_insert(
+              ^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/base.py", line 1210, in _do_insert
+    return manager._insert(
+           ^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/query.py", line 1873, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/models/sql/compiler.py", line 1882, in execute_sql
+    cursor.execute(sql, params)
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/apps/core/lock_order.py", line 366, in raw_shared_lock
+    result = execute(sql, params, many, context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-acct/.venv/lib/python3.11/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: UNIQUE constraint failed: accounting_balanceconfirmation.number
+
+======================================================================
+FAIL: test_r1_its_machine_is_not_cleared_nor_changed_and_it_is_not_uncapitalised_alone (apps.assets.tests_schedule_ii.ASplitPartStaysOnItsMachineTests.test_r1_its_machine_is_not_cleared_nor_changed_and_it_is_not_uncapitalised_alone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 575, in test_r1_its_machine_is_not_cleared_nor_changed_and_it_is_not_uncapitalised_alone
+    self.assertEqual(moved.status_code, 400, moved.content)
+AssertionError: 200 != 400 : b'{"id":3,"number":"","name":"Screw and barrel","category":1,"vendor":1,"bill_line":1,"acquisition_date":"2026-04-01","in_service_date":null,"cost":"20000.00","salvage_value":"1000.00","life_months":60,"depreciated_before":null,"opening_depreciation":"0.00","status":"draft","disposed_on":null,"capitalisation_entry":2,"disposal_entry":null,"reinstatement_entry":null,"accumulated":"0","net_book_value":"20000.00","monthly_charge":"105.56","category_name":"Plant and machinery","vendor_name":"Supplier","extra":{},"asset_account":1,"accumulated_account":null,"method":"","tax_block":null,"disposal_proceeds":null,"out_on_pass":null,"damaged_on_return":null,"buyer":null,"proceeds_account":null,"sale_invoices":[],"parent":null,"replaced_part":null,"retired_by":null,"life_class":null,"life_class_name":"IV(i)(a) Plant and machinery, other than continuous process plant (general rate)"}'
+
+======================================================================
+FAIL: test_r3_a_replacement_is_not_reinstated_while_the_part_it_replaced_stands_again (apps.assets.tests_schedule_ii.AReinstatedPartTests.test_r3_a_replacement_is_not_reinstated_while_the_part_it_replaced_stands_again)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 609, in test_r3_a_replacement_is_not_reinstated_while_the_part_it_replaced_stands_again
+    with self.assertRaisesMessage(ValidationError, "FA-2026-00002 Screw and barrel, which it replaced, is in "
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_r3_down_a_chain_of_replacements_one_part_fills_the_place (apps.assets.tests_schedule_ii.AReinstatedPartTests.test_r3_down_a_chain_of_replacements_one_part_fills_the_place)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 626, in test_r3_down_a_chain_of_replacements_one_part_fills_the_place
+    with self.assertRaisesMessage(ValidationError, "FA-2027-00001 Screw and barrel, third, which took its "
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_r4_a_part_scrapped_alone_is_not_reinstated_onto_a_machine_sold_since (apps.assets.tests_schedule_ii.AReinstatedPartTests.test_r4_a_part_scrapped_alone_is_not_reinstated_onto_a_machine_sold_since)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 641, in test_r4_a_part_scrapped_alone_is_not_reinstated_onto_a_machine_sold_since
+    with self.assertRaisesMessage(ValidationError, "FA-2026-00001 Extrusion line, its machine, is disposed of"):
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_r4_a_replaced_part_is_not_reinstated_once_its_machine_took_the_new_one_with_it (apps.assets.tests_schedule_ii.AReinstatedPartTests.test_r4_a_replaced_part_is_not_reinstated_once_its_machine_took_the_new_one_with_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 657, in test_r4_a_replaced_part_is_not_reinstated_once_its_machine_took_the_new_one_with_it
+    with self.assertRaisesMessage(ValidationError, "its machine, is disposed of"):
+  File "/usr/lib/python3.11/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_r5_a_life_charged_at_is_not_moved_to_another_category (apps.assets.tests_schedule_ii.ALifeStaysWhereItWasChargedTests.test_r5_a_life_charged_at_is_not_moved_to_another_category)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 712, in test_r5_a_life_charged_at_is_not_moved_to_another_category
+    self.assertEqual(moved.status_code, 400, moved.content)
+AssertionError: 200 != 400 : b'{"id":2,"category":2,"category_code":"OTHER","applies_from":"2026-06-01","life_months":120,"justification":"Worn dies.","statutory_months":null}'
+
+======================================================================
+FAIL: test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year (apps.assets.tests_schedule_ii.TheNotesPrintThePolicyKeptTests.test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-acct/apps/assets/tests_schedule_ii.py", line 735, in test_f8_a_category_changed_for_assets_to_come_does_not_rewrite_a_past_year
+    self.assertEqual((row["method"], row["residual_percent"], row["residual_justification"], row["part_c_life_years"]),
+AssertionError: Tuples differ: ('Written-down value, Schedule II', Decimal('10.00'), 'Scrap by weight.', 15) != ('Straight line, Schedule II', Decimal('5.00'), '', 15)
+
+First differing element 0:
+'Written-down value, Schedule II'
+'Straight line, Schedule II'
+
+- ('Written-down value, Schedule II', Decimal('10.00'), 'Scrap by weight.', 15)
++ ('Straight line, Schedule II', Decimal('5.00'), '', 15)
+
+----------------------------------------------------------------------
+Ran 13 tests in 105.821s
+
+FAILED (failures=7, errors=5)
+Destroying test database for alias 'default'...

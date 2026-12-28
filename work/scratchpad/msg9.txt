@@ -1,0 +1,19 @@
+w3: O875 O876 O877 the demo shows counter readings, a rate contract, and shared views someone can pick up
+
+O875: demo_mfg.counters(), one line of load_demo after the runs are released:
+LOOM-05's picks 1,204,000 then 1,250,000 (46,000 picks, 116.84 m of
+FAB-50-87, 10.222226 kg) and EXT-1's kilogrammes 58,210.500 then 58,630.250
+(419.750 kg). Posted machine by machine in key order: the step is one
+transaction and a reading holds its machine's row.
+O876: demo_w3portal.rate_contract(): RC-SAHY for Sahyadri Cement Works over
+the financial year, SACK-CEM50 at 9.70, and Imran's draft for 20,000 priced on
+it: 1,94,000.00, CGST and SGST 17,460.00 each, 2,28,920.00. The dealers' list
+test reads the lists with no customer.
+O877: "Posted invoices" is Imran's, shared with Sales Rep (Priya picks it up);
+"Bills to post" the administrator's, shared with AP Manager (Ravi). They had
+been shared with roles only their makers held.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

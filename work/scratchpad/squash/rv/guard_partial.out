@@ -1,0 +1,20 @@
+NOTICE:  database "sq_rv_partial" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 1
+rows before: 622
+=== manage.py migrate --noinput
+exit=1 seconds=10.437006488
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (sales.0001_squashed_2026 replaces 109, 108 of them recorded, not sales.0110_credit_note_names_its_return). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate there, and then migrate here (RUNBOOK.md, "A database built b
+rows after: 622
+=== manage.py migrate --noinput --skip-checks
+exit=1 seconds=9.479284606
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field gst.EInvoice.cancellation_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+rows after: 622
+=== -c import django;django.setup();from django.core.management import call_command;call_command('migrate',interactive=False,verbosity=1)
+exit=1 seconds=9.324029981
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field gst.EInvoice.cancellation_note was declared with a lazy reference to 'sales.invoice', but app 'sales' isn't installed.
+rows after: 622

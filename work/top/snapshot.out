@@ -1,0 +1,4111 @@
+20:01:13 g133 -> 0d93aeb
+20:11:15 g134 -> 407e9d1
+20:21:18 g134 -> 8e457de
+20:31:20 g134 -> ffec813
+20:41:22 g134 -> eaa6cac
+20:51:25 g134 -> fc3229c
+21:21:28 g134 -> 77c3721
+21:31:30 g134 -> 775007a
+21:41:32 g134 -> f5ce7bd
+21:51:35 g134 -> 44dc0b6
+22:01:37 g134 -> 473c1e4
+22:11:39 g134 -> f425b4b
+22:41:43 g134 -> 8c71598
+23:21:47 g134 -> ee9b436
+23:31:50 g134 -> 2e0f99c
+00:01:53 g134 -> 6d47ca9
+00:21:56 g134 -> 3962836
+00:41:58 g134 -> aa2bf17
+00:52:00 g134 -> 3941b2f
+03:32:09 g133 -> e7a159e
+03:32:11 g134 -> 3a304a7
+18:21:42 g134 -> 58a11e2
+18:31:45 w1-acct -> 3d6b311
+18:31:47 w1-gst -> f67e18d
+18:31:49 w1-hr -> d02ecb8
+18:31:51 w1-inv -> f474a94
+18:41:56 w1-acct -> 248eea9
+18:42:01 w1-gst -> f02b81f
+18:42:09 w1-hr -> faad768
+18:42:17 w1-inv -> 060eacb
+18:52:21 w1-acct -> b0aa4f7
+18:52:24 w1-hr -> 4de4a1e
+18:52:26 w1-inv -> 9cd80fd
+19:02:31 w1-hr -> 20b7ff8
+19:12:36 w1-hr -> 1971847
+19:22:39 w1-acct -> 62b018b
+19:22:41 w1-gst -> dc2e29e
+19:32:45 w1-gst -> aa8a574
+19:42:48 w1-hr -> 92ca0a8
+19:52:52 w1-gst -> 265bc86
+19:52:54 w1-hr -> 81a5242
+20:02:59 w1-gst -> 95818df
+20:03:01 w1-hr -> fec23d8
+20:03:04 w1-inv -> 805d24c
+20:13:08 w1-hr -> 6a4239c
+20:23:13 w1-hr -> 4bc0b37
+20:33:16 w1-gst -> d261d3c
+20:43:21 w1-gst -> c364f0e
+20:43:23 w1-hr -> 4b46153
+20:53:27 w1-acct -> 7a6f862
+21:13:35 w1-hr -> 1ae2548
+21:23:40 w1-acct -> 11a99e9
+21:23:43 w1-inv -> 2674ef3
+21:33:46 w1-hr -> 2c5e775
+21:43:50 w1-gst -> 9534147
+21:43:53 w1-hr -> b526dfb
+21:53:57 w1-hr -> 045c26c
+21:54:00 w1-inv -> a323dcb
+22:14:06 w1-gst -> a4b4f61
+22:14:09 w1-hr -> b6e9a40
+22:14:11 w1-inv -> 926be56
+22:24:16 w1-inv -> 9f8ec2c
+22:34:21 w1-hr -> e8ec4da
+22:34:24 w1-inv -> 558d718
+22:44:27 w1-gst -> e7e3d89
+22:44:29 w1-hr -> 830ea6e
+22:44:31 w1-inv -> 3022ba1
+22:54:34 w1-gst -> dc7a5ee
+22:54:36 w1-hr -> 664a2bd
+22:54:38 w1-inv -> 94d83a4
+03:58:01 w1-acct -> 5cdda67
+03:58:04 w1-gst -> 5845e38
+03:58:06 w1-hr -> d530499
+03:58:08 w1-inv -> 95f2232
+04:08:12 w1-gst -> 93b9dda
+04:18:16 w1-acct -> a7ba8e7
+04:18:19 w1-gst -> 3746974
+04:18:22 w1-inv -> 4fc95bd
+04:28:24 w1-acct -> 07ca040
+04:38:28 w1-acct -> 7a9e42e
+04:38:31 w1-gst -> 983b01a
+04:38:33 w1-hr -> 4b86956
+04:38:35 w1-inv -> 35acfb0
+04:48:38 w1-acct -> a2c7857
+04:48:41 w1-gst -> 9248b99
+04:48:43 w1-hr -> 3ea681f
+04:48:46 w1-inv -> b8f00b2
+04:58:49 w1-acct -> caae74d
+04:58:52 w1-gst -> 199d4ab
+04:58:55 w1-hr -> 4a5ab76
+04:58:57 w1-inv -> 4339ff0
+05:09:01 w1-acct -> f46b484
+05:09:04 w1-gst -> e3d6e33
+05:09:07 w1-hr -> fe2e8fb
+05:19:10 w1-acct -> a7fea14
+05:19:13 w1-gst -> 5e75df9
+05:19:16 w1-hr -> 8c74417
+05:29:20 w1-acct -> 3a78ea9
+05:29:23 w1-hr -> e341422
+05:29:25 w1-inv -> 60c8f7f
+05:39:29 w1-acct -> 0d3f861
+05:39:32 w1-gst -> 38462ae
+05:39:35 w1-inv -> fa8ba71
+05:49:38 w1-acct -> ba57c32
+05:49:40 w1-inv -> 9c57a1f
+05:59:43 w1-acct -> fdcd50f
+05:59:46 w1-gst -> 8aecbef
+06:09:50 w1-gst -> 6b6cbd8
+06:09:53 w1-hr -> 103d0eb
+06:19:56 w1-acct -> 19d4008
+06:19:59 w1-gst -> 103ef0c
+06:30:03 w1-acct -> a2ebf86
+06:30:06 w1-gst -> c8665df
+06:40:13 w1-inv -> 37cbe9f
+07:10:24 w1-gst -> 96659bd
+07:20:28 w1-gst -> 064cfde
+07:30:32 w1-acct -> f0f8fb8
+07:30:35 w1-hr -> 4ac2c6b
+07:40:39 w1-hr -> dc1f51b
+07:50:43 w1-gst -> 9566e12
+07:50:47 w1-inv -> 2bc232a
+08:00:50 w1-gst -> 5c3ccea
+08:00:53 w1-inv -> 11740c4
+08:10:58 w1-hr -> 9e1ef58
+08:21:01 w1-gst -> 0e66d2e
+08:21:04 w1-hr -> 85d31f8
+08:41:09 w1-hr -> 6a5d4b8
+08:41:11 w1-inv -> 7769101
+09:01:15 w1-hr -> 0922ff4
+09:21:20 w1-acct -> 402e64e
+09:31:24 w1-acct -> 45c09df
+09:41:27 w1-acct -> fb818a1
+09:51:30 w1-acct -> 2de6f67
+10:11:36 w1-acct -> a3ae761
+10:21:39 w1-acct -> 943358c
+10:51:48 w1-inv -> 6f1de24
+11:01:51 w1-inv -> bcc4908
+11:11:54 w1-inv -> 94ae154
+11:21:58 w1-inv -> 3d1c3e1
+11:42:03 w1-inv -> 71d882a
+12:22:11 w1-inv -> eed5e48
+13:52:27 w1-inv -> 43d37c6
+14:32:39 w1-int -> 83a2fc3
+14:42:44 w1-int -> bfe0ad0
+14:52:47 w1-demo -> 4c76724
+14:52:50 w1-int -> 733f16f
+15:02:54 w1-demo -> 08c4e07
+15:12:59 w1-demo -> 5a54a58
+16:23:19 w1-int -> 8bee0d5
+16:33:23 w1-int -> 2f047bc
+16:43:27 w1-int -> b1e7350
+16:53:31 w1-int -> 2a29567
+17:43:43 w1f-acct -> 9c864cf
+17:43:45 w1f-gst -> 3597be7
+17:43:48 w1f-hr -> abc0e81
+17:43:50 w1f-inv -> dd8c747
+17:43:52 w1f-plat -> ed81465
+17:54:00 w1f-acct -> b30b2d5
+17:54:04 w1f-gst -> 644f926
+17:54:07 w1f-hr -> 5cf3f02
+17:54:10 w1f-inv -> 50e6c00
+17:54:13 w1f-plat -> 4b9ecc0
+18:04:20 w1f-acct -> 4921da8
+18:04:22 w1f-gst -> fe429d7
+18:04:25 w1f-hr -> 97edb4e
+18:04:27 w1f-inv -> 686e9ec
+18:04:30 w1f-plat -> 3c05648
+18:14:41 w1f-acct -> 887e889
+18:14:44 w1f-gst -> 1125d6c
+18:14:49 w1f-inv -> bdf0692
+18:14:54 w1f-plat -> 9498a9f
+18:25:04 w1f-acct -> 34e533f
+18:25:08 w1f-gst -> 5005c78
+18:25:13 w1f-plat -> e4e5688
+18:35:25 w1f-gst -> dbd0e3e
+18:35:31 w1f-inv -> 6b45ca9
+18:45:42 w1f-acct -> 88fe38d
+18:45:48 w1f-plat -> c96d528
+19:06:02 w1f-acct -> 5e835b1
+19:06:06 w1f-hr -> e4eb63c
+19:16:15 w1f-acct -> 7dd7353
+19:36:26 w1f-gst -> 2de3c09
+19:36:28 w1f-inv -> 1b2cf90
+19:36:30 w1f-plat -> a14e6aa
+19:46:38 w1f-acct -> 171c046
+19:46:41 w1f-hr -> 51d9a8e
+19:56:50 w1f-acct -> d45d6cd
+20:07:00 w1f-acct -> 86b5297
+20:07:03 w1f-gst -> d15974f
+20:17:11 w1f-acct -> d08bac4
+20:17:14 w1f-gst -> 2bb00ee
+20:27:23 w1f-gst -> f3e7de4
+20:27:26 w1f-hr -> 2452e6e
+20:37:32 w1f-acct -> 5c5c9ff
+20:37:36 w1f-inv -> c3e17f2
+20:47:42 w1f-acct -> fe95cb4
+20:47:45 w1f-gst -> 89f9ef9
+21:07:55 w1f-hr -> 36ccc2d
+21:07:57 w1f-inv -> 4fa1138
+21:18:02 w1f-acct -> ed394f8
+21:18:05 w1f-plat -> 14b3bc0
+23:18:44 w1-int -> d4e76a5
+23:18:47 w1f-plat -> 0e28192
+23:28:58 w1g-acct -> 9b0957c
+23:29:02 w1g-gst -> 2707517
+23:29:05 w1g-hr -> 638cb41
+23:29:08 w1g-inv -> 2516238
+23:29:11 w1g-plat -> ab74675
+23:39:23 w1g-acct -> 2a119fa
+23:39:26 w1g-gst -> 2674626
+23:39:30 w1g-hr -> 85d19f1
+23:49:42 w1g-acct -> c83288b
+23:49:45 w1g-gst -> 520e4cd
+23:49:48 w1g-hr -> cbeccb5
+23:49:52 w1g-plat -> 2fa5dcd
+00:00:05 w1g-acct -> 3eca067
+00:00:08 w1g-gst -> 45e9993
+00:00:11 w1g-hr -> 4746fc8
+00:00:15 w1g-plat -> c27874b
+00:10:28 w1g-acct -> 7d56b43
+00:10:31 w1g-gst -> c54b12c
+00:10:36 w1g-inv -> a6f2402
+00:10:39 w1g-plat -> e18c1fb
+00:20:50 w1g-hr -> df526a8
+00:20:53 w1g-inv -> 0560c99
+00:20:56 w1g-plat -> 66608e8
+00:31:10 w1g-acct -> 2192203
+00:31:13 w1g-gst -> 0baeff4
+00:31:17 w1g-inv -> 04298d9
+00:31:20 w1g-plat -> badce1a
+00:41:34 w1g-inv -> 5a4e43b
+00:41:38 w1g-plat -> d415e0d
+00:51:50 w1g-inv -> f4c3f86
+00:51:54 w1g-plat -> 431b329
+01:12:11 w1g-hr -> a575478
+01:12:15 w1g-plat -> 0e1900b
+01:22:26 w1g-hr -> 6adb23c
+01:22:29 w1g-inv -> e64e0c6
+01:22:32 w1g-plat -> 0d1b575
+01:32:43 w1g-acct -> 09c6a5e
+01:32:46 w1g-hr -> d8616ad
+01:43:00 w1g-hr -> 84fd415
+02:03:21 w1g-inv -> e0ae170
+02:23:39 w1g-hr -> 0fd8e3b
+02:33:53 w1g-hr -> 6d12084
+03:04:19 w1g-hr -> bb4515e
+03:14:28 w1g-inv -> 1e814e3
+03:24:35 w1g-inv -> 1880ae5
+03:34:41 w1g-gst -> 51dd494
+03:34:43 w1g-inv -> 2df165e
+03:34:45 w1g-plat -> a242d07
+03:54:55 w1g-inv -> 5444d7d
+04:35:14 w1-gate -> 8e00eec
+05:15:43 w1g-gst -> 4e19a09
+05:25:48 w1-gate -> dd293c9
+05:25:55 w1g-gst -> d9dc669
+05:35:59 w1-gate -> 4a8a112
+05:36:06 w2-mfg -> 9408002
+05:36:08 w2-plat -> fe4fed4
+05:36:10 w2-pur -> 8a5116b
+05:36:13 w2-sal -> aacad63
+05:46:17 w1-gate -> 476a0b6
+05:46:26 w2-plat -> 59f54ed
+05:46:28 w2-pur -> 4c5ec1f
+05:46:31 w2-sal -> aa45be9
+05:56:47 w2-mfg -> 3ef6f19
+05:56:49 w2-plat -> 457436f
+05:56:52 w2-pur -> 9f4fc98
+05:56:55 w2-sal -> 89c0a29
+06:07:10 w2-mfg -> ebf5e1e
+06:07:14 w2-plat -> 8476b75
+06:07:17 w2-pur -> 636962e
+06:07:20 w2-sal -> c4fff70
+06:17:33 w2-mfg -> c80a7f6
+06:17:36 w2-plat -> 5f3c450
+06:17:39 w2-pur -> 6a8e72b
+06:17:43 w2-sal -> 9abfed0
+06:27:58 w2-mfg -> f0e3625
+06:28:01 w2-plat -> e7bba21
+06:28:05 w2-sal -> d4d45e8
+06:38:17 w2-plat -> 3d742e2
+06:38:20 w2-pur -> 160d5c5
+06:38:23 w2-sal -> 98f426d
+06:48:39 w2-plat -> c5d5556
+06:48:42 w2-pur -> 78087d1
+06:48:45 w2-sal -> cf48c36
+06:58:53 w2-plat -> 6298f69
+10:25:47 w2-mfg -> dc4eaed
+10:25:50 w2-plat -> 5114210
+10:25:52 w2-sal -> aa69bb1
+10:36:01 w2-mfg -> 26d2e2e
+10:36:04 w2-plat -> 9302ccc
+10:46:16 w2-mfg -> e27755c
+10:46:20 w2-sal -> 5ff2712
+10:56:32 w2-mfg -> cb26b61
+11:06:50 w2-mfg -> 3e57c0f
+11:06:55 w2-sal -> 478f2ac
+11:17:09 w2-mfg -> cfbdbfd
+11:27:24 w2-mfg -> 663d856
+11:37:39 w2-mfg -> 217bbfe
+11:37:44 w2-sal -> 633701f
+11:47:55 w2-mfg -> d53b809
+11:58:10 w2-mfg -> 80d3d80
+11:58:13 w2-pur -> a971790
+11:58:15 w2-sal -> c374ea5
+12:08:36 w2-mfg -> 593573e
+12:18:55 w2-sal -> ad5b39b
+12:29:09 w2-mfg -> 5dfb76f
+12:39:26 w2-pur -> 26e5edd
+12:39:29 w2-sal -> 5ef12d1
+12:49:35 w2-mfg -> 58228a2
+12:59:44 w2-mfg -> 784dc30
+12:59:47 w2-sal -> 403b6eb
+13:09:56 w2-mfg -> 33fc222
+13:09:59 w2-pur -> 9afa869
+13:20:10 w2-pur -> 1e064be
+13:30:18 w2-mfg -> 0cf8ca4
+13:40:25 w2-mfg -> 4196f27
+13:40:28 w2-pur -> 944b34e
+20:23:51 w2-mfg -> 348b959
+20:23:55 w2-pur -> 9c231af
+20:23:57 w2-sal -> 9b02ced
+20:34:11 w2-sal -> 51f06ef
+20:44:26 w2-pur -> bfb09e8
+20:54:35 w2-mfg -> a25ea97
+20:54:37 w2-pur -> 95e42ea
+21:04:51 w2-pur -> 856d52a
+21:04:54 w2-sal -> c62db31
+fatal: unable to stat 'db.sqlite3-journal': No such file or directory
+21:15:06 w2-plat: could not read the worktree
+21:15:09 w2-sal -> 62a2550
+21:25:20 w2-plat -> af5b401
+21:35:33 w2-plat -> 4d15a4d
+21:35:36 w2-sal -> 2d66134
+21:45:43 w2-plat -> 113c023
+21:45:44 w2-pur -> 77a1a62
+21:55:52 w2-mfg -> e221e42
+21:55:54 w2-plat -> 812583c
+21:55:56 w2-pur -> 46ce5d6
+21:55:58 w2-sal -> 5054771
+22:06:07 w2-pur -> 57f4b99
+22:06:09 w2-sal -> 6d35080
+22:16:16 w2-mfg -> 0a009df
+22:16:18 w2-pur -> 09d8157
+22:16:20 w2-sal -> 29b33ab
+22:26:27 w2-mfg -> 64c1e3c
+22:26:28 w2-plat -> b176d8d
+22:26:31 w2-sal -> ba98845
+22:36:42 w2-mfg -> ff27adc
+22:36:45 w2-pur -> a539be5
+22:36:47 w2-sal -> ce60fc3
+22:46:55 w2-mfg -> 0418f34
+22:46:57 w2-pur -> 95a1b12
+22:46:59 w2-sal -> a034f4f
+22:57:07 w2-mfg -> e0e2232
+22:57:09 w2-pur -> 93e042b
+22:57:12 w2-sal -> 532a11d
+23:07:19 w2-mfg -> 4e5bbe0
+23:07:21 w2-pur -> 05c7929
+23:07:23 w2-sal -> 496c803
+23:17:30 w2-mfg -> 787efac
+23:17:32 w2-pur -> 9a48e27
+23:17:34 w2-sal -> aae5de8
+23:27:41 w2-mfg -> e408f9a
+23:27:43 w2-pur -> 50db40f
+23:37:50 w2-pur -> c2fc159
+23:48:00 w2-mfg -> b288856
+23:48:02 w2-pur -> 48c3c99
+23:48:05 w2-sal -> a13f7e8
+23:58:14 w2-mfg -> 1aa2b84
+23:58:17 w2-sal -> 2f3c313
+00:08:25 w2-mfg -> 32f6242
+00:08:27 w2-pur -> 35658cc
+00:08:29 w2-sal -> 822c5ec
+00:18:37 w2-mfg -> e0f293c
+00:28:45 w2-mfg -> 50f1645
+00:28:47 w2-plat -> 477cf9f
+00:38:56 w2-mfg -> 9df41f3
+00:38:58 w2-plat -> 534743b
+00:49:06 w2-plat -> a72cbbb
+00:49:08 w2-sal -> 4a880ac
+00:59:16 w2-plat -> 7ce5a29
+00:59:18 w2-sal -> 22f452e
+01:09:26 w2-mfg -> e145423
+01:09:28 w2-plat -> 81a1d47
+01:09:30 w2-sal -> 3989f9e
+01:19:38 w2-plat -> 08a35db
+01:19:40 w2-pur -> bd8128a
+01:29:49 w2-mfg -> 4d006e5
+01:29:52 w2-plat -> aa7cb65
+01:29:54 w2-pur -> f011462
+01:40:01 w2-mfg -> 69788a2
+01:40:03 w2-plat -> c293d2e
+01:50:11 w2-mfg -> 66c2e2d
+01:50:13 w2-pur -> 9f5d37a
+01:50:15 w2-sal -> 93166dc
+02:00:23 w2-sal -> 09e8624
+02:10:32 w2-sal -> 984ed54
+02:20:39 w2-plat -> e8cc074
+02:20:41 w2-pur -> d78ba8e
+02:20:43 w2-sal -> 2d8479b
+02:30:54 w2-plat -> ec46d7c
+02:41:03 w2-sal -> f9649a8
+02:51:11 w2-sal -> 24eb8f9
+03:01:18 w2-sal -> aec2e8e
+03:31:35 w2-pur -> e671cf3
+03:31:37 w2-sal -> 94aa239
+03:41:43 w2-sal -> b0855f2
+03:51:50 w2-sal -> 325d5ae
+04:01:57 w2-pur -> dcaea6b
+04:01:59 w2-sal -> 4a8c1ad
+04:12:05 w2-plat -> e82555b
+04:12:07 w2-pur -> 359a0de
+04:12:09 w2-sal -> 2dac40e
+04:22:16 w2-plat -> 879a312
+04:22:18 w2-pur -> d105dc9
+04:22:20 w2-sal -> a953dfb
+04:32:27 w2-plat -> e61183e
+04:32:29 w2-pur -> 412ab88
+04:32:31 w2-sal -> 019b1a5
+04:42:38 w2-pur -> a602fac
+04:52:44 w2-pur -> c7f2f48
+05:02:50 w2-plat -> 4029c1b
+05:02:52 w2-pur -> b7a6491
+05:12:58 w2-plat -> 5d6efbd
+05:13:00 w2-pur -> e1ba49a
+05:23:06 w2-pur -> 8e79046
+05:33:12 w2-pur -> 5c50532
+05:43:18 w2-pur -> 967d688
+05:53:24 w2-plat -> 730e376
+06:43:48 w2-plat -> 4f3aca7
+06:53:55 w2-plat -> 43eca12
+07:14:06 w2-plat -> 734b96b
+07:24:13 w2-plat -> 7aed1a7
+07:34:20 w2-plat -> 0674db2
+07:54:33 w2-plat -> 406bbd5
+08:14:46 w2-plat -> 385608c
+08:24:53 w2-plat -> dd84215
+08:55:16 w12-int -> db016da
+09:05:23 w12-int -> 3d2ce27
+09:05:30 w3-acct -> de4765e
+09:05:32 w3-fix -> 48016a1
+09:05:34 w3-gst -> 5cea31c
+09:05:36 w3-portal -> 9df3fdf
+09:05:38 w3-trade -> 91facd1
+09:25:49 w12-gate -> 69b3dd7
+09:25:51 w12-int -> bfa7076
+09:25:58 w3-acct -> 0ba367e
+09:26:00 w3-fix -> 7fbf07f
+09:26:02 w3-gst -> e01c13d
+09:26:04 w3-portal -> b94234f
+09:26:06 w3-trade -> ce4f8a8
+09:36:16 w3-fix -> fff683c
+09:36:18 w3-portal -> f181cfa
+09:36:21 w3-trade -> b21d5a4
+09:46:30 w3-acct -> a45373a
+09:46:33 w3-fix -> 59676bf
+09:46:35 w3-gst -> 3a4ae37
+09:46:37 w3-portal -> ad69d25
+09:46:39 w3-trade -> ddd947e
+09:56:49 w3-acct -> d7b217b
+09:56:51 w3-fix -> 999e497
+09:56:53 w3-gst -> 7e8f0f6
+09:56:55 w3-portal -> afe73dd
+09:56:57 w3-trade -> 66ca87f
+10:07:06 w3-acct -> 8611d79
+10:07:08 w3-gst -> 1202c0a
+10:07:10 w3-portal -> 10377a4
+10:07:12 w3-trade -> 6643ed3
+10:17:22 w3-acct -> dca6487
+10:17:25 w3-gst -> a10b7b0
+10:17:27 w3-trade -> 5697ee4
+10:27:35 w3-acct -> 913e683
+10:37:40 w12-int -> d35bc4b
+10:37:47 w3-portal -> 6977726
+10:47:51 w12-gate -> 3e65522
+10:47:52 w12-int -> 8dc0620
+10:47:58 w3-trade -> 8462462
+11:18:24 w3-gst -> d3c2ba5
+11:28:49 w3-trade -> c57d1b4
+12:20:02 w3-gst -> caa85bf
+13:00:32 w12-int -> 0b9a9cf
+13:00:46 w3-acct -> ef81895
+13:00:49 w3-fix -> fc80e96
+13:00:53 w3-gst -> d3de2ee
+13:00:58 w3-portal -> 2bcda52
+13:01:01 w3-trade -> e5a4f04
+13:11:29 w3-trade -> 7635b9a
+13:21:57 w3-acct -> 6f5733a
+13:32:25 w3-trade -> d4b6d86
+13:42:55 w3-portal -> e01770c
+13:53:25 w3-portal -> 10bc7ec
+14:03:53 w3-acct -> f1eed33
+14:24:48 w3-acct -> 1aee217
+14:24:55 w3-trade -> 3253750
+14:25:00 w3-trade-o853 -> 6d14d2c
+14:35:21 w3-gst -> 1ee9360
+14:35:23 w3-portal -> d723b6d
+14:35:26 w3-trade -> adf95f7
+14:45:52 w3-portal -> 7244e2d
+14:45:55 w3-trade -> 14bdca7
+14:56:07 w3-acct -> 38c998f
+14:56:10 w3-portal -> bd3b0e1
+15:06:25 w3-fix -> c894b0f
+15:06:27 w3-gst -> b15fc35
+15:06:30 w3-portal -> 8514053
+15:16:43 w3-acct -> bcdd72c
+15:16:45 w3-gst -> d83b04f
+15:16:47 w3-portal -> 6271061
+15:26:50 sq-rehearsal -> bac512d
+15:27:00 w3-acct -> e73f744
+15:27:03 w3-gst -> 04669dd
+15:27:05 w3-portal -> 1193329
+15:37:24 w3-fix -> 1c9ae4a
+fatal: unable to stat 'work/scratchpad/c3.txt': No such file or directory
+15:37:26 workstate: could not read the worktree
+15:47:47 w3-acct -> 7fa4478
+15:47:50 w3-fix -> 386b93c
+15:47:52 w3-gst -> 694d7a6
+15:47:55 w3-portal -> b91ad5c
+15:48:00 workstate -> a55b1cd
+15:58:22 w3-acct -> f0a01f4
+15:58:26 w3-gst -> 28c1897
+15:58:29 w3-portal -> abf95e0
+15:58:32 w3-trade -> b8b90fa
+15:58:35 workstate -> 084de21
+16:09:01 w3-acct -> 414bff5
+16:09:07 w3-trade -> 56c0d5e
+16:09:10 workstate -> 25c2887
+16:19:39 w3-acct -> 508c295
+16:19:45 w3-gst -> 746fb5c
+16:19:53 w3-trade -> 88efd5f
+16:19:59 workstate -> fc97c6f
+16:30:05 sq-old -> e594aa2
+16:30:35 w3-fix -> 59c495b
+16:30:39 w3-gst -> ecbbcdf
+16:30:43 w3-trade -> 9062cdf
+16:30:48 workstate -> d570979
+16:40:56 sq-rehearsal -> 9e2203c
+16:41:29 w3-gst -> 32cf408
+16:41:33 w3-portal -> af9fdc0
+16:41:37 w3-trade -> a4a20ed
+16:41:41 workstate -> d996e6e
+16:51:49 sq-rehearsal -> 51ccc09
+16:52:28 w3-gst -> 61133c1
+16:52:33 w3-trade -> 7a83a66
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+16:52:38 workstate -> 3c758d3
+17:02:44 sq-rehearsal -> 8ad1600
+17:03:16 w3-gst -> eab3ea3
+17:03:21 w3-trade -> 5e8f1a9
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:03:25 workstate -> c2f9a30
+17:13:32 sq-rehearsal -> b48f104
+17:14:12 w3-fix -> 83791c0
+17:14:16 w3-gst -> 109c51e
+17:14:22 w3-trade -> 642f372
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:14:26 workstate -> 7dfb7cd
+17:25:16 w3-gst -> 9ad71b3
+17:25:21 w3-portal -> 8f583b2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:25:29 workstate -> cb62e5b
+17:35:37 sq-rehearsal -> b5aaa42
+17:36:20 w3-gst -> ec115ed
+17:36:27 w3-trade -> 1489979
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:36:33 workstate -> b13b7ff
+17:47:17 w3-gst -> 9cca00f
+17:47:23 w3-trade -> a664fcf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:47:28 workstate -> 30be6b2
+17:57:35 sq-rehearsal -> 5636931
+17:58:05 w3-gst -> 6c4e2e6
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+17:58:14 workstate -> e137c3c
+18:08:22 sq-rehearsal -> c13b22b
+18:09:02 w3-fix -> 57df833
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+18:09:12 workstate -> 25ecec9
+18:19:21 sq-rehearsal -> 1951218
+18:20:01 w3-gst -> 5677cc7
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+18:20:10 workstate -> 779cdde
+18:30:42 w3-acct -> b519f53
+18:30:48 w3-portal -> c53512f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+18:30:55 workstate -> 1f4fdd3
+18:41:03 sq-rehearsal -> f1a3b92
+18:41:45 w3-portal -> 6d7b47d
+18:41:51 w3-trade -> cdb4288
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+18:41:56 workstate -> 53fe949
+18:52:38 w3-fix -> 6fda838
+18:52:44 w3-portal -> ca5c065
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+18:52:51 workstate -> be3bf3b
+19:03:02 w3-fix -> 48489eb
+19:03:05 w3-portal -> 63fc867
+19:03:07 w3-trade -> 156788f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+19:03:09 workstate -> 0ff09e3
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+19:13:21 workstate -> ab6331f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+20:39:01 workstate -> 8bdca7e
+20:49:09 sq-rehearsal -> 9b8fff8
+20:49:52 w3-gst -> 4659f8f
+20:49:58 w3-trade -> 438b3b1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+20:50:03 workstate -> 225e2d0
+21:00:43 w3-fix -> f99b755
+21:00:50 w3-trade -> 866a867
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:00:56 workstate -> a5f0686
+21:11:30 w3-gst -> 9cf7be1
+21:11:34 w3-portal -> 8b7b6c7
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:11:41 workstate -> f50cecd
+21:22:13 w3-acct -> df3e632
+21:22:19 w3-portal -> 5c42531
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:22:25 workstate -> 3a752c5
+21:33:00 w3-trade -> 9b5a532
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:33:05 workstate -> 32dbf14
+21:43:37 w3-gst -> c5dcfa9
+21:43:40 w3-portal -> 03bf3ec
+21:43:43 w3-trade -> 4391588
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:43:48 workstate -> d3880dc
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+21:54:30 workstate -> d19846a
+22:04:39 sq-rehearsal -> 8c89de7
+22:05:15 w3-fix -> 620f50b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:05:25 workstate -> 46e963a
+22:15:59 w3-portal -> 6acbdf1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:16:05 workstate -> 362dcba
+22:26:37 w3-portal -> 407ee4f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:26:42 workstate -> 0323d21
+22:36:47 sq-rehearsal -> f21b21c
+22:37:04 w3-acct -> d4bf1c8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:37:09 workstate -> 907193c
+22:47:39 w3-fix -> cfe84f0
+22:47:42 w3-gst -> f4db5b5
+22:47:46 w3-portal -> 066816f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:47:52 workstate -> 2d9472d
+22:58:17 w3-portal -> 24c5b6e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+22:58:22 workstate -> 0e9c51e
+23:08:37 w3-portal -> 5b2580f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+23:08:40 workstate -> 10d7a94
+23:19:00 w3-acct -> 8fd1711
+23:19:03 w3-fix -> d086f76
+23:19:07 w3-portal -> 8294f79
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+23:19:11 workstate -> dec25e8
+23:29:21 w3-gst -> 54ad089
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+23:29:24 workstate -> 602189d
+23:39:29 sq-rehearsal -> df20a30
+23:39:51 w3-gst -> f9c73af
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+23:39:56 workstate -> 2680589
+23:50:21 w3-fix -> d867504
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:50:29 workstate -> bcb89f1
+00:01:03 w3-acct -> 0a3d727
+00:01:08 w3-portal -> 101b06a
+00:01:12 w3-trade -> c889467
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:01:17 workstate -> 3789e97
+00:11:50 w3-gst -> 40c4821
+00:11:55 w3-trade -> 639a386
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:12:01 workstate -> e72c2c5
+00:22:39 w3-fix -> 7789f2c
+00:22:42 w3-gst -> ec30607
+00:22:46 w3-portal -> 2f16e05
+00:22:51 w3-trade -> 856bc25
+00:22:55 w3-trade-scratch -> 6198b3c
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:23:00 workstate -> 287fd03
+00:33:16 w3-fix -> 1bf14cf
+00:33:20 w3-trade -> c5f48d5
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:33:24 workstate -> 7a137de
+00:43:34 w3-fix -> 227e565
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:43:37 workstate -> 997aeb0
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:39:08 workstate -> c2036fc
+02:49:38 w3-acct -> 78ae2f4
+02:49:41 w3-fix -> 8bee706
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:49:53 workstate -> 04c9057
+03:00:30 w3-fix -> 8db2e6f
+03:00:35 w3-gst -> b870376
+03:00:39 w3-portal -> 3de62a4
+03:00:44 w3-trade -> bec8d5b
+03:00:47 w3-trade-check -> 9124c26
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:01:02 workstate -> 765e329
+03:11:31 w3-fix -> 4d06837
+03:11:34 w3-gst -> 9f34299
+03:11:38 w3-portal -> 4802964
+03:11:41 w3-trade -> fef8618
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:11:53 workstate -> bfb0d8d
+03:22:18 w3-trade -> ab17784
+03:22:21 w3-trade-check -> 5b37011
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:22:30 workstate -> 23113ec
+03:29:20 w3-trade -> 3eb226b
+03:29:23 w3-trade-proof -> 01fd894
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:29:35 workstate -> e085fa1
+03:40:09 w3-acct -> 829d0a9
+03:40:13 w3-fix -> dfb58e2
+03:40:18 w3-portal -> b927c66
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:40:38 workstate -> 19df73d
+03:51:10 w3-fix -> ff67d9a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:51:33 workstate -> 45838de
+04:02:00 w3-fix -> bd9c4cf
+04:02:05 w3-trade -> 105dfdc
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:02:20 workstate -> 7645a91
+04:12:47 w3-gst -> 0368cfe
+04:12:51 w3-trade -> 8c1d96e
+04:12:54 w3-trade-audit -> e38c63e
+04:12:58 w3-trade-check -> 978e03d
+04:13:03 w3-trade-v1 -> c9c1aae
+04:13:06 w3-trade-v2 -> 94eb95d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:13:20 workstate -> e1a7b9d
+04:23:50 w3-acct -> bfdec8a
+04:23:59 w3-trade-check -> f98b351
+04:24:05 w3-trade-v1 -> 36a2804
+04:24:08 w3-trade-v2 -> 85a84bf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:24:26 workstate -> a1fe896
+04:34:59 w3-fix -> 8426bbe
+04:35:03 w3-gst -> 0572257
+04:35:08 w3-trade -> 9bd9474
+04:35:11 w3-trade-audit -> f7b6487
+04:35:14 w3-trade-audit2 -> 777a9b0
+04:35:18 w3-trade-check -> dcb15df
+04:35:23 w3-trade-v1 -> 05f105b
+04:35:27 w3-trade-v2 -> 02e869b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:35:43 workstate -> f004bc5
+04:46:05 w3-acct -> a15a0bc
+04:46:08 w3-fix -> d394e5e
+04:46:14 w3-trade-audit3 -> 76a41da
+04:46:20 w3-trade-v1 -> c71a03f
+04:46:22 w3-trade-v2 -> ad1d567
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:46:34 workstate -> e98ccf4
+04:56:39 sq-old -> 76d1c15
+04:56:42 sq-rehearsal -> 792c13a
+04:57:06 w3-fix -> 37609d1
+04:57:10 w3-gst -> c390195
+04:57:13 w3-gst-at-1d187503 -> ea56563
+04:57:16 w3-gst-at-79a2f7c5 -> cd8c13d
+04:57:20 w3-portal -> 444dd98
+04:57:25 w3-trade-audit2 -> 995a0a3
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:57:38 workstate -> 8c3858c
+05:07:45 sq-rehearsal -> 1cf5ac8
+05:08:11 w3-acct -> 1846101
+05:08:18 w3-fix -> cbc9019
+05:08:26 w3-portal -> eebeedd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:08:48 workstate -> 3f7da46
+05:19:08 w3-fix -> 90a3de2
+05:19:15 w3-trade-audit2 -> 7d83f64
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:19:37 workstate -> 02980a5
+05:30:10 w3-fix -> 9f9b290
+05:30:13 w3-gst -> a694581
+05:30:17 w3-trade -> 9ff9bb1
+05:30:20 w3-trade-audit -> 2828b79
+05:30:25 w3-trade-audit3 -> c56e973
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:30:48 workstate -> 922f1a8
+05:41:16 w3-fix -> 19e4a30
+05:41:20 w3-gst -> aeb8870
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:41:45 workstate -> eff94ad
+05:52:08 w3-gst -> 302df05
+05:52:12 w3-trade-audit2 -> 16843b1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:52:29 workstate -> c86d905
+06:02:42 w3-portal -> 24e3d38
+06:02:44 w3-trade -> fecbdc6
+06:02:47 w3-trade-audit2 -> d273b8d
+06:02:51 w3-trade-v1 -> 7f4a79f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:02:59 workstate -> 959d6e8
+06:13:10 w3-gst -> 35a08ba
+06:13:13 w3-trade -> 3294b02
+06:13:15 w3-trade-audit -> cdfa6b8
+06:13:17 w3-trade-audit3 -> 2c55019
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:13:26 workstate -> 47eed0c
+06:23:39 w3-gst -> 5bc251e
+06:23:41 w3-trade -> 8e3ccbf
+06:23:44 w3-trade-audit -> ac04b78
+06:23:46 w3-trade-audit3 -> 703bedf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:23:54 workstate -> a7e4008
+06:33:57 sq-old -> 518a79c
+06:33:58 sq-rehearsal -> 9b25468
+06:34:06 w3-gst -> f7f1146
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:34:14 workstate -> 5712264
+06:44:22 w3-fix -> 06c0083
+06:44:24 w3-gst -> b9b649a
+06:44:26 w3-trade -> da08a43
+06:44:28 w3-trade-check -> b0f7e4e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:44:35 workstate -> 852b0f3
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:54:49 workstate -> 596ab6f
+07:04:59 w3-trade -> 7d74393
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:05:07 workstate -> 37a3e1a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:15:23 workstate -> ba1137a
+07:25:32 w3-fix -> 4a9cd99
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:25:41 workstate -> 03be714
+07:35:52 w3-trade -> cb885d8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:36:00 workstate -> 4a2a8eb
+07:46:08 w3-trade -> 50127c6
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:46:14 workstate -> c5d5d6e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:56:27 workstate -> 73b4b4d
+08:06:36 w3-fix -> b988ecc
+08:06:38 w3-trade -> 7c0db70
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:06:44 workstate -> 6ef02e7
+08:16:52 w3-fix -> 85ee503
+08:16:54 w3-trade -> a1859b8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:17:00 workstate -> 1cefa9a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:27:13 workstate -> cd0a584
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:37:26 workstate -> 8895819
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:47:39 workstate -> 2bf5311
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:57:53 workstate -> 257203b
+09:08:01 w3-trade -> 9fdbe61
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:08:07 workstate -> 6dc7c9b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:18:22 workstate -> 51b402c
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:28:38 workstate -> 9a95d9b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:38:51 workstate -> ff1f448
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:49:04 workstate -> 33492c8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:59:18 workstate -> f10f0ac
+10:09:26 w123-int -> 5be6149
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:09:45 workstate -> d0fe2b1
+10:19:50 w123-int -> d4b9ebf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:20:00 workstate -> 274d699
+10:30:02 wt-gst -> 230f0bb
+10:30:04 wt-trade -> f2b4371
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:30:18 workstate -> 172743e
+10:40:24 w123-int -> 3512211
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:40:34 workstate -> 29d5e68
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:50:47 workstate -> a7267ef
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:01:01 workstate -> 58407c0
+11:11:07 w123-int -> 501e57e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:11:19 workstate -> 2d1c7ea
+11:21:25 w123-int -> d5af45d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:21:43 workstate -> 57bafc7
+11:31:51 w123-int -> de455d5
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:32:07 workstate -> 716bc8b
+11:42:14 w123-int -> 3acaac0
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:42:28 workstate -> ea62d3b
+11:52:33 w123-int -> 5c6afb5
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:52:46 workstate -> 946c5ba
+12:02:52 w123-int -> 3f285f2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:03:04 workstate -> 24ab4cd
+12:13:10 w123-int -> 54c850d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:13:22 workstate -> d817583
+12:23:28 w123-int -> 80ca9e6
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:23:39 workstate -> 497eef7
+12:33:48 w123-int -> 411e672
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:34:08 workstate -> 493d16d
+12:44:15 w123-int -> 7e7df9e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:44:29 workstate -> 47cd07c
+12:54:35 w123-int -> fba91b2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:54:46 workstate -> 4291c86
+13:04:51 w123-int -> 6562995
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:05:02 workstate -> 1384386
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:15:17 workstate -> 2546b46
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:25:47 workstate -> e2d68d7
+13:35:51 w123-int -> b672230
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:36:02 workstate -> 6c51087
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:46:17 workstate -> 876212e
+13:56:23 w123-int -> 286b021
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+13:56:35 workstate -> 5e6414b
+14:06:39 w123-int -> e409421
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:06:51 workstate -> 5cec489
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:17:06 workstate -> d5a9a9d
+14:27:16 w123-int -> 9e3fb5a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:27:44 workstate -> 0dba912
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:38:00 workstate -> 60df86e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:48:17 workstate -> 956f683
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+14:58:35 workstate -> 1845841
+15:08:41 w123-int -> 32f51e4
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+15:08:54 workstate -> 053ec96
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+15:19:11 workstate -> c09b14f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+15:29:29 workstate -> 992f88b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+15:39:46 workstate -> a9397c8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+15:50:01 workstate -> acff363
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:00:17 workstate -> bd7a9a0
+16:10:22 w123-int -> c264462
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:10:33 workstate -> 35f02e2
+16:20:38 w123-int -> 691e29b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:20:50 workstate -> bbcf816
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:31:04 workstate -> cec4a87
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:41:19 workstate -> 259971e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+16:51:37 workstate -> 21ebfca
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:01:55 workstate -> d83efd1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:12:12 workstate -> 1d9bc47
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:22:27 workstate -> 58547de
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:32:45 workstate -> aefdaff
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:42:59 workstate -> b739fbd
+17:53:07 w123-int -> 0db28bd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+17:53:28 workstate -> a27d452
+18:03:33 sq-w3-new -> 46c4bf5
+18:03:36 sq-w3-old -> 2fd8ec5
+18:03:42 w123-int -> c1daf7d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:03:57 workstate -> e2469e4
+18:14:03 w123-int -> b558267
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:14:14 workstate -> 776c9b5
+18:24:19 sq-w3-new -> 0ac87a4
+18:24:25 w123-int -> 80f17b8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:24:47 workstate -> f285109
+18:34:50 sq-w3-new -> ee21dd7
+18:34:54 w123-int -> d91b0d3
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:35:07 workstate -> ce81c73
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:45:23 workstate -> 6d7ea1f
+18:55:32 w123-int -> c9b52eb
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+18:55:55 workstate -> 5c364cf
+19:05:58 sq-w3-new -> 45651d0
+19:06:02 w123-int -> 020498a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:06:13 workstate -> b7255a6
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:16:27 workstate -> b66c175
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:26:41 workstate -> fdf54b3
+19:36:44 tree -> 3d0d4ee
+19:36:45 pre -> 1383eed
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:36:59 workstate -> ee2b41e
+19:47:03 tree -> 4007455
+19:47:06 head -> ba9dd4f
+19:47:08 pre -> db71655
+19:47:11 new -> 4c149bc
+19:47:14 old -> 2d1d18d
+19:47:17 rerun -> 8283e92
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:47:45 workstate -> 0aafe82
+19:57:48 tree -> f205eae
+19:57:51 pre -> 59bf70d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+19:58:11 workstate -> c479201
+20:08:16 t_57248f7c -> 460c241
+20:08:18 t_72adecbb -> b3e7025
+20:08:21 t_9a772d32 -> e03a2ec
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+20:08:48 workstate -> 47e7bb9
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+20:19:14 workstate -> cc80703
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+20:29:30 workstate -> 47d4bce
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+20:39:46 workstate -> 1b284a5
+20:49:51 w123-int -> 7370841
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+20:50:02 workstate -> c6c7650
+21:00:07 w123-int -> 0f9da20
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:00:17 workstate -> ec8e755
+21:10:23 w123-int -> 6f7fa7d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:10:35 workstate -> d8d8bd1
+21:20:41 w123-int -> 0243317
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:20:54 workstate -> a6a8789
+21:30:58 w123-int -> 2b31933
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:31:09 workstate -> 0ea3253
+21:41:14 w123-int -> da75f77
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:41:26 workstate -> f1d49e2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+21:52:00 workstate -> 1659fa5
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:02:15 workstate -> eac5b13
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:12:31 workstate -> 15b03f1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:22:45 workstate -> 565bcc8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:33:02 workstate -> 97332b9
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:43:17 workstate -> 3a4ccc7
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+22:53:32 workstate -> 45439ad
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:03:47 workstate -> 0b2556e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:14:01 workstate -> e41f610
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:24:27 workstate -> 0714839
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:34:55 workstate -> a7aaea2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:45:08 workstate -> 021a238
+23:55:16 w123-int -> 61a59b0
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+23:55:38 workstate -> 00fc57c
+00:05:43 w123-int -> ad77f90
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:05:54 workstate -> 68110f8
+00:16:01 w12-gate -> e91c9b4
+00:16:03 w123-int -> b6efcc1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:16:26 workstate -> 2e0f02a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:26:41 workstate -> 7287140
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:36:56 workstate -> 8c4ba55
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:47:10 workstate -> bb2e022
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+00:57:23 workstate -> bdb932c
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:07:37 workstate -> 5be6f04
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:17:50 workstate -> d3371a7
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:28:05 workstate -> 4f38088
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:38:19 workstate -> 2b28cbd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:48:33 workstate -> a344dbe
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+01:58:47 workstate -> 06dd8b1
+02:08:52 w123-int -> 701df17
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:09:02 workstate -> c2e63a9
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:19:16 workstate -> 59be444
+02:29:21 w12-gate -> 112e554
+02:29:23 w123-int -> def8d01
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:29:34 workstate -> 081986e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:39:52 workstate -> 5b24fbd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+02:50:09 workstate -> 366c39b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:00:29 workstate -> 563ddde
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:10:46 workstate -> c5de14f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:21:06 workstate -> c84a7bf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:31:27 workstate -> 8d20cd3
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:41:54 workstate -> 0e85964
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+03:52:19 workstate -> 511f050
+04:02:26 w123-int -> bd30a9f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:02:44 workstate -> 4f364e2
+04:12:50 w123-int -> fe4c27a
+04:12:52 w13-gate -> c636b2b
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:13:09 workstate -> 2e89f91
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:23:32 workstate -> cb58435
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:34:00 workstate -> 8364e52
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:44:26 workstate -> 581785c
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+04:54:50 workstate -> 889835f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:05:18 workstate -> b8b06fc
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:15:50 workstate -> 9b3c7a7
+05:25:55 w123-int -> b9dc795
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:26:08 workstate -> b649917
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:36:23 workstate -> bdcfb04
+05:46:28 w123-int -> 7049f23
+05:46:30 w13-gate -> cb80f70
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:46:41 workstate -> 8b82da9
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+05:56:56 workstate -> fbdf136
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:07:12 workstate -> 5ddb926
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:17:28 workstate -> 9138394
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:27:44 workstate -> f7c12e8
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:38:03 workstate -> fdcce25
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:48:24 workstate -> 7623256
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+06:58:47 workstate -> 308260e
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:09:09 workstate -> 8dfaa01
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:19:31 workstate -> 5b3deb0
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:29:49 workstate -> 5231d95
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:40:06 workstate -> 205a368
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+07:50:21 workstate -> f5de287
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:00:36 workstate -> 305c87f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:10:51 workstate -> a731555
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:21:10 workstate -> 61d84a1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:31:33 workstate -> 0676120
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:41:54 workstate -> 7688baf
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+08:52:16 workstate -> cf946dd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:02:40 workstate -> 26e7d9f
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:13:03 workstate -> 0fcbf93
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:23:25 workstate -> 461df97
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:33:51 workstate -> 9127fec
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:44:14 workstate -> f77f5a1
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+09:54:40 workstate -> 3cf236d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:05:05 workstate -> aad6263
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:15:28 workstate -> 4f1ea16
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:25:53 workstate -> ded07a6
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:36:16 workstate -> ae70661
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:46:39 workstate -> 9574fb2
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+10:57:05 workstate -> 3aecbb5
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:07:29 workstate -> abe3b4d
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:17:52 workstate -> b9ce675
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:28:14 workstate -> 7d20dab
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:38:37 workstate -> e291092
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:49:02 workstate -> 20e24d7
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+11:59:25 workstate -> c1a479a
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:09:47 workstate -> 0a7ac06
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:20:09 workstate -> 56ec288
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:30:31 workstate -> 07a3dfd
+warning: in the working copy of 'work/scratchpad/squash/pyf/pyflakes-4.1.0.dist-info/RECORD', CRLF will be replaced by LF the next time Git touches it
+warning: adding embedded git repository: work/scratchpad/squash/rv/f/tree
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint: 
+hint: 	git submodule add <url> work/scratchpad/squash/rv/f/tree
+hint: 
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint: 
+hint: 	git rm --cached work/scratchpad/squash/rv/f/tree
+hint: 
+hint: See "git help submodule" for more information.
+12:40:54 workstate -> 42ab5db

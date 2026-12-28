@@ -1,0 +1,120 @@
+diff --git a/apps/sales/brokers.py b/apps/sales/brokers.py
+index 7594340d..e59aedd1 100644
+--- a/apps/sales/brokers.py
++++ b/apps/sales/brokers.py
+@@ -125,10 +125,27 @@ def refuse_typing_broker_terms(order, attrs, user):
+                                "type a basis or a rate of your own.")
+ 
+ 
++def _origin(line):
++    """
++    The invoice line a note's line corrects, followed back to the invoice that billed the goods: a credit note's
++    line its credited line, a debit note's its debited line (O844), a credit note on a debit note through both.
++    """
++    while line.credits_line_id or line.debits_line_id:
++        line = line.credits_line if line.credits_line_id else line.debits_line
++    return line
++
++
++def _raises_the_price(line):
++    """A debit note's line, or a credit note's line taking one back: value with no goods of its own (O844)."""
++    while line.credits_line_id:
++        line = line.credits_line
++    return bool(line.debits_line_id)
++
++
+ def _order_id_of(line):
+     """The order whose goods an invoice line bills: its order line's, else its invoice's; a note's line, its invoice
+     line's (a note names no order)."""
+-    source = line.credits_line if line.credits_line_id else line
++    source = _origin(line)
+     if source.order_line_id:
+         return source.order_line.order_id
+     return source.invoice.sales_order_id
+@@ -142,7 +159,7 @@ def brokered_order(invoice):
+     """
+     from .models import SalesOrder
+ 
+-    ids = {_order_id_of(line) for line in invoice.lines.all() if not line.is_charge()} - {None}
++    ids = {_order_id_of(line) for line in invoice.lines.all() if not _origin(line).is_charge()} - {None}
+     brokered = list(SalesOrder.objects.filter(pk__in=ids, broker__isnull=False).select_related("broker")
+                     .order_by("pk"))
+     if len(brokered) > 1:
+@@ -167,9 +184,11 @@ def _goods(invoice, order, basis):
+     and paid 0.15 a sack as 6.00 where 150 sacks earn 22.50 (review of w2-sal, probe test_B). A per-unit commission
+     on goods counted in two kinds of unit has no one count, and is refused.
+     """
+-    lines = [line for line in invoice.lines.all() if not line.is_charge() and _order_id_of(line) == order.pk]
++    lines = [line for line in invoice.lines.all() if not _origin(line).is_charge() and _order_id_of(line) == order.pk]
+     value = sum((line.net_amount() for line in lines), ZERO)
+-    counted = [_units(line) for line in lines]
++    # A debit note raises the price of goods already billed and counted (O844): it carries value and no units, and
++    # a credit note on it gives back value alone.
++    counted = [_units(line) for line in lines if not _raises_the_price(line)]
+     units = sum((quantity for quantity, _uom in counted), ZERO)
+     kinds = {uom.pk: uom for _quantity, uom in counted if uom is not None}
+     if basis == BrokerBasis.PER_UNIT and len(kinds) > 1:
+@@ -233,13 +252,18 @@ def accrue(invoice):
+     """Invoice.post asks it, inside its transaction: the commission its order's broker earns, or a note takes back."""
+     from .sales_settings import SalesSettings
+ 
+-    if invoice.is_down_payment or invoice.is_opening_balance or invoice.debits_id:
++    if invoice.is_down_payment or invoice.is_opening_balance:
+         return None
+     if invoice.credits_id:
+         return _take_back(invoice)
+     order = brokered_order(invoice)
+     if order is None:
+         return None
++    if invoice.debits_id and order.broker_basis != BrokerBasis.PERCENT:
++        # A debit note raises the price, not the goods: a broker paid by the unit earns nothing more on it. One paid a
++        # percentage earns it on the raise as on the goods (O844): a 10,000.00 debit note at 2% accrues 200.00, and a
++        # credit note on the debit note takes it back as any credit note does.
++        return None
+     value, units = _goods(invoice, order, order.broker_basis)
+     amount = round_money(value * order.broker_rate / 100 if order.broker_basis == BrokerBasis.PERCENT
+                          else units * order.broker_rate)
+diff --git a/apps/sales/tests_brokers.py b/apps/sales/tests_brokers.py
+index e3b57c12..9f474644 100644
+--- a/apps/sales/tests_brokers.py
++++ b/apps/sales/tests_brokers.py
+@@ -144,6 +144,27 @@ class AccruedAndTakenBackTests(BrokerTestCase):
+         note = invoice.create_credit_note(quantities={invoice.lines.get(): Decimal("300")}, on_date=MARCH)
+         self.assertEqual(note.broker_commission.amount, Decimal("-45.00"))
+ 
++    def test_a_debit_note_accrues_on_the_raise_and_a_note_on_it_takes_that_back(self):
++        """
++        O844: 1,000 sacks at 10.00 accrue 200.00 at 2%. A 10,000.00 debit note (the rate revised) accrues 200.00 more,
++        worked on its value with no sacks of its own; a credit note of 4,000.00 on the debit note takes back 80.00,
++        and one for the rest the other 120.00. Paid by the unit (0.15 a sack), a raise ships no sacks and accrues
++        nothing.
++        """
++        invoice = self.invoiced(self.order())
++        note = invoice.debit(Decimal("10000"), "Rate revised to 20.00", on_date=MARCH)
++        row = note.broker_commission
++        self.assertEqual((row.value, row.quantity, row.amount), (Decimal("10000.00"), Decimal("0"), Decimal("200.00")))
++        self.assertEqual(self.balance(self.accrued), Decimal("-400.00"))
++        part = note.create_credit_note(quantities={note.lines.get(): Decimal("0.4")}, on_date=MARCH)
++        self.assertEqual(part.broker_commission.amount, Decimal("-80.00"))
++        rest = note.create_credit_note(on_date=MARCH)
++        self.assertEqual(rest.broker_commission.amount, Decimal("-120.00"))
++        self.assertEqual(self.balance(self.accrued), Decimal("-200.00"))
++        per_unit = self.invoiced(self.order(basis=BrokerBasis.PER_UNIT, rate="0.15"))
++        raised = per_unit.debit(Decimal("10000"), "Rate revised", on_date=MARCH)
++        self.assertFalse(BrokerCommission.objects.filter(invoice=raised).exists())
++
+     def test_a_commission_accrued_is_not_deleted(self):
+         invoice = self.invoiced(self.order())
+         with self.assertRaisesMessage(ValidationError, "a credit note takes it back"):
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index 35c4212a..492dc43a 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -399,7 +399,6 @@ missing), **minor**.
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+ | O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+ | O843 | sales | Decision for the owner: SalesOrder.margin_percent and cost_total leave out broker commission, so an order at 12% gross margin that pays a broker 10% clears a 10% margin floor. Should the commission count against the floor? | rule | open |
+-| O844 | sales | brokers.accrue returns nothing for a sales debit note (invoice.debits_id), though a credit note takes commission back. A price raised by a 10,000.00 debit note on an order paying 2% brokerage accrues no 200.00 | books | open |
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+ | O848 | gst | Input tax on goods given away as free samples is blocked (s.17(5)(h)), but nothing reverses it. sales/samples.py books the cost to samples, and gst/reversals.py CreditReversal reverses only a bill's credit, so GSTR-3B 4(B)(1) shows nothing for samples sent free. Needs the GST owner | statutory | open |

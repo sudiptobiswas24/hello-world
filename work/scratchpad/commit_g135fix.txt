@@ -1,0 +1,17 @@
+g135 pg-a: the dated GST figure tests build their rows on a migrated database too
+
+Gate g135's pg-a lane failed one test of 5,612: test_a_day_no_row_covers raised nothing on PostgreSQL. The
+lane's database is built by migrations, and gst 0003 carries the statutory file's interest row from 1 Jul 2017,
+so a row added from 5 Nov left 21 Oct 2026 covered. The SQLite suite builds without migrations, where the 5 Nov
+row was the only one. The code is right on both: a kind with rows is not seeded, and a day none covers is
+refused. The test now takes the carried row away first (nothing was worked at it, so its delete is allowed).
+
+test_the_statutory_file_is_carried_where_a_kind_has_no_rows passed on PostgreSQL without reaching the seeding
+it names, the migration having carried the rows already; it now empties the table first on both databases.
+
+apps.gst on SQLite: 630 tests OK. apps.gst.tests_dated on PostgreSQL with migrations: 19 OK.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

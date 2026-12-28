@@ -1,0 +1,13 @@
+w3: O865 a bulk change goes 25 rows a request, its progress shown, and a turn cut off says how far it got
+
+web/bulk.py ran up to 200 PATCHes in one request; a server timeout cut off
+changed the first rows and told nobody which. It now takes 25 a request
+(refused above, in words). The list's bulk bar sends a longer choice in turns
+of 25, shows how many are sent, and where a turn fails says "Stopped after 25
+of 30: the rest were not tried, and stand as they were." The toast counts the
+last turn's own answer, which the hook words before its onDone runs.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

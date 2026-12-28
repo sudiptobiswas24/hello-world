@@ -1,0 +1,31 @@
+w3: L14 TDS thresholds and GST figures and rates as dated rows; e-invoice and e-way bill through a GSP adapter
+
+L14, TDS: each TdsRate row carries its section's one-bill and yearly
+thresholds from its own day (accounting 0052 carries today's values onto
+the rows); a bill is worked at the row standing on its date, and a row a
+deduction was worked at is not edited. GST: the interest on tax paid late,
+the late fee and its ceilings and the e-invoice reporting window are dated
+GstFigure rows with their sources (statutory/gst_figures.csv, gst 0019),
+no longer constants in the set-off and the e-invoice; GstRate keeps the
+rate the law sets for an HSN from a day, and an e-invoice whose line
+carries another rate on its date is refused before its payload is built.
+A rate dated after a document never applies to it (tested for each).
+Settings > GST figures and GST rates, confirmed by the Controller.
+
+GSP: apps/gst/gsp.py is one interface (generate, cancel and look up an IRN;
+generate, cancel, extend and re-vehicle an e-way bill) with a fake provider
+for tests and NIC-JSON chosen in settings; credentials come from settings
+or the environment only and are scrubbed from everything kept. Every
+request and answer is a PortalExchange on its document. A retry after a
+timeout asks the portal by document before generating again, so one
+document never gets two IRNs (proved where the portal accepted and the
+answer was lost). A refusal is kept with its codes and said in words. A
+document done by hand is not then sent through the GSP, nor the reverse.
+Cancelling past 24 hours is refused before sending; a cancelled IRN posts
+the existing full credit note. Changes on the road (Part B, extension)
+are kept as EwayBillUpdate rows the gate check reads.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

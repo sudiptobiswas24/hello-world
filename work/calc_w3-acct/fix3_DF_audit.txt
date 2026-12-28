@@ -1,0 +1,2 @@
+No invariant findings.
+exit=0

@@ -1,0 +1,7 @@
+04:06 HEAD 658f4bd9ae90c57848abadd4312881962e33e53f
+04:06 start ui (MemAvailable 11.7 GB)
+04:16 ui passed
+04:16 start pg-b (MemAvailable 10.9 GB)
+05:21 start pg-c (MemAvailable 12.9 GB)
+05:29 pg-b passed
+05:42 stopped by hand: a stale race test (fixed in 94807aeb); the sixth start gates that tip

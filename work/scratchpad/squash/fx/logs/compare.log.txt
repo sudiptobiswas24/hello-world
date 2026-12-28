@@ -1,0 +1,62 @@
+sq_fx_new {"col": 6152, "con": 3408, "db": 1, "defacl": 2, "ext": 2, "extfn": 2, "fn": 2, "idx": 3122, "nsp": 1, "rel": 919, "role": 1, "seq": 459, "trg": 456}
+pg_dump exit=0
+/tmp/claude-0/s/887869910331/scratchpad/squash/fx/cmp/dump_sq_fx_new.sql 67435 lines; 21330 normalised
+sq_fx_new tables 460 with rows {"auth_permission": 1769, "core_documentnumbering": 1, "core_guardedright": 17, "core_recordevent": 19, "django_content_type": 426, "purchasing_customsvaluationdefault": 1} django_migrations 644
+catalogue vs sq_rv_old: 0 lines differ
+normalised dump vs sq_rv_old: 0 lines differ
+rows vs sq_rv_old: 30 lines differ; row lines old 2223 new 2233
+< ["auth_group", {"name": "Scale bridge"}]
+< ["auth_group_permissions", {"group_id": "Scale bridge", "permission_id": "manufacturing.add_scalereading"}]
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:30:15.974432+00:00", "changes": {"permission": {"from": null, "to": {"id": 14, "label": null}}}, "content_type_id": "core.guardedright", "kin
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:30:15.991769+00:00", "changes": {"permission": {"from": null, "to": {"id": 15, "label": null}}}, "content_type_id": "core.guardedright", "kin
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:30:16.006459+00:00", "changes": {"permission": {"from": null, "to": {"id": 16, "label": null}}}, "content_type_id": "core.guardedright", "kin
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:30:16.026505+00:00", "changes": {"permission": {"from": null, "to": {"id": 17, "label": null}}}, "content_type_id": "core.guardedright", "kin
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:57:59.780252+00:00", "changes": {"citation": {"from": null, "to": "Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, 
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:59:40.771606+00:00", "changes": {"name": {"from": null, "to": "Scale bridge"}}, "content_type_id": "auth.group", "kind": "created", "object_i
+< ["core_recordevent", {"action": "", "at": "2026-12-27T03:59:40.825172+00:00", "changes": {"permissions": {"from": [], "to": ["Permission object (19)"]}}, "content_type_id": "auth.group", "kind": "up
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:34.389117+00:00", "changes": {}, "content_type_id": "core.documentnumbering", "kind": "created", "object_id": 1, "summary": "", "through":
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.223896+00:00", "changes": {"permission": {"from": null, "to": {"id": 1, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.266266+00:00", "changes": {"permission": {"from": null, "to": {"id": 2, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.315824+00:00", "changes": {"permission": {"from": null, "to": {"id": 3, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.357735+00:00", "changes": {"permission": {"from": null, "to": {"id": 4, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.405795+00:00", "changes": {"permission": {"from": null, "to": {"id": 5, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.44956+00:00", "changes": {"permission": {"from": null, "to": {"id": 6, "label": null}}}, "content_type_id": "core.guardedright", "kind"
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.499802+00:00", "changes": {"permission": {"from": null, "to": {"id": 7, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.543798+00:00", "changes": {"permission": {"from": null, "to": {"id": 8, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.595702+00:00", "changes": {"permission": {"from": null, "to": {"id": 9, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.63967+00:00", "changes": {"permission": {"from": null, "to": {"id": 10, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.687652+00:00", "changes": {"permission": {"from": null, "to": {"id": 11, "label": null}}}, "content_type_id": "core.guardedright", "kin
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.72781+00:00", "changes": {"permission": {"from": null, "to": {"id": 12, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.76789+00:00", "changes": {"permission": {"from": null, "to": {"id": 13, "label": null}}}, "content_type_id": "core.guardedright", "kind
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.807765+00:00", "changes": {"permission": {"from": null, "to": {"id": 14, "label": null}}}, "content_type_id": "core.guardedright", "kin
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.859783+00:00", "changes": {"permission": {"from": null, "to": {"id": 15, "label": null}}}, "content_type_id": "core.guardedright", "kin
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.907634+00:00", "changes": {"permission": {"from": null, "to": {"id": 16, "label": null}}}, "content_type_id": "core.guardedright", "kin
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:27:37.951645+00:00", "changes": {"permission": {"from": null, "to": {"id": 17, "label": null}}}, "content_type_id": "core.guardedright", "kin
+> ["core_recordevent", {"action": "", "at": "2026-12-27T05:33:28.84436+00:00", "changes": {"citation": {"from": null, "to": "Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, r
+< ["purchasing_customsvaluationdefault", {"citation": "Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-C
+> ["purchasing_customsvaluationdefault", {"citation": "Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-C
+django_migrations: 644|21
+app role grants:
+tables without SIUD|0
+tables with SIUD|458
+tables with TRUNCATE/TRIGGER/REFERENCES|0
+log/edit|core_ledgerchange|SELECT
+log/edit|core_recordevent|INSERT,SELECT
+sequences without USAGE,SELECT,UPDATE|0
+sequences|459
+log seq|f|f|f
+defacl|S|SELECT
+defacl|S|UPDATE
+defacl|S|USAGE
+defacl|r|DELETE
+defacl|r|INSERT
+defacl|r|SELECT
+defacl|r|UPDATE
+trgm: 22
+trgm names vs old: 0 lines differ
+tables 460 / 460; column order differs in 196 (same columns, other order: 196)
+dropped-column slots: sq_rv_old 13 in 9 tables; sq_fx_new 1
+  accounting_account 
+    A: ['currency_id', 'parent_id', 'updated_by_id', 'holds_money', 'reconciled_from', 'schedule_heading'] 
+    B: ['schedule_heading', 'reconciled_from', 'created_by_id', 'currency_id', 'parent_id', 'updated_by_id']
+  accounting_bankcutoffitem 

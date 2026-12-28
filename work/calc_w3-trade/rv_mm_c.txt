@@ -1,0 +1,5 @@
+Migrations for 'sales':
+  apps/sales/migrations/0114_igst_refund_write_off.py
+    + Add field kind to igstrefundreceipt
+    + Add field reason to igstrefundreceipt
+    ~ Alter field bank_account on igstrefundreceipt

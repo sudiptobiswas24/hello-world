@@ -1,0 +1,3 @@
+old history: 605 migration files in 12 apps; special operations: 92 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 75
+every special operation is classified and every classified file is the one read
+exit=0

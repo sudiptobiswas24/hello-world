@@ -1,0 +1,6 @@
+old history: 605 migration files in 12 apps; special operations: 92 {"carry-schema": 7, "carry-seed": 4, "drop": 64, "regenerated": 17}; RunPython 75
+
+REFUSED: 2 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  HOOK apps.sales.apps.seed_after_migrate: a pre- or post_migrate receiver of the project, unclassified
+  NAMEREADER apps/sales/fake_reader.py: reads the migrations table at run time, unclassified
+exit=1

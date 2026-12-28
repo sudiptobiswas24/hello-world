@@ -1,0 +1,1 @@
+import{t as e}from"./PaymentList-BNi_xwyo.js";import{dt as t}from"./Toasts-Fe_plIhm.js";var n=t();function r(){return(0,n.jsx)(e,{direction:`disbursement`,title:`Money paid`,base:`/purchasing/payments`,noun:[`payment`,`payments`],party:`vendor`})}export{r as default};

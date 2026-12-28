@@ -1,0 +1,21 @@
+w3: O856 O857 O858 O859 O867 one unread notification a key, held by the database; read ones pruned; the list paged; a check read today not told again
+
+O856: notify() with a key read for an unread notification and then made one,
+so two calls at once each made one. The database now holds one unread
+notification a person and key (one_unread_notification_a_key); notify() locks
+(FOR NO KEY UPDATE) what is waiting, and a create refused because another notify() made one first
+brings that one up to date. Proved on PostgreSQL with race(): two made before,
+one now. Migration 0063 puts away the older of any unread pairs first (its
+MigrationExecutor test is tagged migration and was not run here).
+O857: marking an old one unread beside a newer unread one under its key is
+refused in words, naming the newer.
+O858: prune_notifications removes what was read more than 90 days ago, nightly
+at 03:20; unread ones stay however old.
+O859: the notification list reads 50 a page, Newer and Older, with its range.
+O867: a second morning_checks the same day does not hand back, unread, a check
+a person has already read today.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

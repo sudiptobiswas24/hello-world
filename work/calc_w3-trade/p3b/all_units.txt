@@ -1,0 +1,38 @@
+Found 377 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+................E.F...............................................................................The database refused a write: UNIQUE constraint failed: purchasing_receivingtolerance.item_id, purchasing_receivingtolerance.vendor_id
+.......................................................................................................................................................................................................................................................................................
+======================================================================
+ERROR: test_a_bay_no_longer_the_vendors_takes_nothing_back (apps.purchasing.tests_consignment.PutBackOnConsignmentTests.test_a_bay_no_longer_the_vendors_takes_nothing_back)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/purchasing/tests_consignment.py", line 331, in test_a_bay_no_longer_the_vendors_takes_nothing_back
+    self.store.save()
+  File "/home/user/work/w3-trade/apps/inventory/models.py", line 263, in save
+    raise ValidationError(
+django.core.exceptions.ValidationError: ['Stock has moved through CON; whose it holds cannot change. Open another warehouse.']
+
+======================================================================
+FAIL: test_what_is_put_back_stands_in_the_bay_again_and_the_bill_is_debited (apps.purchasing.tests_consignment.PutBackOnConsignmentTests.test_what_is_put_back_stands_in_the_bay_again_and_the_bill_is_debited)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/purchasing/tests_consignment.py", line 310, in test_what_is_put_back_stands_in_the_bay_again_and_the_bill_is_debited
+    self.assertEqual((self.item.on_hand_at(self.warehouse), self.item.on_hand_at(self.store)),
+AssertionError: Tuples differ: (Decimal('300.0000'), Decimal('710.0000')) != (Decimal('300'), Decimal('700'))
+
+First differing element 1:
+Decimal('710.0000')
+Decimal('700')
+
+- (Decimal('300.0000'), Decimal('710.0000'))
+?              -----              -----
+
++ (Decimal('300'), Decimal('700'))
+
+----------------------------------------------------------------------
+Ran 377 tests in 1373.230s
+
+FAILED (failures=1, errors=1)
+Destroying test database for alias 'default'...
+exit 1

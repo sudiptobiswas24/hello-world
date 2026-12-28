@@ -1,0 +1,1 @@
+var e=new Date,t=e.getMonth()>=3?e.getFullYear():e.getFullYear()-1,n=Array.from({length:Math.max(1,t-2025)},(e,t)=>2026+t).reverse().map(e=>[String(e),`${e}-${String((e+1)%100).padStart(2,`0`)}`]);export{n as t};

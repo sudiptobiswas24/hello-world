@@ -1,0 +1,60 @@
+Found 969 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+......................................................................................................430 objects imported automatically (use -v 2 for details).
+
+...sssss.s.....Internal Server Error: /api/boom/
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/.venv/lib/python3.11/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-portal/apps/core/tests_errors.py", line 26, in boom
+    raise RuntimeError("the loom caught fire")
+RuntimeError: the loom caught fire
+..........................................................................................................................................................................................................F............................F....................O17-STATUSES [(('country', 'delete'), 404), (('country', 'patch'), 200), (('country', 'post'), 405), (('country', 'put'), 200), (('filter', 'post'), 400), (('tag', 'delete'), 204), (('tag', 'patch'), 200), (('tag', 'post'), 405)]
+.O17-STATUSES [(('einvoice', 'allow'), ''), (('einvoice', 'patch'), 404), (('einvoice', 'post'), 404), (('einvoice', 'put'), 404), (('eway', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('eway', 'patch'), 405), (('eway', 'post'), 405), (('eway', 'put'), 405), (('gstr2b', 'allow'), 'GET, DELETE, HEAD, OPTIONS'), (('gstr2b', 'delete'), 204), (('gstr2b', 'patch'), 405), (('gstr2b', 'post'), 405), (('gstr2b', 'put'), 405)]
+.O17-STATUSES []
+.......................P07 routes tried: 3009
+P07 control (passed session) got 200 on 221; password-only reached 0
+.........................................s.......
+O45 posted models whose admin lacks the shared mixin: []
+....................................................................................................................................................................................................................................................................................................................................................................................................................................................................s.................ssssssss................................................
+======================================================================
+FAIL: test_every_method_field_returning_a_list_today_is_named (apps.core.tests_permissions.EverySerializerRefusesWhatItReadsBackOnlyTests.test_every_method_field_returning_a_list_today_is_named)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_permissions.py", line 506, in test_every_method_field_returning_a_list_today_is_named
+    self.assertEqual(list(getattr(importlib.import_module(module), name).Meta.read_back_lists), names, path)
+AssertionError: Lists differ: ['carried', 'released', 'releasable'] != ['carried']
+
+First list contains 2 additional elements.
+First extra element 1:
+'released'
+
+- ['carried', 'released', 'releasable']
++ ['carried'] : apps.purchasing.serializers.BillSerializer
+
+======================================================================
+FAIL: test_no_page_template_or_screen_names_the_demo_company (apps.core.tests_plant_name.NoLiveSourceNamesTheDemoTests.test_no_page_template_or_screen_names_the_demo_company)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/core/tests_plant_name.py", line 53, in test_no_page_template_or_screen_names_the_demo_company
+    self.assertEqual(named, [])
+AssertionError: Lists differ: ['apps/web/demo_sal.py'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'apps/web/demo_sal.py'
+
+- ['apps/web/demo_sal.py']
++ []
+
+----------------------------------------------------------------------
+Ran 969 tests in 3229.427s
+
+FAILED (failures=2, skipped=16)
+Destroying test database for alias 'default'...
+exit=1

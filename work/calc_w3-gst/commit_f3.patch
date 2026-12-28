@@ -1,0 +1,169 @@
+diff --git a/apps/accounting/tds.py b/apps/accounting/tds.py
+index 1a109a21..b8e4a5b9 100644
+--- a/apps/accounting/tds.py
++++ b/apps/accounting/tds.py
+@@ -135,17 +135,18 @@ class TdsSection(AuditModel):
+             return self.single_threshold, self.annual_threshold
+         return row.single_threshold, row.annual_threshold
+ 
+-    def owed(self, rate, this, year_before, untaxed_before, thresholds=None):
++    def owed(self, rate, this, year_before, untaxed_before, *, thresholds):
+         """
+         (base, tax, caught up) on a bill of `this`, with `year_before` already
+         billed by the party this year and `untaxed_before` of it never taxed.
+         `caught up`: the base takes in those earlier bills, which are then
+         covered by this deduction. `thresholds`, (one bill, the year), are the
+-        bill's day's (thresholds_on); not given, the section's own, which a
+-        caller still to pass its day's reads (L14: sales.brokers).
++        bill's day's (thresholds_on), and must be given: the section's own are a
++        template a broker's bill read in their place, so the next budget's row
++        changed vendors' deductions and not brokers' (L14, review of w3-gst).
+         """
+         this, year_before = Decimal(this), Decimal(year_before)
+-        single, annual = thresholds if thresholds is not None else (self.single_threshold, self.annual_threshold)
++        single, annual = thresholds
+         if self.mode == ThresholdMode.EXCESS:
+             if annual is None:
+                 raise ValidationError(f"{self.code} taxes what the year passes its threshold by, and its rate row "
+diff --git a/apps/purchasing/tds.py b/apps/purchasing/tds.py
+index eefc3dc1..e43fecff 100644
+--- a/apps/purchasing/tds.py
++++ b/apps/purchasing/tds.py
+@@ -759,9 +759,26 @@ def tds_deposited(period):
+ 
+ # A deduction at a party's own rate is worked at its day's thresholds without naming the row (L14): registered with
+ # the rate rows so their thresholds stand once something was worked at them.
++def broker_bills_at_its_thresholds(row):
++    """
++    Whether a standing broker's bill (sales.brokers.BrokerBill) fell in `row`'s days under its section: worked at the
++    row's thresholds (L14), at the section's rate or the broker's own, so the row's figures are a fact for it as for a
++    deduction. A bill names its rate row only at the section's rate, and the row's deductions are none of a broker's.
++    """
++    from apps.sales.brokers import BrokerBill
++
++    later = row.section.rates.filter(applies_from__gt=row.applies_from).order_by("applies_from").first()
++    within = BrokerBill.objects.filter(section=row.section, bill_date__gte=row.applies_from, amount__gt=0,
++                                       voided_on__isnull=True)
++    if later is not None:
++        within = within.filter(bill_date__lt=later.applies_from)
++    return within.exists()
++
++
+ from apps.accounting.tds import register_threshold_use  # noqa: E402
+ 
+ register_threshold_use(worked_at_its_thresholds)
++register_threshold_use(broker_bills_at_its_thresholds)
+ 
+ 
+ # ---------------------------------------------------------------------------------------------------------------
+diff --git a/apps/purchasing/tests_tds_brokers.py b/apps/purchasing/tests_tds_brokers.py
+index 7695dd7f..7aa57b66 100644
+--- a/apps/purchasing/tests_tds_brokers.py
++++ b/apps/purchasing/tests_tds_brokers.py
+@@ -232,3 +232,60 @@ class BrokerTdsOnTheCalendarTests(BrokerTdsTestCase):
+         self.assertEqual(deposit(), ("done", "All 2 deduction(s) from bills paid over", Decimal("0")))
+         challan.void(on_date=PAID)
+         self.assertEqual(deposit()[2], Decimal("940.00"))
++
++
++def on(day):
++    return mock.patch("django.utils.timezone.localdate", return_value=day)
++
++
++class BrokerTdsAtTheDatedThresholdsTests(BrokerTdsTestCase):
++    """
++    L14 for brokers (review of w3-gst, probe D, calc_w3-gst/review_fix.py F3): a 194H rate row from 1 Apr 2027 with a
++    year's threshold of 25,000, the section's template still 20,000. A broker's bill of 22,000 on 10 May 2027 is under
++    the row's 25,000 and deducts nothing; 5,000 more on 20 May takes the year to 27,000 and deducts 2% of it, 540.
++    """
++
++    def setUp(self):
++        super().setUp()
++        from apps.accounting.tds import TdsRate
++
++        self.row = TdsRate.objects.create(
++            section=self.section, applies_from=datetime.date(2027, 4, 1), rate_percent=Decimal("2"),
++            no_pan_rate_percent=Decimal("20"), single_threshold=None, annual_threshold=Decimal("25000"),
++            confirmed_on=datetime.date(2027, 3, 1))
++
++    def test_a_broker_bill_reads_the_row_standing_on_its_day(self):
++        self.assertEqual((self.section.annual_threshold, self.section.thresholds_on(datetime.date(2027, 5, 10))),
++                         (Decimal("20000"), (None, Decimal("25000"))))
++        with on(datetime.date(2027, 5, 12)):
++            self.broker_invoice("22000", datetime.date(2027, 5, 5))
++            first = BrokerBill.bill(self.broker, datetime.date(2027, 5, 10))
++        self.assertEqual((first.amount, first.tds_base, first.tds_amount, first.rate_row),
++                         (Decimal("22000.00"), Decimal("0"), Decimal("0"), self.row))
++        self.assertEqual(tds_return(datetime.date(2027, 4, 1), datetime.date(2027, 6, 30)), [])
++        with on(datetime.date(2027, 5, 21)):
++            self.broker_invoice("5000", datetime.date(2027, 5, 15))
++            second = BrokerBill.bill(self.broker, datetime.date(2027, 5, 20))
++        self.assertEqual((second.tds_base, second.tds_amount), (Decimal("27000.00"), Decimal("540.00")))
++        first.refresh_from_db()
++        self.assertEqual(first.caught_up_by, second)
++
++    def test_a_bill_before_the_row_reads_the_thresholds_standing_then(self):
++        # 10 June 2026 is before the row: the section's 20,000 stands, and 22,000 deducts 440 (the O833 probe's).
++        self.assertEqual(self.broker_bill().tds_amount, Decimal("440.00"))
++
++    def test_the_row_a_brokers_bill_was_worked_at_keeps_its_thresholds(self):
++        with on(datetime.date(2027, 5, 12)):
++            self.broker_invoice("22000", datetime.date(2027, 5, 5))
++            bill = BrokerBill.bill(self.broker, datetime.date(2027, 5, 10))
++        self.row.refresh_from_db()
++        self.row.annual_threshold = Decimal("30000")
++        with self.assertRaises(ValidationError):
++            self.row.save()
++        # Voided, the bill no longer holds the row's figures.
++        with on(datetime.date(2027, 5, 12)):
++            bill.void(reason="Billed twice", on_date=datetime.date(2027, 5, 12))
++        self.row.refresh_from_db()
++        self.row.annual_threshold = Decimal("30000")
++        self.row.save()
++        self.assertEqual(self.section.thresholds_on(datetime.date(2027, 5, 10)), (None, Decimal("30000")))
+diff --git a/apps/sales/brokers.py b/apps/sales/brokers.py
+index 7594340d..8a3d0247 100644
+--- a/apps/sales/brokers.py
++++ b/apps/sales/brokers.py
+@@ -23,8 +23,8 @@ moves nothing already agreed. Freight and other charges billed beside the goods
+   next bill. Refused once paid (the payable no longer holds its net), and while a later bill of the year stands
+   (that bill's deduction counted this one: void the later first).
+ 
+-What is still to come here: the deductions are listed for 26Q and paid over by challan in purchasing, which knows
+-only its own bills; until it reads broker_tds_rows (left in the w2-sal report) a 194H challan pays only bills'.
++The deduction is worked at the thresholds of the section's rate row standing on the bill's day (L14). It is listed
++in 26Q, paid over by the month's 194H challan and charged interest when deposited late in purchasing/tds.py (O833).
+ """
+ 
+ from decimal import Decimal
+@@ -389,7 +389,10 @@ class BrokerBill(AuditModel):
+             if amount > 0:
+                 section, rate, pan, rate_row = deduction_terms(broker, section, bill_date)
+                 year_before = year.aggregate(total=Sum("amount"))["total"] or ZERO
+-                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO))
++                # At the thresholds of the rate row standing on the bill's day (L14), never the section's template:
++                # the next budget's row is a data entry for brokers as for vendors.
++                base, tax, caught_up = section.owed(rate, amount, year_before, sum((b.amount for b in untaxed), ZERO),
++                                                    thresholds=section.thresholds_on(bill_date))
+             else:
+                 # More taken back than accrued, after the broker billed it: a recovery (a debit note to the broker).
+                 # Left on brokerage accrued, the debit could be cleared only by a later bill large enough to net it,
+@@ -469,18 +472,6 @@ class BrokerBill(AuditModel):
+         return self
+ 
+ 
+-def broker_tds_rows(start, end):
+-    """The quarter's 194H deductions on broker bills, as the TDS return lists them (for purchasing's tds_return)."""
+-    start, end = to_date(start), to_date(end)
+-    rows = []
+-    for bill in BrokerBill.objects.filter(bill_date__gte=start, bill_date__lte=end, tds_amount__gt=0).filter(
+-            Q(voided_on__isnull=True) | Q(voided_on__gt=end)).select_related("broker", "section"):
+-        rows.append({"bill": bill.number, "date": bill.bill_date, "section": bill.section.code,
+-                     "vendor": bill.broker.name, "pan": bill.pan or "PANNOTAVBL", "base": bill.tds_base,
+-                     "rate_percent": bill.tds_rate, "amount": bill.tds_amount})
+-    return rows
+-
+-
+ def brokers_owed(as_of=None):
+     """Each broker's commission: accrued, taken back, billed, tax deducted, and what is still to bill."""
+     as_of = to_date(as_of) or timezone.localdate()

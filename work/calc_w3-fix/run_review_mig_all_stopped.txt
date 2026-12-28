@@ -1,0 +1,6 @@
+Found 9 test(s).
+Creating test database for alias 'default'...
+
+  sales 0079: kept the B2CL limit None on 0 posted invoice(s).
+System check identified no issues (0 silenced).
+.exit=143

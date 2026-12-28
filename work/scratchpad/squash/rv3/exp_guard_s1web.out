@@ -1,0 +1,19 @@
+NOTICE:  database "sq_rv_g_s1web" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+DELETE 1
+rows before: 622
+=== manage.py migrate --noinput
+exit=1 seconds=4.431714933
+SystemCheckError: System check identified some issues:
+?: (core.E879) This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate t
+rows after: 622
+=== manage.py migrate --noinput --skip-checks
+exit=1 seconds=3.508250680
+CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_squashed_2026.py), migrate th
+rows after: 622
+=== CALL
+exit=1 seconds=3.423698899
+    raise CommandError(refusal(found))
+django.core.management.base.CommandError: This database stopped part-way through the migrations the squash of 2026 replaced (web.0001_squashed_2026_special replaces 3, 2 of them recorded, not web.0003_every_table_logged). Check out the last commit before the squash (the parent of the commit that added apps/core/migrations/0001_s
+rows after: 622

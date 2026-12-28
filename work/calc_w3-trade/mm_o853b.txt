@@ -1,0 +1,4 @@
+Migrations for 'purchasing':
+  apps/purchasing/migrations/0109_freight_terms_one_list.py
+    ~ Alter field freight_terms on purchaseorder
+    ~ Alter field freight_terms on vendorprofile

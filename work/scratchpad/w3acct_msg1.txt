@@ -1,0 +1,47 @@
+w3: Schedule II depreciation: Part C lives as dated data, 5% residual, extra shift, components, WDV and the notes' fixed-asset schedule
+
+Book depreciation under Schedule II to the Companies Act, beside the legacy
+whole-month straight line, which old categories keep unchanged.
+
+- Part C as dated data: UsefulLifeClass and UsefulLife (manage.py
+  load_schedule_ii, 22 classes from 1 April 2014, each marked unconfirmed
+  until checked against the official text). A category's life is dated
+  (CategoryLife, from the first of a month; Part C's unless justified); a
+  change moves only months not yet charged and is refused into a charged or
+  closed month.
+- Residual 5% of cost by default for a Schedule II category; above 5% only
+  with the category's justification.
+- Methods schedule_ii_slm (pro rata by days, total first and divide last) and
+  schedule_ii_wdv (1 - (R/C)^(12/L), base reset each 1 April).
+- Extra shift: ShiftWorking spans on the machine (double +50%, triple
+  +100%), a month's extra posted as its own entry beside the normal charge,
+  never past what is left; refused on an NESD class, a part, a charged or
+  closed month.
+- Components: split_off / rejoin on a draft; a part goes into service, is
+  disposed of and reinstated with its machine; a replacement disposes of the
+  old part at book value on its day (replaced_part, retired_by).
+- A sale in the year is charged to the day before (to_disposal), reversed by
+  a reinstatement. Reinstatement now holds what it takes back in key order.
+- GET /api/assets/assets/schedule/: gross block, depreciation and net block
+  per category, opening to closing, with the policy disclosure; screen
+  Accounts > Fixed asset schedule with Excel.
+- Screens: category method, Part C class, residual and dated lives; asset
+  residual, components (a draft part rejoined from its machine's panel),
+  shift working, extra-shift charges; Useful lives (Schedule II).
+  Bookkeeper keys in shift working; Controller dates lives, splits and
+  rejoins.
+- Demo: EXT-2 on Schedule II from the first of the month after the books
+  opened, with its screw and barrel and a double shift across a month end
+  (apps/web/demo_w3acct.py, one line in load_demo).
+- The replacement link is replaced_part: not a correction of the old part,
+  which is disposed of in its own right on its day. FixedAsset.KEPT_BY names
+  the two disclosure readers of the category's Part C class.
+- periods_due no longer lists months for an asset with nothing left.
+- apps/imports/tests_cutover.py: the refused method now lists the four.
+
+Figures by hand: /home/user/work/calc_w3-acct/schedule_ii.py (S1-S9, R1-R16).
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

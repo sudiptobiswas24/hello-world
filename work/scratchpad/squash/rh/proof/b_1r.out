@@ -1,0 +1,36 @@
+tables: sq_old_1r 459, sq_new_1r 459; only in sq_old_1r: []; only in sq_new_1r: []
+DIFFERS  auth_group: sq_old_1r 1 rows, sq_new_1r 0 rows (columns ['id', 'name'])
+    without timestamps, row ids and content type ids: still differ (columns ['name'])
+    only in sq_old_1r: [1, "Scale bridge"]
+DIFFERS  auth_group_permissions: sq_old_1r 1 rows, sq_new_1r 0 rows (columns ['name', 'app_label', 'codename'])
+    only in sq_old_1r: ["Scale bridge", "manufacturing", "add_scalereading"]
+same     auth_permission: 1769 rows
+same     core_documentnumbering: 1 rows
+same     core_guardedright: 17 rows
+DIFFERS  core_recordevent: sq_old_1r 7 rows, sq_new_1r 19 rows (columns ['action', 'at', 'changes', 'content_type_id', 'id', 'kind', 'object_id', 'summary', 'through', 'who_id', 'who_name'])
+    without timestamps, row ids and content type ids: still differ (columns ['action', 'changes', 'content_type_id', 'kind', 'object_id', 'summary', 'through', 'who_id', 'who_name'])
+    only in sq_old_1r: ["", "2026-12-26 16:28:25.094573+00:00", {"permission": {"to": {"id": 14, "label": null}, "from": null}}, 10, 1, "created", 14, "", "command:migrate", null, ""]
+    only in sq_old_1r: ["", "2026-12-26 16:28:25.131977+00:00", {"permission": {"to": {"id": 15, "label": null}, "from": null}}, 10, 2, "created", 15, "", "command:migrate", null, ""]
+    only in sq_old_1r: ["", "2026-12-26 16:28:25.174008+00:00", {"permission": {"to": {"id": 16, "label": null}, "from": null}}, 10, 3, "created", 16, "", "command:migrate", null, ""]
+    only in sq_old_1r: ["", "2026-12-26 16:28:25.211799+00:00", {"permission": {"to": {"id": 17, "label": null}, "from": null}}, 10, 4, "created", 17, "", "command:migrate", null, ""]
+    only in sq_old_1r: ["", "2026-12-26 17:04:54.635213+00:00", {"citation": {"to": "Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-Customs (N.T.) from 26 September 2017", "from": null}, "confirmed": {"to": false, "from": null
+    only in sq_old_1r: ["", "2026-12-26 17:06:58.856092+00:00", {"name": {"to": "Scale bridge", "from": null}}, 17, 6, "created", 1, "", "command:migrate", null, ""]
+    only in sq_old_1r: ["", "2026-12-26 17:06:58.943526+00:00", {"permissions": {"to": ["Permission object (19)"], "from": []}}, 17, 7, "updated", 1, "permissions", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:20.808829+00:00", {}, 1, 1, "created", 1, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.162828+00:00", {"permission": {"to": {"id": 1, "label": null}, "from": null}}, 3, 2, "created", 1, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.243672+00:00", {"permission": {"to": {"id": 2, "label": null}, "from": null}}, 3, 3, "created", 2, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.326131+00:00", {"permission": {"to": {"id": 3, "label": null}, "from": null}}, 3, 4, "created", 3, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.409884+00:00", {"permission": {"to": {"id": 4, "label": null}, "from": null}}, 3, 5, "created", 4, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.493821+00:00", {"permission": {"to": {"id": 5, "label": null}, "from": null}}, 3, 6, "created", 5, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.571673+00:00", {"permission": {"to": {"id": 6, "label": null}, "from": null}}, 3, 7, "created", 6, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.661851+00:00", {"permission": {"to": {"id": 7, "label": null}, "from": null}}, 3, 8, "created", 7, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.759713+00:00", {"permission": {"to": {"id": 8, "label": null}, "from": null}}, 3, 9, "created", 8, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.849979+00:00", {"permission": {"to": {"id": 9, "label": null}, "from": null}}, 3, 10, "created", 9, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:26.939707+00:00", {"permission": {"to": {"id": 10, "label": null}, "from": null}}, 3, 11, "created", 10, "", "command:migrate", null, ""]
+    only in sq_new_1r: ["", "2026-12-26 18:08:27.038408+00:00", {"permission": {"to": {"id": 11, "label": null}, "from": null}}, 3, 12, "created", 11, "", "command:migrate", null, ""]
+same     django_content_type: 426 rows
+DIFFERS  purchasing_customsvaluationdefault: sq_old_1r 1 rows, sq_new_1r 1 rows (columns ['citation', 'confirmed', 'created_at', 'created_by_id', 'freight_percent', 'id', 'insurance_percent', 'updated_at', 'updated_by_id', 'valid_from'])
+    without timestamps, row ids and content type ids: the same (columns ['citation', 'confirmed', 'created_by_id', 'freight_percent', 'insurance_percent', 'updated_by_id', 'valid_from'])
+    only in sq_old_1r: ["Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-Customs (N.T.) from 26 September 2017", false, "2026-12-26 17:04:54.603710+00:00", null, "20.000", 1, "1.125", "2026-12-26 17:04:54.603736+00:00", null, "
+    only in sq_new_1r: ["Customs Valuation (Determination of Value of Imported Goods) Rules, 2007, rule 10(2), provisos (i) and (ii), as amended by Notification 91/2017-Customs (N.T.) from 26 September 2017", false, "2026-12-26 18:17:38.154484+00:00", null, "20.000", 1, "1.125", "2026-12-26 18:17:38.154513+00:00", null, "
+tables holding rows in either: 8; identical: 4; differing: 4

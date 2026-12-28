@@ -1,0 +1,51 @@
+Found 1 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+E
+======================================================================
+ERROR: test_a_whole_plant_loads_and_its_books_agree (apps.web.tests_load_demo.LoadDemoTests.test_a_whole_plant_loads_and_its_books_agree)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 36, in load
+    call_command("load_demo", **options)
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/core/management/__init__.py", line 194, in call_command
+    return command.execute(*args, **defaults)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/core/history.py", line 639, in execute_as_itself
+    return execute(self, *args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/.venv/lib/python3.11/site-packages/django/core/management/base.py", line 464, in execute
+    output = self.handle(*args, **options)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 117, in handle
+    raise CommandError(f"The demo loaded only in part; these sections failed: {', '.join(failed)}. "
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: Export incentives and licences: RoDTEP, drawback, a scrip, an Advance Authorisation (L37). Each is reported above.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 45, in test_a_whole_plant_loads_and_its_books_agree
+    load(password="Trial-2026", stdout=out, stderr=StringIO())
+  File "/home/user/work/w3-trade/apps/web/tests_load_demo.py", line 39, in load
+    raise CommandError(f"{refused}\n{why}") from refused
+django.core.management.base.CommandError: The demo loaded only in part; these sections failed: Export incentives and licences: RoDTEP, drawback, a scrip, an Advance Authorisation (L37). Each is reported above.
+    FAILED: LockOrderViolation: accounting.accountingperiod 6 locked after accounting.accountingperiod 7 (select_for_update): against the lock order in apps.core.lock_order
+Traceback (most recent call last):
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 135, in step
+    yield
+  File "/home/user/work/w3-trade/apps/web/management/commands/load_demo.py", line 1628, in load
+    with step("Export incentives and licences: RoDTEP, drawback, a scrip, an Advance Authorisation (L37)"): __import__("apps.web.demo_w3trade", fromlist=["load"]).load_incentives(TODAY)  # noqa: E501,E701
+                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/work/w3-trade/apps/web/demo_w3trade.py", line 106, in load_incentives
+    receive_drawback(drawback, drawback.amount, bank, on_date=paid_on, reference="DBK scroll 2026/0318")
+  File "/usr/lib/python3.11/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+apps.core.lock_order.LockOrderViolation: accounting.accountingperiod 6 locked after accounting.accountingperiod 7 (select_for_update): against the lock order in apps.core.lock_order
+
+
+----------------------------------------------------------------------
+Ran 1 test in 132.021s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...

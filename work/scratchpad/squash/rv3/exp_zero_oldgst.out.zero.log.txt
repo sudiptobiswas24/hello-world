@@ -1,0 +1,7 @@
+Operations to perform:
+  Unapply all migrations: gst
+Running migrations:
+  Rendering model states... DONE
+  Unapplying web.0001_squashed_2026_special... OK
+  Unapplying gst.0002_squashed_2026_links... OK
+  Unapplying gst.0001_squashed_2026... OK

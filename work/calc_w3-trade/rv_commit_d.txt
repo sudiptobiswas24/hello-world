@@ -1,0 +1,23 @@
+w3 review: a licence's units, input caps and counted quantity stand once imports or exports are recorded under it
+
+What was wrong: Licence.save checked its figures only as they were typed. Once imports and exports were recorded
+under it, only a change of kind or date of issue was refused. With BE 4417823 posted (43,000 kg) and 1,000 kg
+discharged, setting both units to nos saved, and position() then read 43,000 nos imported and 1,000 nos discharged;
+the CIF cap could be set to 10,00,000.00 under 43,78,456.25 already cleared.
+
+What is true now: once anything is recorded under it, the edit holds what the paths under it hold
+(Licence._refuse_under_what_is_recorded): its units stand; whether the obligation counts a quantity stands while an
+export carries (or lacks) one, as LicenceExport asks of each; and the caps on inputs are asked through the same
+refuse_past_its_inputs a bill of entry is refused by as it posts, so neither cap is set below what is cleared (and a
+quantity cap added reads the unit the goods cleared in). Exactly what is cleared, and a raised cap, are kept; before
+anything is recorded it is typed again freely. The obligation's value may still fall below what is discharged: an
+export past the obligation is allowed as it is recorded, so the edit allows it too.
+
+Tests that failed without the fix: apps.purchasing.tests_licences.EditedUnderWhatIsRecordedTests.
+test_its_units_caps_and_counted_quantity_stand and test_a_quantity_cap_added_reads_the_unit_the_goods_cleared_in
+("ValidationError not raised"); LicenceApiTests drives the refusal over the API as the AP Manager.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

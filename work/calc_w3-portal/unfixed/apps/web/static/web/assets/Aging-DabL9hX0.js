@@ -1,0 +1,1 @@
+import{t as e}from"./Aging-C0AQ7sjv.js";import{dt as t}from"./Toasts-Fe_plIhm.js";var n=t();function r(){return(0,n.jsx)(e,{title:`Payables by age`,endpoint:`/api/purchasing/purchasing-reports/aging/`,documents:`bills`,document:`Bill`,party:`vendor`,href:e=>`/purchasing/bills/${e}`})}export{r as default};

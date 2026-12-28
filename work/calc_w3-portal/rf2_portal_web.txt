@@ -1,0 +1,38 @@
+Found 620 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..............................................F..................sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.sss.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss........................0 quality decision(s) overdue sent to the administrator.
+ar_manager:
+  Invoices past due: 1
+1 mailed, 1 printed, 1 with nothing waiting.
+......................................................................................F..............................sss....The database refused a write: CHECK constraint failed: gate_pass_line_value_not_negative
+....................s.sss....s.............................................................
+======================================================================
+FAIL: test_no_browser_test_asks_a_link_absent_by_role (apps.web.tests.NoAbsenceIsAskedOfWhatIsShownTests.test_no_browser_test_asks_a_link_absent_by_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/tests.py", line 432, in test_no_browser_test_asks_a_link_absent_by_role
+    self.assertEqual(found, [])
+AssertionError: Lists differ: ['web/tests_browser_portal.py:126', 'web/tests_browser_portal.py:127'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'web/tests_browser_portal.py:126'
+
+- ['web/tests_browser_portal.py:126', 'web/tests_browser_portal.py:127']
++ []
+
+======================================================================
+FAIL: test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them (apps.web.tests_load_demo.TheTradingListsShowTheDemoTests.test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them)
+Rohit (AR Manager) downloads the demo's posted invoices as Excel and groups them by customer: each total in
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/work/w3-portal/apps/web/tests_load_demo.py", line 750, in test_the_posted_invoices_come_out_in_excel_and_grouped_as_the_books_hold_them
+    self.assertEqual(answer.status_code, 200, answer.content[:300])
+AssertionError: 400 != 200 : b'{"columns":["Column 2 holds figures, days or moments but names no field of /api/sales/invoices/\'s rows: send each column\'s field as its key."]}'
+
+----------------------------------------------------------------------
+Ran 302 tests in 3053.800s
+
+FAILED (failures=2, skipped=166)
+Destroying test database for alias 'default'...

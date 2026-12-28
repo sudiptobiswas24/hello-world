@@ -1,0 +1,32 @@
+w3 review: s.201(1A) interest on brokers' 194H paid over late is listed, booked and paid
+
+O833 put the 194H deducted on brokers' bills into the challan, 26Q and the
+close, but the interest built in the same wave (interest_owed, charges_owed,
+book_interest) read only purchasing's TdsDeduction. June's 194H paid over on
+8 July, a day past its due date, owed 1.5% a month or part on the broker's
+440.00 (one month on 400: 6.00) and no screen listed it.
+
+The working is now one function for both (_interest_rows): a deduction's
+rows, and a broker's bill's (broker_interest_owed), deducted as it credits
+the broker, so never deducted late, and deposited late when the live
+challan that paid it (broker_bill_paid_by) did so past its due date; unpaid
+it is shown running and not booked. charges_owed lists standing brokers'
+bills after the deductions; book_interest takes either. TdsCharge names a
+broker_bill in place of a deduction (migration 0111, the check constraint
+asking exactly one), it is paid over by pay_charges as any charge is, and a
+broker's bill is not voided while interest booked on it stands, as a
+deduction is not reversed. The book endpoint takes broker_bill; the owed
+screen's Book opens the form on the broker's bill.
+
+Tests: BrokerTdsInterestTests (paid on its due day, nothing; never deducted
+late; unpaid shown at 6.00, not bookable; the probe booked at 6.00 and paid
+by challan; the void refused while it stands, allowed once reversed; booked
+over the API as the AP Manager, refused to a Sales Rep and when both are
+named) and the browser test (the Controller reads it without Book; the AP
+Manager books and reverses it). Without the fix: [] != [(1, 6.00)], and no
+interest row for the bill.
+
+Gate: {GATE}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XQiMmxK5wWbnQzkh2yM2yK

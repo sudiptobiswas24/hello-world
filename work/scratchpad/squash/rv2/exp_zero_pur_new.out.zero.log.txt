@@ -1,0 +1,4 @@
+Operations to perform:
+  Unapply all migrations: purchasing
+Running migrations:
+  Rendering model states...

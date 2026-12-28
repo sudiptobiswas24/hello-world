@@ -1,0 +1,9 @@
+/tmp/claude-0/s/887869910331/scratchpad/squash/rv3/sl/old_rv.sqlite3 integrity: ok
+/tmp/claude-0/s/887869910331/scratchpad/squash/fx/sqlite/sq_fx_new.sqlite3 integrity: ok
+schema: A 11313 B 11313; only A 0; only B 0
+rows: A 2223 B 2233; only A 10; only B 20
+seq: A 244 B 296; only A 38; only B 90
+migrations: A 623 B 644; only A 0; only B 21
+schema kinds A/B: {"autoindex": [243, 243], "fk": [2178, 2178], "index": [2308, 2308], "tablepart": [6584, 6584]}
+tables with rows A: {'auth_group': 1, 'auth_group_permissions': 1, 'auth_permission': 1769, 'core_documentnumbering': 1, 'core_guardedright': 17, 'core_recordevent': 7, 'django_content_type': 426, 'purchasing_customsvaluationdefault': 1}
+tables with rows B: {'auth_permission': 1769, 'core_documentnumbering': 1, 'core_guardedright': 17, 'core_recordevent': 19, 'django_content_type': 426, 'purchasing_customsvaluationdefault': 1}

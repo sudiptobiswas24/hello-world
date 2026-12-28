@@ -1,0 +1,8 @@
+02:23 HEAD 7db2b6ed85e5cdb949dd81a5740a6c3f703715a7
+02:23 start ui (MemAvailable 14.4 GB)
+02:32 ui passed
+02:32 start pg-b (MemAvailable 14.4 GB)
+02:32 start pg-c (MemAvailable 14.3 GB)
+03:53 STOP: pg-b did not pass, read /home/user/work/gate_g135y/pg-b_driver.txt
+05:19 STOP: pg-c did not pass, read /home/user/work/gate_g135y/pg-c_driver.txt
+05:19 chain ended with a lane not passed

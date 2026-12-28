@@ -1,0 +1,112 @@
+diff --git a/apps/web/tests_browser_sal.py b/apps/web/tests_browser_sal.py
+index 975398d6..2313111d 100644
+--- a/apps/web/tests_browser_sal.py
++++ b/apps/web/tests_browser_sal.py
+@@ -103,6 +103,42 @@ class CancellingAnOrderInTheBrowserTests(BrowserTestCase):
+         self.assertEqual(self.problems, [])
+ 
+ 
++class ALinesTermsChosenOnTheOrderInTheBrowserTests(BrowserTestCase):
++    """
++    O840: the rep chooses per line, on a draft order, how it bills and ships: one line of 10 at 100.00 made to bill
++    as delivered and ship complete. Confirmed, the line reads its terms and offers no choice; a warehouse reader
++    of the draft reads them too, with nothing to choose.
++    """
++
++    def test_the_rep_chooses_how_a_line_bills_and_ships(self):
++        order = SalesOrder.objects.create(customer=self.customer, order_date=timezone.localdate(), currency=self.usd)
++        line = SalesOrderLine.objects.create(order=order, item=self.item, uom=self.uom, quantity=Decimal("10"),
++                                             unit_price=Decimal("100"), revenue_account=self.revenue)
++        rep = self.sign_in(self.person("Sales Rep"), f"/app/sales/orders/{order.pk}")
++        bills = rep.get_by_label(re.compile("^Bills "))
++        expect(bills).to_have_value("")
++        bills.select_option(label="As delivered")
++        self.toast(rep, "Billing changed")
++        rep.get_by_label(re.compile("^Ships ")).select_option(label="Complete")
++        self.toast(rep, "Shipping changed")
++        line.refresh_from_db()
++        self.assertEqual((line.invoice_policy, line.shipping_policy), ("delivered", "complete"))
++        expect(rep.get_by_label(re.compile("^Bills "))).to_have_value("delivered")
++
++        stores = self.sign_in(self.person("Warehouse Staff"), f"/app/sales/orders/{order.pk}", page=self.new_page())
++        row = stores.locator(".lines tbody tr").first
++        expect(row).to_contain_text("As delivered")
++        expect(row).to_contain_text("Complete")
++        expect(stores.get_by_label(re.compile("^Bills "))).to_have_count(0)
++
++        order.confirm()
++        rep.reload()
++        row = rep.locator(".lines tbody tr").first
++        expect(row).to_contain_text("As delivered")
++        expect(rep.get_by_label(re.compile("^Ships "))).to_have_count(0)
++        self.assertEqual(self.problems, [])
++
++
+ class ItemTermsInTheBrowserTests(BrowserTestCase):
+     def test_a_printed_job_ships_complete_and_the_stores_cannot_ship_part(self):
+         manager = self.person("Sales Manager")
+diff --git a/docs/RISKS.md b/docs/RISKS.md
+index cd6cf59a..27463037 100644
+--- a/docs/RISKS.md
++++ b/docs/RISKS.md
+@@ -397,7 +397,6 @@ missing), **minor**.
+ | O823 | manufacturing | Decision for the owner: Sales Rep and Sales Manager cannot read the WIP and sales-order job view (/api/manufacturing/work-orders/open-jobs/ needs manufacturing.view_workorder), so the sales desk cannot see where a customer's order is on the floor. If they should, setup_roles adds view("manufacturing", "workorder") to both roles | rule | open |
+ | O824 | purchasing | Decision for the owner: does a blanket agreement absorb its call-offs' receiving tolerance? PurchaseOrderLine.volume_called_off counts each call-off's quantity, not what arrived, so call-offs for the whole 100 MT, each received 0.5% over, draw 100.5 MT on a 100 MT agreement. If it should not: volume_called_off returns max(quantity, received), and a call-off line's most_receivable is capped at what the agreement has left, taken under the agreement's lock when the receipt posts (a lock-order change) | rule | open |
+ | O833 | purchasing | 194H TDS deducted on sales.BrokerBill reaches no challan, no 26Q and no deposit check: TdsChallan.pay, tds_return and tds_deposited (purchasing/tds.py) read only purchasing's deductions. With 440.00 of broker TDS on the books, the quarter's 26Q lists no 194H row and TDS payable holds 440.00 that no challan clears (correct:sal probe K). sales.brokers.broker_tds_rows is ready to read; the change (BrokerBillDeposit) is written out in reports/w2-sal-fix.md | statutory | open |
+-| O840 | sales | A line's invoice_policy and shipping_policy (L22) can be set over the API, but no screen sets them per line: OrderForm.tsx shows Ships read-only, so on screen a line is billed and shipped only as its item's terms say | minor | open |
+ | O843 | sales | Decision for the owner: SalesOrder.margin_percent and cost_total leave out broker commission, so an order at 12% gross margin that pays a broker 10% clears a 10% margin floor. Should the commission count against the floor? | rule | open |
+ | O846 | sales | A registered broker's invoice carries GST, but BrokerBill (sales/brokers.py) posts the commission with no input tax. The GST the broker charged is neither taken as ITC nor owed to the broker | statutory | open |
+ | O847 | sales | Freight billed on the invoice with goods at two GST rates takes the rate of the principal goods line, the largest by value (sales/freight.py principal_line). The tax adviser to confirm whether a mixed supply should apportion it instead | statutory | open |
+diff --git a/frontend/src/modules/sales/OrderForm.tsx b/frontend/src/modules/sales/OrderForm.tsx
+index 6d59d197..2c902659 100644
+--- a/frontend/src/modules/sales/OrderForm.tsx
++++ b/frontend/src/modules/sales/OrderForm.tsx
+@@ -84,6 +84,7 @@ export default function OrderForm() {
+   const order = record.data;
+   const draft = useDraft<Order>(isNew ? ({ customer: null, order_date: today(), reference: "" } as unknown as Order) : order);
+   const act = useAct<Order>();
++  const lineAct = useAct();
+   // An approver, whoever reads the books and whoever reads cost sheets is told the order's cost (O299, O352, O620):
+   // asked on any order for them, on a draft for everyone else, whose answer carries no figure.
+   const seesCost = can("sales.approve_order") || can("accounting.view_journalentry") || can("manufacturing.view_costsheet");
+@@ -280,6 +281,40 @@ export default function OrderForm() {
+               ]}
+             />
+             <Totals rows={[["Untaxed", order.subtotal], ["Tax", order.tax_total], ["Total", order.total, true]]} currency={order.foreign_currency} />
++            {order.status === "draft" && can("sales.change_salesorder") && order.lines.some((line) => !line.charge) && (
++              // Chosen per line while the order is a draft (O840): blank bills as the order does and ships in parts.
++              // The server refuses a change once the line has invoiced or shipped what the old terms gave.
++              <table className="terms-of-lines">
++                <caption>How each line bills and ships</caption>
++                <thead><tr><th scope="col">Line</th><th scope="col">Bills</th><th scope="col">Ships</th></tr></thead>
++                <tbody>
++                  {order.lines.filter((line) => !line.charge).map((line) => (
++                    <tr key={line.id}>
++                      <td>{line.label || line.description}</td>
++                      <td>
++                        <select aria-label={`Bills ${line.label || line.description}`} value={String(line.invoice_policy ?? "")}
++                          disabled={lineAct.pending}
++                          onChange={(event) => void lineAct.run("PATCH", `/api/sales/sales-order-lines/${line.id}/`,
++                            { invoice_policy: event.target.value }, { done: "Billing changed" })}>
++                          <option value="">As the order does</option>
++                          <option value="ordered">As ordered</option>
++                          <option value="delivered">As delivered</option>
++                        </select>
++                      </td>
++                      <td>
++                        <select aria-label={`Ships ${line.label || line.description}`} value={String(line.shipping_policy || "parts")}
++                          disabled={lineAct.pending}
++                          onChange={(event) => void lineAct.run("PATCH", `/api/sales/sales-order-lines/${line.id}/`,
++                            { shipping_policy: event.target.value }, { done: "Shipping changed" })}>
++                          <option value="parts">In parts</option>
++                          <option value="complete">Complete</option>
++                        </select>
++                      </td>
++                    </tr>
++                  ))}
++                </tbody>
++              </table>
++            )}
+           </>
+         )}
+         {isNew && (

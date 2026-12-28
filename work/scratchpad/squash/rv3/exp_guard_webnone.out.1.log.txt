@@ -1,0 +1,4 @@
+Operations to perform:
+  Apply all migrations: accounting, admin, assets, auth, contenttypes, core, gst, hr, inventory, manufacturing, planning, purchasing, quality, sales, sessions, web
+Running migrations:
+  Applying web.0001_squashed_2026_special... OK

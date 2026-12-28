@@ -1,0 +1,10 @@
+Found 4 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+..[27/Dec/2026 07:35:24,617] - Broken pipe from ('127.0.0.1', 37916)
+..
+----------------------------------------------------------------------
+Ran 4 tests in 24.755s
+
+OK
+Destroying test database for alias 'default'...

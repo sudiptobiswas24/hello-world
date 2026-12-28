@@ -1,0 +1,3 @@
+uncalled helper: sales.broker_tds_rows() is defined in brokers.py and called by nothing outside it — built, and not wired to anything.
+
+1 finding(s).

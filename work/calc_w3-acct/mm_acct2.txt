@@ -1,0 +1,8 @@
+Migrations for 'accounting':
+  apps/accounting/migrations/0053_balance_confirmations.py
+    + Create model BalanceConfirmationRun
+    + Create model BalanceConfirmation
+    + Create model ReplyItem
+    + Create model BalanceConfirmationLine
+    + Create constraint one_letter_a_party_a_run on model balanceconfirmation
+    + Create constraint reply_item_not_nil on model replyitem

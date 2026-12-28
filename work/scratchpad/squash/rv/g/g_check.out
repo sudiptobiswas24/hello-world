@@ -1,0 +1,141 @@
+old history: 21 migration files in 12 apps; special operations: 45 {}; RunPython 8
+
+REFUSED: 137 problem(s); the classification (scripts/squash_classified.py) does not cover this history. Nothing was changed.
+  UNCLASSIFIED accounting/0001_squashed_2026#2: CreateModel apps/accounting/migrations/0001_squashed_2026.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED accounting/0001_squashed_2026#32: CreateModel apps/accounting/migrations/0001_squashed_2026.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED accounting/0001_squashed_2026#34: CreateModel apps/accounting/migrations/0001_squashed_2026.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED accounting/0003_squashed_2026_special#0: RunPython apps/accounting/migrations/0003_squashed_2026_special.py ['import apps.core.trigram']
+  UNCLASSIFIED assets/0001_squashed_2026#3: CreateModel apps/assets/migrations/0001_squashed_2026.py ['import apps.accounting.dated_rates']
+  UNCLASSIFIED core/0001_squashed_2026#0: CreateModel apps/core/migrations/0001_squashed_2026.py ['import apps.core.attachments', 'import apps.core.ledger_log']
+  UNCLASSIFIED core/0001_squashed_2026#9: CreateModel apps/core/migrations/0001_squashed_2026.py ['import apps.core.attachments', 'import apps.core.ledger_log']
+  UNCLASSIFIED core/0002_squashed_2026_special#0: RunPython apps/core/migrations/0002_squashed_2026_special.py []
+  UNCLASSIFIED core/0002_squashed_2026_special#1: RunPython apps/core/migrations/0002_squashed_2026_special.py []
+  UNCLASSIFIED gst/0001_squashed_2026#6: CreateModel apps/gst/migrations/0001_squashed_2026.py ['import apps.accounting.challans']
+  UNCLASSIFIED hr/0001_squashed_2026#2: CreateModel apps/hr/migrations/0001_squashed_2026.py ['import apps.core.sealed']
+  UNCLASSIFIED hr/0001_squashed_2026#11: CreateModel apps/hr/migrations/0001_squashed_2026.py ['import apps.core.sealed']
+  UNCLASSIFIED hr/0001_squashed_2026#42: CreateModel apps/hr/migrations/0001_squashed_2026.py ['import apps.core.sealed']
+  UNCLASSIFIED inventory/0002_squashed_2026_special#0: RunPython apps/inventory/migrations/0002_squashed_2026_special.py ['import apps.core.trigram']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#4: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#22: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#24: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#41: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#49: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#59: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#82: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#117: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#120: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED manufacturing/0001_squashed_2026#121: CreateModel apps/manufacturing/migrations/0001_squashed_2026.py ['import apps.manufacturing.orders', 'import apps.manufacturing.photo_checks', 'import apps.manufacturing.woven']
+  UNCLASSIFIED purchasing/0001_squashed_2026#0: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#3: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#15: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#18: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#44: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#45: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0001_squashed_2026#50: CreateModel apps/purchasing/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals']
+  UNCLASSIFIED purchasing/0002_squashed_2026_special#0: RunPython apps/purchasing/migrations/0002_squashed_2026_special.py ['import apps.core.trigram']
+  UNCLASSIFIED purchasing/0002_squashed_2026_special#1: RunPython apps/purchasing/migrations/0002_squashed_2026_special.py ['import apps.core.trigram']
+  UNCLASSIFIED sales/0001_squashed_2026#12: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#15: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#20: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#22: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#25: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#26: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#37: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#46: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#65: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0001_squashed_2026#66: CreateModel apps/sales/migrations/0001_squashed_2026.py ['import apps.accounting.challans', 'import apps.accounting.restatement', 'import apps.accounting.settlement', 'import apps.core.approvals', 'import apps.sales.models']
+  UNCLASSIFIED sales/0002_squashed_2026_special#0: RunPython apps/sales/migrations/0002_squashed_2026_special.py ['import apps.core.trigram']
+  UNCLASSIFIED web/0001_squashed_2026_special#0: RunPython apps/web/migrations/0001_squashed_2026_special.py ['vendor', 'import apps.core.ledger_log', 'import apps.core.ledger_log']
+  STALE accounting/0016_list_indexes#2: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0023_account_holds_money#1: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0030_tds_rates_by_date#0: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0030_tds_rates_by_date#7: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0033_reverse_charge_waiting_account_cutover#0: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0035_tcs_declaration_form_follows_its_date#1: no such special operation now (renumbered, removed or squashed away)
+  STALE accounting/0039_bank_rate#0: no such special operation now (renumbered, removed or squashed away)
+  STALE assets/0007_what_each_asset_stands_on#3: no such special operation now (renumbered, removed or squashed away)
+  STALE assets/0008_tax_depreciation_by_block#4: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0017_sequence_counter_per_year#1: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0023_attachments#0: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0033_kept_credentials_digested#1: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0034_kept_credentials_at_the_event#3: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0038_guarded_rights_seeded#0: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0041_secondfactor_sealed_secret#1: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0042_documentnumbering#1: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0043_edit_log#0: no such special operation now (renumbered, removed or squashed away)
+  STALE core/0055_guarded_rights_added#0: no such special operation now (renumbered, removed or squashed away)
+  STALE gst/0012_kept_as_issued#4: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0009_statutory_contributions#12: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0019_claims_paid_from_hold_money#0: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0021_a_claim_keeps_every_entry_it_posted#1: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0034_esi_reads_the_dated_rates#0: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0043_punched_days_a_hand_corrected#0: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#0: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#1: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#2: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#3: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#4: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#5: no such special operation now (renumbered, removed or squashed away)
+  STALE hr/0045_seal_a_persons_particulars#6: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0009_stockmovement_document_quantity_stockmovement_uom_and_more#2: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0030_refold_company_wide_valuation#0: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0033_list_indexes#3: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0037_refold_below_zero_fifo_and_specific#0: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0039_moved_from#1: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0040_movement_money#1: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0047_reason_follows_books_opening#1: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0052_movement_booked_on#1: no such special operation now (renumbered, removed or squashed away)
+  STALE inventory/0063_stockmovement_gives_back#1: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0001_initial#3: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0001_initial#4: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0001_initial#5: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0032_fold_thread_colours_solvents#14: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0033_coating_blend#1: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0059_liner_line#1: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0059_liner_line#2: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0078_workorder_wip_account#1: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0086_scale_readings_are_the_bridges#0: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0088_scale_reading_names_its_weighing#3: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0089_shift_code_unique_whatever_the_case#0: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0090_work_centre_rate_positive#0: no such special operation now (renumbered, removed or squashed away)
+  STALE manufacturing/0099_photo_checks#4: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0044_list_indexes#3: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0058_challans_paid_from_hold_money#0: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0060_allocation_dated_on_its_own_day#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0061_bill_keeps_its_msme_category#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0063_a_supplier_credit_note_is_one_in_its_year#3: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0074_posted_account#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0076_a_vendor_invoice_is_one_in_its_year#2: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0079_document_numbers_keyed_by_one_rule#0: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0081_approved_figures_in_base#0: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0082_billlinetax_owed_account#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0083_billlinetax_credit_accounts#3: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0087_customs_valuation_defaults#0: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0089_taxes_taken_under#3: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0090_bill_keeps_its_terms_due_date#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0093_a_discount_a_row#1: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0095_what_a_note_undid_of_each_discount#2: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0098_deduction_at_a_nil_rate#3: no such special operation now (renumbered, removed or squashed away)
+  STALE purchasing/0098_deduction_at_a_nil_rate#5: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0032_return_allocations#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0037_order_line_tolerance#7: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0043_list_indexes#4: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0046_customer_sales_rep#2: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0063_allocation_dated_on_its_own_day#1: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0065_seed_approved_figures#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0067_seed_charge_lines_by_name#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0071_posted_account#1: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0072_tcs_section_by_date#1: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0075_tcs_codes_kept#2: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0077_one_opportunity_an_order#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0079_b2cl_limit_filled#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0080_approved_figures_in_base#0: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0084_taxes_taken_under#4: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0086_a_discount_a_row#1: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0088_what_a_note_undid_of_each_discount#2: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0088_what_a_note_undid_of_each_discount#4: no such special operation now (renumbered, removed or squashed away)
+  STALE sales/0103_returns_made_before_replacements_count_as_credited#0: no such special operation now (renumbered, removed or squashed away)
+  STALE web/0001_books_change_log#0: no such special operation now (renumbered, removed or squashed away)
+  STALE web/0002_books_log_two_roles#0: no such special operation now (renumbered, removed or squashed away)
+  STALE web/0003_every_table_logged#0: no such special operation now (renumbered, removed or squashed away)
+exit=1

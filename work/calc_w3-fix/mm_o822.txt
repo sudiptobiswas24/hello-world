@@ -1,0 +1,5 @@
+Migrations for 'manufacturing':
+  apps/manufacturing/migrations/0100_print_design_artwork.py
+    - Remove field approved_by from printdesign
+    - Remove field approved_on from printdesign
+    + Add field artwork to printdesign

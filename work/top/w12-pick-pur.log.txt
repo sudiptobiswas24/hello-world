@@ -1,0 +1,90 @@
+[detached HEAD 38024ad0] w2: O723 a posted freight bill's deliveries stand: carry and uncarry refused, the correction a debit note
+ Date: Fri Dec 25 13:02:01 2026 +0000
+ 5 files changed, 172 insertions(+), 3 deletions(-)
+ create mode 100644 apps/web/tests_browser_receiving.py
+Auto-merging apps/core/management/commands/setup_roles.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 71932bfd] w2: O733 a receiving tolerance either way, the excess within it received and billed; one truck, several orders, its net split by invoice weight
+ Date: Fri Dec 25 13:12:10 2026 +0000
+ 18 files changed, 1185 insertions(+), 28 deletions(-)
+ create mode 100644 apps/purchasing/migrations/0105_receiving_tolerance.py
+ create mode 100644 apps/purchasing/tests_receiving_tolerance.py
+ create mode 100644 apps/purchasing/tests_receiving_tolerance_migration.py
+ create mode 100644 frontend/src/modules/purchasing/ReceivingToleranceForm.tsx
+ create mode 100644 frontend/src/modules/purchasing/ReceivingTolerances.tsx
+ create mode 100644 frontend/src/modules/purchasing/tolerance.tsx
+Auto-merging apps/web/management/commands/load_demo.py
+Auto-merging apps/web/tests_load_demo.py
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD bf48a2d6] w2: O725 the vendor scorecard by value, with what quality found and the records behind each figure
+ Date: Fri Dec 25 13:39:36 2026 +0000
+ 13 files changed, 747 insertions(+), 132 deletions(-)
+ create mode 100644 apps/purchasing/tests_scorecard_by_value.py
+ create mode 100644 apps/web/demo_pur.py
+ create mode 100644 apps/web/tests_demo_pur.py
+ create mode 100644 frontend/src/modules/purchasing/VendorScorecardDetail.tsx
+[detached HEAD 68aa5f20] w2: a truck heavier than its invoice reads over it on the receipt, not short by a negative
+ Date: Fri Dec 25 20:54:33 2026 +0000
+ 4 files changed, 73 insertions(+), 3 deletions(-)
+ create mode 100644 frontend/src/modules/purchasing/tolerance.test.ts
+[detached HEAD c28daf15] w2: a truck's share names the function that splits it
+ Date: Fri Dec 25 21:38:14 2026 +0000
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 98c15299] w2: pending and overdue purchase order lines, with each order's buyer, and the workbook
+ Date: Fri Dec 25 22:38:14 2026 +0000
+ 11 files changed, 584 insertions(+), 3 deletions(-)
+ create mode 100644 apps/purchasing/migrations/0106_purchaseorder_buyer.py
+ create mode 100644 apps/purchasing/pending_lines.py
+ create mode 100644 apps/purchasing/tests_pending_lines.py
+ create mode 100644 apps/web/tests_browser_pur2.py
+ create mode 100644 frontend/src/modules/purchasing/PendingOrderLines.tsx
+[detached HEAD 0f8fffe5] w2: the night drafts a requisition for what has fallen to its reorder point, never twice for one need
+ Date: Fri Dec 25 23:17:13 2026 +0000
+ 10 files changed, 772 insertions(+), 57 deletions(-)
+ create mode 100644 apps/purchasing/management/commands/reorder_nightly.py
+ create mode 100644 apps/purchasing/migrations/0107_reorder_asker.py
+ create mode 100644 apps/purchasing/tests_reorder_nightly.py
+Auto-merging frontend/src/app/groups.ts
+Auto-merging frontend/src/app/registry.ts
+[detached HEAD 28b827d6] w2: a screen for every purchasing endpoint that had an API and none
+ Date: Sat Dec 26 03:24:40 2026 +0000
+ 16 files changed, 1203 insertions(+), 25 deletions(-)
+ create mode 100644 apps/purchasing/tests_endpoint_screens.py
+ create mode 100644 apps/web/tests_browser_pur3.py
+ create mode 100644 frontend/src/modules/purchasing/BilledNotHeld.tsx
+ create mode 100644 frontend/src/modules/purchasing/CapitaliseLine.tsx
+ create mode 100644 frontend/src/modules/purchasing/DrawConsignment.tsx
+ create mode 100644 frontend/src/modules/purchasing/PaymentRun.tsx
+Auto-merging apps/web/management/commands/load_demo.py
+[detached HEAD 2b5bc2cd] w2: the demo's raffia orders name their buyer, and its reorder rule who asks
+ Date: Sat Dec 26 03:24:45 2026 +0000
+ 3 files changed, 49 insertions(+), 1 deletion(-)
+[detached HEAD c6872e52] w2 review: the scorecard counts a supplier's weight claims only, and names bills and claims only to whoever reads them
+ Date: Sat Dec 26 04:09:04 2026 +0000
+ 5 files changed, 99 insertions(+), 15 deletions(-)
+[detached HEAD 120c1150] w2 review: a reorder rule counts what is on order and what is sold in its stocking unit, never asking twice across a unit
+ Date: Sat Dec 26 04:19:03 2026 +0000
+ 2 files changed, 86 insertions(+), 4 deletions(-)
+[detached HEAD 49977bed] w2 review: a line met short within its tolerance bills only what came, as one closed short does
+ Date: Sat Dec 26 04:29:11 2026 +0000
+ 2 files changed, 85 insertions(+), 4 deletions(-)
+[detached HEAD aa07b245] w2 review: the approval policy weighs each line at the most its receiving tolerance lets be received and billed
+ Date: Sat Dec 26 04:41:02 2026 +0000
+ 2 files changed, 120 insertions(+), 9 deletions(-)
+[detached HEAD d2ec3d72] w2 review: a freight charge made in error is taken back by a debit note naming the delivery, which may then be carried on the bill that owes it
+ Date: Sat Dec 26 04:55:43 2026 +0000
+ 8 files changed, 528 insertions(+), 32 deletions(-)
+ create mode 100644 apps/purchasing/migrations/0108_freight_taken_back.py
+[detached HEAD 4c44e46c] w2 review: the goods receipt screen shows where a routed line's goods are, moves them on, and puts a move back
+ Date: Sat Dec 26 05:08:12 2026 +0000
+ 6 files changed, 272 insertions(+), 3 deletions(-)
+ create mode 100644 frontend/src/modules/purchasing/ReceiptRoute.tsx
+[detached HEAD 2c336a54] w2 review: a debit note that leaves a freight bill at nothing takes back every delivery it charged
+ Date: Sat Dec 26 05:28:46 2026 +0000
+ 3 files changed, 85 insertions(+), 1 deletion(-)
+[detached HEAD 6d613da5] w2 review: the nightly reorder command says it waits for its line in the schedule, not that the scheduler runs it
+ Date: Sat Dec 26 05:35:44 2026 +0000
+ 1 file changed, 4 insertions(+), 2 deletions(-)
